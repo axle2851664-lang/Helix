@@ -1,7 +1,10 @@
 # Victor Security
 
-> **Phase 1 status:** the secrets baseline and CSP are in place. `PermissionManager`,
-> `ToolRegistry` validation and sensor indicators arrive in phases 3 and 5.
+> **Status.** The secrets baseline and CSP are in place; `PermissionManager`,
+> guardrails and action confirmation are implemented. The passcode that locks
+> Victor, what it protects and what it does not, is in
+> [FOUNDATION.md](FOUNDATION.md#the-passcode) — including the fact that it
+> gates the interface rather than encrypting the database.
 
 ## Secrets
 

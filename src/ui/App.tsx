@@ -5,6 +5,7 @@ import { VictorMark } from './components/VictorMark.js';
 import { Sidebar } from './sidebar/Sidebar.js';
 import { TopBar } from './header/TopBar.js';
 import { StatusPanel } from './status/StatusPanel.js';
+import { LockScreen } from './LockScreen.js';
 import { VictorProvider, useVictor, useVictorState, useSettings } from './VictorProvider.js';
 import { WorkspaceView } from './workspaces/index.js';
 import { WORKSPACES, type WorkspaceId } from './workspaces/registry.js';
@@ -64,6 +65,39 @@ function VictorShell() {
       </div>
     );
   }
+
+  // Locked before anything else is rendered. The workspace shell mounts the
+  // whole interface, so deciding this after it would mean the interface had
+  // already been built and briefly shown.
+  return <VictorGate />;
+}
+
+/**
+ * Stands between a started Victor and its interface.
+ *
+ * Asks once whether a passcode is set, and renders nothing until it knows -
+ * the alternative is a flash of the interface before the lock appears, which
+ * for a lock is the one frame that matters.
+ *
+ * `unlocked` is read from the Passcode instance rather than kept here, so
+ * there is one answer to "is Victor unlocked" and it is the one that expires.
+ */
+function VictorGate() {
+  const { passcode } = useVictor();
+  const [needed, setNeeded] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void passcode.isSet().then((set) => {
+      if (!cancelled) setNeeded(set && !passcode.unlocked);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [passcode]);
+
+  if (needed === null) return null;
+  if (needed) return <LockScreen onUnlocked={() => setNeeded(false)} />;
 
   return <VictorWorkspaceShell />;
 }

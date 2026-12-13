@@ -33,6 +33,7 @@ import { ProjectManager } from '../projects/ProjectManager.js';
 import { MemoryManager } from '../memory/MemoryManager.js';
 import { NotepadManager } from '../notepad/NotepadManager.js';
 import { TimeKeeper } from '../time/TimeKeeper.js';
+import { Passcode } from '../security/passcode.js';
 import { KnowledgeIndex } from '../knowledge/KnowledgeIndex.js';
 import { StorageManager } from '../storage/StorageManager.js';
 import { BackupManager } from '../backup/BackupManager.js';
@@ -127,6 +128,7 @@ export interface KernelServices {
   /** Victor's own notes (Notepad). */
   readonly notepad: NotepadManager;
   readonly timekeeper: TimeKeeper;
+  readonly passcode: Passcode;
   readonly knowledge: KnowledgeIndex;
   readonly storage: StorageManager;
   readonly backup: BackupManager;
@@ -297,6 +299,16 @@ export class VictorKernel {
      * construction.
      */
     const timekeeper = new TimeKeeper({ store });
+
+    /**
+     * The lock on the front of Victor.
+     *
+     * Constructed here so the interface can ask whether one is set before it
+     * paints anything, and so nothing else has to know where the hash lives.
+     * It gates the interface and does not encrypt the store - see
+     * docs/FOUNDATION.md.
+     */
+    const passcode = new Passcode({ store, logger });
     /**
      * Read back what was running before Victor was closed.
      *
@@ -982,6 +994,7 @@ export class VictorKernel {
       memory,
       notepad,
       timekeeper,
+      passcode,
       knowledge,
       storage,
       ai,

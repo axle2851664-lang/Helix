@@ -1,0 +1,201 @@
+# Victor's foundation
+
+What holds Victor's data, what locks it, and what it remembers. Written
+against the code as it is, not as it is meant to become; where something is
+absent this says so rather than describing an intention.
+
+## Shape of the thing
+
+Victor is a **single-user desktop application**. There is no server, no
+accounts, no sessions in the web sense, no cookies and no HTTP endpoints of its
+own. This matters more than it sounds, because it decides which security
+measures are real here and which would be theatre:
+
+| Asked for | Status in Victor |
+|---|---|
+| Password hashing | **Real.** PBKDF2-SHA256, 600k iterations, per-passcode salt |
+| Rate limiting on login | **Real.** Escalating, persisted penalty on wrong passcodes |
+| Session expiry | **Real.** An unlock lasts four hours and is held in memory only |
+| Secrets outside source | **Real.** Keys live in the Rust shell; the page never holds one |
+| Secure cookies, HTTPS | **Not applicable.** No cookies and no transport; nothing is served |
+| CSRF protection | **Not applicable.** No endpoints to forge a request against |
+| Session fixation | **Not applicable.** No session identifier is issued or accepted |
+| Account registration | **Not applicable.** One machine, one user, no account to register |
+
+The one place Victor *does* accept input over a network is the phone relay. It
+is authenticated: a shared key compared in constant time, restricted to
+configured address ranges, and it treats a valid key as making a request
+*authentic* rather than *authorised* — anything that sends, spends or deletes
+still needs confirming. See `src-tauri/src/listen.rs`.
+
+## The passcode
+
+`src/security/passcode.ts`. Set it inside Victor; Victor stores a hash.
+
+- **PBKDF2-SHA256, 600,000 iterations**, which is OWASP's recommendation for
+  this algorithm. A 16-byte salt is generated per passcode, so two identical
+  passcodes do not share a hash.
+- Derived bits are compared in **constant time**, so a wrong passcode does not
+  leak how much of it was right.
+- The password is **never stored, logged, returned, or put in an error**. A
+  test serialises the whole stored record and asserts the password does not
+  appear in any field.
+- **Guessing is slowed**: three free attempts, then 5s, 15s, 60s, 300s, capped.
+  The penalty is *persisted*, because an in-memory counter hands a fresh
+  allowance to anyone who closes Victor mid-guess.
+- Being **unlocked is not persisted**, deliberately. A stored "unlocked" flag
+  would survive a restart and the lock would stop being one.
+- Changing or removing it requires the current passcode. `set` refuses to
+  replace an existing one, because anything able to call it could otherwise
+  take the lock over.
+- The record lives in the `security` namespace, which **backups cannot carry**.
+  `archive.ts` works from an allow-list, so exclusion is by construction.
+
+### What it protects, and what it does not
+
+It locks the interface. **It does not encrypt the database.** Someone with your
+Windows account and a text editor can read Victor's data on disk whatever the
+passcode says, and can delete the passcode record to clear the lock.
+
+That is a real limit, not a bug, and the fix is encryption rather than a
+stronger hash. The stored record carries its own algorithm and parameters
+precisely so a key can later be derived from the same material without
+guessing at what produced the hash. Until then, the honest description is: a
+lock for a machine other people can sit down at, not protection against
+someone who has your account.
+
+### Why PBKDF2 and not Argon2id
+
+Argon2id is the better algorithm. Reaching it from here means either a Rust
+crate — which cannot be compiled or tested in the environment this was built in
+— or a WebAssembly dependency, against a requirement for no unnecessary
+dependencies. PBKDF2-SHA256 at 600k is standards-backed, already present in
+WebCrypto, and verifiable. Moving to Argon2id later is a re-hash on next
+unlock, not a migration.
+
+## Storage
+
+One store behind one interface: `KeyValueStore` (`src/storage/`). The browser
+host backs it with IndexedDB; `MemoryKeyValueStore` backs tests and advertises
+`durable = false` so nothing mistakes it for persistence.
+
+- **Database name:** `victor`. Records live in a single object store, keyed by
+  the compound array key `[namespace, key]`. Array keys are native to IndexedDB
+  and need no separator escaping, so a key containing spaces, slashes or colons
+  cannot collide with a namespace boundary. Listing one namespace is a bounded
+  range query rather than a full-store walk.
+- **Namespaces** keep subsystems apart: a project record cannot collide with a
+  setting, and clearing memory cannot clear preferences. Current namespaces:
+  `settings`, `memory`, `notepad`, `conversations`, `projects`,
+  `project-assets`, `asset-blobs`, `knowledge`, `permissions`, `time`, `vault`,
+  `security`.
+
+### Migrations
+
+Victor has been renamed twice (Helix → Havoc → Victor). Renaming a storage key
+does not move what it points at — it points somewhere empty — so each name
+carries a chain of previous ones, newest first:
+
+| Thing | Now | Also read |
+|---|---|---|
+| Database | `victor` | `havoc`, then `helix` |
+| Backup marker | `victor.backup` | `havoc.backup`, `helix.backup` |
+| Attachment tag in a backup | `__victorBinary` | `__havocBinary`, `__helixBinary` |
+| Drive folder | `Victor` | `Havoc`, `Helix` |
+| Drive data file | `data.victor.json` | `data.havoc.json`, `data.helix.json` |
+| App data directory | `com.victor.assistant` | copied from `com.havoc.assistant`, else `com.helix.assistant` |
+| Assistant message role | `victor` | `havoc`, `helix` normalised on read |
+
+Order matters: a profile that has been through the previous rename holds its
+data under `havoc` with an empty `helix` shell behind it, so reading
+oldest-first would import nothing over something. **No old copy is ever
+deleted** — a copy that went wrong and one that went right look identical from
+inside, and only one of them is recoverable.
+
+### Backup and recovery
+
+`src/backup/`. `build('full' | 'records-only')` produces an archive; `restore`
+reads one. An archive names its format and version, refuses a version newer
+than the code understands rather than half-understanding it, and refuses a
+namespace Victor does not own. Attachments travel base64-encoded under a tag,
+and all three generations of that tag are recognised. The `security` namespace
+is not archivable.
+
+## Memory
+
+`src/memory/`. Seven things the brief asks for, against what exists:
+
+| Capability | Where |
+|---|---|
+| Save, retrieve, search, update, delete | `MemoryManager` |
+| Categories | `fact`, `preference`, `person`, `project`, `instruction`, `other` |
+| Provenance | `source: 'user-explicit' \| 'imported'` — nothing is stored as inferred |
+| Marked facts | `truth.ts`, a tag rather than a parallel store |
+| Duplicate detection | `duplicates.ts` |
+| Relevance during conversation | `MemoryManager.search` + the orchestrator |
+| Project context | `projectId` on a record |
+
+**Memory is not a transcript.** Nothing is stored unless the user asks for it;
+`source` has no `inferred` value and `confidence` is 1 for everything, because
+only user-stated memories exist. Content that looks like a credential is
+refused before any write, and the rejected content is never logged.
+
+**Duplicates are reported, never acted on.** `save` returns what the new memory
+resembles and the caller decides — a second copy leaves Victor with two answers
+to one question, and quietly merging loses something the user chose to keep.
+Matching is lexical and says which test matched (`identical`, `contains`,
+`overlap`); there is no embedding provider, and `kind` exists so nothing here
+claims to understand meaning. A paraphrase with no shared words is missed.
+
+## Conversations
+
+`src/conversations/ConversationStore.ts`. Create, append, list, get, rename,
+search, delete, clear. Persistence follows the `saveConversationHistory`
+setting, and `persisting` is readable so nothing claims a conversation was
+saved when it was not.
+
+`search` returns **summaries and a snippet**, not conversations. The point is
+finding the one you mean without loading them all into context, and returning
+whole conversations would defeat it. A title match ranks above a message match;
+the snippet shows the matched words so the user can see why something matched.
+
+## Knowledge
+
+`src/knowledge/` plus `src/vault/` and `src-tauri/src/vault.rs`. Text is
+extracted once and stored in the `knowledge` namespace so files stay searchable
+without re-indexing — the extracted text is the index, so there is no second
+copy of the corpus. PDFs go through `pdf.ts`. The Rust vault walker is
+**read-only** and confined to configured roots, refusing anything outside them
+and anything that is not a text or note extension.
+
+Semantic search is **not implemented**. The design leaves room for it — content
+is already extracted, chunked per document and addressable — but no embedding
+provider exists and none is pretended at.
+
+## The model
+
+Mistral is the primary provider and is **unchanged by this phase**. Routing
+lives in `src/ai/AIRouter.ts`: it picks by capability, prefers local when asked
+to, and reports every fallback rather than quietly substituting.
+
+**One honest caveat about the model id.** Mistral's documentation confirms
+Mistral Large 4 exists (version 26.10) but does not publish its API id, and
+`mistral-large-2512` is Large *3*, listed as deprecated. The registry therefore
+seeds `mistral-large-latest` marked `unverified`, and the live `/v1/models`
+list replaces the seeds on startup once a key is set. Nothing pins Large 4 by a
+verified id yet; that is outstanding work, not a claim.
+
+## Known limitations
+
+1. The passcode gates the interface and does not encrypt the database.
+2. Semantic search is absent; all matching is lexical.
+3. Mistral Large 4 is not yet pinned by a verified API id.
+4. Image generation does not exist and reports so.
+5. Windows control does not exist: no window management, keystroke injection,
+   app launching or clipboard access. The only external processes the shell
+   starts are a browser for Google sign-in and `tailscale`.
+6. The ElevenLabs transcription request has never been exercised against the
+   live API.
+7. The Tauri crate cannot be built in the authoring environment, so Rust
+   changes are verified by standalone compilation of their pure parts, by
+   review, and by the TypeScript suite — not by running the desktop app.

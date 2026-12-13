@@ -4,6 +4,7 @@ import { AddDevicePanel } from '../relay/AddDevicePanel.js';
 import { PhoneListenerStatus } from '../relay/PhoneListenerStatus.js';
 import { RelayPanel } from '../relay/RelayPanel.js';
 import { KeysPanel } from '../settings/KeysPanel.js';
+import { PasscodePanel } from '../settings/PasscodePanel.js';
 import {
   SETTINGS_KEYS,
   SETTINGS_SCHEMA,
@@ -124,6 +125,7 @@ export function SettingsWorkspace() {
         back to a key that never arrived.
       */}
       <KeysPanel />
+      <PasscodePanel />
 
       {grouped.map(({ section, keys }) => (
         <section className="helix-panel helix-settings__section" key={section}>

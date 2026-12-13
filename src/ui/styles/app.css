@@ -4292,3 +4292,79 @@ body {
 .helix-cap__dot--partial {
   background: var(--victor-gold);
 }
+
+/* ---- the lock screen ---- */
+
+/* Almost empty on purpose: the mark, one field, and whatever Victor has to
+   say about the last attempt. Nothing that tells someone at the keyboard
+   anything they did not already know. */
+.victor-lock {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--victor-black);
+}
+
+.victor-lock__face {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: min(320px, calc(100vw - 48px));
+  text-align: center;
+}
+
+/* The core, reduced to its glow. A full canvas here would run an animation
+   loop behind a screen whose only job is to accept eighteen characters. */
+.victor-lock__mark {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 45%, var(--victor-gold), transparent 68%);
+  box-shadow: 0 0 60px var(--victor-gold-halo), 0 0 140px var(--victor-gold-halo-far);
+  opacity: 0.85;
+}
+
+.victor-lock__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 400;
+  letter-spacing: 0.42em;
+  text-indent: 0.42em;
+  text-transform: uppercase;
+  color: var(--victor-gray);
+}
+
+.victor-lock__input {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.4);
+  color: var(--victor-white);
+  font-size: 14px;
+  text-align: center;
+  letter-spacing: 0.3em;
+}
+
+.victor-lock__input:focus {
+  outline: none;
+  border-color: var(--victor-gold-line);
+}
+
+.victor-lock__button {
+  width: 100%;
+}
+
+/* Keeps its line whether or not there is anything in it, so the field does
+   not jump when an attempt fails. */
+.victor-lock__note {
+  min-height: 1.2em;
+  margin: 0;
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  color: var(--victor-gray);
+}

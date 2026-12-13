@@ -2,10 +2,19 @@
 
 ## Current state
 
-Victor began as an empty repository (`git init`, zero commits, zero files). There
-was no prior framework, build system or feature set to preserve. Everything here
-is new, which is why this document describes intent as well as implementation —
-but implemented and planned items are labelled distinctly throughout.
+> **This section was written when the project was empty and the Tauri shell was
+> future work. Both have changed.** The shell is built and is where every
+> credential lives; `src-tauri/` holds thirteen Rust modules. The
+> browser-first reasoning below is kept because it explains why the web build
+> still works and why nearly everything runs in either host — not because Tauri
+> is still pending.
+>
+> For what exists now — storage, migrations, the passcode, memory,
+> conversations and the knowledge base — see [FOUNDATION.md](FOUNDATION.md).
+
+Victor began as an empty repository. There was no prior framework, build system
+or feature set to preserve, which is why this document describes intent as well
+as implementation.
 
 ## Shell strategy: browser-first, Tauri later
 

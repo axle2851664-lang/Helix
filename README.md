@@ -60,6 +60,17 @@ PATH**. Either add it to PATH, or prefix commands:
 export PATH="/c/Program Files/nodejs:$PATH"
 ```
 
+## Setting a passcode
+
+Victor can lock itself. Set one in Settings; Victor stores a PBKDF2-SHA256 hash
+with a per-passcode salt and never the password.
+
+It locks the interface. **It does not encrypt the database** — someone with
+your Windows account can read Victor's data on disk whatever the passcode says.
+Treat it as a lock for a machine other people can sit down at, not as
+protection against someone who has your account. The reasoning, the throttling
+and the upgrade path are in [FOUNDATION.md](docs/FOUNDATION.md#the-passcode).
+
 ## Running Victor
 
 Install dependencies:
@@ -100,6 +111,7 @@ npm run verify
 
 ## Documentation
 
+- [FOUNDATION.md](docs/FOUNDATION.md) — **storage, migrations, the passcode, memory, conversations, knowledge, and the known limitations**
 - [ARCHITECTURE.md](docs/ARCHITECTURE.md) — module map, shell strategy, phase plan
 - [PORTABLE.md](docs/PORTABLE.md) — portable mode and path resolution
 - [STORAGE.md](docs/STORAGE.md) — the storage ceiling and its real constraints
