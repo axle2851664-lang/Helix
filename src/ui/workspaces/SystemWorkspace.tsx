@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
 import { describeBuild } from '../../platform/buildStamp.js';
 import { GuardrailPanel } from '../system/GuardrailPanel.js';
-import { useHavoc, useHavocState } from '../HavocProvider.js';
+import { useVictor, useVictorState } from '../VictorProvider.js';
 import type { HardwareProfile, VolumeStats } from '../../platform/PlatformAdapter.js';
 import type { LogRecord } from '../../core/Logger.js';
-import { HavocMark } from '../components/HavocMark.js';
-import { HAVOC_STATES, type HavocStatus } from '../../types/status.js';
+import { VictorMark } from '../components/VictorMark.js';
+import { VICTOR_STATES, type VictorStatus } from '../../types/status.js';
 import { tauriInvoke } from '../../platform/TauriPlatform.js';
 import { describeReasoning, reactorSegments, type ReactorSegment } from '../hero/capabilities.js';
-import { useSettings } from '../HavocProvider.js';
+import { useSettings } from '../VictorProvider.js';
 
 /**
  * What the shell found when it looked for a file of keys.
@@ -60,7 +60,7 @@ function formatBytes(bytes: number | null): string {
 
 export function SystemWorkspace() {
   const { platform, paths, store, logBuffer, voice, projects, memory, knowledge, ai } =
-    useHavoc();
+    useVictor();
   const config = useSettings([
     'languageProvider',
     'speechToTextProvider',
@@ -68,13 +68,13 @@ export function SystemWorkspace() {
     'gestureProvider',
     'allowLongTermMemory',
   ]);
-  const { warnings } = useHavocState();
+  const { warnings } = useVictorState();
 
   const [hardware, setHardware] = useState<HardwareProfile | null>(null);
   const [volume, setVolume] = useState<VolumeStats | null>(null);
-  const [havocUsage, setHavocUsage] = useState<number | null>(null);
+  const [victorUsage, setVictorUsage] = useState<number | null>(null);
   const [logs, setLogs] = useState<readonly LogRecord[]>([]);
-  const [previewStatus, setPreviewStatus] = useState<HavocStatus>('IDLE');
+  const [previewStatus, setPreviewStatus] = useState<VictorStatus>('IDLE');
 
   /**
    * What each subsystem can actually do, and why.
@@ -146,7 +146,7 @@ export function SystemWorkspace() {
   useEffect(() => {
     void platform.getHardwareProfile().then(setHardware);
     void platform.getVolumeStats().then(setVolume);
-    void store.estimateSize().then(setHavocUsage);
+    void store.estimateSize().then(setVictorUsage);
 
     // Asked of the shell rather than inferred from a global. Detection is a
     // probe and a probe can be wrong; this is the shell stating its own
@@ -197,7 +197,7 @@ export function SystemWorkspace() {
         />
         {/*
           The row that ends "is this even my code".
-          An installed Havoc carries the interface from the day it was built
+          An installed Victor carries the interface from the day it was built
           and pulling source cannot change it; a dev build is whatever is on
           disk now. On screen the two are identical, which is how six rounds
           went into debugging fixes that were never loaded.
@@ -241,7 +241,7 @@ export function SystemWorkspace() {
 
       <section className="helix-panel">
         <h2 className="helix-panel__title">Storage</h2>
-        <Row label="Used by Havoc" value={formatBytes(havocUsage)} />
+        <Row label="Used by Victor" value={formatBytes(victorUsage)} />
         {volume === null ? (
           <p className="helix-muted">
             This host cannot report storage figures.
@@ -253,7 +253,7 @@ export function SystemWorkspace() {
             <p className="helix-settings__note">
               {volume.source === 'origin-quota'
                 ? 'These are browser origin-quota figures, not disk free space. Real volume statistics need the Tauri shell.'
-                : 'Figures describe the volume holding Havoc data.'}
+                : 'Figures describe the volume holding Victor data.'}
             </p>
           </>
         )}
@@ -276,7 +276,7 @@ export function SystemWorkspace() {
         <section className="helix-panel">
           <h2 className="helix-panel__title">Profile moved for the rename</h2>
           <p className="helix-settings__note">
-            Havoc&rsquo;s own folder changed name with it. The old one was copied across and
+            Victor&rsquo;s own folder changed name with it. The old one was copied across and
             left exactly where it was, so nothing here is lost if this went wrong.
           </p>
           {migration.copied.length > 0 && (
@@ -290,7 +290,7 @@ export function SystemWorkspace() {
             <>
               <p className="helix-keys__note">
                 Some of it did not copy. The old folder is untouched, so nothing is lost -
-                but Havoc may have started without your data.
+                but Victor may have started without your data.
               </p>
               <ul className="helix-settings__paths">
                 {migration.failed.map((entry) => (
@@ -313,8 +313,8 @@ export function SystemWorkspace() {
           <>
             {env.loaded.length === 0 ? (
               <p className="helix-settings__note">
-                No <code>.env</code> was found. Put one at the top of the Havoc folder, then
-                reopen Havoc. These are the places that were looked at:
+                No <code>.env</code> was found. Put one at the top of the Victor folder, then
+                reopen Victor. These are the places that were looked at:
               </p>
             ) : (
               <>
@@ -384,13 +384,13 @@ export function SystemWorkspace() {
       <section className="helix-panel">
         <h2 className="helix-panel__title">Status indicator</h2>
         <p className="helix-settings__note">
-          Preview of the six Havoc states. These are driven by real subsystem state once voice and
+          Preview of the six Victor states. These are driven by real subsystem state once voice and
           vision land; this control exists to check the indicator itself.
         </p>
         <div className="helix-state-preview">
-          <HavocMark status={previewStatus} size={84} />
+          <VictorMark status={previewStatus} size={84} />
           <div className="helix-state-row">
-            {HAVOC_STATES.map((state) => (
+            {VICTOR_STATES.map((state) => (
               <button
                 key={state}
                 type="button"

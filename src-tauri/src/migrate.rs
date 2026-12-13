@@ -1,10 +1,10 @@
 //! Carrying the profile across the change of application identifier.
 //!
 //! WHY THIS IS THE DANGEROUS ONE. The identifier was `com.helix.assistant` and
-//! is now `com.havoc.assistant`. Nobody ever sees it, but it is the name of the
+//! is now `com.victor.assistant`. Nobody ever sees it, but it is the name of the
 //! directory the operating system gives this application - and the web view's
 //! storage lives inside that directory. So renaming it does not rename the
-//! profile; it hands Havoc a different, empty one, with settings, notes,
+//! profile; it hands Victor a different, empty one, with settings, notes,
 //! memory and projects all still on disk under the old name and none of them
 //! reachable. The database rename in `IndexedDbStore` cannot help, because by
 //! then it is looking in the wrong directory entirely.
@@ -15,12 +15,12 @@
 //!   went wrong and a copy that went right are indistinguishable from in here.
 //!   Only one of them is recoverable, so the original stays.
 //!
-//! - **It runs only when the new location does not exist.** Once Havoc has a
+//! - **It runs only when the new location does not exist.** Once Victor has a
 //!   profile of its own, copying into it could replace newer data with older.
 //!
 //! - **A failure cleans up after itself.** This is the subtle one. A half
 //!   copied directory left in place would satisfy the check above on the next
-//!   launch, so Havoc would start from a partial profile for ever and call it
+//!   launch, so Victor would start from a partial profile for ever and call it
 //!   normal. On any error the partial copy is removed, which makes the next
 //!   launch try again from a known state.
 //!
@@ -35,10 +35,15 @@
 
 use std::path::{Path, PathBuf};
 
-/// The identifier before the rename.
-const LEGACY_ID: &str = "com.helix.assistant";
+/// The identifiers before each rename, newest first.
+///
+/// Newest first matters: a machine that has been through the previous rename
+/// holds its profile under the havoc identifier, and the helix directory
+/// behind it is whatever was left when that copy ran. Copying oldest-first
+/// would put the older profile over the newer one.
+const LEGACY_IDS: &[&str] = &["com.havoc.assistant", "com.helix.assistant"];
 /// The identifier now, matching `tauri.conf.json`.
-const CURRENT_ID: &str = "com.havoc.assistant";
+const CURRENT_ID: &str = "com.victor.assistant";
 
 /// What a migration attempt did, for the diagnostics report.
 #[derive(Clone, Default, serde::Serialize)]
@@ -110,13 +115,17 @@ pub fn profile() -> ProfileMigration {
     let mut report = ProfileMigration::default();
 
     for root in roots() {
-        let legacy = root.join(LEGACY_ID);
         let current = root.join(CURRENT_ID);
-        let pair = format!("{} -> {}", legacy.display(), current.display());
 
-        if !legacy.is_dir() {
+        // The newest previous profile that is actually there.
+        let Some(legacy) = LEGACY_IDS
+            .iter()
+            .map(|id| root.join(id))
+            .find(|path| path.is_dir())
+        else {
             continue;
-        }
+        };
+        let pair = format!("{} -> {}", legacy.display(), current.display());
         if current.exists() {
             // Already has a profile of its own. Copying in could put older
             // data over newer, which is worse than leaving the old copy
@@ -129,7 +138,7 @@ pub fn profile() -> ProfileMigration {
             Ok(()) => report.copied.push(pair),
             Err(error) => {
                 // Remove the partial copy. Left in place it would satisfy the
-                // check above next time, and Havoc would run from half a
+                // check above next time, and Victor would run from half a
                 // profile and call it normal.
                 let removed = std::fs::remove_dir_all(&current).is_ok();
                 report.failed.push(format!(
@@ -162,7 +171,7 @@ mod tests {
 
     fn temp(label: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "havoc-migrate-{label}-{}-{:?}",
+            "victor-migrate-{label}-{}-{:?}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

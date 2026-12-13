@@ -1,9 +1,9 @@
 {
-  "name": "havoc",
+  "name": "victor",
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Havoc - modular portable Windows AI assistant",
+  "description": "Victor - modular portable Windows AI assistant",
   "license": "UNLICENSED",
   "engines": {
     "node": ">=20"

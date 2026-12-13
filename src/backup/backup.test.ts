@@ -30,7 +30,7 @@ async function makeContext() {
   const settings = new SettingsManager({ store, logger });
   await settings.load();
 
-  const paths = new PathManager({ root: 'E:/Havoc' });
+  const paths = new PathManager({ root: 'E:/Victor' });
   const projects = new ProjectManager({ store, logger, paths });
   const memory = new MemoryManager({ store, settings, logger });
   const backup = new BackupManager({ store, settings, logger });
@@ -81,8 +81,8 @@ describe('parseArchive', () => {
   // The commonest cause is picking the wrong file, and the user has to be
   // able to tell that from a corrupt one.
   it('says a file is not a backup rather than calling it invalid', () => {
-    expect(() => parseArchive('not json at all')).toThrow(/not a Havoc backup/);
-    expect(() => parseArchive('{"hello":true}')).toThrow(/no Havoc backup marker/);
+    expect(() => parseArchive('not json at all')).toThrow(/not a Victor backup/);
+    expect(() => parseArchive('{"hello":true}')).toThrow(/no Victor backup marker/);
   });
 
   /**
@@ -91,9 +91,9 @@ describe('parseArchive', () => {
    * is refused outright - dropping it silently would restore a partial state
    * the user believed was complete.
    */
-  it('refuses an archive naming a namespace Havoc does not own', () => {
+  it('refuses an archive naming a namespace Victor does not own', () => {
     const hostile = JSON.stringify({
-      format: 'havoc.backup',
+      format: 'victor.backup',
       version: 1,
       createdAt: 0,
       scope: 'full',
@@ -101,7 +101,7 @@ describe('parseArchive', () => {
       omitted: [],
     });
 
-    expect(() => parseArchive(hostile)).toThrow(/not part of Havoc/);
+    expect(() => parseArchive(hostile)).toThrow(/not part of Victor/);
     expect(() => parseArchive(hostile)).toThrow(ArchiveError);
   });
 
@@ -111,21 +111,21 @@ describe('parseArchive', () => {
     expect(isArchivable('__proto__')).toBe(false);
   });
 
-  // A future archive read by an older Havoc would restore a shape this code
+  // A future archive read by an older Victor would restore a shape this code
   // does not understand, and the damage would surface much later.
   it('refuses a newer version rather than guessing at it', () => {
     const future = JSON.stringify({
-      format: 'havoc.backup',
+      format: 'victor.backup',
       version: ARCHIVE_VERSION + 1,
       sections: [],
     });
 
-    expect(() => parseArchive(future)).toThrow(/newer Havoc/);
+    expect(() => parseArchive(future)).toThrow(/newer Victor/);
   });
 
   it('refuses a malformed section', () => {
     const broken = JSON.stringify({
-      format: 'havoc.backup',
+      format: 'victor.backup',
       version: 1,
       sections: [{ namespace: 'memory', entries: 'not an array' }],
     });
@@ -135,7 +135,7 @@ describe('parseArchive', () => {
 
   it('refuses an entry that is not a key and a value', () => {
     const broken = JSON.stringify({
-      format: 'havoc.backup',
+      format: 'victor.backup',
       version: 1,
       sections: [{ namespace: 'memory', entries: [['only-a-key']] }],
     });
@@ -333,7 +333,7 @@ describe('BackupManager', () => {
 
   it('refuses a file that is not a backup, in words', async () => {
     const file = new Blob(['just some text'], { type: 'text/plain' });
-    await expect(context.backup.readFile(file)).rejects.toThrow(/not a Havoc backup/);
+    await expect(context.backup.readFile(file)).rejects.toThrow(/not a Victor backup/);
   });
 
   it('reads back a file it wrote', async () => {
@@ -352,7 +352,7 @@ describe('carrying only what was chosen', () => {
    *
    * The Flash Drive asks, one item at a time, what should leave the machine -
    * and then called `export('full')`, which wrote every namespace regardless.
-   * Tick "Havoc itself" and nothing else and the stick still carried the whole
+   * Tick "Victor itself" and nothing else and the stick still carried the whole
    * conversation history, under a manifest that said it did not. The
    * checkboxes described a choice that was never passed on.
    */
@@ -412,7 +412,7 @@ describe('carrying only what was chosen', () => {
  *
  * `parseArchive` rejects any file whose format marker does not match, so
  * renaming the constant made every archive already on disk unreadable - with
- * Havoc saying "that file is not a Havoc backup" about a file it had written
+ * Victor saying "that file is not a Victor backup" about a file it had written
  * itself. The old marker is accepted on the way in for exactly that reason,
  * and this is what keeps it accepted.
  */
@@ -427,18 +427,23 @@ describe('a backup written before the rename', () => {
       omitted: [],
     });
 
-  it('is still read', () => {
-    const parsed = parseArchive(archive('helix.backup'));
+  it.each([['helix.backup'], ['havoc.backup']])('%s is still read', (marker) => {
+    const parsed = parseArchive(archive(marker));
     expect(parsed.sections[0]?.namespace).toBe('memory');
   });
 
   it('as is one written since', () => {
-    expect(parseArchive(archive('havoc.backup')).sections).toHaveLength(1);
+    expect(parseArchive(archive('victor.backup')).sections).toHaveLength(1);
+  });
+
+  /** A marker from no generation at all is still refused. */
+  it('while an invented marker is refused', () => {
+    expect(() => parseArchive(archive('victor.backup.v2'))).toThrow(/not a Victor backup/i);
   });
 
   /** Accepting the old marker must not mean accepting anything. */
   it('while a file that is not a backup at all is still refused', () => {
-    expect(() => parseArchive(archive('something.else'))).toThrow(/not a Havoc backup/i);
+    expect(() => parseArchive(archive('something.else'))).toThrow(/not a Victor backup/i);
     expect(() => parseArchive(archive('something.else'))).toThrow(ArchiveError);
   });
 });
@@ -451,9 +456,15 @@ describe('a backup written before the rename', () => {
  * success with every image and file turned into a meaningless object - the
  * worst shape this failure has, because nothing says anything went wrong.
  */
-describe('an attachment tagged before the rename', () => {
-  it('is still recognised and decoded', () => {
-    const legacy = { __helixBinary: true, type: 'image/png', base64: 'TWFu' };
+describe('an attachment tagged before a rename', () => {
+  /**
+   * Every generation, because there have been two renames and an export
+   * carries whichever tag was current when it was made. An unrecognised tag
+   * does not fail loudly - the restore reports success and turns every image
+   * and file into a meaningless object.
+   */
+  it.each([['__helixBinary'], ['__havocBinary']])('%s is still recognised and decoded', (tag) => {
+    const legacy = { [tag]: true, type: 'image/png', base64: 'TWFu' };
     expect(isEncodedBlob(legacy)).toBe(true);
     const blob = decodeBinary(legacy as never);
     expect(blob.type).toBe('image/png');
@@ -462,7 +473,7 @@ describe('an attachment tagged before the rename', () => {
 
   it('as is one tagged since', async () => {
     const encoded = await encodeBinary(new Blob(['Man'], { type: 'image/png' }));
-    expect(encoded.__havocBinary).toBe(true);
+    expect(encoded.__victorBinary).toBe(true);
     expect(isEncodedBlob(encoded)).toBe(true);
     expect(decodeBinary(encoded).size).toBe(3);
   });

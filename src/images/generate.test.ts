@@ -17,7 +17,7 @@ describe('generationIntent', () => {
 
   /**
    * The distinction the whole module exists for. Searching and making are
-   * different requests, and Havoc can only do one of them - so a search must
+   * different requests, and Victor can only do one of them - so a search must
    * never be read as a request to generate, or a working feature starts
    * answering "I cannot".
    */

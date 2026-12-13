@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HavocError } from '../core/HavocError.js';
+import { VictorError } from '../core/VictorError.js';
 import {
   ACCEPT_ATTRIBUTE,
   fileExtension,
@@ -104,13 +104,13 @@ describe('validateUpload', () => {
       } catch (error) {
         thrown = error;
       }
-      expect(thrown, name).toBeInstanceOf(HavocError);
-      expect((thrown as HavocError).userMessage, name).toContain('does not accept');
+      expect(thrown, name).toBeInstanceOf(VictorError);
+      expect((thrown as VictorError).userMessage, name).toContain('does not accept');
     }
   });
 
   it('refuses a disguised executable regardless of mime type', () => {
-    expect(() => validateUpload(file('evil.exe', 1024, 'image/png'))).toThrow(HavocError);
+    expect(() => validateUpload(file('evil.exe', 1024, 'image/png'))).toThrow(VictorError);
   });
 
   it('refuses an unsupported type', () => {
@@ -143,9 +143,9 @@ describe('validateUpload', () => {
     try {
       validateUpload(file('setup.exe'));
     } catch (error) {
-      const havoc = error as HavocError;
-      expect(havoc.userMessage).not.toContain('Rejected');
-      expect(havoc.technical).toContain('Rejected');
+      const victor = error as VictorError;
+      expect(victor.userMessage).not.toContain('Rejected');
+      expect(victor.technical).toContain('Rejected');
     }
   });
 });

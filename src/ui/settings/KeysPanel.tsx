@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { tauriInvoke } from '../../platform/TauriPlatform.js';
-import { useHavoc } from '../HavocProvider.js';
+import { useVictor } from '../VictorProvider.js';
 
 /**
  * Where keys are put.
@@ -8,7 +8,7 @@ import { useHavoc } from '../HavocProvider.js';
  * WHY THIS IS A SCREEN AND NOT A FILE. Keys were documented as lines in a
  * `.env`, which asks for a terminal, or an editor that silently appends `.txt`
  * and writes a byte-order mark - and every one of those failures looks
- * identical from inside Havoc: a key that does nothing. That is a bad way to
+ * identical from inside Victor: a key that does nothing. That is a bad way to
  * ask anyone to hold a credential.
  *
  * WHAT HAS NOT CHANGED. The page still never holds a key. It sends one, at the
@@ -26,12 +26,12 @@ interface KeyStatus {
   name: string;
   label: string;
   set: boolean;
-  /** 'saved' here, 'environment' set outside Havoc, 'none' absent. */
+  /** 'saved' here, 'environment' set outside Victor, 'none' absent. */
   source: 'saved' | 'environment' | 'none';
 }
 
 export function KeysPanel() {
-  const { bus } = useHavoc();
+  const { bus } = useVictor();
   const [statuses, setStatuses] = useState<readonly KeyStatus[] | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
@@ -95,7 +95,7 @@ export function KeysPanel() {
       setNote('Forgotten.');
     } catch (error) {
       // Not swallowed: `forget_key` reports when the key is also set in the
-      // machine's own environment, where Havoc cannot remove it - and a
+      // machine's own environment, where Victor cannot remove it - and a
       // "forgotten" that left the key in use would be a false report.
       setNote(messageOf(error));
     } finally {
@@ -134,7 +134,7 @@ export function KeysPanel() {
               {status.source === 'saved'
                 ? 'saved'
                 : status.source === 'environment'
-                  ? 'set outside Havoc'
+                  ? 'set outside Victor'
                   : 'not set'}
             </span>
           </div>

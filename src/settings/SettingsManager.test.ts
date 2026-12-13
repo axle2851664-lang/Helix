@@ -17,8 +17,8 @@ describe('schema validation', () => {
     expect(defaults.theme).toBe('dark');
     expect(defaults.portableMode).toBe(true);
     expect(defaults.storageLimitGb).toBe(500);
-    // Providers default to none: Havoc must never imply a working provider.
-    // Cloud, with Mistral behind it: Havoc's primary brain, and what a fresh
+    // Providers default to none: Victor must never imply a working provider.
+    // Cloud, with Mistral behind it: Victor's primary brain, and what a fresh
     // install gets without anyone changing two settings first.
     expect(defaults.languageProvider).toBe('cloud');
     expect(defaults.inferenceProvider).toBe('mistral');
@@ -252,7 +252,7 @@ describe('SettingsManager', () => {
       expect(manager.get('backupCount')).toBe(3);
     });
 
-    it('handles a record written by a newer Havoc', async () => {
+    it('handles a record written by a newer Victor', async () => {
       await store.set('settings', 'current', {
         version: 99,
         values: { theme: 'midnight', futureOption: true },

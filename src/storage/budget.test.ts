@@ -17,14 +17,14 @@ const GB = BYTES_PER_GB;
 const quota = (free: number, total: number): VolumeStats => ({
   freeBytes: free,
   totalBytes: total,
-  usedByHavocBytes: total - free,
+  usedByVictorBytes: total - free,
   source: 'origin-quota',
 });
 
 const disk = (free: number, total: number): VolumeStats => ({
   freeBytes: free,
   totalBytes: total,
-  usedByHavocBytes: 0,
+  usedByVictorBytes: 0,
   source: 'volume',
 });
 

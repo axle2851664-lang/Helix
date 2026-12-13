@@ -1,5 +1,5 @@
 import type { EventBus } from '../core/EventBus.js';
-import { HavocError } from '../core/HavocError.js';
+import { VictorError } from '../core/VictorError.js';
 import type { Logger } from '../core/Logger.js';
 import type { KeyValueStore } from '../storage/KeyValueStore.js';
 import {
@@ -7,7 +7,7 @@ import {
   getDefaultSettings,
   SETTINGS_SCHEMA,
   validateSettings,
-  type HavocSettings,
+  type VictorSettings,
   type SettingsKey,
 } from './schema.js';
 
@@ -27,7 +27,7 @@ export interface SettingsManagerOptions {
   bus?: EventBus;
 }
 
-export type SettingsListener = (settings: HavocSettings, changed: SettingsKey[]) => void;
+export type SettingsListener = (settings: VictorSettings, changed: SettingsKey[]) => void;
 
 /**
  * Owns the single source of truth for user settings (spec 15).
@@ -50,7 +50,7 @@ export class SettingsManager {
   readonly #bus: EventBus | undefined;
   readonly #listeners = new Set<SettingsListener>();
 
-  #settings: HavocSettings = getDefaultSettings();
+  #settings: VictorSettings = getDefaultSettings();
   #loaded = false;
   #persistent = true;
   /** Serialises writes so rapid changes cannot interleave and lose data. */
@@ -73,15 +73,15 @@ export class SettingsManager {
   }
 
   /** A snapshot of all settings. Mutating it does not affect stored state. */
-  getAll(): HavocSettings {
+  getAll(): VictorSettings {
     return { ...this.#settings };
   }
 
-  get<K extends SettingsKey>(key: K): HavocSettings[K] {
+  get<K extends SettingsKey>(key: K): VictorSettings[K] {
     return this.#settings[key];
   }
 
-  async load(): Promise<HavocSettings> {
+  async load(): Promise<VictorSettings> {
     try {
       const stored = await this.#store.get<StoredSettings>(NAMESPACE, RECORD_KEY);
 
@@ -123,9 +123,9 @@ export class SettingsManager {
    * Update one setting. Returns the coerced value actually applied, which may
    * differ from the requested one when it was out of range.
    */
-  async set<K extends SettingsKey>(key: K, value: HavocSettings[K]): Promise<HavocSettings[K]> {
+  async set<K extends SettingsKey>(key: K, value: VictorSettings[K]): Promise<VictorSettings[K]> {
     if (!(key in SETTINGS_SCHEMA)) {
-      throw new HavocError('VALIDATION_FAILED', 'That setting does not exist.', {
+      throw new VictorError('VALIDATION_FAILED', 'That setting does not exist.', {
         technical: 'Unknown settings key: ' + String(key),
       });
     }
@@ -148,7 +148,7 @@ export class SettingsManager {
   }
 
   /** Apply several settings as one atomic change and a single write. */
-  async setMany(values: Partial<HavocSettings>): Promise<void> {
+  async setMany(values: Partial<VictorSettings>): Promise<void> {
     const changed: SettingsKey[] = [];
     const next = { ...this.#settings };
 
@@ -181,7 +181,7 @@ export class SettingsManager {
       return;
     }
 
-    const patch: Partial<HavocSettings> = {};
+    const patch: Partial<VictorSettings> = {};
     for (const key of Object.keys(defaults) as SettingsKey[]) {
       if (SETTINGS_SCHEMA[key].section === section) {
         (patch as Record<string, unknown>)[key] = defaults[key];
@@ -244,8 +244,8 @@ export class SettingsManager {
    */
   #migrate(stored: StoredSettings): StoredSettings {
     if (typeof stored.version !== 'number' || stored.version > SCHEMA_VERSION) {
-      // Written by a newer Havoc. Validate what we understand and keep going.
-      this.#logger.warn('Settings were written by a newer version of Havoc.', {
+      // Written by a newer Victor. Validate what we understand and keep going.
+      this.#logger.warn('Settings were written by a newer version of Victor.', {
         storedVersion: stored.version,
         supported: SCHEMA_VERSION,
       });

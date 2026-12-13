@@ -156,10 +156,10 @@ describeStoreContract(
    * IndexedDB genuinely persists between store instances, so each test starts
    * from a freshly deleted database.
    *
-   * Both names. 'havoc' is the database now; 'helix' is the one the migration
-   * reads, and leaving it behind means the next test's brand-new database
-   * imports whatever a previous test seeded - which is exactly how this
-   * started failing with three keys where one was expected.
+   * All three. 'victor' is the database now; 'havoc' and 'helix' are the ones
+   * the migration reads, and leaving either behind means the next test's
+   * brand-new database imports whatever a previous test seeded - which is
+   * exactly how this started failing with three keys where one was expected.
    */
   async () => {
     const drop = (name: string) =>
@@ -169,6 +169,7 @@ describeStoreContract(
         request.onblocked = () => resolve();
         request.onerror = () => resolve();
       });
+    await drop('victor');
     await drop('havoc');
     await drop('helix');
   },
@@ -192,9 +193,9 @@ describe('store durability flags', () => {
  * warning, just an assistant that had forgotten everything. These tests are
  * the difference between that and a migration.
  */
-describe('migrating from the pre-rename database', () => {
-  const OLD = 'helix';
-  const NEW = 'havoc';
+describe.each([['helix'], ['havoc']])('migrating from the %s database', (legacy) => {
+  const OLD = legacy;
+  const NEW = 'victor';
 
   const wipe = (name: string) =>
     new Promise<void>((resolve) => {
@@ -225,7 +226,8 @@ describe('migrating from the pre-rename database', () => {
     });
 
   beforeEach(async () => {
-    await wipe(OLD);
+    await wipe('helix');
+    await wipe('havoc');
     await wipe(NEW);
   });
 

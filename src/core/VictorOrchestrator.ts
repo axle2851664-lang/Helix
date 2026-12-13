@@ -1,6 +1,6 @@
 import type { ActivityManager } from './ActivityManager.js';
 import type { EventBus } from './EventBus.js';
-import { HavocError } from './HavocError.js';
+import { VictorError } from './VictorError.js';
 import type { Logger } from './Logger.js';
 import type { SettingsManager } from '../settings/SettingsManager.js';
 import type { ConversationStore } from '../conversations/ConversationStore.js';
@@ -91,7 +91,7 @@ import { calendarIntent } from '../integrations/google/calendarIntent.js';
 import { repair } from '../persona/register.js';
 
 /**
- * The Havoc orchestration seam (spec: UI -> ORCHESTRATOR -> TOOLS).
+ * The Victor orchestration seam (spec: UI -> ORCHESTRATOR -> TOOLS).
  *
  * What this genuinely does today:
  *   1. Receives an instruction.
@@ -120,7 +120,7 @@ import { repair } from '../persona/register.js';
 
 export type IntentKind = 'navigate' | 'converse' | 'unknown';
 
-export interface HavocRequest {
+export interface VictorRequest {
   text: string;
   conversationId: string;
 }
@@ -145,7 +145,7 @@ const HANDLED: ReadonlySet<string> = new Set([
   'stopwatch',
 ]);
 
-export interface HavocResponse {
+export interface VictorResponse {
   /** Text to show the user. Always truthful about what happened. */
   text: string;
   /** True only when a tool actually ran to completion. */
@@ -172,7 +172,7 @@ export interface HavocResponse {
     overlay?: 'time' | null;
   };
   /**
-   * The structured half of a two-part reply. The text above is what Havoc says
+   * The structured half of a two-part reply. The text above is what Victor says
    * out loud; this is what it puts on screen. They are never the same content -
    * reading a card aloud is not conversation.
    */
@@ -180,13 +180,13 @@ export interface HavocResponse {
 }
 
 /** A capability the orchestrator can route to. */
-export interface HavocTool {
+export interface VictorTool {
   name: string;
   description: string;
   /** Higher runs first. */
   priority: number;
   /** Can this tool handle the request? */
-  matches(request: HavocRequest): boolean;
+  matches(request: VictorRequest): boolean;
   /**
    * Why the tool cannot run right now, or null when it can. Checked before
    * execution so the user is told what is missing rather than seeing a failure.
@@ -198,7 +198,7 @@ export interface HavocTool {
    * really its own by doing async work: "open settings" and "open my Iron Man
    * project" are the same shape, and only a project lookup can separate them.
    */
-  execute(request: HavocRequest): Promise<HavocResponse | null>;
+  execute(request: VictorRequest): Promise<VictorResponse | null>;
 }
 
 export interface OrchestratorOptions {
@@ -207,7 +207,7 @@ export interface OrchestratorOptions {
   activity: ActivityManager;
   projects: ProjectManager;
   memory: MemoryManager;
-  /** Havoc's own notes. Absent in tests that do not exercise the Notepad. */
+  /** Victor's own notes. Absent in tests that do not exercise the Notepad. */
   notepad?: NotepadManager;
   /**
    * Timers, alarms and stopwatches. Absent means those requests say so
@@ -216,7 +216,7 @@ export interface OrchestratorOptions {
    */
   timekeeper?: TimeKeeper;
   /**
-   * Read, never written. It is here so Havoc can answer "what are you allowed
+   * Read, never written. It is here so Victor can answer "what are you allowed
    * to do" from the real record instead of letting a model guess at it.
    */
   permissions?: PermissionManager;
@@ -240,7 +240,7 @@ export interface OrchestratorOptions {
   calendar?: CalendarProvider;
 }
 
-export class HavocOrchestrator {
+export class VictorOrchestrator {
   readonly #settings: SettingsManager;
   readonly #conversations: ConversationStore;
   readonly #activity: ActivityManager;
@@ -273,7 +273,7 @@ export class HavocOrchestrator {
    * happened.
    */
   #listedMail: Array<{ id: string; from: string; subject: string }> = [];
-  readonly #tools: HavocTool[] = [];
+  readonly #tools: VictorTool[] = [];
 
   constructor(options: OrchestratorOptions) {
     this.#settings = options.settings;
@@ -296,8 +296,8 @@ export class HavocOrchestrator {
 
     // File search sits just below memory: "search my files for X" is explicit.
     this.registerTool(this.#fileSearchTool());
-    // Questions about Havoc itself are answered from Havoc's own registries,
-    // above everything else - a model asked how Havoc works will invent an
+    // Questions about Victor itself are answered from Victor's own registries,
+    // above everything else - a model asked how Victor works will invent an
     // answer, and the user has no way to check it.
     this.registerTool(this.#selfKnowledgeTool());
     // The understanding layer runs before every keyword matcher and declines
@@ -335,13 +335,13 @@ export class HavocOrchestrator {
     this.registerTool(this.#navigationTool());
   }
 
-  registerTool(tool: HavocTool): void {
+  registerTool(tool: VictorTool): void {
     this.#tools.push(tool);
     this.#tools.sort((a, b) => b.priority - a.priority);
     this.#logger.debug('Tool registered.', { name: tool.name });
   }
 
-  get tools(): readonly HavocTool[] {
+  get tools(): readonly VictorTool[] {
     return this.#tools;
   }
 
@@ -349,7 +349,7 @@ export class HavocOrchestrator {
    * Handle one instruction end to end, recording both sides in the
    * conversation so the transcript reflects what actually happened.
    */
-  async submit(request: HavocRequest): Promise<HavocResponse> {
+  async submit(request: VictorRequest): Promise<VictorResponse> {
     const text = request.text.trim();
     if (text === '') {
       return { text: '', handled: false, failure: 'EMPTY' };
@@ -364,7 +364,7 @@ export class HavocOrchestrator {
     const response = await this.#route({ ...request, text });
 
     await this.#conversations.appendMessage(request.conversationId, {
-      role: 'havoc',
+      role: 'victor',
       text: response.text,
       ...(response.failure !== undefined ? { failure: response.failure } : {}),
       ...(response.card !== undefined ? { card: response.card } : {}),
@@ -373,7 +373,7 @@ export class HavocOrchestrator {
     return response;
   }
 
-  async #route(request: HavocRequest): Promise<HavocResponse> {
+  async #route(request: VictorRequest): Promise<VictorResponse> {
     for (const tool of this.#tools) {
       if (!tool.matches(request)) continue;
 
@@ -393,12 +393,12 @@ export class HavocOrchestrator {
         if (response === null) continue;
         return response;
       } catch (error) {
-        const havoc = HavocError.from(
+        const victor = VictorError.from(
           error,
           regret('that request could not be completed'),
         );
         this.#logger.error('Tool execution failed.', { tool: tool.name, error });
-        return { text: havoc.userMessage, handled: false, failure: havoc.code };
+        return { text: victor.userMessage, handled: false, failure: victor.code };
       }
     }
 
@@ -418,7 +418,7 @@ export class HavocOrchestrator {
    * worst failure this file could have, and it would be indistinguishable from
    * a real one.
    */
-  async #converse(request: HavocRequest): Promise<HavocResponse> {
+  async #converse(request: VictorRequest): Promise<VictorResponse> {
     if (!this.#ai) return this.#unhandled();
 
     const requirement = classify(request.text);
@@ -436,10 +436,10 @@ export class HavocOrchestrator {
 
       const conversation = await this.#conversations.get(request.conversationId);
       const history = (conversation?.messages ?? [])
-        .filter((message) => message.role === 'user' || message.role === 'havoc')
+        .filter((message) => message.role === 'user' || message.role === 'victor')
         .slice(local ? -6 : -12)
         .map((message) => ({
-          role: message.role === 'havoc' ? ('assistant' as const) : ('user' as const),
+          role: message.role === 'victor' ? ('assistant' as const) : ('user' as const),
           content: message.text,
         }));
 
@@ -461,17 +461,17 @@ export class HavocOrchestrator {
        * enforced after the fact by `register.ts`, which repairs mechanically
        * rather than asking, and recitation is caught by `echo.ts`. What it
        * gains is a shorter prompt on the machine with the least to spare, and
-       * a message list containing nothing Havoc did not actually say.
+       * a message list containing nothing Victor did not actually say.
        */
       const demonstrations = local ? [] : exampleTurns();
 
       /**
-       * What Havoc has been asked to remember, in front of the model.
+       * What Victor has been asked to remember, in front of the model.
        *
        * This was missing entirely. The prompt said memories would be supplied
        * and the comment above said a local model got "a shorter memory", and
        * neither was true - the message list was the prompt and the history and
-       * nothing else. So even a name Havoc had correctly stored could not
+       * nothing else. So even a name Victor had correctly stored could not
        * reach the reply, and asking for it back got a guess or a refusal.
        *
        * Capped, and tightest on a local model, for the same reason the history
@@ -485,10 +485,10 @@ export class HavocOrchestrator {
        * It used to be everything, pasted in on every turn including a
        * greeting, and it produced this:
        *
-       *   User:  hello havoc
-       *   Havoc: 1937 Riddell RD
+       *   User:  hello victor
+       *   Victor: 1937 Riddell RD
        *
-       * The user asked Havoc to know private things about them, and Havoc
+       * The user asked Victor to know private things about them, and Victor
        * does. But knowing has to mean "can tell you when you ask", not "has it
        * loaded into a text generator where it can fall out at any moment".
        * `promptableMemories` holds back an address or a contact detail
@@ -540,11 +540,11 @@ export class HavocOrchestrator {
           })`
         : '';
 
-      // The persona prompt asks for Havoc's register; this is what checks it
+      // The persona prompt asks for Victor's register; this is what checks it
       // arrived. A small local model answers "Affirmative, sir" however plainly
       // the prompt forbids it, and `repair` removes that phrasing without ever
       // writing a sentence of its own - so what the model actually said still
-      // reaches the user, in Havoc's voice rather than a console's.
+      // reaches the user, in Victor's voice rather than a console's.
       const raw = result.text.trim();
 
       /**
@@ -571,7 +571,7 @@ export class HavocOrchestrator {
           reply: raw,
         });
         return {
-          text: HavocOrchestrator.#rejected(
+          text: VictorOrchestrator.#rejected(
             'That reply was the model repeating its own instructions, so I have not shown it',
             result.model,
           ),
@@ -581,21 +581,21 @@ export class HavocOrchestrator {
       }
 
       /**
-       * A reply that reports a state Havoc is not in.
+       * A reply that reports a state Victor is not in.
        *
        * Provable here rather than guessed at: if a tool had matched this
        * request the orchestrator would have run it and never reached a model,
        * so on this path there is no tool running and nothing outstanding for
        * the user to approve. A model claiming either is inventing a fact about
-       * Havoc itself, which is worse than inventing one about the world - the
+       * Victor itself, which is worse than inventing one about the world - the
        * user cannot check it, and it sends them round in circles chasing a
        * task that does not exist. Which is exactly what it did:
        *
-       *   Havoc: I'm still waiting for permission to proceed.
+       *   Victor: I'm still waiting for permission to proceed.
        *   User:  proceed doing what?
-       *   Havoc: I can't run a tool now.
+       *   Victor: I can't run a tool now.
        *   User:  Which tool
-       *   Havoc: I'm not sure.
+       *   Victor: I'm not sure.
        */
       /**
        * Something private, said to someone who did not ask.
@@ -617,7 +617,7 @@ export class HavocOrchestrator {
           model: result.model,
         });
         return {
-          text: HavocOrchestrator.#rejected(
+          text: VictorOrchestrator.#rejected(
             'That reply started reading your own details back at you unprompted, so I have not shown it',
             result.model,
           ),
@@ -628,14 +628,14 @@ export class HavocOrchestrator {
 
       const phantom = claimsPhantomState(raw);
       if (phantom.claimed) {
-        this.#logger.warn('A model reported a state Havoc is not in.', {
+        this.#logger.warn('A model reported a state Victor is not in.', {
           model: result.model,
           kind: phantom.kind,
           found: phantom.found,
           reply: raw,
         });
         return {
-          text: HavocOrchestrator.#rejected(
+          text: VictorOrchestrator.#rejected(
             "That reply claimed something was running or waiting on you, and nothing is, so I have not shown it",
             result.model,
           ),
@@ -670,14 +670,14 @@ export class HavocOrchestrator {
     }
   }
 
-  #unhandled(): HavocResponse {
+  #unhandled(): VictorResponse {
     const provider = this.#settings.get('languageProvider');
 
     if (provider === 'none') {
       return {
         text: unavailable(
           'no language provider is configured, so I am unable to answer that yet',
-          'You may select one in Settings under AI providers. In the meantime I can open any Havoc workspace you name.',
+          'You may select one in Settings under AI providers. In the meantime I can open any Victor workspace you name.',
         ),
         handled: false,
         failure: 'PROVIDER_NOT_CONFIGURED',
@@ -739,7 +739,7 @@ export class HavocOrchestrator {
     if (!built) {
       return {
         text: unavailable(
-          `${name} runs on ${infrastructure}, which Havoc can reach but has no provider for yet`,
+          `${name} runs on ${infrastructure}, which Victor can reach but has no provider for yet`,
           'Choose a different provider in Settings. I would rather say so than invent an answer.',
         ),
         handled: false,
@@ -761,10 +761,10 @@ export class HavocOrchestrator {
    * Searching indexed file contents (spec 12).
    *
    * Deliberately distinct from memory: this reads what is in the user's files,
-   * never what Havoc has been told to remember. Keyword search, no model, so it
+   * never what Victor has been told to remember. Keyword search, no model, so it
    * works offline and with no provider configured.
    */
-  #fileSearchTool(): HavocTool {
+  #fileSearchTool(): VictorTool {
     const phrases = [
       'search my files',
       'search files',
@@ -774,8 +774,8 @@ export class HavocOrchestrator {
       'search my documents',
       'look in my files',
       // 'search my notes' was here, and it was right when the only notes
-      // Havoc had were markdown files in a vault. It is wrong now: the
-      // Notepad is Havoc's own notes, in Havoc's own storage, and a search
+      // Victor had were markdown files in a vault. It is wrong now: the
+      // Notepad is Victor's own notes, in Victor's own storage, and a search
       // for them was being answered out of the file index - which reported
       // "no files are indexed yet" to someone who had just written three
       // notes. The Notepad tool owns that phrasing; see #notepadTool.
@@ -908,7 +908,7 @@ ${lines}${notice}`,
    * literal, no model involved.
    */
   /**
-   * Questions about Havoc, answered by Havoc.
+   * Questions about Victor, answered by Victor.
    *
    * A 1B model, asked how to grant file permission, replied "You can type 'I
    * want to give you permission to access my files' at any time." There is no
@@ -923,10 +923,10 @@ ${lines}${notice}`,
    * permission registry, the capability registry and the model router, all of
    * which know the truth.
    */
-  #selfKnowledgeTool(): HavocTool {
+  #selfKnowledgeTool(): VictorTool {
     return {
-      name: 'about-havoc',
-      description: 'Answer questions about what Havoc is, can do, and is allowed to do.',
+      name: 'about-victor',
+      description: 'Answer questions about what Victor is, can do, and is allowed to do.',
       // Above everything, including the understanding layer: "how do I give
       // you permission to access my files" names a capability and is not a
       // request to open it.
@@ -936,7 +936,7 @@ ${lines}${notice}`,
       execute: async (request) => {
         const question = selfQuestion(request.text);
         if (!question) {
-          return { text: observe('That was not about Havoc'), handled: false, failure: 'NOT_APPLICABLE' };
+          return { text: observe('That was not about Victor'), handled: false, failure: 'NOT_APPLICABLE' };
         }
 
         const permissions = this.#permissions?.list() ?? [];
@@ -976,7 +976,7 @@ ${lines}${notice}`,
    *     becoming the next one's context;
    *   - a question instead of a guess when the target is unclear.
    */
-  #understandingTool(notepad: NotepadManager): HavocTool {
+  #understandingTool(notepad: NotepadManager): VictorTool {
     return {
       name: 'understanding',
       description: 'Work out what was meant, and act on it.',
@@ -1005,7 +1005,7 @@ ${lines}${notice}`,
          */
         const clauses = segment(request.text);
         const replies: string[] = [];
-        let last: HavocResponse | null = null;
+        let last: VictorResponse | null = null;
 
         for (const clause of clauses) {
           const step = understandClause(clause, state);
@@ -1054,7 +1054,7 @@ ${lines}${notice}`,
    * leads with what happened to them, and only then names the model.
    *
    * The size note is the part that was missing entirely. A user spent twenty
-   * turns believing Havoc was broken when the real answer was that their
+   * turns believing Victor was broken when the real answer was that their
    * model was a tenth of the size needed to hold a conversation, and nothing
    * ever told them. It appears only here - when something has already visibly
    * gone wrong - rather than as a nag on every turn.
@@ -1088,7 +1088,7 @@ ${lines}${notice}`,
   static #contentOf(text: string): string {
     return text
       .trim()
-      .replace(/^(?:hey\s+|ok(?:ay)?\s+)?havoc[,:]?\s*/i, '')
+      .replace(/^(?:hey\s+|ok(?:ay)?\s+)?victor[,:]?\s*/i, '')
       .replace(/^(?:please|could you|can you|would you|i need to|i want to|i'?d like to)\s+/i, '')
       .replace(
         /^(?:write|note|jot|get|put|add|save|store|keep|make|take|create)\s+(?:a\s+note\s+(?:of\s+|that\s+|saying\s+)?|something\s+|anything\s+|this\s+|that\s+|it\s+)?(?:down\s*)?/i,
@@ -1121,8 +1121,8 @@ ${lines}${notice}`,
     step: Understanding,
     state: ConversationState,
     notepad: NotepadManager,
-    request: HavocRequest,
-  ): Promise<HavocResponse> {
+    request: VictorRequest,
+  ): Promise<VictorResponse> {
     if (step.outcome === 'clarify') {
       const question = step.question ?? 'Which one do you mean?';
       state.ask({
@@ -1131,7 +1131,7 @@ ${lines}${notice}`,
         asked: question,
         options: step.options ?? [],
       });
-      // A question is a completed turn, not a failure: Havoc did exactly what
+      // A question is a completed turn, not a failure: Victor did exactly what
       // the situation called for.
       return { text: enquire(question.replace(/\?+$/, '')), handled: true };
     }
@@ -1217,9 +1217,9 @@ ${lines}${notice}`,
    * ON NAVIGATION, which most of these verbs no longer do.
    *
    * Everything used to navigate to the Notepad. That killed the conversation:
-   * the composer lives on the home screen, so the moment Havoc opened the
+   * the composer lives on the home screen, so the moment Victor opened the
    * Notepad there was nowhere left to type, and "add the login issue" could
-   * never be said. It also contradicts the interface Havoc is supposed to be -
+   * never be said. It also contradicts the interface Victor is supposed to be -
    * information revealed when it is needed, not a screen thrown up for every
    * sentence.
    *
@@ -1246,8 +1246,8 @@ ${lines}${notice}`,
   #runTimeStep(
     match: Match,
     state: ConversationState,
-    request: HavocRequest,
-  ): HavocResponse {
+    request: VictorRequest,
+  ): VictorResponse {
     const kind = match.capability.id as 'timer' | 'alarm' | 'stopwatch';
     const keeper = this.#timekeeper;
 
@@ -1326,7 +1326,7 @@ ${lines}${notice}`,
          * The warning is said now or it is useless.
          *
          * There is no operating-system scheduling behind this: the alarm
-         * sounds only while Havoc is running. Someone setting one for the
+         * sounds only while Victor is running. Someone setting one for the
          * morning needs to know that before they close the app and go to
          * bed, not afterwards - and a missed one is reported as missed
          * rather than rung hours late as though it had worked.
@@ -1474,8 +1474,8 @@ ${lines}${notice}`,
     match: Match,
     state: ConversationState,
     notepad: NotepadManager,
-    request: HavocRequest,
-  ): Promise<HavocResponse> {
+    request: VictorRequest,
+  ): Promise<VictorResponse> {
     const done = (verb: string, succeeded: boolean, object?: FocusedObject) => {
       // What the conversation is about, so a later clause with no subject of
       // its own - "find the one about the website" - still lands here.
@@ -1580,7 +1580,7 @@ ${lines}${notice}`,
       }
 
       case 'create': {
-        const content = HavocOrchestrator.#contentOf(request.text) || match.target;
+        const content = VictorOrchestrator.#contentOf(request.text) || match.target;
         if (content === '') {
           return {
             text: enquire('What should I write down'),
@@ -1590,7 +1590,7 @@ ${lines}${notice}`,
         }
 
         try {
-          const title = HavocOrchestrator.#namedTitle(request.text);
+          const title = VictorOrchestrator.#namedTitle(request.text);
           const note = await notepad.save({
             content,
             ...(title !== null ? { title } : {}),
@@ -1619,7 +1619,7 @@ ${lines}${notice}`,
       case 'save': {
         /**
          * The note to add to: the one referred to, the one in focus, or the
-         * one named. Nothing is guessed - with none of those, Havoc asks,
+         * one named. Nothing is guessed - with none of those, Victor asks,
          * because appending to the wrong note is invisible until much later.
          */
         const resolved =
@@ -1637,7 +1637,7 @@ ${lines}${notice}`,
           return { text: enquire('Which note should I add that to'), handled: true };
         }
 
-        const addition = HavocOrchestrator.#contentOf(request.text);
+        const addition = VictorOrchestrator.#contentOf(request.text);
         if (addition === '') {
           return {
             text: observe(`"${resolved.label}" is the one. Say what to add`),
@@ -1726,7 +1726,7 @@ ${lines}${notice}`,
     }
   }
 
-  #memoryTool(): HavocTool {
+  #memoryTool(): VictorTool {
     const savePrefixes = [
       'remember that ',
       'remember this: ',
@@ -1760,10 +1760,10 @@ ${lines}${notice}`,
           // Explicitly marked facts, and corrections to them.
           truthStatement(request.text) !== null ||
           truthEdit(request.text) !== null ||
-          // Telling Havoc your name is asking Havoc to know your name, and
+          // Telling Victor your name is asking Victor to know your name, and
           // asking for it back is a recall. Neither used to reach here: the
-          // user said "my name is Michael" three times and Havoc discarded it
-          // three times, then answered "what is my name" with "I am Havoc."
+          // user said "my name is Michael" three times and Victor discarded it
+          // three times, then answered "what is my name" with "I am Victor."
           personalFact(request.text) !== null ||
           personalQuestion(request.text) !== null
         );
@@ -1798,7 +1798,7 @@ ${lines}${notice}`,
 
           if (edit.claim === '') {
             // Changing a stored fact to nothing in particular is worse than
-            // changing nothing, so Havoc asks rather than guessing.
+            // changing nothing, so Victor asks rather than guessing.
             return { text: enquire('What should it say instead'), handled: true };
           }
 
@@ -1865,7 +1865,7 @@ ${lines}${notice}`,
           return { text: observe(toSecondPerson(best.memory.content)), handled: true };
         }
 
-        /* --- the user telling Havoc something about themselves --- */
+        /* --- the user telling Victor something about themselves --- */
         const fact = personalFact(text);
         if (fact !== null && !savePrefixes.some((prefix) => lower.startsWith(prefix.trim()))) {
           if (!this.#memory.enabled) {
@@ -1881,7 +1881,7 @@ ${lines}${notice}`,
 
           try {
             // Replaces rather than accumulates. Someone who corrects their own
-            // name should not leave Havoc holding both.
+            // name should not leave Victor holding both.
             const existing = await this.#memory.search(fact.kind, { limit: 1 });
             const stale = existing[0];
             if (stale && stale.memory.tags?.includes(fact.kind) === true) {
@@ -1991,7 +1991,7 @@ ${lines}${notice}`,
             }
             const preview = all
               .slice(0, 5)
-              .map((record) => `- ${HavocOrchestrator.#readBack(record)}`)
+              .map((record) => `- ${VictorOrchestrator.#readBack(record)}`)
               .join('\n');
             const more = all.length > 5 ? `\n...and ${all.length - 5} more.` : '';
             return {
@@ -2035,8 +2035,8 @@ ${lines}`,
         try {
           const record = await this.#memory.save({ content });
           // Quoted on its own line: echoing the content inline would put the
-          // user's first person into Havoc's mouth ("I've noted that I take my
-          // coffee black" reads as Havoc taking coffee black).
+          // user's first person into Victor's mouth ("I've noted that I take my
+          // coffee black" reads as Victor taking coffee black).
           return {
             text: confirm("I've made a note of that") + `
 "${record.content}"`,
@@ -2045,8 +2045,8 @@ ${lines}`,
         } catch (error) {
           // Refusals (credentials, memory disabled) are the user's answer, not
           // an internal failure - surface the reason verbatim.
-          const havoc = HavocError.from(error, 'I could not store that.');
-          return { text: havoc.userMessage, handled: false, failure: havoc.code };
+          const victor = VictorError.from(error, 'I could not store that.');
+          return { text: victor.userMessage, handled: false, failure: victor.code };
         }
       },
     };
@@ -2059,7 +2059,7 @@ ${lines}`,
    * reliable knowledge of which weights are executing it - a 3B local model
    * asked this will happily say it is Opus or GPT-4, because that is what the
    * assistant transcripts it was trained on say. So the one question where a
-   * confident wrong answer does real harm is the one question Havoc never
+   * confident wrong answer does real harm is the one question Victor never
    * asks a model to answer.
    */
   #describeRunningModel(): string {
@@ -2090,13 +2090,13 @@ ${lines}`,
    * Reporting which model is actually answering, and switching between them.
    *
    * The reporting half used to read `settings.languageModel`, whose default
-   * was `claude-opus-5` from an early design in which Havoc called a cloud
+   * was `claude-opus-5` from an early design in which Victor called a cloud
    * API. So "what model are you" answered "Opus 5" while qwen2.5 on the
    * user's own machine wrote the sentence - and this tool sits at priority
    * 300, so it beat the conversation that would have known better.
    *
    * That is the worst instance of this codebase's one cardinal fault, not a
-   * cosmetic slip. Someone who has switched Havoc to local-only precisely so
+   * cosmetic slip. Someone who has switched Victor to local-only precisely so
    * nothing leaves the machine asks this question to check, and was told a
    * cloud model was answering. Being wrong in that direction destroys the
    * only thing the answer is for.
@@ -2105,7 +2105,7 @@ ${lines}`,
    * fits in this machine's memory, and what actually ran. A setting records a
    * wish; only the router has a fact.
    */
-  #modelTool(): HavocTool {
+  #modelTool(): VictorTool {
     const switchVerbs = ['switch to', 'use ', 'change to', 'set model', 'switch model'];
     const askPhrases = [
       'which model',
@@ -2180,7 +2180,7 @@ ${lines}`,
    * match when one is confident enough; an ambiguous or absent match says so
    * rather than opening the wrong project.
    */
-  #projectTool(): HavocTool {
+  #projectTool(): VictorTool {
     const verbs = ['open', 'show', 'bring up', 'load', 'go to', 'take me to', 'display', 'launch'];
     /** Below this the match is too weak to act on without confirmation. */
     const CONFIDENT = 0.6;
@@ -2191,7 +2191,7 @@ ${lines}`,
       priority: 200,
       matches: (request) => {
         // "Why is it open" is not a request to open anything. It contained
-        // "open", which was enough to send Havoc looking for a project called
+        // "open", which was enough to send Victor looking for a project called
         // "why" and answering "You have no projects as yet".
         if (isQuestion(request.text)) return false;
         const lower = request.text.toLowerCase();
@@ -2291,7 +2291,7 @@ ${lines}`,
    * of the knowledge index: how many files it has a record for, and how many
    * of those records actually produced text. A scanned PDF is indexed and
    * unsearchable at the same time, and collapsing those into one number would
-   * have Havoc tell a user to index a file that is already indexed.
+   * have Victor tell a user to index a file that is already indexed.
    */
   async #briefingInput(): Promise<BriefingInput> {
     const [summaries, documents, memoryCount] = await Promise.all([
@@ -2334,13 +2334,13 @@ ${lines}`,
   /**
    * "Brief me".
    *
-   * Reads only what Havoc itself holds. It deliberately does not reach for the
+   * Reads only what Victor itself holds. It deliberately does not reach for the
    * demo vault, which is invented fixtures - a briefing that mixed real
    * projects with fictional clients would be indistinguishable from one that
    * made them all up, and the entire value of a briefing is that you can act
    * on it without checking it first.
    */
-  #briefingTool(): HavocTool {
+  #briefingTool(): VictorTool {
     const phrases = [
       'brief me',
       'briefing',
@@ -2352,7 +2352,7 @@ ${lines}`,
 
     return {
       name: 'briefMe',
-      description: 'Summarise what Havoc holds, most-neglected first.',
+      description: 'Summarise what Victor holds, most-neglected first.',
       priority: 250,
       matches: (request) => {
         const lower = request.text.toLowerCase();
@@ -2367,7 +2367,7 @@ ${lines}`,
   }
 
   /** "Plan my day": the same state, as things that can actually be done. */
-  #planTool(): HavocTool {
+  #planTool(): VictorTool {
     const phrases = [
       'plan my day',
       'plan the day',
@@ -2380,7 +2380,7 @@ ${lines}`,
 
     return {
       name: 'planDay',
-      description: 'Turn what Havoc holds into an ordered, actionable list.',
+      description: 'Turn what Victor holds into an ordered, actionable list.',
       priority: 250,
       matches: (request) => {
         const lower = request.text.toLowerCase();
@@ -2395,12 +2395,12 @@ ${lines}`,
   }
 
   /**
-   * Indexing, so that the plan's "I can do this" is a promise Havoc can keep.
+   * Indexing, so that the plan's "I can do this" is a promise Victor can keep.
    *
-   * A plan line claiming Havoc can act, with no way to ask it to, is a lie
+   * A plan line claiming Victor can act, with no way to ask it to, is a lie
    * with a pleasant tone of voice.
    */
-  #indexTool(): HavocTool {
+  #indexTool(): VictorTool {
     const phrases = ['index my files', 'index my projects', 'index everything', 'index the files'];
 
     return {
@@ -2482,7 +2482,7 @@ ${lines}`,
    * Inbox screen does it. Conversation gets no privileged path to somebody's
    * mailbox.
    */
-  async #actOnMail(intent: MailIntent, gmail: GmailProvider): Promise<HavocResponse | null> {
+  async #actOnMail(intent: MailIntent, gmail: GmailProvider): Promise<VictorResponse | null> {
     if (intent.kind === 'unread') return null;
 
     const targets = this.#resolveMail(intent.which);
@@ -2555,7 +2555,7 @@ ${full.text.slice(0, 4000)}`);
     };
   }
 
-  #inboxTool(): HavocTool {
+  #inboxTool(): VictorTool {
     return {
       name: 'readInbox',
       description: 'Read, archive, star or bin mail, once Gmail is connected.',
@@ -2572,7 +2572,7 @@ ${full.text.slice(0, 4000)}`);
         const intent = mailIntent(request.text, this.#listedMail.length > 0);
         if (intent === null) return null;
         // The requirement card was the honest answer when no mail provider
-        // existed. One does now, so returning it unconditionally had Havoc
+        // existed. One does now, so returning it unconditionally had Victor
         // telling the user a capability was "not written" while the code to
         // do it sat one call away - a stale claim, which is the same fault as
         // an optimistic one and fails in the direction nobody checks.
@@ -2654,7 +2654,7 @@ ${lines}${more}`,
    * Returns null when this is not an email request after all, so the caller
    * falls through to the card it would otherwise have shown.
    */
-  async #draftEmail(text: string): Promise<HavocResponse | null> {
+  async #draftEmail(text: string): Promise<VictorResponse | null> {
     const parsed = emailIntent(text);
     if (parsed === null) return null;
 
@@ -2732,13 +2732,13 @@ ${lines}${more}`,
   /**
    * "Email Marlow", "text her", "call the supplier".
    *
-   * Havoc is permitted to do all three now and can do none of them, so the
+   * Victor is permitted to do all three now and can do none of them, so the
    * reply says what it would take and what it would cost. The cost half is the
    * point: a message can be genuinely free and a telephone call cannot, and
    * someone deciding what to set up needs that difference stated rather than
    * discovered on a bill.
    */
-  #sendingTool(): HavocTool {
+  #sendingTool(): VictorTool {
     /**
      * Anchored at the start, on whole words.
      *
@@ -2747,7 +2747,7 @@ ${lines}${more}`,
      * that began with "bring". The verb has to be the first thing asked for,
      * after any politeness.
      */
-    const LEAD_IN = /^(?:can you |could you |would you |please |havoc,? )+/;
+    const LEAD_IN = /^(?:can you |could you |would you |please |victor,? )+/;
 
     const patterns: ReadonlyArray<{ kind: OutboundKind; pattern: RegExp }> = [
       { kind: 'call', pattern: /^(?:call|ring|phone)\b/ },
@@ -2803,10 +2803,10 @@ ${lines}${more}`,
    * Reading goes straight to the provider - it changes nothing and needs no
    * confirmation. Creating goes through `calendar.create`, so it inherits the
    * write permission and the always-confirm rule rather than re-deciding
-   * them here; an event lands at a specific time in a place Havoc does not
+   * them here; an event lands at a specific time in a place Victor does not
    * control, and the confirmation is where a misread day gets caught.
    */
-  #calendarTool(): HavocTool {
+  #calendarTool(): VictorTool {
     return {
       name: 'calendar',
       description: 'Read what is on the calendar, and add an event once confirmed.',
@@ -2907,7 +2907,7 @@ ${lines}${more}`,
    * the difference between agreeing to this document and agreeing to the idea
    * of a document.
    */
-  #docsTool(): HavocTool {
+  #docsTool(): VictorTool {
     return {
       name: 'googleDocs',
       description: 'Draft and format a document in Google Docs.',
@@ -2993,7 +2993,7 @@ ${lines}${more}`,
   /**
    * Requests to make an image, answered honestly.
    *
-   * Havoc cannot generate images. Mistral has no image model and nothing else
+   * Victor cannot generate images. Mistral has no image model and nothing else
    * is configured, so this tool produces no picture and does not pretend to.
    *
    * It exists because the alternative is worse than a refusal. Without it the
@@ -3007,7 +3007,7 @@ ${lines}${more}`,
    * alike and a request to create must not be served a stock photograph of
    * something similar.
    */
-  #imageGenerationTool(): HavocTool {
+  #imageGenerationTool(): VictorTool {
     return {
       name: 'imageGeneration',
       description: 'Says what making an image would require. Generates nothing.',
@@ -3062,7 +3062,7 @@ ${lines}${more}`,
 
         return {
           // Said plainly, and said first. The card is for reading; this is
-          // what Havoc actually says, and it must not sound like a maybe.
+          // what Victor actually says, and it must not sound like a maybe.
           text: regret(
             editing
               ? 'I cannot edit images - no image provider is configured, so there is nothing here that could'
@@ -3076,7 +3076,7 @@ ${lines}${more}`,
     };
   }
 
-  #imageTool(): HavocTool {
+  #imageTool(): VictorTool {
     return {
       name: 'imageSearch',
       description: 'Search the web for pictures.',
@@ -3089,7 +3089,7 @@ ${lines}${more}`,
 
         if (intent.referencesSelection && intent.query === '') {
           // "Find images of this" needs a this. Reverse image search would be
-          // a different provider Havoc does not have, and guessing a query
+          // a different provider Victor does not have, and guessing a query
           // from the conversation would search for something nobody asked for.
           return {
             text: unavailable(
@@ -3144,19 +3144,19 @@ ${lines}${more}`,
    *
    * The matcher does the important work, in `slangRequest`: almost every
    * sentence containing the word is about slang rather than a request for it,
-   * so the rule is that a request must name the act. Havoc never volunteers
+   * so the rule is that a request must name the act. Victor never volunteers
    * slang, and nothing else in the orchestrator produces it.
    *
    * Two things are refused rather than guessed:
    *
    * - **"Say that in slang" with nothing said yet.** The subject is whatever
-   *   Havoc last replied, and if there is no such reply the honest answer is
+   *   Victor last replied, and if there is no such reply the honest answer is
    *   to ask, not to translate the request itself.
    * - **No model.** Slang is a rewrite, which needs one. Inventing a rewrite
    *   from a table of substitutions would be a worse answer wearing the same
    *   clothes.
    */
-  #slangTool(): HavocTool {
+  #slangTool(): VictorTool {
     return {
       name: 'slang',
       description: 'Rewrite something in slang, when asked to.',
@@ -3170,11 +3170,11 @@ ${lines}${more}`,
         let subject = asked.subject;
 
         if (subject === null) {
-          // Points at something already said: Havoc's own last reply.
+          // Points at something already said: Victor's own last reply.
           const conversation = await this.#conversations.get(request.conversationId);
           const previous = [...(conversation?.messages ?? [])]
             .reverse()
-            .find((message) => message.role === 'havoc' && message.text.trim() !== '');
+            .find((message) => message.role === 'victor' && message.text.trim() !== '');
 
           if (!previous) {
             return {
@@ -3219,7 +3219,7 @@ ${lines}${more}`,
           };
         }
 
-        // Deliberately not run through `repair`. That enforces Havoc's own
+        // Deliberately not run through `repair`. That enforces Victor's own
         // register, which is the opposite of what was asked for here - it
         // would put the slang back into plain English.
         return { text: rewritten, handled: true };
@@ -3228,7 +3228,7 @@ ${lines}${more}`,
   }
 
   /** "Look this up": the same shape, the same wall, with the query echoed back. */
-  #researchTool(): HavocTool {
+  #researchTool(): VictorTool {
     const prefixes = [
       'research ',
       'look up ',
@@ -3274,12 +3274,12 @@ ${lines}${more}`,
    * Search, then answer from what was found and from nothing else.
    *
    * The order matters and so does the failure handling. If the search finds
-   * nothing, Havoc says so - it does not fall through to answering from the
+   * nothing, Victor says so - it does not fall through to answering from the
    * model's own memory, because an answer that arrives after "searching the
    * web" carries the authority of a search whether or not one succeeded. That
    * is the specific dishonesty this method is arranged to prevent.
    */
-  async #searchAndAnswer(query: string): Promise<HavocResponse> {
+  async #searchAndAnswer(query: string): Promise<VictorResponse> {
     const research = this.#research as WebResearch;
 
     const finding = await this.#activity.track(
@@ -3335,12 +3335,12 @@ ${lines}${more}`,
    * alias and tells the UI to switch. No model is involved, so it works offline
    * and with no provider configured.
    */
-  #navigationTool(): HavocTool {
+  #navigationTool(): VictorTool {
     const verbs = ['open', 'show', 'go to', 'take me to', 'bring up', 'switch to', 'launch'];
 
     return {
       name: 'navigate',
-      description: 'Open a Havoc workspace by name.',
+      description: 'Open a Victor workspace by name.',
       priority: 100,
       matches: (request) => {
         const lower = request.text.toLowerCase();

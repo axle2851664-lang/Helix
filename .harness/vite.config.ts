@@ -7,6 +7,6 @@ export default defineConfig({
   root: here,
   plugins: [react()],
   resolve: {
-    alias: [{ find: /^.*HavocProvider\.js$/, replacement: `${here}/stubProvider.tsx` }],
+    alias: [{ find: /^.*VictorProvider\.js$/, replacement: `${here}/stubProvider.tsx` }],
   },
 });

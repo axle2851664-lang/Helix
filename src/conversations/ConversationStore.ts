@@ -1,5 +1,5 @@
 import type { EventBus } from '../core/EventBus.js';
-import { HavocError } from '../core/HavocError.js';
+import { VictorError } from '../core/VictorError.js';
 import type { Logger } from '../core/Logger.js';
 import type { SettingsManager } from '../settings/SettingsManager.js';
 import type { KeyValueStore } from '../storage/KeyValueStore.js';
@@ -17,7 +17,10 @@ import type { ToolCard } from '../tools/cards.js';
  * never promoted into anything permanent without an explicit user action.
  */
 
-export type MessageRole = 'user' | 'havoc' | 'system';
+export type MessageRole = 'user' | 'victor' | 'system';
+
+/** What the assistant's own messages were called before each rename. */
+const LEGACY_ROLES: readonly string[] = ['havoc', 'helix'];
 
 export interface ConversationMessage {
   id: string;
@@ -25,7 +28,7 @@ export interface ConversationMessage {
   text: string;
   createdAt: number;
   /**
-   * Set when Havoc could not do what was asked. Kept so the transcript records
+   * Set when Victor could not do what was asked. Kept so the transcript records
    * the failure rather than showing an answer that never happened.
    */
   failure?: string;
@@ -146,7 +149,7 @@ export class ConversationStore {
   ): Promise<ConversationMessage> {
     const conversation = await this.get(conversationId);
     if (!conversation) {
-      throw new HavocError('NOT_FOUND', 'That conversation no longer exists.', {
+      throw new VictorError('NOT_FOUND', 'That conversation no longer exists.', {
         technical: `appendMessage: unknown conversation ${conversationId}`,
       });
     }
@@ -242,13 +245,13 @@ export class ConversationStore {
 }
 
 /**
- * Messages stored before the rename said `role: 'helix'`.
+ * Messages stored before a rename said `role: 'helix'` or `role: 'havoc'`.
  *
  * Normalised here, at the one place conversations are read, because the role
  * is compared by value all over the orchestrator - which decides what the
- * model is shown, and what counts as the last thing Havoc said. Renaming the
+ * model is shown, and what counts as the last thing Victor said. Renaming the
  * union and nothing else silently dropped every message of an existing
- * conversation out of the context sent to the model: Havoc would have been
+ * conversation out of the context sent to the model: Victor would have been
  * answering with no memory of anything it had ever said, which is far worse
  * than an error, because it looks like forgetfulness rather than a bug.
  *
@@ -258,15 +261,22 @@ export class ConversationStore {
  * back the next time a message is appended.
  */
 function migrateRoles(conversation: Conversation): Conversation {
-  const stale = conversation.messages.some(
-    (message) => (message.role as string) === 'helix',
+  /**
+   * Both previous names. There have been two renames, so a conversation can
+   * carry either - and one from the last rename carries 'havoc', which is the
+   * generation a reader written for 'helix' alone would walk straight past.
+   */
+  const stale = conversation.messages.some((message) =>
+    LEGACY_ROLES.includes(message.role as string),
   );
   if (!stale) return conversation;
 
   return {
     ...conversation,
     messages: conversation.messages.map((message) =>
-      (message.role as string) === 'helix' ? { ...message, role: 'havoc' as const } : message,
+      LEGACY_ROLES.includes(message.role as string)
+        ? { ...message, role: 'victor' as const }
+        : message,
     ),
   };
 }

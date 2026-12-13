@@ -1,4 +1,4 @@
-//! Taking Havoc with you on a removable disk.
+//! Taking Victor with you on a removable disk.
 //!
 //! The one thing this module refuses to do is decide what goes. It lists the
 //! disks that are actually removable, copies exactly what it is handed, and
@@ -9,11 +9,11 @@
 //! Three refusals are enforced here rather than trusted from the caller:
 //!
 //!   - **Only a removable disk.** A copy aimed at `C:\` is a mistake with no
-//!     good outcome: it would write a second Havoc over the user's real one.
+//!     good outcome: it would write a second Victor over the user's real one.
 //!     The destination is checked against the list of removable mounts rather
 //!     than against a pattern in the path.
-//!   - **Only inside a folder Havoc owns.** Everything is written under a
-//!     single `Havoc` directory on the disk, so nothing outside it is touched
+//!   - **Only inside a folder Victor owns.** Everything is written under a
+//!     single `Victor` directory on the disk, so nothing outside it is touched
 //!     and removing the copy is deleting one folder.
 //!   - **No credential, ever.** This module has no access to the token file
 //!     and no parameter that could name it. That is not a rule it checks; it
@@ -33,28 +33,30 @@ pub struct RemovableDrive {
     pub mount_point: String,
     pub free_bytes: u64,
     pub total_bytes: u64,
-    /// True when Havoc appears to already be on this disk.
-    pub has_havoc: bool,
+    /// True when Victor appears to already be on this disk.
+    pub has_victor: bool,
 }
 
-/// The folder Havoc writes into. One name, in one place, used by every path
+/// The folder Victor writes into. One name, in one place, used by every path
 /// this module builds - so "where did it put things" has a single answer.
-pub const FOLDER: &str = "Havoc";
+pub const FOLDER: &str = "Victor";
 
-/// The folder written before the rename, still recognised on a drive.
+/// The folders written before each rename, newest first.
 ///
-/// Read, never written. A stick the user has already copied to carries the old
-/// name, and renaming the constant alone would have made Havoc report that
-/// drive as empty with every file still sitting on it. `layout` prefers
-/// whichever folder is actually there, so an old stick keeps working and a new
-/// one is branded correctly.
-pub const LEGACY_FOLDER: &str = "Helix";
+/// Read, never written. A stick the user has already copied to carries
+/// whichever name was current then, and renaming the constant alone would have
+/// made Victor report that drive as empty with every file still sitting on it.
+/// `layout` prefers whichever folder is actually there.
+///
+/// Two, because there have been two renames, and newest first so a stick that
+/// carries both is read from the newer one.
+pub const LEGACY_FOLDERS: &[&str] = &["Havoc", "Helix"];
 
 /// The data file's name, and the one it had before the rename.
 ///
 /// Same rule: either is read, only the first is written.
-pub const DATA_FILE: &str = "data.havoc.json";
-pub const LEGACY_DATA_FILE: &str = "data.helix.json";
+pub const DATA_FILE: &str = "data.victor.json";
+pub const LEGACY_DATA_FILES: &[&str] = &["data.havoc.json", "data.helix.json"];
 
 /// Where each piece goes on the disk.
 ///
@@ -67,20 +69,28 @@ pub fn layout(mount: &Path) -> (PathBuf, PathBuf, PathBuf) {
     // rename is still found. A disk with neither gets the new name, because
     // nothing is there to disagree with.
     let renamed = mount.join(FOLDER);
-    let root = if !renamed.exists() && mount.join(LEGACY_FOLDER).exists() {
-        mount.join(LEGACY_FOLDER)
-    } else {
+    let root = if renamed.exists() {
         renamed
+    } else {
+        LEGACY_FOLDERS
+            .iter()
+            .map(|name| mount.join(name))
+            .find(|path| path.exists())
+            .unwrap_or(renamed)
     };
 
     // And the same for the file inside it: an old folder holds an old file
     // name, and writing a second file beside it would leave two copies with
     // only one of them current.
     let renamed_data = root.join(DATA_FILE);
-    let data = if !renamed_data.exists() && root.join(LEGACY_DATA_FILE).exists() {
-        root.join(LEGACY_DATA_FILE)
-    } else {
+    let data = if renamed_data.exists() {
         renamed_data
+    } else {
+        LEGACY_DATA_FILES
+            .iter()
+            .map(|name| root.join(name))
+            .find(|path| path.is_file())
+            .unwrap_or(renamed_data)
     };
 
     let manifest = root.join("what-is-here.txt");
@@ -113,7 +123,7 @@ pub fn portable_drives() -> Vec<RemovableDrive> {
                 mount_point: mount.to_string_lossy().to_string(),
                 free_bytes: disk.available_space(),
                 total_bytes: disk.total_space(),
-                has_havoc: root.exists(),
+                has_victor: root.exists(),
             }
         })
         .collect()
@@ -123,7 +133,7 @@ pub fn portable_drives() -> Vec<RemovableDrive> {
 ///
 /// Compared against the live list rather than sniffed from the path. A path
 /// test would be a guess about drive letters, and a wrong guess here writes
-/// Havoc somewhere it was never meant to go.
+/// Victor somewhere it was never meant to go.
 fn is_removable(mount: &str) -> bool {
     portable_drives()
         .iter()
@@ -192,7 +202,7 @@ pub fn portable_write(
 ) -> Result<PortableResult, String> {
     if !is_removable(&mount_point) {
         return Err(format!(
-            "{mount_point} is not a removable disk. Havoc only writes a portable copy to a disk \
+            "{mount_point} is not a removable disk. Victor only writes a portable copy to a disk \
              you can take with you, so a copy can never be written over your real installation."
         ));
     }
@@ -270,19 +280,19 @@ mod tests {
     /// A stick written before the rename.
     ///
     /// The folder and the file both carry the old name on a drive the user has
-    /// already copied to. Renaming the constants alone would have made Havoc
+    /// already copied to. Renaming the constants alone would have made Victor
     /// report that drive as empty with every file still on it, so `layout`
     /// prefers whatever is actually there.
     #[test]
     fn an_old_stick_is_still_found() {
-        let base = std::env::temp_dir().join(format!("havoc-old-{}", std::process::id()));
-        let old = base.join(LEGACY_FOLDER);
+        let base = std::env::temp_dir().join(format!("victor-old-{}", std::process::id()));
+        let old = base.join(LEGACY_FOLDERS[1]);
         std::fs::create_dir_all(&old).unwrap();
-        std::fs::write(old.join(LEGACY_DATA_FILE), b"{}").unwrap();
+        std::fs::write(old.join(LEGACY_DATA_FILES[1]), b"{}").unwrap();
 
         let (root, data, _) = layout(&base);
         assert_eq!(root, old, "the old folder is used when it is the one present");
-        assert_eq!(data.file_name().unwrap(), LEGACY_DATA_FILE);
+        assert_eq!(data.file_name().unwrap(), LEGACY_DATA_FILES[1]);
 
         std::fs::remove_dir_all(&base).ok();
     }
@@ -291,8 +301,8 @@ mod tests {
     /// even when both happen to exist.
     #[test]
     fn the_new_folder_wins_when_both_are_present() {
-        let base = std::env::temp_dir().join(format!("havoc-both-{}", std::process::id()));
-        std::fs::create_dir_all(base.join(LEGACY_FOLDER)).unwrap();
+        let base = std::env::temp_dir().join(format!("victor-both-{}", std::process::id()));
+        std::fs::create_dir_all(base.join(LEGACY_FOLDERS[1])).unwrap();
         std::fs::create_dir_all(base.join(FOLDER)).unwrap();
 
         let (root, data, _) = layout(&base);
@@ -305,7 +315,7 @@ mod tests {
     /// A clean drive gets the new names, because nothing is there to disagree.
     #[test]
     fn a_clean_drive_gets_the_new_names() {
-        let base = std::env::temp_dir().join(format!("havoc-clean-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("victor-clean-{}", std::process::id()));
         std::fs::create_dir_all(&base).unwrap();
 
         let (root, data, _) = layout(&base);

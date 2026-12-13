@@ -1,5 +1,5 @@
 import { EventBus } from './EventBus.js';
-import { HavocError } from './HavocError.js';
+import { VictorError } from './VictorError.js';
 import { ConsoleSink, Logger, MemorySink, type LogLevel } from './Logger.js';
 import { IndexedDbStore } from '../storage/IndexedDbStore.js';
 import { MemoryKeyValueStore, type KeyValueStore } from '../storage/KeyValueStore.js';
@@ -27,7 +27,7 @@ import {
 } from '../platform/TauriPlatform.js';
 import type { PlatformAdapter } from '../platform/PlatformAdapter.js';
 import { ActivityManager } from './ActivityManager.js';
-import { HavocOrchestrator } from './HavocOrchestrator.js';
+import { VictorOrchestrator } from './VictorOrchestrator.js';
 import { ConversationStore } from '../conversations/ConversationStore.js';
 import { ProjectManager } from '../projects/ProjectManager.js';
 import { MemoryManager } from '../memory/MemoryManager.js';
@@ -79,15 +79,15 @@ import { BrowserSpeechSynthesis } from '../voice/BrowserSpeechSynthesis.js';
 import { CameraManager } from '../camera/CameraManager.js';
 
 /**
- * The Havoc service container (spec 19).
+ * The Victor service container (spec 19).
  *
  * The kernel owns construction order and lifetime for the long-lived managers
  * and hands them to consumers by interface. It is deliberately *not* an
- * orchestrator: it does not interpret user input or decide what Havoc should
- * do. That is HavocCore's job, and keeping the two apart is what stops the
+ * orchestrator: it does not interpret user input or decide what Victor should
+ * do. That is VictorCore's job, and keeping the two apart is what stops the
  * kernel becoming the god object the specification warns against.
  *
- * Startup degrades rather than fails. If durable storage is unavailable, Havoc
+ * Startup degrades rather than fails. If durable storage is unavailable, Victor
  * still starts on an in-memory store and reports that nothing will be saved -
  * an assistant that refuses to open because IndexedDB is blocked is worse than
  * one that opens and says so.
@@ -116,7 +116,7 @@ export interface KernelServices {
   readonly images: ImageSearch;
   /** The most recent image search, shared between the panel and the stage. */
   readonly imageResults: ImageResultsStore;
-  /** Everything Havoc can do to its own application (spec 5). */
+  /** Everything Victor can do to its own application (spec 5). */
   readonly actions: ActionRegistry;
   /** The one path from an intended action to a performed one (spec 5). */
   readonly runner: ActionRunner;
@@ -124,7 +124,7 @@ export interface KernelServices {
   readonly conversations: ConversationStore;
   readonly projects: ProjectManager;
   readonly memory: MemoryManager;
-  /** Havoc's own notes (Notepad). */
+  /** Victor's own notes (Notepad). */
   readonly notepad: NotepadManager;
   readonly timekeeper: TimeKeeper;
   readonly knowledge: KnowledgeIndex;
@@ -134,7 +134,7 @@ export interface KernelServices {
   readonly outbound: OutboundManager;
   readonly voice: VoiceManager;
   readonly camera: CameraManager;
-  readonly orchestrator: HavocOrchestrator;
+  readonly orchestrator: VictorOrchestrator;
   /** The Google bridge, or null in a browser where no token can be held. */
   readonly google: TauriGoogleTransport | null;
   /** The mailbox. Present always; it reports for itself whether it can act. */
@@ -164,7 +164,7 @@ export interface KernelOptions {
 
 export type KernelStatus = 'idle' | 'starting' | 'ready' | 'failed';
 
-export class HavocKernel {
+export class VictorKernel {
   #services: KernelServices | null = null;
   #status: KernelStatus = 'idle';
   #starting: Promise<KernelServices> | null = null;
@@ -187,7 +187,7 @@ export class HavocKernel {
   /** Services, once started. Throws if accessed before `start()` resolves. */
   get services(): KernelServices {
     if (!this.#services) {
-      throw new HavocError('INTERNAL', 'Havoc is still starting up.', {
+      throw new VictorError('INTERNAL', 'Victor is still starting up.', {
         technical: 'KernelServices accessed before start() completed.',
       });
     }
@@ -219,7 +219,7 @@ export class HavocKernel {
     const bus = new EventBus();
     const logBuffer = new MemorySink(500);
     const sinks = this.#options.consoleLogging ? [logBuffer, new ConsoleSink()] : [logBuffer];
-    const logger = new Logger('havoc', {
+    const logger = new Logger('victor', {
       level: this.#options.logLevel ?? 'INFO',
       sinks,
     });
@@ -239,9 +239,9 @@ export class HavocKernel {
     // arithmetic honest and testable without implying a real filesystem. In
     // the shell there is a real one, and only the shell knows it - this branch
     // used to be left empty, which PathManager rejects, so reaching it at all
-    // stopped Havoc before it started.
+    // stopped Victor before it started.
     const root =
-      this.#options.root ?? (inShell ? ((await shellInstallRoot()) ?? '') : '/havoc');
+      this.#options.root ?? (inShell ? ((await shellInstallRoot()) ?? '') : '/victor');
     const paths = new PathManager({ root, portable: true });
 
     const platform =
@@ -260,7 +260,7 @@ export class HavocKernel {
     });
 
     if (!settings.persistent) {
-      this.#warnings.push('Settings could not be saved. Changes will be lost when Havoc closes.');
+      this.#warnings.push('Settings could not be saved. Changes will be lost when Victor closes.');
       bus.emit('SETTINGS_PERSISTENCE_LOST', { reason: 'Settings store unavailable at startup.' });
     }
 
@@ -272,12 +272,12 @@ export class HavocKernel {
     await permissions.load();
     if (!permissions.persistent) {
       this.#warnings.push(
-        'Permission choices could not be saved. Havoc will ask again when it next starts.',
+        'Permission choices could not be saved. Victor will ask again when it next starts.',
       );
     }
 
     busLogger.debug('Event bus ready.');
-    logger.info('Havoc kernel started.', {
+    logger.info('Victor kernel started.', {
       host: platform.kind,
       portable: paths.isPortable,
       durableStorage: (store as { durable?: boolean }).durable ?? false,
@@ -292,13 +292,13 @@ export class HavocKernel {
      * Timers, alarms and stopwatches, kept against the system clock.
      *
      * Loaded below rather than here, because `load` brings back what was
-     * running before and can discover that a timer rang while Havoc was
+     * running before and can discover that a timer rang while Victor was
      * closed - which is something to report, not something to do during
      * construction.
      */
     const timekeeper = new TimeKeeper({ store });
     /**
-     * Read back what was running before Havoc was closed.
+     * Read back what was running before Victor was closed.
      *
      * Not fire-and-forget: a timer restored half a second after the first
      * paint shows up as a clock that was empty and then was not. Awaited
@@ -324,7 +324,7 @@ export class HavocKernel {
     projects.setBudget(storage);
 
     // A snapshot costs real storage, so it goes through the same ceiling as
-    // an imported file rather than being exempt for being Havoc's own.
+    // an imported file rather than being exempt for being Victor's own.
     const backup = new BackupManager({ store, settings, logger, budget: storage });
     storage.setBackups(backup);
 
@@ -483,7 +483,7 @@ export class HavocKernel {
      * answer than a research tool that is silently absent.
      *
      * Wikipedia and DuckDuckGo need no key and work the moment the shell runs.
-     * Brave needs a free one and says so; without it Havoc can look things up
+     * Brave needs a free one and says so; without it Victor can look things up
      * but cannot see this morning's news, and that difference is stated rather
      * than left for the user to infer from thin results.
      */
@@ -569,7 +569,7 @@ export class HavocKernel {
     });
     const imageResults = new ImageResultsStore();
 
-    // Registered here rather than at each screen, so that what Havoc can do is
+    // Registered here rather than at each screen, so that what Victor can do is
     // one list rather than whatever happens to be reachable from the UI. The
     // runner reads quick actions on every run, so turning it off takes effect
     // at once.
@@ -593,7 +593,7 @@ export class HavocKernel {
       quickActions: () => settings.get('quickActions'),
     });
 
-    const orchestrator = new HavocOrchestrator({
+    const orchestrator = new VictorOrchestrator({
       research,
       settings,
       conversations,
@@ -630,9 +630,9 @@ export class HavocKernel {
      * the router simply has no local model and says so.
      *
      * It repeats, which the one-shot version did not, and that was a real
-     * hole rather than a refinement. Havoc now refuses cloud inference by
-     * default, so a machine where Ollama starts a moment after Havoc - or is
-     * started *because* Havoc just said it was missing - stayed dead until
+     * hole rather than a refinement. Victor now refuses cloud inference by
+     * default, so a machine where Ollama starts a moment after Victor - or is
+     * started *because* Victor just said it was missing - stayed dead until
      * the app was restarted. The obvious next action, "start Ollama and try
      * again", did not work, and nothing on screen said why.
      *
@@ -777,14 +777,14 @@ export class HavocKernel {
       (timer as unknown as { unref?: () => void }).unref?.();
       // A timer that outlives the kernel would go on probing after shutdown
       // and keep a reference to a bus nobody is listening to.
-      bus.on('havoc:shutdown', () => clearInterval(timer));
+      bus.on('victor:shutdown', () => clearInterval(timer));
     })();
 
     /**
      * The phone relay.
      *
      * Only in the shell, and only when switched on. Both halves matter: a
-     * browser cannot hold the token, and a mailbox that makes Havoc act is not
+     * browser cannot hold the token, and a mailbox that makes Victor act is not
      * something to have running because a default said so.
      *
      * The watcher reads its configuration through a function rather than a
@@ -886,7 +886,7 @@ export class HavocKernel {
             // that failed to start, and the fix is different too.
             if (status.addresses.length === 0) {
               this.#warnings.push(
-                'Havoc is listening for your phone, but Tailscale does not appear to be running, so nothing can reach it yet.',
+                'Victor is listening for your phone, but Tailscale does not appear to be running, so nothing can reach it yet.',
               );
             }
           } catch (error) {
@@ -905,7 +905,7 @@ export class HavocKernel {
     });
 
     /**
-     * Watch free disk space, and clear Havoc's own rebuildable caches when it
+     * Watch free disk space, and clear Victor's own rebuildable caches when it
      * runs low.
      *
      * Polled rather than event-driven because no host offers an event for it.
@@ -961,7 +961,7 @@ export class HavocKernel {
       });
     });
 
-    bus.emit('havoc:ready', { startedAt: Date.now() });
+    bus.emit('victor:ready', { startedAt: Date.now() });
 
     return {
       bus,
@@ -1007,7 +1007,7 @@ export class HavocKernel {
 
     if (!IndexedDbStore.isSupported()) {
       this.#warnings.push(
-        'This browser has storage disabled, so Havoc cannot save settings or projects.',
+        'This browser has storage disabled, so Victor cannot save settings or projects.',
       );
       logger.warn('IndexedDB unavailable; using a non-durable in-memory store.');
       return new MemoryKeyValueStore();
@@ -1021,7 +1021,7 @@ export class HavocKernel {
       return candidate;
     } catch (error) {
       this.#warnings.push(
-        'Havoc could not open its local database, so settings and projects will not be saved.',
+        'Victor could not open its local database, so settings and projects will not be saved.',
       );
       logger.error('IndexedDB probe failed; falling back to in-memory storage.', error);
       await candidate.close().catch(() => {});
@@ -1035,7 +1035,7 @@ export class HavocKernel {
     const { bus, settings, permissions, store, logger, activity, voice, camera } =
       this.#services;
 
-    bus.emit('havoc:shutdown', { reason });
+    bus.emit('victor:shutdown', { reason });
     try {
       voice.shutdown();
       camera.shutdown();

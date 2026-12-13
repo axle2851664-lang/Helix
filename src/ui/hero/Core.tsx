@@ -10,7 +10,7 @@ import { useEffect, useRef } from 'react';
  * every one of them is on a circular orbit and it is only the spread of radii,
  * inclinations and speeds that makes it look like turbulence.
  *
- * ON THE COLOUR. The rest of Havoc is monochrome, deliberately: the status
+ * ON THE COLOUR. The rest of Victor is monochrome, deliberately: the status
  * dots were turned to brightness so that no hue anywhere carries meaning on
  * its own. The core is now the single exception and the only coloured thing on
  * the screen, which is what makes it the focal point rather than merely the
@@ -39,7 +39,7 @@ import { useEffect, useRef } from 'react';
  * MEANWHILE THE SPHERE STILL REPORTS. Every point on the surface belongs to
  * one capability band, bright when that subsystem genuinely works and nearly
  * dark when it does not, exactly as it did when there was a ring of arcs
- * around it. A dim core inside a bright field still means Havoc can do little.
+ * around it. A dim core inside a bright field still means Victor can do little.
  *
  * ON COST. This machine has no usable GPU, so: the frame rate is capped at 24,
  * every orbit is precomputed into an orthonormal basis so a position is six
@@ -50,7 +50,7 @@ import { useEffect, useRef } from 'react';
  * brightness near the core for free rather than being shaded to.
  */
 
-/** What Havoc is doing, which is the only state the field encodes. */
+/** What Victor is doing, which is the only state the field encodes. */
 export type CoreState =
   | 'idle'
   | 'listening'
@@ -95,7 +95,7 @@ const TURN_MS = 48_000;
  * Small, and smaller than it was, because the canvas is now mostly field: the
  * particles reach out to 2.3 times this and have to fit, and the swell has to
  * have somewhere to go. An earlier version rested at 0.37 with nothing around
- * it, and the swell clipped flat against the edge - Havoc speaking produced no
+ * it, and the swell clipped flat against the edge - Victor speaking produced no
  * visible change at all.
  */
 const REST_RADIUS = 0.19;
@@ -215,7 +215,7 @@ export const MOTION: Readonly<Record<CoreState, StateMotion>> = {
 /**
  * The ramp the gold token is taken from.
  *
- * `--havoc-gold` in havoc.css is the middle stop below, [255, 172, 68], so
+ * `--victor-gold` in victor.css is the middle stop below, [255, 172, 68], so
  * the interface and the sphere are lit by one colour. The stops stay numbers
  * here rather than being read from CSS: this runs per particle per frame, and
  * a `getComputedStyle` call in that loop would cost more than the whole rest

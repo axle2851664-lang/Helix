@@ -1,50 +1,50 @@
 /* ===============================================================
-   Havoc reference interface - three-column application shell.
-   Design tokens live in havoc.css; this file owns layout and the
+   Victor reference interface - three-column application shell.
+   Design tokens live in victor.css; this file owns layout and the
    components introduced with the reference design.
    =============================================================== */
 
 :root {
   /*
-    Derived from the palette in havoc.css, every one of them.
+    Derived from the palette in victor.css, every one of them.
     
     This block used to carry its own colours - a different black, a different
     off-white, a red accent - which made two palettes that disagreed about
-    what Havoc looks like. Nothing here is a colour any more; it is a mapping
+    what Victor looks like. Nothing here is a colour any more; it is a mapping
     from this prefix onto the five values defined in one place.
   */
-  --hx-bg: var(--havoc-black);
-  --hx-bg-raised: var(--havoc-surface);
-  --hx-panel: var(--havoc-panel);
-  --hx-border: var(--havoc-panel-border);
+  --hx-bg: var(--victor-black);
+  --hx-bg-raised: var(--victor-surface);
+  --hx-panel: var(--victor-panel);
+  --hx-border: var(--victor-panel-border);
   --hx-border-strong: rgba(255, 255, 255, 0.16);
 
-  --hx-text: var(--havoc-white);
-  --hx-text-dim: var(--havoc-gray);
-  --hx-text-faint: var(--havoc-text-faint);
+  --hx-text: var(--victor-white);
+  --hx-text-dim: var(--victor-gray);
+  --hx-text-faint: var(--victor-text-faint);
 
   /* Gold, where this was red. */
-  --hx-accent: var(--havoc-gold);
-  --hx-accent-soft: var(--havoc-gold-glow-soft);
-  --hx-accent-line: var(--havoc-gold-line);
+  --hx-accent: var(--victor-gold);
+  --hx-accent-soft: var(--victor-gold-glow-soft);
+  --hx-accent-line: var(--victor-gold-line);
 
-  --hx-ok: var(--havoc-ok);
-  --hx-warn: var(--havoc-warn);
+  --hx-ok: var(--victor-ok);
+  --hx-warn: var(--victor-warn);
   /* "Off" is the secondary grey taken well down, not a colour of its own. */
-  --hx-off: color-mix(in srgb, var(--havoc-gray) 34%, var(--havoc-black));
+  --hx-off: color-mix(in srgb, var(--victor-gray) 34%, var(--victor-black));
 
   --hx-radius: 14px;
   --hx-radius-lg: 22px;
 }
 
 /*
-  Midnight was a second, bluer black - var(--havoc-black) against var(--havoc-black) - from when
-  the two token sets disagreed. The background is var(--havoc-black) now, and there is
+  Midnight was a second, bluer black - var(--victor-black) against var(--victor-black) - from when
+  the two token sets disagreed. The background is var(--victor-black) now, and there is
   no darker black to offer, so this theme changes the depth above it rather
   than pretending to change the floor.
 */
 [data-theme='midnight'] {
-  --hx-bg-raised: var(--havoc-surface);
+  --hx-bg-raised: var(--victor-surface);
 }
 
 /* ------------------------------ shell ------------------------- */
@@ -53,10 +53,10 @@
   height: 100vh;
   overflow: hidden;
   background:
-    radial-gradient(1200px 700px at 22% -10%, var(--havoc-gold-glow-soft), transparent 60%),
+    radial-gradient(1200px 700px at 22% -10%, var(--victor-gold-glow-soft), transparent 60%),
     var(--hx-bg);
   color: var(--hx-text);
-  font-family: var(--havoc-font);
+  font-family: var(--victor-font);
 }
 
 .hx-boot {
@@ -71,7 +71,7 @@
 }
 
 .hx-boot__label {
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 12px;
   letter-spacing: 0.28em;
   text-transform: uppercase;
@@ -126,7 +126,7 @@
 .hx-logo__glyph {
   font-size: 21px;
   font-weight: 600;
-  color: var(--havoc-white);
+  color: var(--victor-white);
   line-height: 1;
 }
 
@@ -183,7 +183,7 @@
 }
 
 .hx-nav__phase {
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 9.5px;
   padding: 2px 5px;
   border-radius: 4px;
@@ -197,7 +197,7 @@
   gap: 9px;
   padding: 15px 22px;
   border-top: 1px solid var(--hx-border);
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 11px;
   letter-spacing: 0.1em;
   color: var(--hx-accent);
@@ -247,7 +247,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 10.5px;
   letter-spacing: 0.12em;
 }
@@ -326,7 +326,7 @@
 }
 
 .hx-phasebadge {
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 10px;
   letter-spacing: 0.1em;
   padding: 4px 9px;
@@ -391,7 +391,7 @@
 }
 
 .hx-msg__role {
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 10.5px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -429,7 +429,7 @@
 
 .hx-msg__failure {
   margin-top: 8px;
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 10.5px;
   letter-spacing: 0.06em;
   color: var(--hx-warn);
@@ -496,7 +496,7 @@
 
 .hx-sendbtn:hover:not(:disabled) {
   background: var(--hx-accent);
-  color: var(--havoc-white);
+  color: var(--victor-white);
 }
 
 .hx-sendbtn:disabled {
@@ -537,7 +537,7 @@
 
 .hx-status__title {
   margin: 0;
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 11px;
   letter-spacing: 0.2em;
   color: var(--hx-text-dim);
@@ -582,7 +582,7 @@
 }
 
 .hx-statusrow__label {
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 9.5px;
   letter-spacing: 0.16em;
   color: var(--hx-text-faint);
@@ -717,7 +717,7 @@
 
 .hx-panel__title {
   margin: 0 0 14px;
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 11px;
   letter-spacing: 0.2em;
   text-transform: uppercase;
@@ -948,7 +948,7 @@
   border-radius: 999px;
   border: 1px solid var(--hx-accent);
   background: var(--hx-accent-soft);
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 10px;
   letter-spacing: 0.12em;
   color: var(--hx-accent);
@@ -958,7 +958,7 @@
 .hx-camlive--button {
   cursor: pointer;
   font: inherit;
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 10px;
   letter-spacing: 0.12em;
 }
@@ -1115,7 +1115,7 @@
 }
 
 .hx-obj__label {
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 10px;
   letter-spacing: 0.06em;
   color: var(--hx-text-dim);
@@ -1159,7 +1159,7 @@
 }
 
 .hx-objmenu__title {
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 9.5px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -1331,7 +1331,7 @@
 }
 
 .hx-graph__path {
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 11px;
   color: var(--hx-text-faint);
   margin: 0 0 8px;
@@ -1346,7 +1346,7 @@
   border-radius: 9px;
   border: 1px solid var(--hx-border);
   background: rgba(0, 0, 0, 0.3);
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 11px;
   line-height: 1.6;
   color: var(--hx-text-dim);
@@ -1406,7 +1406,7 @@
 }
 
 .hx-hublist__count {
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 10.5px;
   color: var(--hx-text-faint);
 }
@@ -1446,7 +1446,7 @@
 }
 
 .hx-filter__count {
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 10.5px;
 }
 
@@ -1526,7 +1526,7 @@
 
 .hx-card__subtitle {
   margin-left: auto;
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 10.5px;
   letter-spacing: 0.05em;
   color: var(--hx-text-faint);
@@ -1539,7 +1539,7 @@
 .hx-card__heading {
   margin: 0;
   padding: 11px 16px 3px;
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 10px;
   font-weight: 500;
   letter-spacing: 0.15em;
@@ -1606,7 +1606,7 @@
 .hx-card__meta {
   margin-left: auto;
   flex: none;
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 10.5px;
   letter-spacing: 0.03em;
   color: var(--hx-text-faint);
@@ -1628,7 +1628,7 @@
 .hx-card__source {
   display: inline-block;
   margin-top: 5px;
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 9.5px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -1731,7 +1731,7 @@
 .hx-rules__tag {
   margin-left: auto;
   flex: none;
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 9.5px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -1777,7 +1777,7 @@
 .hx-rules__evidence-label {
   display: inline-block;
   margin-right: 8px;
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 9.5px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -1820,21 +1820,21 @@
 }
 
 .hx-findings__kind {
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 9.5px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--hx-text-faint);
 }
 
-/* The excerpt is the user's own file, quoted. Set apart from Havoc's own
-   voice so there is no chance of reading it as something Havoc said. */
+/* The excerpt is the user's own file, quoted. Set apart from Victor's own
+   voice so there is no chance of reading it as something Victor said. */
 .hx-findings__excerpt {
   margin: 3px 0;
   padding: 7px 10px;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.03);
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 11.5px;
   line-height: 1.5;
   color: var(--hx-text-dim);
@@ -1849,7 +1849,7 @@
 /* ========================== storage ============================ */
 .hx-storage__total {
   margin-left: auto;
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 15px;
   color: var(--hx-text);
 }
@@ -1906,7 +1906,7 @@
 
 .hx-usage__bytes {
   margin-left: auto;
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 11.5px;
   color: var(--hx-text-dim);
 }
@@ -1970,7 +1970,7 @@
 }
 
 .hx-reclaim__bytes {
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 11.5px;
   color: var(--hx-warn);
 }
@@ -2009,7 +2009,7 @@
 
 .hx-row__label {
   flex: none;
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 10px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -2024,12 +2024,12 @@
 }
 
 .hx-row__value--mono {
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 11.5px;
   color: var(--hx-text-dim);
 }
 
-/* =========================== havoc earth ======================= */
+/* =========================== victor earth ======================= */
 .hx-earth__field {
   display: flex;
   flex-direction: column;
@@ -2038,7 +2038,7 @@
 }
 
 .hx-earth__field > span {
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 10px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -2085,7 +2085,7 @@
 }
 
 .hx-provider__role {
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 9.5px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -2094,7 +2094,7 @@
 
 .hx-provider__state {
   margin-left: auto;
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 9.5px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -2162,7 +2162,7 @@
 .hx-questions__who {
   display: inline-block;
   margin-right: 9px;
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 9.5px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -2214,7 +2214,7 @@
 
 .hx-restore__counts {
   margin-left: auto;
-  font-family: var(--havoc-mono);
+  font-family: var(--victor-mono);
   font-size: 11px;
   color: var(--hx-text-dim);
 }
@@ -2275,7 +2275,7 @@
 }
 
 /* ------------------------------ consent ------------------------------
-   The dialog Havoc asks through. Deliberately plain and deliberately in
+   The dialog Victor asks through. Deliberately plain and deliberately in
    the way: a permission prompt that can be missed is a permission prompt
    that gets clicked through. */
 .hx-consent {
@@ -2401,7 +2401,7 @@
   width: 220px;
   max-width: 100%;
   padding: 10px;
-  background: var(--havoc-white);
+  background: var(--victor-white);
   border-radius: 8px;
 }
 
@@ -3150,7 +3150,7 @@
    for, silent otherwise. */
 .hx-app,
 body {
-  background: var(--havoc-black);
+  background: var(--victor-black);
 }
 
 .hx-nav__heading,
@@ -3268,18 +3268,18 @@ body {
    them sits beside its own word - ONLINE, VOICE READY, Not configured -
    so the dot was never carrying the meaning on its own. Turning them to
    brightness keeps the signal and finishes the monochrome. */
-.hx-dot--ok { background: var(--havoc-white); }
-.hx-dot--warn { background: var(--havoc-gray); }
+.hx-dot--ok { background: var(--victor-white); }
+.hx-dot--warn { background: var(--victor-gray); }
 .hx-dot--bad,
-.hx-dot--off { background: var(--havoc-text-faint); }
+.hx-dot--off { background: var(--victor-text-faint); }
 
 .hx-status__state--online,
 .hx-voicelock--ready {
-  color: var(--havoc-white);
+  color: var(--victor-white);
 }
 
 .hx-voicelock {
-  color: var(--havoc-text-faint);
+  color: var(--victor-text-faint);
 }
 
 /* The composer, in the same hairline language as everything else. */
@@ -3295,7 +3295,7 @@ body {
 
 .hx-composer__send {
   border-color: rgba(255, 255, 255, 0.16);
-  color: var(--havoc-white);
+  color: var(--victor-white);
 }
 
 /* ===================== small screens ================================
@@ -3327,18 +3327,18 @@ body {
 /* The two that were left. Both sit beside their own word, so nothing is
    lost by taking the hue out - ONLINE still says ONLINE, and the send
    button is still the only round control on the row. */
-.hx-conn--online { color: var(--havoc-white); }
-.hx-conn--offline { color: var(--havoc-gray); }
+.hx-conn--online { color: var(--victor-white); }
+.hx-conn--offline { color: var(--victor-gray); }
 
 .hx-sendbtn {
   border-color: rgba(255, 255, 255, 0.16);
   background: transparent;
-  color: var(--havoc-white);
+  color: var(--victor-white);
 }
 
 .hx-sendbtn:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.1);
-  color: var(--havoc-white);
+  color: var(--victor-white);
 }
 
 /* ============ technical markings and the scan sweep ==================
@@ -3414,7 +3414,7 @@ body {
    The drawing is all in the canvas. These rules carry the button that
    wraps it, the room around it, and nothing else: anything that pulsed
    or glowed in CSS would be a second animation loop disagreeing with
-   the first about what Havoc is doing. */
+   the first about what Victor is doing. */
 
 .hx-core {
   display: block;
@@ -3456,7 +3456,7 @@ body {
   font-size: 11px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--havoc-gray);
+  color: var(--victor-gray);
   transition: opacity 320ms ease;
 }
 
@@ -3516,7 +3516,7 @@ body {
   border: 0;
   border-radius: 2px;
   background: transparent;
-  color: var(--havoc-gray);
+  color: var(--victor-gray);
   font: inherit;
   font-size: 11px;
   letter-spacing: 0.1em;
@@ -3526,16 +3526,16 @@ body {
 
 .hx-pad__verb:hover {
   background: rgba(255, 255, 255, 0.06);
-  color: var(--havoc-white);
+  color: var(--victor-white);
 }
 
 .hx-pad__verb--on {
-  color: var(--havoc-white);
+  color: var(--victor-white);
   background: rgba(255, 255, 255, 0.1);
 }
 
 .hx-pad__verb--quiet:hover {
-  color: var(--havoc-white);
+  color: var(--victor-white);
 }
 
 .hx-pad__state {
@@ -3543,7 +3543,7 @@ body {
   font-size: 11px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--havoc-gray);
+  color: var(--victor-gray);
 }
 
 .hx-pad__confirm,
@@ -3559,7 +3559,7 @@ body {
   gap: 10px;
   flex-wrap: wrap;
   font-size: 13px;
-  color: var(--havoc-white);
+  color: var(--victor-white);
 }
 
 /* The page itself. */
@@ -3578,7 +3578,7 @@ body {
   width: 100%;
   border: 0;
   background: transparent;
-  color: var(--havoc-white);
+  color: var(--victor-white);
   font-family: inherit;
   padding: 0;
 }
@@ -3598,7 +3598,7 @@ body {
 
 .hx-pad__title::placeholder,
 .hx-pad__body::placeholder {
-  color: var(--havoc-text-faint);
+  color: var(--victor-text-faint);
 }
 
 .hx-pad__body {
@@ -3617,7 +3617,7 @@ body {
   padding: 12px 0 16px;
   font-size: 11px;
   line-height: 1.6;
-  color: var(--havoc-text-faint);
+  color: var(--victor-text-faint);
 }
 
 /* --- the switcher: the other notes, summoned and dismissed --- */
@@ -3644,7 +3644,7 @@ body {
   padding: 12px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 3px;
-  background: var(--havoc-black);
+  background: var(--victor-black);
   overflow: hidden;
 }
 
@@ -3654,7 +3654,7 @@ body {
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 2px;
   background: rgba(255, 255, 255, 0.02);
-  color: var(--havoc-white);
+  color: var(--victor-white);
   font: inherit;
   font-size: 13px;
 }
@@ -3708,7 +3708,7 @@ body {
 .hx-pad__row-when {
   flex: none;
   font-size: 11px;
-  color: var(--havoc-gray);
+  color: var(--victor-gray);
 }
 
 .hx-pad__empty {
@@ -3716,7 +3716,7 @@ body {
   padding: 8px 9px;
   font-size: 12.5px;
   line-height: 1.6;
-  color: var(--havoc-gray);
+  color: var(--victor-gray);
 }
 
 @media (max-width: 560px) {
@@ -3734,11 +3734,11 @@ body {
 }
 
 /* ======================= the time ====================================
-   A system display Havoc brings up, not a card on a dashboard. It is
+   A system display Victor brings up, not a card on a dashboard. It is
    the same language as the core: black, one source of warmth, no
    borders, no panel. The digits are the whole screen.
 
-   The entrance is deliberately short. It should read as Havoc deciding
+   The entrance is deliberately short. It should read as Victor deciding
    to show you something, which is one movement - not a sequence of
    things sliding in. */
 
@@ -3778,7 +3778,7 @@ body {
   cursor: default;
   /* Dimmed, not erased. This was very nearly opaque, which hid the core
      and its aura completely and made the clock read as a window that had
-     opened over Havoc rather than as Havoc having become a clock. The
+     opened over Victor rather than as Victor having become a clock. The
      centre is the lightest part, so the core still shows through beneath
      the digits; the edges go to black so nothing at the margins competes.
 
@@ -3825,14 +3825,14 @@ body {
   font-weight: 200;
   letter-spacing: -0.02em;
   line-height: 1;
-  color: var(--havoc-white);
+  color: var(--victor-white);
   /* The core's warmth, behind the digits rather than on them, breathing
      very slightly so the display feels live without anything moving. The
      glow varies; the digits themselves never do, because they have to
      stay the most readable thing on the screen. */
   text-shadow:
-    0 0 40px var(--havoc-gold-halo),
-    0 0 110px var(--havoc-gold-halo-far);
+    0 0 40px var(--victor-gold-halo),
+    0 0 110px var(--victor-gold-halo-far);
   animation:
     hx-time-resolve 420ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both,
     hx-time-breathe 5.5s ease-in-out 900ms infinite;
@@ -3860,7 +3860,7 @@ body {
   width: 0.1em;
   height: 0.1em;
   border-radius: 50%;
-  background: var(--havoc-white);
+  background: var(--victor-white);
   opacity: 0.4;
 }
 
@@ -3871,7 +3871,7 @@ body {
   font-size: 0.22em;
   font-weight: 300;
   letter-spacing: 0.14em;
-  color: var(--havoc-white);
+  color: var(--victor-white);
   opacity: 0.55;
 }
 
@@ -3890,9 +3890,9 @@ body {
      which pushes the group off centre by half a space. */
   text-indent: 0.22em;
   line-height: 1;
-  color: var(--havoc-gold);
+  color: var(--victor-gold);
   opacity: 0.8;
-  text-shadow: 0 0 24px var(--havoc-gold-halo-far);
+  text-shadow: 0 0 24px var(--victor-gold-halo-far);
   animation: hx-time-resolve 300ms ease-out 300ms both;
 }
 
@@ -3917,7 +3917,7 @@ body {
   letter-spacing: 0.42em;
   text-indent: 0.42em;
   text-transform: uppercase;
-  color: var(--havoc-gray);
+  color: var(--victor-gray);
 }
 
 .hx-time__date {
@@ -3926,7 +3926,7 @@ body {
   letter-spacing: 0.34em;
   text-indent: 0.34em;
   text-transform: uppercase;
-  color: var(--havoc-gray);
+  color: var(--victor-gray);
 }
 
 .hx-time__zone {
@@ -3935,7 +3935,7 @@ body {
   letter-spacing: 0.3em;
   text-indent: 0.3em;
   text-transform: uppercase;
-  color: var(--havoc-text-faint);
+  color: var(--victor-text-faint);
 }
 
 /* Only present when the clock is coarser than three digits imply. Said
@@ -3945,7 +3945,7 @@ body {
   font-size: 10px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--havoc-text-faint);
+  color: var(--victor-text-faint);
   animation: hx-time-resolve 300ms ease-out 620ms both;
 }
 
@@ -3967,7 +3967,7 @@ body {
   letter-spacing: 0.34em;
   text-indent: 0.34em;
   text-transform: uppercase;
-  color: var(--havoc-gray);
+  color: var(--victor-gray);
 }
 
 /* What this number is. Without it a bare 04:31 could be a countdown, an
@@ -3979,18 +3979,18 @@ body {
   letter-spacing: 0.3em;
   text-indent: 0.3em;
   text-transform: uppercase;
-  color: var(--havoc-text-faint);
+  color: var(--victor-text-faint);
 }
 
 /* Going off. The glow swells and the colour warms - the digits themselves
    still do not move, because this is the moment they most need reading. */
 .hx-time__keeper--ringing .hx-time__clock {
-  color: var(--havoc-white);
+  color: var(--victor-white);
   animation: hx-time-alert 900ms ease-in-out infinite;
 }
 
 .hx-time__keeper--ringing .hx-time__kind {
-  color: var(--havoc-gold);
+  color: var(--victor-gold);
 }
 
 /* The wall clock once something else is the subject. Small enough to be
@@ -4027,32 +4027,32 @@ body {
 }
 
 .hx-time__alarm-at {
-  color: var(--havoc-gray);
+  color: var(--victor-gray);
 }
 
 .hx-time__alarm-label {
-  color: var(--havoc-gray);
+  color: var(--victor-gray);
 }
 
 /* The honest part. There is no operating-system scheduling behind an
-   alarm, so it sounds only while Havoc is running - said next to the
+   alarm, so it sounds only while Victor is running - said next to the
    alarm, which is the one place the fact is any use. */
 .hx-time__alarm-note {
   font-size: 0.82em;
   letter-spacing: 0.16em;
-  color: var(--havoc-text-faint);
+  color: var(--victor-text-faint);
 }
 
 @keyframes hx-time-alert {
   0%, 100% {
     text-shadow:
-      0 0 44px var(--havoc-gold-glow),
-      0 0 120px var(--havoc-gold-halo);
+      0 0 44px var(--victor-gold-glow),
+      0 0 120px var(--victor-gold-halo);
   }
   50% {
     text-shadow:
-      0 0 70px var(--havoc-gold-halo-bright),
-      0 0 190px var(--havoc-gold-glow);
+      0 0 70px var(--victor-gold-halo-bright),
+      0 0 190px var(--victor-gold-glow);
   }
 }
 
@@ -4108,13 +4108,13 @@ body {
 @keyframes hx-time-breathe {
   0%, 100% {
     text-shadow:
-      0 0 40px var(--havoc-gold-halo),
-      0 0 110px var(--havoc-gold-halo-far);
+      0 0 40px var(--victor-gold-halo),
+      0 0 110px var(--victor-gold-halo-far);
   }
   50% {
     text-shadow:
-      0 0 52px var(--havoc-gold-glow),
-      0 0 140px var(--havoc-gold-halo-far);
+      0 0 52px var(--victor-gold-glow),
+      0 0 140px var(--victor-gold-halo-far);
   }
 }
 
@@ -4170,14 +4170,14 @@ body {
   margin: 3px 0;
   font-size: 11.5px;
   line-height: 1.5;
-  color: var(--havoc-gray);
+  color: var(--victor-gray);
   word-break: break-all;
 }
 
 .helix-settings__detail {
   margin-top: 8px;
   font-size: 12px;
-  color: var(--havoc-gray);
+  color: var(--victor-gray);
 }
 
 .helix-settings__detail summary {
@@ -4205,10 +4205,10 @@ body {
 
 .helix-keys__label {
   font-size: 13px;
-  color: var(--havoc-white);
+  color: var(--victor-white);
 }
 
-/* Whether the key is there, and where from. "set outside Havoc" is a
+/* Whether the key is there, and where from. "set outside Victor" is a
    different fact from "saved" - one can be changed here and one cannot,
    and conflating them would promise something this screen cannot do. */
 .helix-keys__state {
@@ -4218,15 +4218,15 @@ body {
 }
 
 .helix-keys__state--saved {
-  color: var(--havoc-ok);
+  color: var(--victor-ok);
 }
 
 .helix-keys__state--environment {
-  color: var(--havoc-gold);
+  color: var(--victor-gold);
 }
 
 .helix-keys__state--none {
-  color: var(--havoc-text-faint);
+  color: var(--victor-text-faint);
 }
 
 .helix-keys__controls {
@@ -4238,7 +4238,7 @@ body {
 
 /* Styled here rather than on `.hx-input`, which this reuses for the sake of
    consistency but which has no rule of its own anywhere - so adding one
-   globally would restyle every other field in Havoc as a side effect of
+   globally would restyle every other field in Victor as a side effect of
    adding a keys panel. */
 .helix-keys__input {
   flex: 1 1 220px;
@@ -4247,7 +4247,7 @@ body {
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 4px;
   background: rgba(0, 0, 0, 0.35);
-  color: var(--havoc-white);
+  color: var(--victor-white);
   font-size: 13px;
   /* A key is long and has no words in it; a proportional face makes it
      impossible to compare against what the provider showed you. */
@@ -4257,11 +4257,11 @@ body {
 
 .helix-keys__input:focus {
   outline: none;
-  border-color: var(--havoc-gold-halo-bright);
+  border-color: var(--victor-gold-halo-bright);
 }
 
 .helix-keys__input::placeholder {
-  color: var(--havoc-text-faint);
+  color: var(--victor-text-faint);
   letter-spacing: normal;
   font-family: inherit;
 }
@@ -4273,22 +4273,22 @@ body {
   margin-top: 6px;
   font-size: 10px;
   letter-spacing: 0.1em;
-  color: var(--havoc-text-faint);
+  color: var(--victor-text-faint);
 }
 
 .helix-keys__note {
   margin: 0 0 12px;
   padding: 8px 10px;
-  border-left: 2px solid var(--havoc-gold);
+  border-left: 2px solid var(--victor-gold);
   background: rgba(200, 120, 40, 0.07);
   font-size: 12px;
   line-height: 1.5;
-  color: var(--havoc-gray);
+  color: var(--victor-gray);
 }
 
 /* A subsystem that works with a caveat. Between the yes and no dots,
    because "partly" is a real answer and showing it as either of the other
    two would be a false one. */
 .helix-cap__dot--partial {
-  background: var(--havoc-gold);
+  background: var(--victor-gold);
 }

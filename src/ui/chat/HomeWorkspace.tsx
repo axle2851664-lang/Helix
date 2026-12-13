@@ -1,29 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Composer } from './Composer.js';
 import { ToolCardView } from './ToolCardView.js';
-import { useHavoc, useSettings } from '../HavocProvider.js';
+import { useVictor, useSettings } from '../VictorProvider.js';
 import { Core } from '../hero/Core.js';
 import { endsTheCall } from '../../voice/goodbye.js';
 import { coreStateFor } from '../hero/coreState.js';
-import { toUserMessage } from '../../core/HavocError.js';
+import { toUserMessage } from '../../core/VictorError.js';
 import type { VoiceSnapshot } from '../../voice/VoiceManager.js';
 import type { Conversation, ConversationMessage } from '../../conversations/ConversationStore.js';
 import type { WorkspaceId } from '../workspaces/registry.js';
-import type { HavocResponse } from '../../core/HavocOrchestrator.js';
+import type { VictorResponse } from '../../core/VictorOrchestrator.js';
 
 /**
- * The main Havoc interaction surface.
+ * The main Victor interaction surface.
  *
- * Real behaviour: the composer submits to HavocOrchestrator, which routes to a
+ * Real behaviour: the composer submits to VictorOrchestrator, which routes to a
  * registered tool. Navigation genuinely works. Anything needing a language
  * model returns an honest failure naming the missing provider, and that failure
- * is what appears in the transcript - Havoc never shows an answer it did not
+ * is what appears in the transcript - Victor never shows an answer it did not
  * produce.
  */
 
 
 /**
- * How fast the swell decays between the words Havoc is speaking.
+ * How fast the swell decays between the words Victor is speaking.
  *
  * A word onset sets the level to 1 and this walks it back down, so each word
  * is a distinct beat. It is a decay on a real event, not an oscillator: with
@@ -54,8 +54,8 @@ interface HomeWorkspaceProps {
   onOpenProject: (projectId: string) => void;
   /** Called when a tool resolved a note the Notepad should open on. */
   onOpenNote: (noteId: string) => void;
-  /** Called when Havoc asked for a change to the interface itself. */
-  onUi: (ui: HavocResponse['ui']) => void;
+  /** Called when Victor asked for a change to the interface itself. */
+  onUi: (ui: VictorResponse['ui']) => void;
 }
 
 export function HomeWorkspace({
@@ -72,7 +72,7 @@ export function HomeWorkspace({
     activity,
     voice,
     bus,
-  } = useHavoc();
+  } = useVictor();
   const config = useSettings([
     'languageProvider',
     'speechToTextProvider',
@@ -110,7 +110,7 @@ export function HomeWorkspace({
 
 
   /**
-   * What Havoc is doing, from the manager that hands out a token to the code
+   * What Victor is doing, from the manager that hands out a token to the code
    * doing it. Subscribed rather than read, because `activity.current` is a
    * mutable field and React has no reason to re-render when it changes.
    */
@@ -136,7 +136,7 @@ export function HomeWorkspace({
    * synthesiser: each one sets it to 1 and it decays from there, so a word
    * reads as a beat rather than as a wave. There is no third source. If the
    * synthesiser reports no boundaries - some Linux voices do not - nothing
-   * sets it, and the core does not swell while Havoc talks. That is the honest
+   * sets it, and the core does not swell while Victor talks. That is the honest
    * failure; an oscillator would look identical and mean nothing.
    */
   /**
@@ -246,13 +246,13 @@ export function HomeWorkspace({
 
       // A resolved target takes precedence over a plain workspace change: the
       // tool found the specific thing, and landing on the list instead would
-      // make the user search for what Havoc has already located.
+      // make the user search for what Victor has already located.
       if (response.openProjectId) onOpenProject(response.openProjectId);
       else if (response.openNoteId) onOpenNote(response.openNoteId);
       else if (response.navigateTo) onNavigate(response.navigateTo);
 
       // Only the short line is ever spoken. The card is deliberately left on
-      // screen unread - it exists precisely so Havoc does not recite a list.
+      // screen unread - it exists precisely so Victor does not recite a list.
       if (options.speak === true && voice.outputBlocker() === null) {
         await voice.speak(response.text);
       }
@@ -265,7 +265,7 @@ export function HomeWorkspace({
   /**
    * Clicking the core starts or ends a call.
    *
-   * A call, not a single turn. It used to be one press for one turn: Havoc
+   * A call, not a single turn. It used to be one press for one turn: Victor
    * answered and then sat there, and the next thing you said went nowhere
    * because the microphone had closed. Pressing again between every sentence
    * is not a conversation, and from the outside it looked exactly like the
@@ -421,7 +421,7 @@ export function HomeWorkspace({
             size={coreSize}
             onActivate={() => void toggleCall()}
             label={
-              voiceState.state === 'listening' ? 'Stop listening' : 'Speak to Havoc'
+              voiceState.state === 'listening' ? 'Stop listening' : 'Speak to Victor'
             }
           />
 
@@ -448,8 +448,8 @@ export function HomeWorkspace({
             <MessageBubble key={message.id} message={message} />
           ))}
           {busy && (
-            <div className="hx-msg hx-msg--havoc">
-              <div className="hx-msg__role">Havoc</div>
+            <div className="hx-msg hx-msg--victor">
+              <div className="hx-msg__role">Victor</div>
               {/*
                 The reply as it is written, or the activity label until the
                 first word arrives. Once text is coming there is no reason to
@@ -477,7 +477,7 @@ function MessageBubble({ message }: { message: ConversationMessage }) {
   const failed = message.failure !== undefined;
   return (
     <div className={`hx-msg hx-msg--${message.role}`}>
-      <div className="hx-msg__role">{message.role === 'user' ? 'You' : 'Havoc'}</div>
+      <div className="hx-msg__role">{message.role === 'user' ? 'You' : 'Victor'}</div>
       <div className={`hx-msg__body${failed ? ' hx-msg__body--failed' : ''}`}>
         {message.text}
         {failed && (

@@ -1,20 +1,25 @@
-import { HavocError } from '../core/HavocError.js';
+import { VictorError } from '../core/VictorError.js';
 import type { KeyValueStore } from './KeyValueStore.js';
 
-const DB_NAME = 'havoc';
+const DB_NAME = 'victor';
 
 /**
- * The database this profile used before the rename.
+ * The databases this profile used before, newest first.
  *
  * Renaming the constant alone would not have renamed the database - it would
  * have opened a different, empty one, with settings, notes, memory, projects
- * and timers all still on disk and none of them reachable. So the rename comes
- * with the copy that makes it true, in `#importLegacy` below.
+ * and timers all still on disk and none of them reachable. So each rename
+ * comes with the copy that makes it true, in `#importLegacy` below.
  *
- * The old database is never deleted. A copy that went wrong and a copy that
+ * Two names, because there have been two renames. Order is what matters:
+ * 'havoc' first because a profile that has been through the previous rename
+ * holds its data there and 'helix' is the empty shell left behind it, so
+ * reading oldest-first would import nothing over something.
+ *
+ * No old database is ever deleted. A copy that went wrong and a copy that
  * went right look identical from here, and only one of them is recoverable.
  */
-const LEGACY_DB_NAME = 'helix';
+const LEGACY_DB_NAMES = ['havoc', 'helix'] as const;
 const DB_VERSION = 1;
 const OBJECT_STORE = 'records';
 
@@ -47,9 +52,9 @@ export class IndexedDbStore implements KeyValueStore {
 
     if (!IndexedDbStore.isSupported()) {
       return Promise.reject(
-        new HavocError(
+        new VictorError(
           'STORAGE_UNAVAILABLE',
-          'Havoc cannot save data because this browser has storage disabled. Settings and projects will not persist.',
+          'Victor cannot save data because this browser has storage disabled. Settings and projects will not persist.',
           { technical: 'indexedDB is undefined.' },
         ),
       );
@@ -90,8 +95,8 @@ export class IndexedDbStore implements KeyValueStore {
         }
 
         // Brand new, so there may be a database from before the rename to
-        // bring across. A failure here must not stop Havoc starting: an empty
-        // Havoc is bad, an unopenable one is worse, and the old database is
+        // bring across. A failure here must not stop Victor starting: an empty
+        // Victor is bad, an unopenable one is worse, and the old database is
         // still on disk either way.
         void this.#importLegacy(db)
           .catch(() => undefined)
@@ -100,9 +105,9 @@ export class IndexedDbStore implements KeyValueStore {
 
       request.onerror = () =>
         reject(
-          new HavocError(
+          new VictorError(
             'STORAGE_UNAVAILABLE',
-            'Havoc could not open its local database, so changes will not be saved.',
+            'Victor could not open its local database, so changes will not be saved.',
             { technical: 'indexedDB.open failed: ' + String(request.error?.message ?? 'unknown') },
           ),
         );
@@ -110,9 +115,9 @@ export class IndexedDbStore implements KeyValueStore {
       // Fires when another tab holds an older version open and blocks the upgrade.
       request.onblocked = () =>
         reject(
-          new HavocError(
+          new VictorError(
             'STORAGE_UNAVAILABLE',
-            'Havoc is open in another window using an older version of its database. Close it and try again.',
+            'Victor is open in another window using an older version of its database. Close it and try again.',
             { technical: 'indexedDB.open blocked by an existing connection.' },
           ),
         );
@@ -135,7 +140,7 @@ export class IndexedDbStore implements KeyValueStore {
    * The awkward part is finding out whether the old database exists at all:
    * `indexedDB.open` creates what it cannot find, so asking the question the
    * obvious way invents the thing being asked about. `databases()` answers it
-   * properly and exists in every engine Havoc actually runs in; where it does
+   * properly and exists in every engine Victor actually runs in; where it does
    * not, the fallback opens the name and treats "it had no records store" as
    * "it did not exist", then deletes the empty database it just made rather
    * than leaving litter behind.
@@ -187,23 +192,49 @@ export class IndexedDbStore implements KeyValueStore {
     }
   }
 
-  /** The old database, or null when there is none. Never creates one. */
+  /**
+   * The newest old database that actually holds records, or null.
+   *
+   * Never creates one. `indexedDB.open` creates what it cannot find, so asking
+   * the obvious way invents the thing being asked about; `databases()` answers
+   * it properly and exists in every engine Victor runs in, and where it does
+   * not, the probe below treats "it had no records store" as "it did not
+   * exist" and deletes the empty database it just made.
+   *
+   * Tries the names in order and stops at the first that has a records store,
+   * so a profile carrying both a 'havoc' database and the 'helix' shell behind
+   * it is read from 'havoc'.
+   */
   static async #openLegacy(): Promise<IDBDatabase | null> {
+    let candidates: readonly string[] = LEGACY_DB_NAMES;
+
     const lister = (indexedDB as { databases?: () => Promise<Array<{ name?: string }>> })
       .databases;
     if (typeof lister === 'function') {
       try {
         const known = await lister.call(indexedDB);
-        if (!known.some((entry) => entry.name === LEGACY_DB_NAME)) return null;
+        candidates = LEGACY_DB_NAMES.filter((name) =>
+          known.some((entry) => entry.name === name),
+        );
+        if (candidates.length === 0) return null;
       } catch {
-        // Fall through to the probe below.
+        // Could not ask; fall back to probing each name.
       }
     }
 
+    for (const name of candidates) {
+      const db = await IndexedDbStore.#probe(name);
+      if (db) return db;
+    }
+    return null;
+  }
+
+  /** Open one name if it exists and holds records; otherwise null. */
+  static #probe(name: string): Promise<IDBDatabase | null> {
     return new Promise<IDBDatabase | null>((resolve) => {
       // No version: opens whatever is there without upgrading it, and creates
       // version 1 when there is nothing.
-      const request = indexedDB.open(LEGACY_DB_NAME);
+      const request = indexedDB.open(name);
       let invented = false;
       request.onupgradeneeded = () => {
         invented = true;
@@ -212,8 +243,9 @@ export class IndexedDbStore implements KeyValueStore {
         const db = request.result;
         if (invented || !db.objectStoreNames.contains(OBJECT_STORE)) {
           db.close();
-          // Clean up the empty database this probe just made.
-          indexedDB.deleteDatabase(LEGACY_DB_NAME);
+          // Clean up the empty database this probe just made. Only ever one
+          // this call created, and only ever an empty one.
+          if (invented) indexedDB.deleteDatabase(name);
           resolve(null);
           return;
         }
@@ -238,9 +270,9 @@ export class IndexedDbStore implements KeyValueStore {
         request = run(tx.objectStore(OBJECT_STORE));
       } catch (error) {
         reject(
-          HavocError.from(
+          VictorError.from(
             error,
-            'Havoc could not read or write its local data.',
+            'Victor could not read or write its local data.',
             'STORAGE_UNAVAILABLE',
           ),
         );
@@ -249,7 +281,7 @@ export class IndexedDbStore implements KeyValueStore {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () =>
         reject(
-          new HavocError('STORAGE_UNAVAILABLE', 'Havoc could not read or write its local data.', {
+          new VictorError('STORAGE_UNAVAILABLE', 'Victor could not read or write its local data.', {
             technical: 'IndexedDB request failed: ' + String(request.error?.message ?? 'unknown'),
           }),
         );

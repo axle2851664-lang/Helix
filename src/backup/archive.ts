@@ -1,20 +1,20 @@
 /**
  * The backup archive format.
  *
- * An archive is a file that leaves Havoc and later comes back, which makes it
- * two quite different things at once: on the way out it is everything Havoc
+ * An archive is a file that leaves Victor and later comes back, which makes it
+ * two quite different things at once: on the way out it is everything Victor
  * knows about the user, and on the way in it is untrusted input from disk.
  * Both halves are handled here, and the second is where the care goes.
  *
  * Three rules are enforced by the parser rather than left to the caller:
  *
- * 1. **Only namespaces Havoc owns may be restored.** A crafted archive naming
+ * 1. **Only namespaces Victor owns may be restored.** A crafted archive naming
  *    some other namespace is refused outright rather than trusted to be
  *    harmless. Restore writes to storage, so the list of places it can write
  *    is fixed here and nowhere else.
  *
  * 2. **An unknown version is refused, never guessed at.** A future archive
- *    read by an older Havoc would restore a shape the code does not
+ *    read by an older Victor would restore a shape the code does not
  *    understand, and the damage would not show up until much later.
  *
  * 3. **Nothing in an archive is an instruction.** It is data, restored as
@@ -22,30 +22,30 @@
  *    file someone might hand you.
  */
 
-export const ARCHIVE_FORMAT = 'havoc.backup';
+export const ARCHIVE_FORMAT = 'victor.backup';
 
 /**
- * The marker written before the rename, still accepted on the way in.
+ * The markers written before each rename, all still accepted on the way in.
  *
  * This is the one the user's existing backups carry. `readArchive` rejects any
  * file whose format does not match, so renaming the constant and nothing else
- * made every backup already on disk unreadable - "that file is not a Havoc
- * backup", about a file Havoc itself wrote. The rename found this by
+ * made every backup already on disk unreadable - "that file is not a Victor
+ * backup", about a file Victor itself wrote. The rename found this by
  * accident, which is the argument for the list of names that were left alone.
  *
- * Read, never written: a new archive is branded Havoc. This exists so an old
+ * Read, never written: a new archive is branded Victor. This exists so an old
  * one still restores.
  */
-export const LEGACY_ARCHIVE_FORMAT = 'helix.backup';
+export const LEGACY_ARCHIVE_FORMATS = ['havoc.backup', 'helix.backup'] as const;
 /**
  * Bumped to 2 when the Notepad was added.
  *
- * Not cosmetic. An archive carrying a `notepad` section handed to a Havoc
+ * Not cosmetic. An archive carrying a `notepad` section handed to a Victor
  * that has never heard of one is refused by the namespace check below, with
- * the message "that backup contains notepad, which is not part of Havoc" -
- * true, unhelpful, and alarming. With the version raised, the older Havoc
+ * the message "that backup contains notepad, which is not part of Victor" -
+ * true, unhelpful, and alarming. With the version raised, the older Victor
  * refuses it one check earlier and says what is actually wrong: the backup
- * was written by a newer Havoc, update before restoring. Archives at version
+ * was written by a newer Victor, update before restoring. Archives at version
  * 1 still read here, which is the half of compatibility that matters.
  */
 export const ARCHIVE_VERSION = 2;
@@ -54,13 +54,13 @@ export const ARCHIVE_VERSION = 2;
  * Every namespace an archive may contain, and what each holds.
  *
  * Restore will write to these and to nothing else. Adding a namespace to
- * Havoc means adding it here deliberately, which is the point: a subsystem
+ * Victor means adding it here deliberately, which is the point: a subsystem
  * cannot start appearing in backups by accident, and it cannot be written to
  * by a crafted file.
  */
 export const ARCHIVABLE = {
   settings: 'Your preferences.',
-  memory: 'What you asked Havoc to remember.',
+  memory: 'What you asked Victor to remember.',
   notepad: 'The notes you wrote in the Notepad.',
   conversations: 'Saved conversation history.',
   'project-assets': 'The record of each imported file: name, size, kind.',
@@ -142,14 +142,23 @@ export function decodeBase64(text: string): Uint8Array {
  * The new tag is written; either is read. Nobody ever sees either string.
  */
 export interface EncodedBlob {
-  __havocBinary: true;
+  __victorBinary: true;
   type: string;
   base64: string;
 }
 
-/** The tag written before the rename. Read, never written. */
+/**
+ * The tags written before each rename. Read, never written.
+ *
+ * Both, because there have been two renames and an export carries whichever
+ * tag was current when it was made. `isEncodedBlob` is what a restore uses to
+ * tell an attachment from an ordinary object, so a tag that is not recognised
+ * does not fail - it restores, reports success, and turns every image and
+ * file into a meaningless object.
+ */
 interface LegacyEncodedBlob {
-  __helixBinary: true;
+  __havocBinary?: true;
+  __helixBinary?: true;
   type: string;
   base64: string;
 }
@@ -166,7 +175,8 @@ export type AnyEncodedBlob = EncodedBlob | LegacyEncodedBlob;
 export function isEncodedBlob(value: unknown): value is AnyEncodedBlob {
   if (typeof value !== 'object' || value === null) return false;
   const tagged =
-    (value as EncodedBlob).__havocBinary === true ||
+    (value as EncodedBlob).__victorBinary === true ||
+    (value as LegacyEncodedBlob).__havocBinary === true ||
     (value as LegacyEncodedBlob).__helixBinary === true;
   return tagged && typeof (value as EncodedBlob).base64 === 'string';
 }
@@ -174,7 +184,7 @@ export function isEncodedBlob(value: unknown): value is AnyEncodedBlob {
 export async function encodeBinary(value: Blob | ArrayBuffer): Promise<EncodedBlob> {
   const buffer = value instanceof Blob ? await value.arrayBuffer() : value;
   return {
-    __havocBinary: true,
+    __victorBinary: true,
     type: value instanceof Blob ? value.type : 'application/octet-stream',
     base64: encodeBase64(new Uint8Array(buffer)),
   };
@@ -218,17 +228,18 @@ export function parseArchive(text: string): Archive {
   try {
     raw = JSON.parse(text);
   } catch {
-    throw new ArchiveError('That file is not a Havoc backup - it is not readable as JSON.');
+    throw new ArchiveError('That file is not a Victor backup - it is not readable as JSON.');
   }
 
   if (typeof raw !== 'object' || raw === null) {
-    throw new ArchiveError('That file is not a Havoc backup.');
+    throw new ArchiveError('That file is not a Victor backup.');
   }
 
   const candidate = raw as Partial<Archive>;
 
-  if (candidate.format !== ARCHIVE_FORMAT && candidate.format !== LEGACY_ARCHIVE_FORMAT) {
-    throw new ArchiveError('That file is not a Havoc backup - it has no Havoc backup marker.');
+  const known: readonly string[] = [ARCHIVE_FORMAT, ...LEGACY_ARCHIVE_FORMATS];
+  if (typeof candidate.format !== 'string' || !known.includes(candidate.format)) {
+    throw new ArchiveError('That file is not a Victor backup - it has no Victor backup marker.');
   }
 
   if (typeof candidate.version !== 'number') {
@@ -239,7 +250,7 @@ export function parseArchive(text: string): Archive {
   // shape this code does not know would corrupt quietly and surface later.
   if (candidate.version > ARCHIVE_VERSION) {
     throw new ArchiveError(
-      `That backup was written by a newer Havoc (version ${candidate.version}, this reads ${ARCHIVE_VERSION}). Update Havoc before restoring it.`,
+      `That backup was written by a newer Victor (version ${candidate.version}, this reads ${ARCHIVE_VERSION}). Update Victor before restoring it.`,
     );
   }
 
@@ -250,7 +261,7 @@ export function parseArchive(text: string): Archive {
   const sections: ArchiveSection[] = [];
   for (const section of candidate.sections) {
     if (typeof section !== 'object' || section === null) {
-      throw new ArchiveError('That backup contains a section Havoc cannot read.');
+      throw new ArchiveError('That backup contains a section Victor cannot read.');
     }
     const { namespace, entries } = section as ArchiveSection;
 
@@ -259,7 +270,7 @@ export function parseArchive(text: string): Archive {
     // state the user believed was complete.
     if (typeof namespace !== 'string' || !isArchivable(namespace)) {
       throw new ArchiveError(
-        `That backup contains "${String(namespace)}", which is not part of Havoc. It has not been restored.`,
+        `That backup contains "${String(namespace)}", which is not part of Victor. It has not been restored.`,
       );
     }
 
@@ -308,7 +319,7 @@ export function summariseArchive(archive: Archive): ArchiveSummary[] {
  * What restoring would replace.
  *
  * Computed before anything is written and shown to the user, because restore
- * is not a merge: a namespace in the archive replaces the one in Havoc. That
+ * is not a merge: a namespace in the archive replaces the one in Victor. That
  * is the right behaviour for a backup and the wrong thing to discover
  * afterwards.
  */

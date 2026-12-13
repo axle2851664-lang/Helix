@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { HavocKernel } from './HavocKernel.js';
-import { HavocError } from './HavocError.js';
+import { VictorKernel } from './VictorKernel.js';
+import { VictorError } from './VictorError.js';
 import { MemoryKeyValueStore, type KeyValueStore } from '../storage/KeyValueStore.js';
 import type { PlatformAdapter } from '../platform/PlatformAdapter.js';
 
@@ -34,10 +34,10 @@ function stubPlatform(overrides: Partial<PlatformAdapter> = {}): PlatformAdapter
 }
 
 function makeKernel(store: KeyValueStore = new MemoryKeyValueStore()) {
-  return new HavocKernel({ platform: stubPlatform(), store, root: '/havoc' });
+  return new VictorKernel({ platform: stubPlatform(), store, root: '/victor' });
 }
 
-describe('HavocKernel', () => {
+describe('VictorKernel', () => {
   it('starts and exposes its services', async () => {
     const kernel = makeKernel();
     const services = await kernel.start();
@@ -45,16 +45,16 @@ describe('HavocKernel', () => {
     expect(kernel.status).toBe('ready');
     expect(services.bus).toBeDefined();
     expect(services.settings.loaded).toBe(true);
-    expect(services.paths.getProjectPath()).toBe('/havoc/projects');
+    expect(services.paths.getProjectPath()).toBe('/victor/projects');
   });
 
   it('throws a readable error when services are used before start', () => {
     const kernel = makeKernel();
-    expect(() => kernel.services).toThrow(HavocError);
+    expect(() => kernel.services).toThrow(VictorError);
     try {
       void kernel.services;
     } catch (error) {
-      expect((error as HavocError).userMessage).toBe('Havoc is still starting up.');
+      expect((error as VictorError).userMessage).toBe('Victor is still starting up.');
     }
   });
 
@@ -65,12 +65,12 @@ describe('HavocKernel', () => {
     expect(b).toBe(c);
   });
 
-  it('emits havoc:ready once started', async () => {
+  it('emits victor:ready once started', async () => {
     const kernel = makeKernel();
     const services = await kernel.start();
     const handler = vi.fn();
     // Already emitted during start, so verify a fresh subscriber on a restart.
-    services.bus.on('havoc:ready', handler);
+    services.bus.on('victor:ready', handler);
     await kernel.shutdown();
 
     const restarted = await makeKernel().start();
@@ -97,18 +97,18 @@ describe('HavocKernel', () => {
     const broken = new MemoryKeyValueStore();
     vi.spyOn(broken, 'get').mockRejectedValue(new Error('storage gone'));
 
-    const kernel = new HavocKernel({ platform: stubPlatform(), store: broken, root: '/havoc' });
+    const kernel = new VictorKernel({ platform: stubPlatform(), store: broken, root: '/victor' });
     await kernel.start();
 
     expect(kernel.warnings.join(' ')).toContain('will be lost');
   });
 
-  // Havoc must open even when persistence is broken; refusing to start is worse.
+  // Victor must open even when persistence is broken; refusing to start is worse.
   it('still reaches ready when storage fails', async () => {
     const broken = new MemoryKeyValueStore();
     vi.spyOn(broken, 'get').mockRejectedValue(new Error('storage gone'));
 
-    const kernel = new HavocKernel({ platform: stubPlatform(), store: broken, root: '/havoc' });
+    const kernel = new VictorKernel({ platform: stubPlatform(), store: broken, root: '/victor' });
     await kernel.start();
     expect(kernel.status).toBe('ready');
   });
@@ -149,11 +149,11 @@ describe('HavocKernel', () => {
     await expect(makeKernel().shutdown()).resolves.toBeUndefined();
   });
 
-  it('emits havoc:shutdown to subscribers', async () => {
+  it('emits victor:shutdown to subscribers', async () => {
     const kernel = makeKernel();
     const services = await kernel.start();
     const handler = vi.fn();
-    services.bus.on('havoc:shutdown', handler);
+    services.bus.on('victor:shutdown', handler);
 
     await kernel.shutdown('closing');
 

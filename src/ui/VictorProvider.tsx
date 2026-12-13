@@ -7,16 +7,16 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { HavocKernel, type KernelServices } from '../core/HavocKernel.js';
-import type { HavocSettings, SettingsKey } from '../settings/schema.js';
-import { toUserMessage } from '../core/HavocError.js';
+import { VictorKernel, type KernelServices } from '../core/VictorKernel.js';
+import type { VictorSettings, SettingsKey } from '../settings/schema.js';
+import { toUserMessage } from '../core/VictorError.js';
 
 /**
  * Binds the kernel's lifetime to the React tree.
  *
  * The kernel is created once and started once, even under StrictMode's
  * deliberate double-invocation in development. Components read services through
- * `useHavoc()`; nothing constructs a manager itself, which is what keeps UI and
+ * `useVictor()`; nothing constructs a manager itself, which is what keeps UI and
  * core logic separable (spec 19).
  */
 
@@ -25,24 +25,24 @@ type KernelState =
   | { phase: 'ready'; services: KernelServices }
   | { phase: 'failed'; message: string };
 
-interface HavocContextValue {
+interface VictorContextValue {
   state: KernelState;
   warnings: readonly string[];
 }
 
-const HavocContext = createContext<HavocContextValue | null>(null);
+const VictorContext = createContext<VictorContextValue | null>(null);
 
-export function HavocProvider({
+export function VictorProvider({
   children,
   kernel: injected,
 }: {
   children: ReactNode;
-  kernel?: HavocKernel;
+  kernel?: VictorKernel;
 }) {
   // A ref, not state: the kernel must not be recreated by a re-render.
-  const kernelRef = useRef<HavocKernel | null>(null);
+  const kernelRef = useRef<VictorKernel | null>(null);
   if (kernelRef.current === null) {
-    kernelRef.current = injected ?? new HavocKernel({ consoleLogging: import.meta.env.DEV });
+    kernelRef.current = injected ?? new VictorKernel({ consoleLogging: import.meta.env.DEV });
   }
   const kernel = kernelRef.current;
 
@@ -69,20 +69,20 @@ export function HavocProvider({
       // Deliberately not shutting down here. StrictMode mounts, unmounts and
       // remounts in development; tearing the kernel down on that unmount would
       // close the database underneath the remount. Shutdown belongs to the
-      // application lifecycle (see useHavocShutdown), not to an effect cleanup.
+      // application lifecycle (see useVictorShutdown), not to an effect cleanup.
     };
   }, [kernel]);
 
-  const value = useMemo<HavocContextValue>(() => ({ state, warnings }), [state, warnings]);
+  const value = useMemo<VictorContextValue>(() => ({ state, warnings }), [state, warnings]);
 
-  return <HavocContext.Provider value={value}>{children}</HavocContext.Provider>;
+  return <VictorContext.Provider value={value}>{children}</VictorContext.Provider>;
 }
 
 /** Raw kernel state, including the starting and failed phases. */
-export function useHavocState(): HavocContextValue {
-  const context = useContext(HavocContext);
+export function useVictorState(): VictorContextValue {
+  const context = useContext(VictorContext);
   if (!context) {
-    throw new Error('useHavocState must be used inside <HavocProvider>.');
+    throw new Error('useVictorState must be used inside <VictorProvider>.');
   }
   return context;
 }
@@ -92,10 +92,10 @@ export function useHavocState(): HavocContextValue {
  * Throws rather than returning a half-built object, so a component can never
  * silently operate on missing services.
  */
-export function useHavoc(): KernelServices {
-  const { state } = useHavocState();
+export function useVictor(): KernelServices {
+  const { state } = useVictorState();
   if (state.phase !== 'ready') {
-    throw new Error('useHavoc() used before the Havoc kernel was ready.');
+    throw new Error('useVictor() used before the Victor kernel was ready.');
   }
   return state.services;
 }
@@ -104,9 +104,9 @@ export function useHavoc(): KernelServices {
  * Subscribe to settings. Re-renders only when one of `keys` changes, or on any
  * change when `keys` is omitted.
  */
-export function useSettings(keys?: readonly SettingsKey[]): HavocSettings {
-  const { settings } = useHavoc();
-  const [value, setValue] = useState<HavocSettings>(() => settings.getAll());
+export function useSettings(keys?: readonly SettingsKey[]): VictorSettings {
+  const { settings } = useVictor();
+  const [value, setValue] = useState<VictorSettings>(() => settings.getAll());
 
   // Callers pass an inline array literal, whose identity changes every render.
   // Depending on that identity would resubscribe endlessly, and because
@@ -132,7 +132,7 @@ export function useSettings(keys?: readonly SettingsKey[]): HavocSettings {
 }
 
 /** Flush and release kernel resources when the window is closing (spec 28). */
-export function useHavocShutdown(kernel: HavocKernel | null): void {
+export function useVictorShutdown(kernel: VictorKernel | null): void {
   useEffect(() => {
     if (!kernel) return;
     const handler = () => {

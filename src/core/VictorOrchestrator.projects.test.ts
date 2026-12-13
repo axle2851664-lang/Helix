@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ActivityManager } from './ActivityManager.js';
-import { HavocOrchestrator } from './HavocOrchestrator.js';
+import { VictorOrchestrator } from './VictorOrchestrator.js';
 import { Logger } from './Logger.js';
 import { ConversationStore } from '../conversations/ConversationStore.js';
 import { SettingsManager } from '../settings/SettingsManager.js';
@@ -24,11 +24,11 @@ async function makeContext() {
 
   const conversations = new ConversationStore({ store: kv, settings, logger });
   const activity = new ActivityManager();
-  const paths = new PathManager({ root: 'E:/Havoc' });
+  const paths = new PathManager({ root: 'E:/Victor' });
   const projects = new ProjectManager({ store: kv, logger, paths });
   const memory = new MemoryManager({ store: kv, settings, logger });
   const knowledge = new KnowledgeIndex({ store: kv, projects, logger });
-  const orchestrator = new HavocOrchestrator({
+  const orchestrator = new VictorOrchestrator({
     settings,
     conversations,
     activity,

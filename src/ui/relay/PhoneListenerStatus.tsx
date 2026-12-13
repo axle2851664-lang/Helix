@@ -1,4 +1,4 @@
-import { useHavoc, useSettings } from '../HavocProvider.js';
+import { useVictor, useSettings } from '../VictorProvider.js';
 
 /**
  * Whether the phone listener is actually running, and why not.
@@ -14,7 +14,7 @@ import { useHavoc, useSettings } from '../HavocProvider.js';
  * was working. The reason belongs on screen, not in a log nobody opens.
  */
 export function PhoneListenerStatus() {
-  const { listener } = useHavoc();
+  const { listener } = useVictor();
   const config = useSettings(['phoneListenerEnabled', 'phoneListenerPort', 'relaySecret']);
 
   if (!config.phoneListenerEnabled) return null;

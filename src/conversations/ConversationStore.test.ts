@@ -50,10 +50,10 @@ describe('ConversationStore', () => {
     const conversation = await conversations.create();
 
     await conversations.appendMessage(conversation.id, { role: 'user', text: 'hello' });
-    await conversations.appendMessage(conversation.id, { role: 'havoc', text: 'hi' });
+    await conversations.appendMessage(conversation.id, { role: 'victor', text: 'hi' });
 
     const loaded = await conversations.get(conversation.id);
-    expect(loaded?.messages.map((m) => m.role)).toEqual(['user', 'havoc']);
+    expect(loaded?.messages.map((m) => m.role)).toEqual(['user', 'victor']);
     expect(loaded?.messages[0]?.text).toBe('hello');
   });
 
@@ -62,7 +62,7 @@ describe('ConversationStore', () => {
     const conversation = await conversations.create();
 
     await conversations.appendMessage(conversation.id, {
-      role: 'havoc',
+      role: 'victor',
       text: 'No language provider is configured.',
       failure: 'PROVIDER_NOT_CONFIGURED',
     });
@@ -220,13 +220,15 @@ describe('ConversationStore', () => {
  * A conversation stored before the rename.
  *
  * The role is compared by value in the orchestrator, which decides what the
- * model is shown and what counts as the last thing Havoc said. Renaming the
+ * model is shown and what counts as the last thing Victor said. Renaming the
  * union without this dropped every message of an existing conversation out of
- * the model's context - Havoc answering with no memory of anything it had
+ * the model's context - Victor answering with no memory of anything it had
  * said, which reads as forgetfulness rather than as a bug.
  */
 describe('a conversation stored before the rename', () => {
-  it('reads its messages back as Havoc, not as an unknown role', async () => {
+  it.each([['helix'], ['havoc']])(
+    'reads a %s-era message back as Victor, not as an unknown role',
+    async (role) => {
     const kv = new MemoryKeyValueStore();
     const logger = new Logger('test', { level: 'ERROR', sinks: [] });
     const settings = new SettingsManager({ store: kv, logger });
@@ -246,7 +248,7 @@ describe('a conversation stored before the rename', () => {
       ...stored,
       messages: [
         ...(stored?.messages ?? []),
-        { id: 'b', role: 'helix', text: 'standing by', createdAt: 2 },
+        { id: 'b', role, text: 'standing by', createdAt: 2 },
       ],
     });
 
@@ -254,7 +256,8 @@ describe('a conversation stored before the rename', () => {
     const second = new ConversationStore({ store: kv, settings, logger });
     const loaded = await second.get(created.id);
 
-    expect(loaded?.messages.map((message) => message.role)).toEqual(['user', 'havoc']);
+    expect(loaded?.messages.map((message) => message.role)).toEqual(['user', 'victor']);
     expect(loaded?.messages[1]?.text).toBe('standing by');
-  });
+  },
+  );
 });

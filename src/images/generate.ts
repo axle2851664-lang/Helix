@@ -2,7 +2,7 @@
  * Recognising a request to *make* an image, as opposed to find one.
  *
  * WHY THIS EXISTS SEPARATELY. "Show me pictures of a cat" and "create an
- * image of a cat" are different requests with different answers, and Havoc can
+ * image of a cat" are different requests with different answers, and Victor can
  * only do the first. Without this, the second fell through to the language
  * model - which cannot make an image either, but can very easily say it did.
  * A model answering "here is your image" with nothing attached is the exact
@@ -10,7 +10,7 @@
  * let the question reach a model.
  *
  * So this is deliberately a matcher and not a provider. There is no image
- * generation in Havoc: Mistral has no image model, and nothing else is
+ * generation in Victor: Mistral has no image model, and nothing else is
  * configured. What the matcher buys is an honest answer instead of a
  * confident one.
  */
