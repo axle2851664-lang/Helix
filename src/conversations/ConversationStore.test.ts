@@ -261,3 +261,114 @@ describe('a conversation stored before the rename', () => {
   },
   );
 });
+
+/**
+ * Naming a conversation, and finding one again.
+ *
+ * The title is the only handle on a conversation from weeks ago, and without
+ * a rename it is whatever the first message happened to be - which for "hello"
+ * is no handle at all.
+ */
+describe('naming and finding conversations', () => {
+  async function store() {
+    const kv = new MemoryKeyValueStore();
+    const logger = new Logger('test', { level: 'ERROR', sinks: [] });
+    const settings = new SettingsManager({ store: kv, logger });
+    await settings.load();
+    await settings.set('saveConversationHistory', true);
+    return { kv, logger, settings, conversations: new ConversationStore({ store: kv, settings, logger }) };
+  }
+
+  it('renames a conversation and keeps the name across a restart', async () => {
+    const { kv, logger, settings, conversations } = await store();
+    const made = await conversations.create();
+    await conversations.appendMessage(made.id, { role: 'user', text: 'hello' });
+
+    const renamed = await conversations.rename(made.id, '  Supplier problem  ');
+    expect(renamed?.title).toBe('Supplier problem');
+
+    const reopened = new ConversationStore({ store: kv, settings, logger });
+    expect((await reopened.get(made.id))?.title).toBe('Supplier problem');
+  });
+
+  it('refuses an empty name rather than storing a blank one', async () => {
+    const { conversations } = await store();
+    const made = await conversations.create();
+    await expect(conversations.rename(made.id, '   ')).rejects.toThrow(/needs a name/i);
+  });
+
+  it('answers undefined for a conversation that is not there', async () => {
+    const { conversations } = await store();
+    expect(await conversations.rename('nope', 'Whatever')).toBeUndefined();
+  });
+
+  it('bounds the length, because a title is written straight to storage', async () => {
+    const { conversations } = await store();
+    const made = await conversations.create();
+    const renamed = await conversations.rename(made.id, 'x'.repeat(400));
+    expect(renamed?.title.length).toBe(120);
+  });
+
+  it('finds a conversation by something said in it, with the evidence', async () => {
+    const { conversations } = await store();
+    const one = await conversations.create();
+    await conversations.appendMessage(one.id, {
+      role: 'user',
+      text: 'the supplier is late again and has not called back',
+    });
+    const two = await conversations.create();
+    await conversations.appendMessage(two.id, { role: 'user', text: 'what should I cook' });
+
+    const hits = await conversations.search('supplier');
+    expect(hits).toHaveLength(1);
+    expect(hits[0]?.id).toBe(one.id);
+    expect(hits[0]?.messageMatches).toBe(1);
+    expect(hits[0]?.snippet).toContain('supplier');
+  });
+
+  it('finds one by its name too, and ranks that first', async () => {
+    const { conversations } = await store();
+    const named = await conversations.create();
+    await conversations.rename(named.id, 'Budget');
+    const mentioned = await conversations.create();
+    await conversations.appendMessage(mentioned.id, { role: 'user', text: 'the budget is tight' });
+    await conversations.appendMessage(mentioned.id, { role: 'user', text: 'budget again' });
+    // Renamed away from the topic on purpose: `appendMessage` titles a new
+    // conversation from its first message, so without this both would match
+    // on title and the test would be asserting nothing.
+    await conversations.rename(mentioned.id, 'Tuesday call');
+
+    const hits = await conversations.search('budget');
+    expect(hits.map((hit) => hit.id)).toEqual([named.id, mentioned.id]);
+    expect(hits[0]?.matchedTitle).toBe(true);
+    expect(hits[1]?.matchedTitle).toBe(false);
+    expect(hits[1]?.messageMatches).toBe(2);
+  });
+
+  it('returns summaries, not whole conversations', async () => {
+    const { conversations } = await store();
+    const made = await conversations.create();
+    await conversations.appendMessage(made.id, { role: 'user', text: 'the supplier is late' });
+
+    const hits = await conversations.search('supplier');
+    // The point of search is to find one without loading all of them.
+    expect(hits[0]).not.toHaveProperty('messages');
+    expect(hits[0]?.messageCount).toBe(1);
+  });
+
+  it('matches nothing for an empty query rather than everything', async () => {
+    const { conversations } = await store();
+    const made = await conversations.create();
+    await conversations.appendMessage(made.id, { role: 'user', text: 'anything' });
+    expect(await conversations.search('   ')).toEqual([]);
+  });
+
+  it('honours a limit', async () => {
+    const { conversations } = await store();
+    for (const _ of [1, 2, 3]) {
+      const made = await conversations.create();
+      await conversations.appendMessage(made.id, { role: 'user', text: 'supplier' });
+    }
+    expect(await conversations.search('supplier', { limit: 2 })).toHaveLength(2);
+  });
+});

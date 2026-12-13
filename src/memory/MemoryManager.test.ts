@@ -343,3 +343,64 @@ describe('MemoryManager: events and notifications', () => {
     expect(list[0]?.content).toBe('survives');
   });
 });
+
+/**
+ * Noticing that a memory is already known.
+ *
+ * Reported, never acted on. A second copy leaves Victor with two answers to
+ * one question and no rule about which is current; quietly merging loses
+ * something the user chose to keep. So `save` returns what the new memory
+ * resembles and the caller decides.
+ */
+describe('duplicate memories', () => {
+  it('reports what a new memory resembles, and still saves it', async () => {
+    const context = await makeMemory();
+    await context.memory.save({ content: 'The project is called AXUM' });
+
+    const again = await context.memory.save({ content: 'the project is called axum' });
+
+    expect(again.duplicates).toHaveLength(1);
+    expect(again.duplicates?.[0]?.kind).toBe('identical');
+    // Saved all the same: the decision is the caller's, not this layer's.
+    expect(await context.memory.count()).toBe(2);
+  });
+
+  it('says nothing when a memory is new', async () => {
+    const context = await makeMemory();
+    await context.memory.save({ content: 'The project is called AXUM' });
+
+    const other = await context.memory.save({ content: 'The bins go out on Tuesday' });
+    expect(other.duplicates).toBeUndefined();
+  });
+
+  /** The answer "yes, keep both" has to have somewhere to go. */
+  it('can be told to save without checking', async () => {
+    const context = await makeMemory();
+    await context.memory.save({ content: 'The project is called AXUM' });
+
+    const forced = await context.memory.save({
+      content: 'The project is called AXUM',
+      allowDuplicate: true,
+    });
+    expect(forced.duplicates).toBeUndefined();
+    expect(await context.memory.count()).toBe(2);
+  });
+
+  it('can be asked before anything is written', async () => {
+    const context = await makeMemory();
+    await context.memory.save({ content: 'The supplier is late' });
+
+    const found = await context.memory.duplicatesOf('the supplier is late');
+    expect(found).toHaveLength(1);
+    // Nothing was stored by asking.
+    expect(await context.memory.count()).toBe(1);
+  });
+
+  it('does not report a memory as resembling itself when edited', async () => {
+    const context = await makeMemory();
+    const saved = await context.memory.save({ content: 'The supplier is late' });
+
+    expect(await context.memory.duplicatesOf('The supplier is late', { excludeId: saved.id }))
+      .toEqual([]);
+  });
+});

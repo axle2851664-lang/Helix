@@ -145,6 +145,9 @@ export interface VictorEventMap {
   CONVERSATION_CREATED: { conversationId: string };
   CONVERSATION_OPENED: { conversationId: string };
   CONVERSATION_DELETED: { conversationId: string };
+  /** A conversation was given a new name. Carries no title: a listener that
+      wants it reads the conversation, and the bus is not a copy of state. */
+  CONVERSATION_RENAMED: { conversationId: string };
   MESSAGE_APPENDED: { conversationId: string; role: string };
 }
 

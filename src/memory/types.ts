@@ -28,6 +28,27 @@ export type MemoryCategory = (typeof MEMORY_CATEGORIES)[number];
 /** How a memory came to exist. Nothing may be stored as 'inferred' today. */
 export type MemorySource = 'user-explicit' | 'imported';
 
+/**
+ * A memory, plus what it turned out to resemble.
+ *
+ * Returned by `save` rather than stored: which memories look alike is a fact
+ * about the moment of saving, and persisting it would leave a stale claim
+ * behind the first time either one was edited.
+ */
+export interface SavedMemory extends MemoryRecord {
+  duplicates?: readonly DuplicateMatchLike[];
+}
+
+/**
+ * The shape `duplicates.ts` returns, named here to avoid types.ts importing
+ * from a module that imports types.ts.
+ */
+export interface DuplicateMatchLike {
+  record: MemoryRecord;
+  kind: string;
+  similarity: number;
+}
+
 export interface MemoryRecord {
   id: string;
   content: string;
@@ -62,4 +83,11 @@ export interface MemorySaveRequest {
   projectId?: string;
   tags?: string[];
   source?: MemorySource;
+  /**
+   * Save even though it resembles something already stored.
+   *
+   * For the caller that has already asked and been told to keep both. Without
+   * it the answer "yes, save it anyway" would have nowhere to go.
+   */
+  allowDuplicate?: boolean;
 }

@@ -56,7 +56,31 @@ export interface ConversationSummary {
   messageCount: number;
 }
 
+/**
+ * One conversation a search matched, and why it matched.
+ *
+ * A summary plus the evidence, deliberately not the conversation: the point of
+ * search is to find the one you mean without loading all of them into context,
+ * and returning whole conversations would defeat it.
+ */
+export interface ConversationSearchHit extends ConversationSummary {
+  /** The query appears in the conversation's name. */
+  matchedTitle: boolean;
+  /** How many messages contain it. */
+  messageMatches: number;
+  /** The first match in context, so the user can see why this matched. */
+  snippet?: string;
+}
+
 const NAMESPACE = 'conversations';
+
+/**
+ * Longest name a conversation may carry.
+ *
+ * Long enough for a sentence, short enough that a list of them stays readable
+ * - and bounded at all because a title is written straight into storage.
+ */
+const MAX_TITLE_LENGTH = 120;
 
 function newId(prefix: string): string {
   const random =
@@ -205,6 +229,117 @@ export class ConversationStore {
       updatedAt: conversation.updatedAt,
       messageCount: conversation.messages.length,
     };
+  }
+
+  /**
+   * Give a conversation a name.
+   *
+   * The title is the only handle a user has on a conversation from weeks ago,
+   * and it is otherwise whatever the first message happened to be - which for
+   * "hello" is no handle at all.
+   *
+   * Writes through the same path as a message, so a rename survives a restart
+   * for the same reason the conversation does. Returns the renamed summary so
+   * a caller need not read it back to know it worked.
+   */
+  async rename(id: string, title: string): Promise<ConversationSummary | undefined> {
+    const trimmed = title.trim().slice(0, MAX_TITLE_LENGTH);
+    if (trimmed === '') {
+      throw new VictorError('VALIDATION_FAILED', 'A conversation needs a name.', {
+        technical: 'rename() called with an empty title.',
+      });
+    }
+
+    const conversation = await this.get(id);
+    if (!conversation) return undefined;
+
+    const renamed: Conversation = { ...conversation, title: trimmed, updatedAt: Date.now() };
+    this.#session.set(id, renamed);
+    await this.#persist(renamed);
+
+    this.#bus?.emit('CONVERSATION_RENAMED', { conversationId: id });
+    this.#notify();
+    return ConversationStore.#summarise(renamed);
+  }
+
+  /**
+   * Find conversations by what was said in them.
+   *
+   * WHY THIS RETURNS SUMMARIES AND A SNIPPET, NOT CONVERSATIONS. The point is
+   * to find the one you mean without loading all of them into context - which
+   * is the whole reason the brief asks for it. Returning whole conversations
+   * would put every match in memory and defeat it.
+   *
+   * Lexical, not semantic. There is no embedding provider in Victor, and the
+   * snippet shows the matched words so the user can see why something matched
+   * rather than trusting a score.
+   */
+  async search(
+    query: string,
+    options: { limit?: number } = {},
+  ): Promise<ConversationSearchHit[]> {
+    const needle = query.trim().toLowerCase();
+    if (needle === '') return [];
+
+    const conversations = await this.#all();
+    const hits: ConversationSearchHit[] = [];
+
+    for (const conversation of conversations) {
+      const inTitle = conversation.title.toLowerCase().includes(needle);
+
+      let snippet: string | undefined;
+      let matches = 0;
+      for (const message of conversation.messages) {
+        const index = message.text.toLowerCase().indexOf(needle);
+        if (index === -1) continue;
+        matches += 1;
+        if (snippet === undefined) {
+          const from = Math.max(0, index - 40);
+          const to = Math.min(message.text.length, index + needle.length + 60);
+          snippet =
+            (from > 0 ? '…' : '') +
+            message.text.slice(from, to).trim() +
+            (to < message.text.length ? '…' : '');
+        }
+      }
+
+      if (!inTitle && matches === 0) continue;
+
+      hits.push({
+        ...ConversationStore.#summarise(conversation),
+        matchedTitle: inTitle,
+        messageMatches: matches,
+        ...(snippet !== undefined ? { snippet } : {}),
+      });
+    }
+
+    // A title match is what the user was most likely reaching for; after that,
+    // the conversation that talked about it most.
+    hits.sort(
+      (left, right) =>
+        Number(right.matchedTitle) - Number(left.matchedTitle) ||
+        right.messageMatches - left.messageMatches ||
+        right.updatedAt - left.updatedAt,
+    );
+
+    return options.limit === undefined ? hits : hits.slice(0, options.limit);
+  }
+
+  /** Every conversation, from disk and from this session, session winning. */
+  async #all(): Promise<Conversation[]> {
+    const byId = new Map<string, Conversation>();
+
+    if (this.persisting) {
+      try {
+        const stored = await this.#store.entries<Conversation>(NAMESPACE);
+        for (const [, conversation] of stored) byId.set(conversation.id, migrateRoles(conversation));
+      } catch (error) {
+        this.#logger.error('Could not read stored conversations.', error);
+      }
+    }
+    for (const conversation of this.#session.values()) byId.set(conversation.id, conversation);
+
+    return [...byId.values()];
   }
 
   async delete(id: string): Promise<void> {

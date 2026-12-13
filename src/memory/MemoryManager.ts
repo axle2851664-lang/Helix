@@ -2,6 +2,7 @@ import type { EventBus } from '../core/EventBus.js';
 import { VictorError } from '../core/VictorError.js';
 import type { Logger } from '../core/Logger.js';
 import { findSecrets, looksLikeLabelledCredential } from '../core/secrets.js';
+import { findDuplicates, type DuplicateMatch } from './duplicates.js';
 import type { SettingsManager } from '../settings/SettingsManager.js';
 import type { KeyValueStore } from '../storage/KeyValueStore.js';
 import {
@@ -10,6 +11,7 @@ import {
   type MemoryMatch,
   type MemoryRecord,
   type MemorySaveRequest,
+  type SavedMemory,
 } from './types.js';
 
 /**
@@ -100,7 +102,7 @@ export class MemoryManager {
    * Store a memory. Only ever called in response to an explicit user request.
    * Throws a VictorError with a readable message when the content is refused.
    */
-  async save(request: MemorySaveRequest): Promise<MemoryRecord> {
+  async save(request: MemorySaveRequest): Promise<SavedMemory> {
     if (!this.enabled) {
       throw new VictorError(
         'PERMISSION_DENIED',
@@ -148,6 +150,24 @@ export class MemoryManager {
     }
 
     const category = MemoryManager.#validCategory(request.category);
+
+    /**
+     * Is this already known?
+     *
+     * Reported, never acted on. Saving a second copy leaves Victor with two
+     * answers to one question and no rule about which is current; quietly
+     * merging loses something the user chose to keep. So the duplicate is
+     * returned alongside the record and the caller decides - which for the
+     * orchestrator means asking.
+     *
+     * `allowDuplicate` exists for the caller that has already asked and been
+     * told to keep both. Without it the answer "yes, save it anyway" would
+     * have nowhere to go.
+     */
+    const duplicates = request.allowDuplicate === true
+      ? []
+      : findDuplicates(content, await this.list(), { category, limit: 3 });
+
     const now = Date.now();
 
     const record: MemoryRecord = {
@@ -167,11 +187,31 @@ export class MemoryManager {
     };
 
     await this.#store.set(NAMESPACE, record.id, record);
-    // The content itself is not logged - only that a memory was created.
-    this.#logger.info('Memory saved.', { memoryId: record.id, category });
+    // The content itself is not logged - only that a memory was created, and
+    // how many existing ones it resembles.
+    this.#logger.info('Memory saved.', {
+      memoryId: record.id,
+      category,
+      ...(duplicates.length > 0 ? { resembles: duplicates.length } : {}),
+    });
     this.#bus?.emit('MEMORY_SAVED', { memoryId: record.id, category });
     this.#notify();
-    return record;
+    return duplicates.length > 0 ? { ...record, duplicates } : record;
+  }
+
+  /**
+   * What a memory would resemble, without saving anything.
+   *
+   * So a caller can ask before it writes - which is what the orchestrator
+   * needs to put the question to the user while there is still a choice.
+   */
+  async duplicatesOf(
+    content: string,
+    options: { category?: MemoryCategory; excludeId?: string } = {},
+  ): Promise<DuplicateMatch[]> {
+    const trimmed = content.trim();
+    if (trimmed === '') return [];
+    return findDuplicates(trimmed, await this.list(), { ...options, limit: 3 });
   }
 
   static #validCategory(category: MemoryCategory | undefined): MemoryCategory {
