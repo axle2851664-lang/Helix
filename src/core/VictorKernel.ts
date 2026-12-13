@@ -34,6 +34,7 @@ import { MemoryManager } from '../memory/MemoryManager.js';
 import { NotepadManager } from '../notepad/NotepadManager.js';
 import { TimeKeeper } from '../time/TimeKeeper.js';
 import { Passcode } from '../security/passcode.js';
+import { newestMistralLarge, shouldRepin } from '../ai/pinLarge.js';
 import { KnowledgeIndex } from '../knowledge/KnowledgeIndex.js';
 import { StorageManager } from '../storage/StorageManager.js';
 import { BackupManager } from '../backup/BackupManager.js';
@@ -754,8 +755,54 @@ export class VictorKernel {
           if (models.length === 0) continue;
           ai.registry.replaceProviderModels(id, models);
           const usable = models.filter((model) => model.status !== 'unavailable').length;
+
+          /**
+           * Pin Mistral Large to the newest one the account actually serves.
+           *
+           * The registry seeds `mistral-large-latest` from documentation and
+           * marks it unverified, because Mistral publishes no API id for
+           * Large 4 and the dated Large it does publish is Large 3,
+           * deprecated. So the id cannot be known in advance - only read from
+           * what the account lists, which is what just arrived.
+           *
+           * Narrow on purpose. It re-pins only a Mistral Large selection the
+           * account does not serve: a seeded alias, or a dated id since
+           * retired. A model chosen deliberately and still listed is left
+           * alone, because "do not change my model" has to mean something.
+           *
+           * The pin goes to the router and NOT to the `languageModel` setting.
+           * That setting is an enum, and `coerceSetting` replaces a value
+           * outside its options with the default - so writing a live id like
+           * `mistral-large-2610` would silently reset the setting to the
+           * seeded alias and the pin would look like it had worked while
+           * doing nothing. The enum stays what it is, a stated preference for
+           * a family; which model that resolved to is reported by
+           * `describeReasoning`, which already answers "what would actually
+           * answer" and is on the Diagnostics screen.
+           */
+          let chosen: string | null = null;
+          if (id === 'mistral') {
+            const selected = settings.get('languageModel');
+            const served = models.map((model) => model.id);
+            if (shouldRepin(selected, served)) {
+              const pinned = newestMistralLarge(served);
+              if (pinned) {
+                ai.setPreferredModel(pinned.id);
+                chosen = pinned.id;
+                logger.info('Pinned Mistral Large from the live list.', {
+                  from: selected,
+                  to: pinned.id,
+                  how: pinned.how,
+                });
+              } else {
+                // Said rather than silently downgraded to a medium or a small.
+                logger.warn('No Mistral Large is served by this account.', { selected });
+              }
+            }
+          }
+
           logger.info('Cloud models registered.', { provider: id, usable });
-          bus.emit('AI_MODELS_REGISTERED', { provider: id, usable, chosen: null });
+          bus.emit('AI_MODELS_REGISTERED', { provider: id, usable, chosen });
         } catch (error) {
           // One provider being unreachable must not stop the others. The
           // seeded entries stand, and they are marked unverified.
