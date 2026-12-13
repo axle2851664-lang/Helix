@@ -196,8 +196,14 @@ export const MOTION: Readonly<Record<CoreState, StateMotion>> = {
   // that matters: one of them will carry on by itself and one will not.
   awaiting: { aura: 0.98, pulse: null, depth: 0, spin: 0, lit: 1, heat: 0.86, density: 0.74, churn: 0 },
   // Failed. Dim, sparse, cold and entirely still - the absence of everything
-  // is the signal, and it survives for anyone who cannot see the colour
-  // because the state is also written in words beneath the core.
+  // is the signal.
+  //
+  // It used to say the state was "also written in words beneath the core".
+  // That stopped being true when the state word was removed: the only text
+  // under the core now is a real failure notice, which an error state does not
+  // itself produce. So for anyone who cannot see the colour, this state is
+  // carried by stillness and dimness alone, which is thinner than it was and
+  // is worth saying rather than leaving a comment that claims otherwise.
   error: { aura: 0.3, pulse: null, depth: 0, spin: 0, lit: 0.45, heat: 0.08, density: 0.34, churn: 0 },
 };
 
@@ -208,26 +214,32 @@ export const MOTION: Readonly<Record<CoreState, StateMotion>> = {
 /**
  * The fire, from the middle outwards.
  *
- * White-gold at the surface through amber to a deep orange at the edge of the
- * field. `heat` pulls the whole ramp back towards a dull ember, which is what
- * makes a stopped core look stopped rather than merely dimmer.
- */
-/**
- * The ramp the gold token is taken from.
+ * Hot near-white at the very centre, through crimson, to a deep dark red at
+ * the edge of the field - so the sphere reads as black and dark red with light
+ * inside it rather than as a glowing ball. `heat` pulls the whole ramp back
+ * towards a dull ember, which is what makes a stopped core look stopped rather
+ * than merely dimmer.
  *
- * `--victor-gold` in victor.css is the middle stop below, [255, 172, 68], so
- * the interface and the sphere are lit by one colour. The stops stay numbers
- * here rather than being read from CSS: this runs per particle per frame, and
- * a `getComputedStyle` call in that loop would cost more than the whole rest
- * of the draw. If the gold changes, it changes here and the token follows.
+ * THE RAMP AND THE ACCENT TOKEN ARE THE SAME COLOUR. `--victor-accent` in
+ * victor.css is #c8102e, which is the middle stop below - so the interface and
+ * the sphere are lit by one colour instead of two that nearly match. The stops
+ * stay numbers here rather than being read from CSS: this runs per particle
+ * per frame, and a `getComputedStyle` in that loop would cost more than the
+ * whole rest of the draw. If the accent changes it changes in both places,
+ * which is two lines and is why they say so.
  */
 export function fire(t: number, heat: number): [number, number, number] {
   const held = Math.min(1, Math.max(0, t));
   // Three stops, interpolated. More would not be visible at this size.
   const stops: Array<[number, number, number]> = [
-    [255, 244, 214],
-    [255, 172, 68],
-    [255, 104, 22],
+    // The hot centre. Not pure white: a white core on a black field reads as a
+    // hole punched in the screen rather than as something burning.
+    [255, 214, 222],
+    // #c8102e, the accent.
+    [200, 16, 46],
+    // Dark red at the rim, close enough to the background that the field
+    // fades out instead of ending.
+    [84, 8, 22],
   ];
   const span = held * (stops.length - 1);
   const index = Math.min(stops.length - 2, Math.floor(span));
@@ -235,7 +247,14 @@ export function fire(t: number, heat: number): [number, number, number] {
   const a = stops[index] as [number, number, number];
   const b = stops[index + 1] as [number, number, number];
 
-  const ember: [number, number, number] = [124, 52, 18];
+  /**
+   * What the core falls back to when nothing is running.
+   *
+   * A dark red ember, not the warm orange one this was when the sphere burned
+   * gold. An ember has to be the same family as the fire or the core changes
+   * hue as it stops, which reads as a fault rather than as rest.
+   */
+  const ember: [number, number, number] = [72, 18, 26];
   const warmth = Math.min(1, Math.max(0, heat));
 
   return [
@@ -509,9 +528,10 @@ export function Core({
     // Two glows rather than one. The wide halo is the field bleeding into the
     // dark; the tight one sits on the sphere and is what makes the core read
     // as the source of the energy rather than a hole in the middle of it.
-    const halo = glowSprite(Math.round(size), [255, 140, 44]);
-    const heart = glowSprite(Math.round(size / 2), [255, 214, 140]);
-    const spark = glowSprite(20, [255, 236, 200]);
+    // The three lights the field is drawn with, warmest at the smallest.
+    const halo = glowSprite(Math.round(size), [168, 14, 38]);
+    const heart = glowSprite(Math.round(size / 2), [224, 40, 72]);
+    const spark = glowSprite(20, [255, 176, 190]);
 
     // Scratch, reused every frame. Allocating these per frame is the one thing
     // here that would actually show up as jank.

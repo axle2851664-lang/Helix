@@ -24,9 +24,9 @@
   --hx-text-faint: var(--victor-text-faint);
 
   /* Gold, where this was red. */
-  --hx-accent: var(--victor-gold);
-  --hx-accent-soft: var(--victor-gold-glow-soft);
-  --hx-accent-line: var(--victor-gold-line);
+  --hx-accent: var(--victor-accent);
+  --hx-accent-soft: var(--victor-accent-soft);
+  --hx-accent-line: var(--victor-accent-line);
 
   --hx-ok: var(--victor-ok);
   --hx-warn: var(--victor-warn);
@@ -53,7 +53,7 @@
   height: 100vh;
   overflow: hidden;
   background:
-    radial-gradient(1200px 700px at 22% -10%, var(--victor-gold-glow-soft), transparent 60%),
+    radial-gradient(1200px 700px at 22% -10%, var(--victor-accent-soft), transparent 60%),
     var(--hx-bg);
   color: var(--hx-text);
   font-family: var(--victor-font);
@@ -88,13 +88,43 @@
 }
 
 /* ----------------------------- sidebar ------------------------ */
+/* The same glass as a panel, on the one surface that slides. The brief asks
+   for a translucent sidebar; at 0.22 black it was a tint, which over a black
+   background is almost nothing. */
 .hx-sidebar {
+  position: relative;
   width: 300px;
   flex: none;
   display: flex;
   flex-direction: column;
-  border-right: 1px solid var(--hx-border);
-  background: rgba(0, 0, 0, 0.22);
+  border-right: 1px solid var(--victor-glass-border);
+  background: var(--victor-glass-raised);
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .hx-sidebar {
+    background: var(--victor-glass);
+    backdrop-filter: blur(var(--victor-glass-blur)) saturate(1.25);
+    -webkit-backdrop-filter: blur(var(--victor-glass-blur)) saturate(1.25);
+  }
+}
+
+/* The sheen runs down the inner edge here rather than along the top: that is
+   the edge facing the room, and it is what separates the drawer from the
+   screen behind it. */
+.hx-sidebar::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 1px;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    var(--victor-glass-sheen) 12%,
+    var(--victor-glass-sheen) 70%,
+    transparent
+  );
+  pointer-events: none;
 }
 
 .hx-sidebar__brand {
@@ -3831,8 +3861,8 @@ body {
      glow varies; the digits themselves never do, because they have to
      stay the most readable thing on the screen. */
   text-shadow:
-    0 0 40px var(--victor-gold-halo),
-    0 0 110px var(--victor-gold-halo-far);
+    0 0 40px var(--victor-halo),
+    0 0 110px var(--victor-halo-far);
   animation:
     hx-time-resolve 420ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both,
     hx-time-breathe 5.5s ease-in-out 900ms infinite;
@@ -3890,9 +3920,9 @@ body {
      which pushes the group off centre by half a space. */
   text-indent: 0.22em;
   line-height: 1;
-  color: var(--victor-gold);
+  color: var(--victor-accent);
   opacity: 0.8;
-  text-shadow: 0 0 24px var(--victor-gold-halo-far);
+  text-shadow: 0 0 24px var(--victor-halo-far);
   animation: hx-time-resolve 300ms ease-out 300ms both;
 }
 
@@ -3990,7 +4020,7 @@ body {
 }
 
 .hx-time__keeper--ringing .hx-time__kind {
-  color: var(--victor-gold);
+  color: var(--victor-accent);
 }
 
 /* The wall clock once something else is the subject. Small enough to be
@@ -4046,13 +4076,13 @@ body {
 @keyframes hx-time-alert {
   0%, 100% {
     text-shadow:
-      0 0 44px var(--victor-gold-glow),
-      0 0 120px var(--victor-gold-halo);
+      0 0 44px var(--victor-accent-glow),
+      0 0 120px var(--victor-halo);
   }
   50% {
     text-shadow:
-      0 0 70px var(--victor-gold-halo-bright),
-      0 0 190px var(--victor-gold-glow);
+      0 0 70px var(--victor-halo-bright),
+      0 0 190px var(--victor-accent-glow);
   }
 }
 
@@ -4108,13 +4138,13 @@ body {
 @keyframes hx-time-breathe {
   0%, 100% {
     text-shadow:
-      0 0 40px var(--victor-gold-halo),
-      0 0 110px var(--victor-gold-halo-far);
+      0 0 40px var(--victor-halo),
+      0 0 110px var(--victor-halo-far);
   }
   50% {
     text-shadow:
-      0 0 52px var(--victor-gold-glow),
-      0 0 140px var(--victor-gold-halo-far);
+      0 0 52px var(--victor-accent-glow),
+      0 0 140px var(--victor-halo-far);
   }
 }
 
@@ -4222,7 +4252,7 @@ body {
 }
 
 .helix-keys__state--environment {
-  color: var(--victor-gold);
+  color: var(--victor-accent);
 }
 
 .helix-keys__state--none {
@@ -4257,7 +4287,7 @@ body {
 
 .helix-keys__input:focus {
   outline: none;
-  border-color: var(--victor-gold-halo-bright);
+  border-color: var(--victor-halo-bright);
 }
 
 .helix-keys__input::placeholder {
@@ -4279,7 +4309,7 @@ body {
 .helix-keys__note {
   margin: 0 0 12px;
   padding: 8px 10px;
-  border-left: 2px solid var(--victor-gold);
+  border-left: 2px solid var(--victor-accent);
   background: rgba(200, 120, 40, 0.07);
   font-size: 12px;
   line-height: 1.5;
@@ -4290,7 +4320,7 @@ body {
    because "partly" is a real answer and showing it as either of the other
    two would be a false one. */
 .helix-cap__dot--partial {
-  background: var(--victor-gold);
+  background: var(--victor-accent);
 }
 
 /* ---- the lock screen ---- */
@@ -4323,8 +4353,8 @@ body {
   width: 76px;
   height: 76px;
   border-radius: 50%;
-  background: radial-gradient(circle at 50% 45%, var(--victor-gold), transparent 68%);
-  box-shadow: 0 0 60px var(--victor-gold-halo), 0 0 140px var(--victor-gold-halo-far);
+  background: radial-gradient(circle at 50% 45%, var(--victor-accent), transparent 68%);
+  box-shadow: 0 0 60px var(--victor-halo), 0 0 140px var(--victor-halo-far);
   opacity: 0.85;
 }
 
@@ -4341,9 +4371,9 @@ body {
 .victor-lock__input {
   width: 100%;
   padding: 9px 12px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid var(--victor-glass-border);
   border-radius: 4px;
-  background: rgba(0, 0, 0, 0.4);
+  background: var(--victor-glass);
   color: var(--victor-white);
   font-size: 14px;
   text-align: center;
@@ -4352,7 +4382,8 @@ body {
 
 .victor-lock__input:focus {
   outline: none;
-  border-color: var(--victor-gold-line);
+  border-color: var(--victor-accent-line);
+  box-shadow: 0 0 0 1px var(--victor-accent-soft), 0 0 24px var(--victor-accent-soft);
 }
 
 .victor-lock__button {
@@ -4367,4 +4398,67 @@ body {
   font-size: 11.5px;
   letter-spacing: 0.08em;
   color: var(--victor-gray);
+}
+
+/* ---- code inside a reply ---- */
+
+/* Darker than the glass around it, because code is the one thing in a reply
+   that must be read character by character - a translucent surface behind
+   monospace is where readability actually suffers. */
+.hx-code {
+  margin: 10px 0;
+  border: 1px solid var(--victor-glass-border);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+
+.hx-code__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--victor-glass-border);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.hx-code__lang {
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--victor-text-faint);
+}
+
+.hx-code__copy {
+  border: 0;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--victor-gray);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+
+.hx-code__copy:hover {
+  color: var(--victor-white);
+  background: var(--victor-accent-soft);
+}
+
+.hx-code__body {
+  margin: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  font-family: var(--victor-mono);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--victor-white);
+}
+
+/* Prose between blocks keeps the newlines the model wrote, which is how a
+   reply with paragraphs stays a reply with paragraphs. */
+.hx-msg__prose {
+  display: block;
+  white-space: pre-wrap;
 }

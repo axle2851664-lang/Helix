@@ -164,28 +164,49 @@ describe('the colour of the field', () => {
    * orange out at the edge. Flat colour would make the field read as a decal
    * over the sphere rather than as something around it.
    */
-  it('runs from pale gold at the core to orange at the edge', () => {
+  it('runs from a hot centre to a dark red rim', () => {
     const core = fire(0, 1);
     const edge = fire(1, 1);
 
-    // Blue is what separates a pale gold from an orange, and it has to fall.
-    expect(core[2]).toBeGreaterThan(edge[2]);
-    // Red stays high throughout: it is all fire.
-    expect(core[0]).toBeGreaterThan(200);
-    expect(edge[0]).toBeGreaterThan(200);
+    const brightness = (c: readonly number[]) => c[0]! + c[1]! + c[2]!;
+    // The centre is where the light is, and the rim fades towards the
+    // background so the field ends by disappearing rather than by stopping.
+    expect(brightness(core)).toBeGreaterThan(brightness(edge));
+    expect(brightness(edge)).toBeLessThan(200);
+    // Red leads everywhere: it is all one fire.
+    expect(core[0]).toBeGreaterThan(core[1]);
+    expect(edge[0]).toBeGreaterThan(edge[1]);
+  });
+
+  /**
+   * The sphere is meant to read as black and dark red with light inside it,
+   * not as a glowing ball - so no stop may be a pale or washed-out colour.
+   */
+  it('is never pale: red always leads green and blue', () => {
+    for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+      const colour = fire(t, 1);
+      expect(colour[0], `t=${t}`).toBeGreaterThan(colour[1]!);
+      expect(colour[0], `t=${t}`).toBeGreaterThanOrEqual(colour[2]!);
+    }
   });
 
   /**
    * `heat` is what makes a stopped core look stopped rather than dimmed. A
-   * dimmer version of the same gold reads as "quieter"; an ember reads as
+   * dimmer version of the same crimson reads as "quieter"; an ember reads as
    * "out".
+   *
+   * Measured on overall brightness rather than on one channel. It used to
+   * assert that green fell, which was true of a gold ramp where green was
+   * high - in a crimson one green is already near zero at the accent stop, so
+   * the ember's green is *above* it and the assertion inverted.
    */
   it('falls back to a dull ember when the heat goes out', () => {
     const live = fire(0.5, 1);
     const dead = fire(0.5, 0);
+    const brightness = (c: readonly number[]) => c[0]! + c[1]! + c[2]!;
 
     expect(dead[0]).toBeLessThan(live[0]);
-    expect(dead[1]).toBeLessThan(live[1]);
+    expect(brightness(dead)).toBeLessThan(brightness(live));
     // And it is still fire-coloured rather than grey: red leads.
     expect(dead[0]).toBeGreaterThan(dead[2]);
   });

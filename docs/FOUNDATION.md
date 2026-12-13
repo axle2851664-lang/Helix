@@ -185,6 +185,44 @@ seeds `mistral-large-latest` marked `unverified`, and the live `/v1/models`
 list replaces the seeds on startup once a key is set. Nothing pins Large 4 by a
 verified id yet; that is outstanding work, not a claim.
 
+## The interface
+
+The palette is five values defined once in `src/ui/styles/victor.css`, and the
+tokens are **named by role rather than by hue** — `--victor-accent`, not
+`--victor-gold`. That matters because the accent has now changed twice (red →
+gold → crimson), and renaming several hundred usages each time is work with
+nothing to show for it. The hue is one line.
+
+| Role | Value |
+|---|---|
+| Background | `#000000` |
+| Surface / charcoal | `#1a1a1a` |
+| Text | `#ffffff` |
+| Secondary text | `#b8b8b8` |
+| Accent | `#c8102e` rich crimson |
+| Secondary accent | `#6b0a1c` dark red |
+
+The accent lives in **light, not fill**: glows under panels, a line around what
+has focus, the sphere's own illumination. Nothing is filled with it, because it
+is the colour of the thing meant to hold the eye.
+
+**Liquid glass** is three things together, all needed: a translucent fill with a
+backdrop blur so what is behind reads as light rather than detail; a hairline
+sheen on one edge only, because light catches an edge and an even border all
+the way round is what makes a translucent rectangle look like a flat box; and a
+shadow with crimson in it so panels sit in the same light as the core. Where
+`backdrop-filter` is unsupported the fallback is a more opaque fill — losing
+the depth and keeping the readability, which is the right way round.
+
+**The sphere** runs a three-stop ramp from a hot near-white centre through the
+accent to a dark red rim, so it reads as black and dark red with light inside
+rather than as a glowing ball. The middle stop *is* `--victor-accent`, so the
+interface and the core are lit by one colour; the stops are numbers in
+`Core.tsx` rather than read from CSS because that loop runs per particle per
+frame. Seven states drive density, speed, depth and heat independently —
+`MOTION` in `Core.tsx`. There are no rings, no status ring, and no text beneath
+it; the only text on that line is a real failure notice.
+
 ## Known limitations
 
 1. The passcode gates the interface and does not encrypt the database.

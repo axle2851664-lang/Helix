@@ -3,6 +3,7 @@ import { Composer } from './Composer.js';
 import { ToolCardView } from './ToolCardView.js';
 import { useVictor, useSettings } from '../VictorProvider.js';
 import { Core } from '../hero/Core.js';
+import { messageParts } from './messageParts.js';
 import { endsTheCall } from '../../voice/goodbye.js';
 import { coreStateFor } from '../hero/coreState.js';
 import { toUserMessage } from '../../core/VictorError.js';
@@ -473,13 +474,58 @@ export function HomeWorkspace({
   );
 }
 
+/**
+ * A block of code inside a reply, with a way to take it.
+ *
+ * The copy button reports what happened rather than assuming: `writeText` can
+ * be refused, and a button that always says "Copied" is a button that lies
+ * when the clipboard is unavailable.
+ */
+function CodeBlock({ text, language }: { text: string; language: string | null }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setState('copied');
+    } catch {
+      setState('failed');
+    }
+    window.setTimeout(() => setState('idle'), 2000);
+  };
+
+  return (
+    <div className="hx-code">
+      <div className="hx-code__bar">
+        <span className="hx-code__lang">{language ?? 'code'}</span>
+        <button type="button" className="hx-code__copy" onClick={() => void copy()}>
+          {state === 'copied' ? 'Copied' : state === 'failed' ? 'Could not copy' : 'Copy'}
+        </button>
+      </div>
+      <pre className="hx-code__body"><code>{text}</code></pre>
+    </div>
+  );
+}
+
 function MessageBubble({ message }: { message: ConversationMessage }) {
   const failed = message.failure !== undefined;
+  // Split once per render rather than per part, and only for Victor's own
+  // replies - what the user typed is shown exactly as they typed it.
+  const parts = message.role === 'user' ? null : messageParts(message.text);
+
   return (
     <div className={`hx-msg hx-msg--${message.role}`}>
       <div className="hx-msg__role">{message.role === 'user' ? 'You' : 'Victor'}</div>
       <div className={`hx-msg__body${failed ? ' hx-msg__body--failed' : ''}`}>
-        {message.text}
+        {parts === null
+          ? message.text
+          : parts.map((part, index) =>
+              part.kind === 'code' ? (
+                <CodeBlock key={index} text={part.text} language={part.language} />
+              ) : (
+                <span key={index} className="hx-msg__prose">{part.text}</span>
+              ),
+            )}
         {failed && (
           <div className="hx-msg__failure">
             Not completed &middot; {message.failure}
