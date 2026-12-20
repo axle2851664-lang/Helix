@@ -128,7 +128,7 @@ describe('presets', () => {
     const notepadOnly = PORTABLE_PRESETS.find((preset) => preset.id === 'notepad-only');
     expect(notepadOnly?.items).toEqual(['notepad']);
 
-    const both = PORTABLE_PRESETS.find((preset) => preset.id === 'helix-and-notepad');
+    const both = PORTABLE_PRESETS.find((preset) => preset.id === 'victor-and-notepad');
     expect(new Set(both?.items)).toEqual(new Set(['app', 'notepad']));
   });
 

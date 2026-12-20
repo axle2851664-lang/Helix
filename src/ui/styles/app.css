@@ -3066,7 +3066,7 @@
 /* The remedy beneath a failed Google connection. Set apart from the raw
    error above it, because one is what Google said and the other is what
    to do about it - reading as one paragraph makes both harder to use. */
-.helix-settings__remedy {
+.victor-settings__remedy {
   margin-top: 8px;
   padding: 10px 12px;
   font-size: 12px;
@@ -4190,13 +4190,13 @@ body {
 
 /* Paths the shell searched for a file of keys. Monospace and small: these
    are read for comparison against what is actually on disk, not prose. */
-.helix-settings__paths {
+.victor-settings__paths {
   margin: 6px 0 10px;
   padding-left: 18px;
   list-style: none;
 }
 
-.helix-settings__paths li {
+.victor-settings__paths li {
   margin: 3px 0;
   font-size: 11.5px;
   line-height: 1.5;
@@ -4204,36 +4204,36 @@ body {
   word-break: break-all;
 }
 
-.helix-settings__detail {
+.victor-settings__detail {
   margin-top: 8px;
   font-size: 12px;
   color: var(--victor-gray);
 }
 
-.helix-settings__detail summary {
+.victor-settings__detail summary {
   cursor: pointer;
   letter-spacing: 0.04em;
 }
 
 /* ---- keys, pasted rather than put in a file ---- */
 
-.helix-keys__row {
+.victor-keys__row {
   padding: 12px 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
 }
 
-.helix-keys__row:last-child {
+.victor-keys__row:last-child {
   border-bottom: 0;
 }
 
-.helix-keys__head {
+.victor-keys__head {
   display: flex;
   align-items: baseline;
   gap: 10px;
   margin-bottom: 7px;
 }
 
-.helix-keys__label {
+.victor-keys__label {
   font-size: 13px;
   color: var(--victor-white);
 }
@@ -4241,25 +4241,25 @@ body {
 /* Whether the key is there, and where from. "set outside Victor" is a
    different fact from "saved" - one can be changed here and one cannot,
    and conflating them would promise something this screen cannot do. */
-.helix-keys__state {
+.victor-keys__state {
   font-size: 10px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 
-.helix-keys__state--saved {
+.victor-keys__state--saved {
   color: var(--victor-ok);
 }
 
-.helix-keys__state--environment {
+.victor-keys__state--environment {
   color: var(--victor-accent);
 }
 
-.helix-keys__state--none {
+.victor-keys__state--none {
   color: var(--victor-text-faint);
 }
 
-.helix-keys__controls {
+.victor-keys__controls {
   display: flex;
   gap: 8px;
   align-items: center;
@@ -4270,7 +4270,7 @@ body {
    consistency but which has no rule of its own anywhere - so adding one
    globally would restyle every other field in Victor as a side effect of
    adding a keys panel. */
-.helix-keys__input {
+.victor-keys__input {
   flex: 1 1 220px;
   min-width: 0;
   padding: 7px 10px;
@@ -4285,12 +4285,12 @@ body {
   letter-spacing: 0.08em;
 }
 
-.helix-keys__input:focus {
+.victor-keys__input:focus {
   outline: none;
   border-color: var(--victor-halo-bright);
 }
 
-.helix-keys__input::placeholder {
+.victor-keys__input::placeholder {
   color: var(--victor-text-faint);
   letter-spacing: normal;
   font-family: inherit;
@@ -4299,14 +4299,14 @@ body {
 /* The environment variable the key lands in. Shown because it is the name
    in every provider's own documentation, and because anyone who has been
    editing a file by hand needs to know which line this replaces. */
-.helix-keys__var {
+.victor-keys__var {
   margin-top: 6px;
   font-size: 10px;
   letter-spacing: 0.1em;
   color: var(--victor-text-faint);
 }
 
-.helix-keys__note {
+.victor-keys__note {
   margin: 0 0 12px;
   padding: 8px 10px;
   border-left: 2px solid var(--victor-accent);
@@ -4319,7 +4319,7 @@ body {
 /* A subsystem that works with a caveat. Between the yes and no dots,
    because "partly" is a real answer and showing it as either of the other
    two would be a false one. */
-.helix-cap__dot--partial {
+.victor-cap__dot--partial {
   background: var(--victor-accent);
 }
 
@@ -4465,7 +4465,7 @@ body {
 
 /* ---- the three ElevenLabs credit slots ---- */
 
-.helix-keys__slots {
+.victor-keys__slots {
   margin-bottom: 14px;
   padding: 10px 12px;
   border: 1px solid var(--victor-glass-border);
@@ -4473,7 +4473,7 @@ body {
   background: rgba(255, 255, 255, 0.02);
 }
 
-.helix-keys__slots-head {
+.victor-keys__slots-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -4485,7 +4485,7 @@ body {
   color: var(--victor-text-faint);
 }
 
-.helix-keys__slot-row {
+.victor-keys__slot-row {
   display: flex;
   gap: 8px;
 }
@@ -4493,7 +4493,7 @@ body {
 /* Each slot reads as a number and a word. The word carries the state, so
    colour is never the only signal - the whole readout still works for
    someone who cannot tell the crimson from the grey. */
-.helix-keys__slot {
+.victor-keys__slot {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -4507,32 +4507,32 @@ body {
   color: var(--victor-text-faint);
 }
 
-.helix-keys__slot-state {
+.victor-keys__slot-state {
   font-size: 9px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 
 /* The one answering now: crimson, because this is the live one. */
-.helix-keys__slot--live {
+.victor-keys__slot--live {
   border-color: var(--victor-accent-line);
   background: var(--victor-accent-soft);
   color: var(--victor-white);
 }
 
 /* Holds a key, waiting its turn. */
-.helix-keys__slot--ready {
+.victor-keys__slot--ready {
   color: var(--victor-gray);
 }
 
 /* Refused for want of credit. Dimmed and struck, so "spent" reads as spent
    rather than as merely unselected. */
-.helix-keys__slot--spent {
+.victor-keys__slot--spent {
   opacity: 0.45;
   text-decoration: line-through;
 }
 
-.helix-keys__slot--empty {
+.victor-keys__slot--empty {
   border-style: dashed;
 }
 
@@ -4743,14 +4743,14 @@ body {
 
 /* ---- one ElevenLabs voice per key ---- */
 
-.helix-keys__voices {
+.victor-keys__voices {
   margin-top: 12px;
   padding-top: 10px;
   border-top: 1px solid var(--victor-glass-border);
 }
 
 /* The slot number, so a row is unmistakably paired with the key above it. */
-.helix-keys__voice-slot {
+.victor-keys__voice-slot {
   flex: none;
   width: 20px;
   text-align: center;
@@ -4759,15 +4759,15 @@ body {
   color: var(--victor-text-faint);
 }
 
-.helix-keys__voices .helix-keys__controls {
+.victor-keys__voices .victor-keys__controls {
   margin-bottom: 6px;
 }
 
-.helix-keys__offered {
+.victor-keys__offered {
   margin-top: 8px;
 }
 
-.helix-keys__offered code {
+.victor-keys__offered code {
   font-size: 11px;
   color: var(--victor-gray);
 }

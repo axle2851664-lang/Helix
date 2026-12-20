@@ -175,7 +175,7 @@
 }
 
 /* Inputs in the hx- component family. Settings still uses the older
-   .helix-input from shell.css; both share the same visual language. */
+   .victor-input from shell.css; both share the same visual language. */
 .hx-input,
 .hx-select {
   font: inherit;

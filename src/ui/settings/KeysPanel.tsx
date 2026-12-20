@@ -136,9 +136,9 @@ export function KeysPanel() {
 
   if (statuses === null) {
     return (
-      <section className="helix-panel helix-settings__section">
-        <h2 className="helix-panel__title">Keys</h2>
-        <p className="helix-settings__note">
+      <section className="victor-panel victor-settings__section">
+        <h2 className="victor-panel__title">Keys</h2>
+        <p className="victor-settings__note">
           Only the desktop app can hold a key. In a browser there is nowhere to put one that
           the page itself could not read.
         </p>
@@ -147,18 +147,18 @@ export function KeysPanel() {
   }
 
   return (
-    <section className="helix-panel helix-settings__section">
-      <h2 className="helix-panel__title">Keys</h2>
-      <p className="helix-settings__note">
+    <section className="victor-panel victor-settings__section">
+      <h2 className="victor-panel__title">Keys</h2>
+      <p className="victor-settings__note">
         Held by the desktop shell, not by this page, and never shown again once saved. Nothing
         here is required - ordinary conversation runs on a local model that needs no key.
       </p>
 
-      {note !== null && <p className="helix-keys__note">{note}</p>}
+      {note !== null && <p className="victor-keys__note">{note}</p>}
 
       {slots.some((slot) => slot.configured) && (
-        <div className="helix-keys__slots">
-          <div className="helix-keys__slots-head">
+        <div className="victor-keys__slots">
+          <div className="victor-keys__slots-head">
             <span>ElevenLabs credit</span>
             {slots.some((slot) => slot.exhausted) && (
               <button
@@ -179,17 +179,17 @@ export function KeysPanel() {
               </button>
             )}
           </div>
-          <div className="helix-keys__slot-row">
+          <div className="victor-keys__slot-row">
             {slots.map((slot) => (
               <span
                 key={slot.name}
-                className={`helix-keys__slot helix-keys__slot--${
+                className={`victor-keys__slot victor-keys__slot--${
                   !slot.configured ? 'empty' : slot.exhausted ? 'spent' : slot.active ? 'live' : 'ready'
                 }`}
                 title={slot.name}
               >
                 {slot.position}
-                <span className="helix-keys__slot-state">
+                <span className="victor-keys__slot-state">
                   {!slot.configured
                     ? 'empty'
                     : slot.exhausted
@@ -201,7 +201,7 @@ export function KeysPanel() {
               </span>
             ))}
           </div>
-          <p className="helix-settings__note">
+          <p className="victor-settings__note">
             Victor uses key 1 until ElevenLabs says it is out of credit, then moves to the
             next on its own. Reset when your allowance renews.
           </p>
@@ -213,8 +213,8 @@ export function KeysPanel() {
             finding nothing, and falling back to whichever voice that account
             happens to offer - so Victor keeps talking in a voice nobody chose.
           */}
-          <div className="helix-keys__voices">
-            <div className="helix-keys__slots-head">
+          <div className="victor-keys__voices">
+            <div className="victor-keys__slots-head">
               <span>Voice for each key</span>
               <button
                 type="button"
@@ -250,10 +250,10 @@ export function KeysPanel() {
             </div>
 
             {VOICE_KEYS.map((key, index) => (
-              <div className="helix-keys__controls" key={key}>
-                <span className="helix-keys__voice-slot">{index + 1}</span>
+              <div className="victor-keys__controls" key={key}>
+                <span className="victor-keys__voice-slot">{index + 1}</span>
                 <input
-                  className="hx-input helix-keys__input"
+                  className="hx-input victor-keys__input"
                   type="text"
                   spellCheck={false}
                   autoComplete="off"
@@ -271,17 +271,17 @@ export function KeysPanel() {
               the others would need their keys, which is a request each.
             */}
             {offered !== null && (
-              <div className="helix-keys__offered">
+              <div className="victor-keys__offered">
                 {offered.length === 0 ? (
-                  <p className="helix-settings__note">
+                  <p className="victor-settings__note">
                     That account lists no voices.
                   </p>
                 ) : (
                   <>
-                    <p className="helix-settings__note">
+                    <p className="victor-settings__note">
                       From the account whose key is in use now:
                     </p>
-                    <ul className="helix-settings__paths">
+                    <ul className="victor-settings__paths">
                       {offered.map((voice) => (
                         <li key={voice.id}>
                           {voice.name} &mdash; <code>{voice.id}</code>
@@ -297,10 +297,10 @@ export function KeysPanel() {
       )}
 
       {statuses.map((status) => (
-        <div className="helix-keys__row" key={status.name}>
-          <div className="helix-keys__head">
-            <span className="helix-keys__label">{status.label}</span>
-            <span className={`helix-keys__state helix-keys__state--${status.source}`}>
+        <div className="victor-keys__row" key={status.name}>
+          <div className="victor-keys__head">
+            <span className="victor-keys__label">{status.label}</span>
+            <span className={`victor-keys__state victor-keys__state--${status.source}`}>
               {status.source === 'saved'
                 ? 'saved'
                 : status.source === 'environment'
@@ -309,9 +309,9 @@ export function KeysPanel() {
             </span>
           </div>
 
-          <div className="helix-keys__controls">
+          <div className="victor-keys__controls">
             <input
-              className="hx-input helix-keys__input"
+              className="hx-input victor-keys__input"
               type="password"
               autoComplete="off"
               spellCheck={false}
@@ -345,7 +345,7 @@ export function KeysPanel() {
             )}
           </div>
 
-          <div className="helix-keys__var">{status.name}</div>
+          <div className="victor-keys__var">{status.name}</div>
         </div>
       ))}
     </section>

@@ -58,7 +58,7 @@ export function Sidebar({ active, onNavigate, onNewConversation, collapsed }: Si
           onClick={() => onNavigate('home')}
           aria-label="Victor home"
         >
-          <span className="hx-logo__glyph">H</span>
+          <span className="hx-logo__glyph">V</span>
         </button>
         <span className="hx-wordmark">VICTOR</span>
       </div>

@@ -46,7 +46,7 @@ export function RelayPanel() {
   // beyond saying why. This is the same wall Gmail hits everywhere else.
   if (!google) {
     return (
-      <p className="helix-settings__note">
+      <p className="victor-settings__note">
         Connecting a Google account needs the desktop shell. A web page cannot hold a mailbox
         token safely, so these fields save here but cannot be used until Victor is running as the
         desktop app.
@@ -118,7 +118,7 @@ export function RelayPanel() {
   const canConnect = config.googleClientId.trim() !== '' && busy === null;
 
   return (
-    <div className="helix-settings__note">
+    <div className="victor-settings__note">
       {/*
         The instruction has to match what is actually missing. Telling
         somebody to fill in fields they have already filled in reads as "you
@@ -133,11 +133,11 @@ export function RelayPanel() {
             : 'Not connected. Fill in the client ID and secret above, then connect.'}
       </p>
 
-      <div className="helix-settings__actions">
+      <div className="victor-settings__actions">
         {connected ? (
           <button
             type="button"
-            className="helix-btn helix-btn--quiet"
+            className="victor-btn victor-btn--quiet"
             disabled={busy !== null}
             onClick={() => void disconnect()}
           >
@@ -146,7 +146,7 @@ export function RelayPanel() {
         ) : (
           <button
             type="button"
-            className="helix-btn"
+            className="victor-btn"
             disabled={!canConnect}
             onClick={() => void connect()}
           >
@@ -156,7 +156,7 @@ export function RelayPanel() {
 
         <button
           type="button"
-          className="helix-btn helix-btn--quiet"
+          className="victor-btn victor-btn--quiet"
           disabled={!connected || busy !== null || !relay}
           onClick={() => void checkNow()}
         >
@@ -166,7 +166,7 @@ export function RelayPanel() {
 
       {message && <p role="status">{message}</p>}
       {remedy && (
-        <p className="helix-settings__remedy" role="status">
+        <p className="victor-settings__remedy" role="status">
           {remedy}
         </p>
       )}

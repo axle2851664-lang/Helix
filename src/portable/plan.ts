@@ -231,7 +231,7 @@ export const PORTABLE_PRESETS: readonly PortablePreset[] = [
     items: ['notepad'],
   },
   {
-    id: 'helix-and-notepad',
+    id: 'victor-and-notepad',
     label: 'Victor and your Notepad',
     detail:
       'The program, so it runs on another machine, and your notes to work from. Nothing else about you goes with it.',

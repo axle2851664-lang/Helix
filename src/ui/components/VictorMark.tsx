@@ -16,7 +16,7 @@ interface VictorMarkProps {
 export function VictorMark({ status, size = 96 }: VictorMarkProps) {
   return (
     <svg
-      className={`helix-mark helix-mark--${status.toLowerCase()}`}
+      className={`victor-mark victor-mark--${status.toLowerCase()}`}
       width={size}
       height={size}
       viewBox="0 0 100 100"
@@ -24,7 +24,7 @@ export function VictorMark({ status, size = 96 }: VictorMarkProps) {
       aria-label={`Victor status: ${status}`}
     >
       <defs>
-        <linearGradient id="helix-strand" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id="victor-strand" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="var(--victor-mark-top)" />
           <stop offset="100%" stopColor="var(--victor-mark-bottom)" />
         </linearGradient>
@@ -32,25 +32,25 @@ export function VictorMark({ status, size = 96 }: VictorMarkProps) {
 
       {/* Left strand, bowed */}
       <path
-        className="helix-mark__strand"
+        className="victor-mark__strand"
         d="M30 14 C 22 38, 38 62, 30 86"
         fill="none"
-        stroke="url(#helix-strand)"
+        stroke="url(#victor-strand)"
         strokeWidth="7"
         strokeLinecap="round"
       />
       {/* Right strand, bowed in mirror */}
       <path
-        className="helix-mark__strand helix-mark__strand--mirror"
+        className="victor-mark__strand victor-mark__strand--mirror"
         d="M70 14 C 78 38, 62 62, 70 86"
         fill="none"
-        stroke="url(#helix-strand)"
+        stroke="url(#victor-strand)"
         strokeWidth="7"
         strokeLinecap="round"
       />
       {/* Crossbar completing the H */}
       <path
-        className="helix-mark__bar"
+        className="victor-mark__bar"
         d="M31 50 L69 50"
         stroke="var(--victor-accent)"
         strokeWidth="7"

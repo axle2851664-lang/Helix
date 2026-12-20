@@ -62,9 +62,9 @@ export function PasscodePanel() {
   if (isSet === null) return null;
 
   return (
-    <section className="helix-panel helix-settings__section">
-      <h2 className="helix-panel__title">Passcode</h2>
-      <p className="helix-settings__note">
+    <section className="victor-panel victor-settings__section">
+      <h2 className="victor-panel__title">Passcode</h2>
+      <p className="victor-settings__note">
         {isSet === true
           ? 'Victor asks for this before it opens.'
           : 'Lock Victor behind a passcode. It is stored as a hash - never the passcode itself.'}
@@ -75,19 +75,19 @@ export function PasscodePanel() {
         locked less than someone assumed is worse than no lock, because they
         relied on it.
       */}
-      <p className="helix-keys__note">
+      <p className="victor-keys__note">
         This locks the screen. It does <strong>not</strong> encrypt Victor&rsquo;s data: anyone
         signed in to this Windows account can still read the files on disk. Use it to keep
         other people at this machine out, not to protect the data itself.
       </p>
 
-      {note !== null && <p className="helix-keys__note">{note}</p>}
+      {note !== null && <p className="victor-keys__note">{note}</p>}
 
-      <div className="helix-keys__row">
+      <div className="victor-keys__row">
         {isSet === true && (
-          <div className="helix-keys__controls">
+          <div className="victor-keys__controls">
             <input
-              className="hx-input helix-keys__input"
+              className="hx-input victor-keys__input"
               type="password"
               autoComplete="current-password"
               placeholder="Current passcode"
@@ -98,9 +98,9 @@ export function PasscodePanel() {
           </div>
         )}
 
-        <div className="helix-keys__controls">
+        <div className="victor-keys__controls">
           <input
-            className="hx-input helix-keys__input"
+            className="hx-input victor-keys__input"
             type="password"
             autoComplete="new-password"
             placeholder={isSet === true ? 'New passcode' : 'Choose a passcode'}
@@ -109,7 +109,7 @@ export function PasscodePanel() {
             aria-label="New passcode"
           />
           <input
-            className="hx-input helix-keys__input"
+            className="hx-input victor-keys__input"
             type="password"
             autoComplete="new-password"
             placeholder="Again"
@@ -121,11 +121,11 @@ export function PasscodePanel() {
 
         {/* Said while it can still be acted on, rather than after a failed save. */}
         {tooShort && (
-          <div className="helix-keys__var">At least {MIN_LENGTH} characters.</div>
+          <div className="victor-keys__var">At least {MIN_LENGTH} characters.</div>
         )}
-        {mismatch && <div className="helix-keys__var">Those two do not match.</div>}
+        {mismatch && <div className="victor-keys__var">Those two do not match.</div>}
 
-        <div className="helix-keys__controls">
+        <div className="victor-keys__controls">
           <button
             type="button"
             className="hx-btn"

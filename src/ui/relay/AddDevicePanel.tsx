@@ -184,7 +184,7 @@ export function AddDevicePanel() {
                 id="hx-pair-host"
                 className="hx-input"
                 value={host}
-                placeholder="helix-desktop.tail1234.ts.net"
+                placeholder="victor-desktop.tail1234.ts.net"
                 onChange={(event) => setHost(event.target.value)}
               />
               <span className="hx-field__hint">

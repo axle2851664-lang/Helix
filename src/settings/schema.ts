@@ -364,7 +364,7 @@ export const SETTINGS_SCHEMA = {
     section: 'relay',
     label: 'This machine\u2019s address',
     description: "The name or IP your phone uses to reach this machine. Your VPN app shows it.",
-    placeholder: 'helix-desktop.tail1234.ts.net',
+    placeholder: 'victor-desktop.tail1234.ts.net',
     maxLength: 200,
     default: '',
   },

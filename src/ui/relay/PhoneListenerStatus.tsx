@@ -30,13 +30,13 @@ export function PhoneListenerStatus() {
 
   if (problem !== null) {
     return (
-      <p role="alert" className="helix-settings__problem">
+      <p role="alert" className="victor-settings__problem">
         {problem}
       </p>
     );
   }
 
   return listener?.running ? (
-    <p className="helix-settings__note">Listening on port {config.phoneListenerPort} for your phone.</p>
+    <p className="victor-settings__note">Listening on port {config.phoneListenerPort} for your phone.</p>
   ) : null;
 }

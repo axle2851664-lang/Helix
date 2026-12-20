@@ -43,7 +43,7 @@ describe('pairing a phone', () => {
   it('generates a key strong enough for the listener and switches it on', async () => {
     const { runner, settings } = await harness();
 
-    const result = await runner.run('phone.pair', { host: 'helix-desktop.tail1234.ts.net' });
+    const result = await runner.run('phone.pair', { host: 'victor-desktop.tail1234.ts.net' });
 
     expect(result.status).toBe('ok');
     expect(keyProblem(settings.get('relaySecret'))).toBeNull();
@@ -56,7 +56,7 @@ describe('pairing a phone', () => {
   it('needs permission to open a listener, and changes nothing without it', async () => {
     const { runner, settings } = await harness({ allow: false });
 
-    const result = await runner.run('phone.pair', { host: 'helix-desktop' });
+    const result = await runner.run('phone.pair', { host: 'victor-desktop' });
 
     expect(result.status === 'refused' && result.reason).toBe('permission');
     expect(settings.get('relaySecret')).toBe('');
@@ -66,9 +66,9 @@ describe('pairing a phone', () => {
   it('gives a different key every time it is paired', async () => {
     const { runner, settings } = await harness();
 
-    await runner.run('phone.pair', { host: 'helix-desktop' });
+    await runner.run('phone.pair', { host: 'victor-desktop' });
     const first = settings.get('relaySecret');
-    await runner.run('phone.pair', { host: 'helix-desktop' });
+    await runner.run('phone.pair', { host: 'victor-desktop' });
 
     expect(settings.get('relaySecret')).not.toBe(first);
   });
@@ -76,7 +76,7 @@ describe('pairing a phone', () => {
   it('never puts the key in the message, which is what gets shown and repeated', async () => {
     const { runner, settings } = await harness();
 
-    const result = await runner.run('phone.pair', { host: 'helix-desktop' });
+    const result = await runner.run('phone.pair', { host: 'victor-desktop' });
     const key = settings.get('relaySecret');
 
     expect(result.status === 'ok' && result.message).not.toContain(key);
@@ -86,7 +86,7 @@ describe('pairing a phone', () => {
   it('keeps the key out of the log entirely', async () => {
     const { runner, settings, records } = await harness();
 
-    await runner.run('phone.pair', { host: 'helix-desktop' });
+    await runner.run('phone.pair', { host: 'victor-desktop' });
     const key = settings.get('relaySecret');
 
     expect(records.length).toBeGreaterThan(0);
@@ -105,7 +105,7 @@ describe('pairing a phone', () => {
   it('refuses a port that needs privileges Victor does not ask for', async () => {
     const { runner, settings } = await harness();
 
-    const result = await runner.run('phone.pair', { host: 'helix-desktop', port: 80 });
+    const result = await runner.run('phone.pair', { host: 'victor-desktop', port: 80 });
 
     expect(result.status === 'refused' && result.reason).toBe('bad-parameters');
     expect(settings.get('phoneListenerEnabled')).toBe(false);
@@ -121,7 +121,7 @@ describe('unpairing', () => {
         return true;
       },
     });
-    await runner.run('phone.pair', { host: 'helix-desktop' });
+    await runner.run('phone.pair', { host: 'victor-desktop' });
 
     const result = await runner.run('phone.unpair');
 
@@ -133,7 +133,7 @@ describe('unpairing', () => {
 
   it('keeps the key when the confirmation is declined', async () => {
     const { runner, settings } = await harness({ confirmer: async () => false });
-    await runner.run('phone.pair', { host: 'helix-desktop' });
+    await runner.run('phone.pair', { host: 'victor-desktop' });
     const key = settings.get('relaySecret');
 
     const result = await runner.run('phone.unpair');
@@ -145,7 +145,7 @@ describe('unpairing', () => {
 
   it('will not unpair when there is no way to ask', async () => {
     const { runner, settings } = await harness();
-    await runner.run('phone.pair', { host: 'helix-desktop' });
+    await runner.run('phone.pair', { host: 'victor-desktop' });
 
     const result = await runner.run('phone.unpair');
 

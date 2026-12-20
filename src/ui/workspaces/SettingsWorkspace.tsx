@@ -111,9 +111,9 @@ export function SettingsWorkspace() {
   })).filter((group) => group.keys.length > 0);
 
   return (
-    <div className="helix-settings">
+    <div className="victor-settings">
       {!settings.persistent && (
-        <div className="helix-notice helix-notice--warn" role="alert">
+        <div className="victor-notice victor-notice--warn" role="alert">
           Victor cannot save settings right now. Changes will apply for this session only and will be
           lost when Victor closes.
         </div>
@@ -128,12 +128,12 @@ export function SettingsWorkspace() {
       <PasscodePanel />
 
       {grouped.map(({ section, keys }) => (
-        <section className="helix-panel helix-settings__section" key={section}>
-          <div className="helix-settings__head">
-            <h2 className="helix-panel__title">{SECTION_LABELS[section]}</h2>
+        <section className="victor-panel victor-settings__section" key={section}>
+          <div className="victor-settings__head">
+            <h2 className="victor-panel__title">{SECTION_LABELS[section]}</h2>
             <button
               type="button"
-              className="helix-btn helix-btn--quiet"
+              className="victor-btn victor-btn--quiet"
               onClick={() => void settings.reset(section)}
             >
               Reset
@@ -141,7 +141,7 @@ export function SettingsWorkspace() {
           </div>
 
           {SECTION_NOTES[section] && (
-            <p className="helix-settings__note">{SECTION_NOTES[section]}</p>
+            <p className="victor-settings__note">{SECTION_NOTES[section]}</p>
           )}
 
           {(section === 'relay' ? keys.filter(isPhoneSetting) : keys).map((key) => (
@@ -173,9 +173,9 @@ export function SettingsWorkspace() {
               <AddDevicePanel />
               <PhoneListenerStatus />
 
-              <details className="helix-settings__other">
+              <details className="victor-settings__other">
                 <summary>Another way in: commands by email</summary>
-                <p className="helix-settings__note">
+                <p className="victor-settings__note">
                   A separate feature, not part of pairing a phone. Victor polls a mailbox for
                   instructions from your own address. It needs a Google account connected, and it
                   is off until you switch it on.
@@ -213,17 +213,17 @@ function SettingRow({ settingKey, field, value, busy, onChange }: SettingRowProp
   const locked = settingKey === 'cameraIndicatorAlwaysVisible';
 
   return (
-    <div className="helix-setting">
-      <div className="helix-setting__text">
-        <label className="helix-setting__label" htmlFor={id}>
+    <div className="victor-setting">
+      <div className="victor-setting__text">
+        <label className="victor-setting__label" htmlFor={id}>
           {field.label}
         </label>
-        {field.description && <p className="helix-setting__desc">{field.description}</p>}
+        {field.description && <p className="victor-setting__desc">{field.description}</p>}
       </div>
 
-      <div className="helix-setting__control">
+      <div className="victor-setting__control">
         {field.kind === 'boolean' && (
-          <label className="helix-switch">
+          <label className="victor-switch">
             <input
               id={id}
               type="checkbox"
@@ -231,14 +231,14 @@ function SettingRow({ settingKey, field, value, busy, onChange }: SettingRowProp
               disabled={busy || locked}
               onChange={(event) => onChange(event.target.checked)}
             />
-            <span className="helix-switch__track" aria-hidden="true" />
+            <span className="victor-switch__track" aria-hidden="true" />
           </label>
         )}
 
         {field.kind === 'enum' && (
           <select
             id={id}
-            className="helix-select"
+            className="victor-select"
             value={value as string}
             disabled={busy}
             onChange={(event) => onChange(event.target.value)}
@@ -252,7 +252,7 @@ function SettingRow({ settingKey, field, value, busy, onChange }: SettingRowProp
         )}
 
         {field.kind === 'number' && (
-          <div className="helix-number">
+          <div className="victor-number">
             <input
               id={id}
               type="range"
@@ -263,7 +263,7 @@ function SettingRow({ settingKey, field, value, busy, onChange }: SettingRowProp
               disabled={busy}
               onChange={(event) => onChange(Number(event.target.value))}
             />
-            <span className="helix-number__value">
+            <span className="victor-number__value">
               {String(value)}
               {field.unit ?? ''}
             </span>
@@ -274,7 +274,7 @@ function SettingRow({ settingKey, field, value, busy, onChange }: SettingRowProp
           <input
             id={id}
             type="text"
-            className="helix-input"
+            className="victor-input"
             value={value as string}
             maxLength={field.maxLength}
             placeholder={field.placeholder ?? ''}

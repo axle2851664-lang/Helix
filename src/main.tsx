@@ -6,9 +6,9 @@ import './ui/styles/shell.css';
 import './ui/styles/app.css';
 import './ui/styles/projects.css';
 
-const container = document.getElementById('helix-root');
+const container = document.getElementById('victor-root');
 if (!container) {
-  throw new Error('Victor: #helix-root container is missing from index.html');
+  throw new Error('Victor: #victor-root container is missing from index.html');
 }
 
 createRoot(container).render(
