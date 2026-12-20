@@ -134,6 +134,21 @@ export interface VictorEventMap {
   // --- Navigation (spec 3) ---
   WORKSPACE_CHANGED: { workspace: string; previous: string | null };
 
+  /**
+   * A request to change the interface itself, in the same shape a response's
+   * `ui` directive takes.
+   *
+   * The same channel, deliberately: a palm facing the camera asking for the
+   * navigation panel and Victor asking for it in a reply are the same request,
+   * and routing one of them around the other is how two ways of showing the
+   * sidebar end up disagreeing about whether it is open.
+   */
+  UI_REQUESTED: {
+    sidebar?: 'show' | 'hide';
+    overlay?: 'time' | null;
+    panel?: { name: 'system' | 'weather'; action: 'open' | 'close' };
+  };
+
   // --- Activity. Drives the ACTIVE OPERATION panel, so it must reflect work
   //     that is genuinely happening, never a decorative animation. ---
   ACTIVITY_CHANGED: { kind: string; label: string; detail?: string };

@@ -1,15 +1,17 @@
 /**
  * Hand tracking provider interface (spec 11).
  *
- * Victor has no hand-tracking implementation. MediaPipe is not bundled, and the
- * specification is explicit that gestures must not be faked with mouse events:
- * a pinch simulated from a click would look like working hand tracking while
- * teaching the user nothing about whether their camera can actually do it.
+ * `MediaPipeGestureProvider` implements this against MediaPipe's hand
+ * landmarker, with the runtime and model served from Victor's own origin. It
+ * needs the model to have been fetched (`npm run fetch:models`), which is why
+ * the contract still has a null implementation: a machine without the model,
+ * without a camera, or on an insecure origin gets a provider that says so.
  *
- * So this file defines the contract and nothing else. `NullGestureProvider`
- * reports unavailability; the mouse and keyboard remain the real, supported
- * way to manipulate spatial objects, as the fallback the specification
- * requires rather than as a disguise for gestures.
+ * What is deliberately absent is any simulation. A pinch synthesised from a
+ * mouse click would look like working hand tracking while saying nothing
+ * about whether this camera, in this light, can actually recognise one. The
+ * mouse and keyboard remain the real fallback for manipulating spatial
+ * objects - as a fallback, not as a disguise for gestures.
  */
 
 /** Normalised 0..1 coordinates, so they survive any preview size. */
@@ -85,8 +87,8 @@ export interface GestureProvider {
 }
 
 /**
- * The provider in use when no hand tracking is installed, which is always, for
- * now. It refuses rather than emitting synthetic frames.
+ * The provider in use when hand tracking cannot run here. It refuses rather
+ * than emitting synthetic frames.
  */
 export class NullGestureProvider implements GestureProvider {
   readonly id = 'none';
@@ -95,8 +97,8 @@ export class NullGestureProvider implements GestureProvider {
   readonly tracking = false;
 
   static readonly REASON =
-    'Hand tracking is not available. MediaPipe is not bundled with Victor yet, and ' +
-    'gestures are deliberately not simulated from mouse input.';
+    'Hand tracking is not available on this machine. Gestures are deliberately not ' +
+    'simulated from mouse input, so the mouse is the fallback rather than a stand-in.';
 
   isAvailable(): GestureAvailability {
     return { available: false, reason: NullGestureProvider.REASON };

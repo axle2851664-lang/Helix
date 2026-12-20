@@ -1,6 +1,7 @@
 import { distance, handSpan } from './recognize.js';
 import {
   pinchPoint,
+  pointTarget,
   readFist,
   readOpenPalm,
   readPalmForward,
@@ -142,6 +143,8 @@ export class GestureStability {
   #lastAngle: number | null = null;
   /** While paused, shapes are still read but nothing is emitted. */
   #paused = false;
+  /** Where an extended index finger last pointed, for `heldPoint`. */
+  #pointing: { point: Point2D; hand: Handedness; confidence: number } | null = null;
 
   constructor(tuning: Partial<GestureTuning> = {}) {
     this.#tuning = { ...DEFAULT_TUNING, ...tuning };
@@ -165,6 +168,11 @@ export class GestureStability {
     this.#pinchStartedAt = null;
     this.#lastPinchEndedAt = null;
     this.#lastAngle = null;
+    this.#pointing = null;
+    // The pause must not survive a restart. A fist thrown just before the
+    // camera stopped would otherwise leave gestures dead on the way back,
+    // with nothing on screen to explain why.
+    this.#paused = false;
   }
 
   /**
@@ -221,6 +229,7 @@ export class GestureStability {
       this.#trail = this.#trail.filter((sample) => now - sample.at <= TRAIL_MS);
     } else {
       this.#trail = [];
+      this.#pointing = null;
     }
 
     /* ---- the shapes, this frame ---- */
@@ -229,7 +238,12 @@ export class GestureStability {
       readings.set('pinch', pinch);
       readings.set('open-palm', readOpenPalm(primary));
       readings.set('fist', readFist(primary));
-      readings.set('point', readPoint(primary));
+      const point = readPoint(primary);
+      readings.set('point', point);
+      const target = point.present ? pointTarget(primary) : null;
+      this.#pointing = target
+        ? { point: target, hand: primary.handedness, confidence: point.confidence }
+        : null;
       readings.set('palm-forward', readPalmForward(primary));
     }
 
@@ -291,6 +305,28 @@ export class GestureStability {
       confidence: 1,
       hand: 'unknown',
       point: null,
+    };
+  }
+
+  /**
+   * Where an index finger is pointing, once pointing has been confirmed.
+   *
+   * Reported every frame while it lasts, like a held pinch, because a
+   * highlight has to follow the finger rather than appear once. It is gated
+   * on the same confirmation the one-off event needs, so a finger that
+   * straightens for a single frame highlights nothing.
+   */
+  heldPoint(now: number): GestureEvent | null {
+    const pointing = this.#pointing;
+    if (!pointing || this.#paused) return null;
+    const candidate = this.#candidates.get('point');
+    if (!candidate || candidate.frames < this.#framesNeeded()) return null;
+    return {
+      name: 'point',
+      at: now,
+      confidence: pointing.confidence,
+      hand: pointing.hand,
+      point: pointing.point,
     };
   }
 

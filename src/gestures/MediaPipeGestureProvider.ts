@@ -8,6 +8,7 @@ import type {
   TrackedHand,
 } from './types.js';
 import { buildHand, recognize } from './recognize.js';
+import { frameInterval, type PacingTuning } from './pacing.js';
 
 /**
  * Hand tracking via MediaPipe Hand Landmarker (spec 11).
@@ -38,6 +39,11 @@ export class MediaPipeGestureProvider implements GestureProvider {
   #lastVideoTime = -1;
   /** Carried between frames so pinch hysteresis works across the stream. */
   #wasPinching = false;
+  /** When a hand was last in view, which decides the detection rate. */
+  #lastHandAt: number | null = null;
+  #lastDetectionAt = 0;
+  #performanceMode = false;
+  #pacing: PacingTuning | null = null;
 
   get tracking(): boolean {
     return this.#running;
@@ -102,10 +108,17 @@ export class MediaPipeGestureProvider implements GestureProvider {
     const tick = () => {
       if (!this.#running || !this.#landmarker) return;
 
-      // Only detect on a new video frame; re-running on the same frame wastes
-      // GPU time and produces identical results.
-      if (video.currentTime !== this.#lastVideoTime && video.readyState >= 2) {
+      const now = performance.now();
+      // Two separate savings. The first is free: re-running on the same video
+      // frame costs GPU time and returns an identical answer. The second is a
+      // choice - detection is paced down when no hand has been in view, and
+      // further down in performance mode, rather than running at the
+      // display's rate regardless of whether there is anything to see.
+      const due = now - this.#lastDetectionAt >= this.#interval(now);
+
+      if (due && video.currentTime !== this.#lastVideoTime && video.readyState >= 2) {
         this.#lastVideoTime = video.currentTime;
+        this.#lastDetectionAt = now;
 
         try {
           const result = this.#landmarker.detectForVideo(video, performance.now());
@@ -135,6 +148,7 @@ export class MediaPipeGestureProvider implements GestureProvider {
             timestamp: performance.now(),
           });
           this.#wasPinching = frame.pinch.active;
+          if (hands.length > 0) this.#lastHandAt = now;
           onFrame(frame);
         } catch {
           // A single dropped frame is not worth stopping tracking for.
@@ -147,6 +161,33 @@ export class MediaPipeGestureProvider implements GestureProvider {
     this.#rafId = requestAnimationFrame(tick);
   }
 
+  /**
+   * Performance mode, for when the machine's attention is wanted elsewhere.
+   *
+   * Tracking keeps running, slowly, rather than stopping: see the note in
+   * pacing.ts about why idle must never mean off.
+   */
+  set performanceMode(on: boolean) {
+    this.#performanceMode = on;
+  }
+
+  get performanceMode(): boolean {
+    return this.#performanceMode;
+  }
+
+  set pacing(tuning: PacingTuning) {
+    this.#pacing = tuning;
+  }
+
+  #interval(now: number): number {
+    return frameInterval({
+      lastHandAt: this.#lastHandAt,
+      now,
+      performanceMode: this.#performanceMode,
+      ...(this.#pacing ? { tuning: this.#pacing } : {}),
+    });
+  }
+
   stop(): void {
     this.#running = false;
     if (this.#rafId !== null) {
@@ -155,6 +196,8 @@ export class MediaPipeGestureProvider implements GestureProvider {
     }
     this.#lastVideoTime = -1;
     this.#wasPinching = false;
+    this.#lastHandAt = null;
+    this.#lastDetectionAt = 0;
   }
 
   /** Release the model. The landmarker holds GPU resources. */

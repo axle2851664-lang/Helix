@@ -401,3 +401,47 @@
 .hx-app .hx-sidebar .hx-nav {
   min-height: 0;
 }
+
+/* ---------------------------------------------------------- gesture state
+   The highlight an index finger leaves. Distinct from the selection ring,
+   because they mean different things: this one is a hint and goes away when
+   the finger does. */
+.hx-obj--pointed {
+  outline: 1px solid rgba(232, 36, 60, 0.55);
+  outline-offset: 5px;
+  box-shadow: 0 0 24px -4px rgba(232, 36, 60, 0.45);
+}
+
+.hx-gread {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  min-height: 22px;
+  font-size: 12.5px;
+}
+
+.hx-gread__last {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 9px;
+}
+
+.hx-gread__name {
+  color: rgba(255, 255, 255, 0.92);
+  font-weight: 500;
+}
+
+.hx-gread__hand,
+.hx-gread__conf {
+  color: rgba(255, 255, 255, 0.46);
+  font-size: 11.5px;
+}
+
+.hx-gread__conf {
+  font-variant-numeric: tabular-nums;
+}
+
+.hx-gread__paused {
+  color: rgba(232, 36, 60, 0.9);
+}

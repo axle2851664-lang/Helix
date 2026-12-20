@@ -29,6 +29,11 @@ interface SpatialStageProps {
   cameraLive: boolean;
   /** What the registry says applies to a stage object. */
   actions: readonly ActionDefinition[];
+  /**
+   * The object an index finger is over. Separate from the selection on
+   * purpose: pointing suggests, a pinch commits.
+   */
+  highlightedId?: string | null;
   /** Runs one, through the permission and confirmation pipeline. */
   onRun: (actionId: string, objectId: string) => void;
 }
@@ -39,6 +44,7 @@ export function SpatialStage({
   videoRef,
   cameraLive,
   actions,
+  highlightedId = null,
   onRun,
 }: SpatialStageProps) {
   const stageRef = useRef<HTMLDivElement>(null);
@@ -141,7 +147,7 @@ export function SpatialStage({
             key={object.id}
             className={`hx-obj${isSelected ? ' hx-obj--selected' : ''}${
               isDragging ? ' hx-obj--dragging' : ''
-            }`}
+            }${object.id === highlightedId ? ' hx-obj--pointed' : ''}`}
             style={{
               left: `${object.x * 100}%`,
               top: `${object.y * 100}%`,

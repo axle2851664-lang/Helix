@@ -4,6 +4,8 @@ import { useVictor } from '../VictorProvider.js';
 import { toUserMessage } from '../../core/VictorError.js';
 import { SpatialScene } from '../../spatial/SpatialScene.js';
 import { GestureController } from '../../spatial/GestureController.js';
+import { GestureBridge } from '../../spatial/GestureBridge.js';
+import type { GestureEvent } from '../../gestures/stability.js';
 import { MediaPipeGestureProvider } from '../../gestures/MediaPipeGestureProvider.js';
 import { SpatialStage } from './SpatialStage.js';
 import { spatialActions, SPATIAL_ACTION_IDS } from '../../actions/spatial.js';
@@ -21,6 +23,20 @@ import type { ActionDefinition } from '../../actions/action.js';
  * tracking, and turning tracking off leaves the preview alone. Mouse control
  * works throughout, whether tracking is on or not.
  */
+/** What each gesture is called on screen, so the read-out is readable. */
+const GESTURE_LABELS: Record<GestureEvent['name'], string> = {
+  pinch: 'Pinch',
+  'two-hand-pinch': 'Both hands pinching',
+  'double-pinch': 'Double pinch',
+  'open-palm': 'Open palm',
+  fist: 'Closed fist',
+  swipe: 'Swipe',
+  rotate: 'Rotate',
+  point: 'Pointing',
+  'pinch-hold': 'Pinch held',
+  'palm-forward': 'Palm to camera',
+};
+
 export function SpatialWorkspace() {
   const { camera, projects, logger, bus, actions, runner, imageResults } = useVictor();
 
@@ -55,6 +71,10 @@ export function SpatialWorkspace() {
   const [tracking, setTracking] = useState(false);
   const [loadingModel, setLoadingModel] = useState(false);
   const [handsSeen, setHandsSeen] = useState(0);
+  const [lastGesture, setLastGesture] = useState<GestureEvent | null>(null);
+  const [gesturesPaused, setGesturesPaused] = useState(false);
+  const [highlighted, setHighlighted] = useState<string | null>(null);
+  const [performanceMode, setPerformanceMode] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [projectList, setProjectList] = useState<ProjectSummary[]>([]);
 
@@ -75,12 +95,55 @@ export function SpatialWorkspace() {
     window.setTimeout(() => setNotice(null), 7000);
   }, []);
 
+  /**
+   * The bridge owns the discrete gestures; the controller keeps the drag.
+   * Handlers are read from a ref so the bridge is not rebuilt - and its
+   * gesture state not thrown away - every time this component re-renders.
+   */
+  const bridge = useMemo(
+    () =>
+      new GestureBridge({
+        scene,
+        controller,
+        handlers: {
+          onGesture: (event) => setLastGesture(event),
+          onPausedChange: setGesturesPaused,
+          onHighlight: setHighlighted,
+          onSwitchWorkspace: (direction) => {
+            // Reported, not acted on. There is no second stage to switch to
+            // yet, and a swipe that silently did nothing would be worse than
+            // one that says so.
+            say(
+              direction === 'left'
+                ? 'Swipe left. There is no workspace to the left of this one yet.'
+                : 'Swipe right. There is no workspace to the right of this one yet.',
+            );
+          },
+          onMagnify: (objectId) => {
+            if (!objectId) return;
+            const object = scene.get(objectId);
+            if (object) scene.setScale(objectId, object.scale * 1.4);
+          },
+          onOpenInterface: () => {
+            // Through the same channel Victor's own replies use, so there is
+            // one answer to whether the navigation is open.
+            bus.emit('UI_REQUESTED', { sidebar: 'show' });
+          },
+        },
+      }),
+    // `say` is stable, and the bus is for the lifetime of the app.
+    [scene, controller, bus, say],
+  );
+
   const stopTracking = useCallback(() => {
     providerRef.current?.stop();
     setTracking(false);
     setHandsSeen(0);
-    controller.reset();
-  }, [controller]);
+    setLastGesture(null);
+    setGesturesPaused(false);
+    setHighlighted(null);
+    bridge.reset();
+  }, [bridge]);
 
   // Release the camera, the model and its GPU resources on the way out.
   useEffect(
@@ -128,9 +191,10 @@ export function SpatialWorkspace() {
 
     setLoadingModel(true);
     try {
+      provider.performanceMode = performanceMode;
       await provider.start(video, (frame) => {
         setHandsSeen(frame.hands.length);
-        controller.update(frame);
+        bridge.update(frame);
       });
       setTracking(true);
     } catch (error) {
@@ -219,6 +283,7 @@ export function SpatialWorkspace() {
         videoRef={videoRef}
         cameraLive={cameraState.live}
         actions={objectActions}
+        highlightedId={highlighted}
         onRun={(actionId, objectId) => {
           // The menu closes as the action starts. Any question it raises is
           // asked by the consent dialog, which must not be behind a menu.
@@ -268,6 +333,22 @@ export function SpatialWorkspace() {
             <Icon name="plus" size={15} /> Add test object
           </button>
 
+          <button
+            type="button"
+            className="hx-btn hx-btn--quiet"
+            aria-pressed={performanceMode}
+            onClick={() => {
+              const next = !performanceMode;
+              setPerformanceMode(next);
+              // Takes effect immediately on a running tracker, not at the
+              // next restart: the point of the switch is the frame after it.
+              if (providerRef.current) providerRef.current.performanceMode = next;
+            }}
+          >
+            <Icon name="gesture" size={15} />
+            {performanceMode ? 'Performance mode on' : 'Performance mode'}
+          </button>
+
           {tracking && (
             <span className={`hx-track${handsSeen > 0 ? ' hx-track--seen' : ''}`}>
               <span className={`hx-dot hx-dot--${handsSeen > 0 ? 'ok' : 'off'}`} />
@@ -277,6 +358,28 @@ export function SpatialWorkspace() {
             </span>
           )}
         </div>
+
+        {tracking && (
+          <div className="hx-gread" role="status" aria-live="polite">
+            {gesturesPaused ? (
+              <span className="hx-gread__paused">
+                Gestures paused. Close your fist again to resume.
+              </span>
+            ) : lastGesture ? (
+              <span className="hx-gread__last">
+                <span className="hx-gread__name">{GESTURE_LABELS[lastGesture.name]}</span>
+                <span className="hx-gread__hand">
+                  {lastGesture.hand === 'unknown' ? 'hand' : `${lastGesture.hand} hand`}
+                </span>
+                <span className="hx-gread__conf">
+                  {Math.round(lastGesture.confidence * 100)}%
+                </span>
+              </span>
+            ) : (
+              <span className="hx-muted">No gesture recognised yet.</span>
+            )}
+          </div>
+        )}
 
         {projectList.length > 0 && (
           <div className="hx-field__actions">
@@ -313,10 +416,35 @@ export function SpatialWorkspace() {
             only what can actually be done to that object, and Delete asks before it acts.
           </li>
           <li>
+            <strong>Both hands pinching</strong> resizes the selected object, and turning them
+            rotates it. The gesture is confirmed once, then follows your hands until you let go.
+          </li>
+          <li>
+            <strong>Point</strong> with your index finger to highlight what it is over. A highlight
+            is only a hint - pointing never selects, so the next gesture cannot act on whatever
+            your finger last crossed.
+          </li>
+          <li>
+            <strong>Double pinch</strong> magnifies an object. <strong>Palm to the camera</strong>{' '}
+            opens the navigation panel. <strong>Swipe sideways</strong> asks for the next
+            workspace; there is only this one so far, and it says so rather than doing nothing.
+          </li>
+          <li>
+            <strong>Close your fist</strong> to pause gestures, and again to resume. While paused
+            nothing is acted on, including the gesture you were mid-way through.
+          </li>
+          <li>
             <strong>Mouse:</strong> drag to move, right-click for the same menu. This works whether
             hand tracking is running or not.
           </li>
         </ul>
+        <p className="hx-settings__note">
+          No gesture fires from a single frame. Each one has to hold its shape across several
+          frames, and the poses that commit to something - an open palm, a palm to the camera, a
+          fist - also have to be held for a moment. Recognition accuracy against your own hands,
+          in your own light, is something only you can measure; the figures beside each gesture
+          above are its confidence, so you can see what Victor thought it saw.
+        </p>
         <p className="hx-settings__note">
           Hand tracking runs entirely on this machine. The runtime and model are served from Victor
           itself, so camera frames are never sent anywhere.

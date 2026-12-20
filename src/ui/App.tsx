@@ -240,6 +240,13 @@ function VictorWorkspaceShell() {
     }
   }, []);
 
+  /**
+   * Anything in the app can ask for the interface to change, through the one
+   * channel. A palm facing the camera arrives here exactly as Victor's own
+   * `ui` directive does.
+   */
+  useEffect(() => bus.on('UI_REQUESTED', (ui) => applyUi(ui)), [bus, applyUi]);
+
   const openNote = useCallback(
     (noteId: string) => {
       setOpenNoteId(noteId);
