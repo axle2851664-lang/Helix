@@ -65,6 +65,7 @@ afterEach(() => {
   const globals = globalThis as Record<string, unknown>;
   delete globals['Audio'];
   delete globals['URL'];
+  delete globals['AudioContext'];
   revoked.length = 0;
   FakeAudio.last = null;
   FakeAudio.failOnPlay = false;
@@ -213,5 +214,102 @@ describe('speak', () => {
     await expect(
       new ElevenLabsTextToSpeech().speak('hello', { voiceId: 'abc' }),
     ).rejects.toThrow(/desktop app/i);
+  });
+});
+
+/**
+ * Measuring the voice as it plays.
+ *
+ * ElevenLabs reports no word boundaries, which is what the core used to swell
+ * on - so with ElevenLabs selected the core stayed completely still through
+ * every reply, while the brief asks for animation synchronized with voice
+ * playback. These assert the measurement exists and, more importantly, that a
+ * failure to measure does not stop Victor speaking.
+ */
+describe('the level while speaking', () => {
+  class FakeAnalyser {
+    fftSize = 2048;
+    connect() {}
+    disconnect() {}
+    // A steady half-scale waveform, so rms is predictable.
+    getByteTimeDomainData(buffer: Uint8Array) {
+      buffer.fill(128 + 32);
+    }
+  }
+
+  function withAudioContext(options: { throws?: boolean } = {}) {
+    const globals = globalThis as Record<string, unknown>;
+    globals['AudioContext'] = class {
+      resume() {
+        return Promise.resolve();
+      }
+      createMediaElementSource() {
+        if (options.throws === true) throw new Error('already connected');
+        return { connect: () => undefined };
+      }
+      createAnalyser() {
+        return new FakeAnalyser();
+      }
+      get destination() {
+        return {};
+      }
+    };
+  }
+
+  const speaks = (async (command: string) =>
+    command === 'elevenlabs_speak' ? 'TWFu' : {}) as unknown as ShellInvoke;
+
+  it('reports a measured level while the voice plays', async () => {
+    withAudioGlobals();
+    withAudioContext();
+    const tts = new ElevenLabsTextToSpeech({ invoke: speaks });
+
+    const seen: number[] = [];
+    tts.onLevel((level) => seen.push(level));
+
+    const speaking = tts.speak('hello', { voiceId: 'abc' });
+    await vi.waitFor(() => expect(FakeAudio.last).not.toBeNull());
+
+    /**
+     * Waits for a reading above zero, not for any reading.
+     *
+     * `speak` begins by cancelling whatever was playing, and a cancel reports
+     * a level of zero - correctly, since nothing is playing at that moment. A
+     * wait for "any value" is satisfied by that zero and then asserts against
+     * it, which is how this test first failed while the code was right.
+     */
+    await vi.waitFor(() => expect(seen.some((level) => level > 0)).toBe(true), {
+      timeout: 1000,
+    });
+
+    const measured = seen.filter((level) => level > 0);
+    expect(measured[0]).toBeGreaterThan(0);
+    expect(measured[0]).toBeLessThanOrEqual(1);
+
+    FakeAudio.last?.finish();
+    await speaking;
+    // And it returns to zero when the voice stops, so the core settles.
+    expect(tts.level).toBe(0);
+  });
+
+  /**
+   * The measurement is for an animation; the audio is the point. A browser
+   * that refuses the graph must not cost the reply.
+   */
+  it('still speaks when the audio cannot be measured', async () => {
+    withAudioGlobals();
+    withAudioContext({ throws: true });
+    const tts = new ElevenLabsTextToSpeech({ invoke: speaks });
+
+    const speaking = tts.speak('hello', { voiceId: 'abc' });
+    await vi.waitFor(() => expect(FakeAudio.last).not.toBeNull());
+    FakeAudio.last?.finish();
+
+    await expect(speaking).resolves.toBeUndefined();
+    expect(tts.level).toBe(0);
+  });
+
+  it('has no level before it speaks', () => {
+    expect(new ElevenLabsTextToSpeech().level).toBe(0);
   });
 });

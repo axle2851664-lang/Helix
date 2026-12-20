@@ -132,13 +132,21 @@ export function HomeWorkspace({
    * How far the core is swollen, 0..1, and the only number on this screen that
    * moves with a measurement.
    *
-   * Two sources, both real. While listening it is the microphone level, from
-   * the providers that measure it. While speaking it is word onsets from the
-   * synthesiser: each one sets it to 1 and it decays from there, so a word
-   * reads as a beat rather than as a wave. There is no third source. If the
-   * synthesiser reports no boundaries - some Linux voices do not - nothing
-   * sets it, and the core does not swell while Victor talks. That is the honest
-   * failure; an oscillator would look identical and mean nothing.
+   * Three sources, all of them measurements, and no fourth.
+   *
+   * While listening: the microphone level, from the providers that measure it.
+   *
+   * While speaking: the loudness of the audio actually playing, where the
+   * synthesiser can report it - ElevenLabs can, now that the element is routed
+   * through an analyser - so the core follows the waveform of the voice.
+   *
+   * Failing that, word onsets: each sets the level to 1 and it decays, so a
+   * word reads as a beat rather than a wave. That is what the browser
+   * synthesiser gives, which reports boundaries and not amplitude.
+   *
+   * If neither is available - some Linux voices report nothing at all - the
+   * core does not swell while Victor talks. That is the honest failure; an
+   * oscillator would look identical and mean nothing.
    */
   /**
    * Recomputed on resize, which rebuilds the field.

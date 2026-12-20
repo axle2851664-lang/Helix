@@ -332,6 +332,24 @@ export class VoiceManager {
     this.#setState('speaking');
     const token = this.#activity.begin('speaking');
 
+    /**
+     * Measure the voice while it plays, where the synthesiser can report it.
+     *
+     * The same field the microphone fills while listening, because the core
+     * asks one question - how loud is it right now - and two numbers for that
+     * would need a rule about which wins. Duck-typed like everything else on
+     * this boundary: a synthesiser that cannot measure returns nothing and
+     * the core stays still, which is the honest failure.
+     */
+    const metered = tts as { onLevel?: (handler: (level: number) => void) => () => void };
+    const offLevel =
+      typeof metered.onLevel === 'function'
+        ? metered.onLevel((level) => {
+            this.#level = level;
+            this.#emit();
+          })
+        : null;
+
     try {
       const voice = await this.#resolveVoice(tts);
       await tts.speak(text, {
@@ -342,8 +360,11 @@ export class VoiceManager {
       this.#logger.warn('Speech synthesis failed.', error);
       this.#error = 'Victor could not speak the response, but it is shown above.';
     } finally {
+      offLevel?.();
+      this.#level = 0;
       token.end('completed');
       if (this.#state === 'speaking') this.#setState('idle');
+      this.#emit();
     }
   }
 

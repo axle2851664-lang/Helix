@@ -214,6 +214,14 @@ shadow with crimson in it so panels sit in the same light as the core. Where
 `backdrop-filter` is unsupported the fallback is a more opaque fill — losing
 the depth and keeping the readability, which is the right way round.
 
+**The sphere moves with measurements, never with an oscillator.** While
+listening, the microphone level. While speaking, the loudness of the audio
+actually playing — ElevenLabs reports no word boundaries, so its element is
+routed through an `AnalyserNode` and the core follows the waveform. Failing
+that, word onsets, which is what the browser synthesiser gives. With neither,
+the core stays still while Victor talks: that is the honest failure, and an
+oscillator would look identical and mean nothing.
+
 **The sphere** runs a three-stop ramp from a hot near-white centre through the
 accent to a dark red rim, so it reads as black and dark red with light inside
 rather than as a glowing ball. The middle stop *is* `--victor-accent`, so the

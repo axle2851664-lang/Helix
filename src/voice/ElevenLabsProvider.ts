@@ -331,6 +331,29 @@ export class ElevenLabsTextToSpeech implements TextToSpeechProvider {
   #audio: HTMLAudioElement | null = null;
   #url: string | null = null;
   #speaking = false;
+
+  /**
+   * Measuring the voice as it plays, so the core can move with it.
+   *
+   * ElevenLabs reports no word boundaries - the browser synthesiser does, and
+   * that is what the core used to swell on, so with ElevenLabs selected the
+   * core stayed still through every reply. The brief asks for animation
+   * synchronized with voice playback, and the only honest way to get it from
+   * an audio file is to measure the audio.
+   *
+   * Which is better than word onsets anyway: it follows the waveform rather
+   * than beating once per word. An oscillator would have looked similar and
+   * meant nothing.
+   *
+   * One AudioContext for the life of the provider. Browsers cap how many a
+   * page may have - six, commonly - so one per utterance would fail on the
+   * seventh reply and keep failing.
+   */
+  #context: AudioContext | null = null;
+  #analyser: AnalyserNode | null = null;
+  #levelTimer: ReturnType<typeof setInterval> | null = null;
+  #onLevel: ((level: number) => void) | null = null;
+  #level = 0;
   /** Incremented by every cancel, so a reply in flight knows it is stale. */
   #generation = 0;
 
@@ -340,6 +363,25 @@ export class ElevenLabsTextToSpeech implements TextToSpeechProvider {
 
   get speaking(): boolean {
     return this.#speaking;
+  }
+
+  /** Latest measured loudness of the voice, 0..1. */
+  get level(): number {
+    return this.#level;
+  }
+
+  /**
+   * Subscribe to the voice's loudness while it plays.
+   *
+   * Duck-typed at the call site exactly as the recognition side's `onLevel`
+   * is, because not every synthesiser can report this and a required method
+   * would force the ones that cannot to invent a number.
+   */
+  onLevel(handler: (level: number) => void): () => void {
+    this.#onLevel = handler;
+    return () => {
+      this.#onLevel = null;
+    };
   }
 
   isAvailable(): ProviderAvailability {
@@ -413,6 +455,7 @@ export class ElevenLabsTextToSpeech implements TextToSpeechProvider {
     this.#url = url;
     this.#audio = audio;
     this.#speaking = true;
+    this.#listen(audio);
 
     try {
       await new Promise<void>((resolve, reject) => {
@@ -439,7 +482,60 @@ export class ElevenLabsTextToSpeech implements TextToSpeechProvider {
     this.#release();
   }
 
+  /**
+   * Route the element through an analyser so its loudness can be read.
+   *
+   * `createMediaElementSource` takes the element's output out of the page and
+   * into the graph, so the connection to `destination` is not optional - omit
+   * it and the reply plays silently, which looks exactly like synthesis that
+   * failed. Each utterance has its own element, which is what makes a fresh
+   * source node legal: a second one on the same element throws.
+   *
+   * Failing here must not stop Victor speaking. The measurement is for an
+   * animation; the audio is the point.
+   */
+  #listen(audio: HTMLAudioElement): void {
+    try {
+      this.#context ??= new AudioContext();
+      const context = this.#context;
+      // Autoplay policy can leave a context suspended until a gesture. By the
+      // time Victor is speaking there has been one, but resuming is harmless
+      // if it is already running.
+      void context.resume().catch(() => undefined);
+
+      const source = context.createMediaElementSource(audio);
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 1024;
+      source.connect(analyser);
+      // Not optional - see above.
+      analyser.connect(context.destination);
+      this.#analyser = analyser;
+
+      const buffer = new Uint8Array(analyser.fftSize);
+      this.#levelTimer = setInterval(() => {
+        analyser.getByteTimeDomainData(buffer);
+        // Scaled: speech RMS sits well below 1, and an unscaled level barely
+        // moves the core. Capped so a loud passage cannot exceed the range.
+        this.#level = Math.min(1, rmsFromBytes(buffer) * 4);
+        this.#onLevel?.(this.#level);
+      }, LEVEL_INTERVAL_MS);
+    } catch {
+      // No measurement this time. The core will not swell, which is the same
+      // honest failure as a synthesiser that reports no word boundaries.
+      this.#level = 0;
+    }
+  }
+
   #release(): void {
+    if (this.#levelTimer !== null) {
+      clearInterval(this.#levelTimer);
+      this.#levelTimer = null;
+    }
+    this.#analyser?.disconnect();
+    this.#analyser = null;
+    this.#level = 0;
+    this.#onLevel?.(0);
+
     if (this.#url !== null) {
       URL.revokeObjectURL(this.#url);
       this.#url = null;
