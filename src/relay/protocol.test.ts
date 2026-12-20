@@ -3,6 +3,7 @@ import { composeReply, stripDirectives } from './directives.js';
 import { readRelayMessage, type RelayConfig } from './command.js';
 import {
   DEFAULT_DIRECTIVE_MARKER,
+  DEFUSED_MARKER,
   DIRECTIVE_MARKERS,
   KEY_MARKERS,
   isDirectiveLine,
@@ -133,5 +134,60 @@ describe('writing picks exactly one generation', () => {
   it.each([...DIRECTIVE_MARKERS])('and never a second line alongside %s', (marker) => {
     const body = composeReply('Done.', { action: 'play', argument: '' }, marker);
     expect(body.split('\n').filter((line) => isDirectiveLine(line))).toHaveLength(1);
+  });
+});
+
+/**
+ * A marker that is not at the head of a line.
+ *
+ * The hole this closes: `stripDirectives` used to drop only lines *beginning*
+ * with a marker, on the reasoning that this is what the Shortcut acts on - and
+ * a sentence quoting the format was left intact on purpose. Nothing in Victor
+ * ever told the user how to build that Shortcut, though, so the reasoning was
+ * an assumption about software on someone else's phone. A Shortcut matching
+ * "contains" would have executed the surviving sentence, which is a remote
+ * command channel opened by asking Victor a question about itself.
+ */
+describe('a marker quoted inside a sentence', () => {
+  it.each([...DIRECTIVE_MARKERS])('%s: leaves no literal behind', (marker) => {
+    const answer = `The format is a line reading "${marker}: brightness 100".`;
+    const stripped = stripDirectives(answer);
+
+    expect(stripped).not.toContain(`${marker}:`);
+    // The answer still says something, rather than silently losing a line.
+    expect(stripped).toContain('The format is a line reading');
+    expect(stripped).toContain(DEFUSED_MARKER);
+  });
+
+  /** Both generations, in one sentence, whichever is being written. */
+  it('defuses every generation at once', () => {
+    const answer = 'Old phones used helix-do: torch on; new ones use victor-do: torch on.';
+    const body = composeReply(answer, null, 'victor-do');
+
+    expect(body).not.toContain('helix-do:');
+    expect(body).not.toContain('victor-do:');
+    expect(body).toContain('Old phones used');
+  });
+
+  /**
+   * And the directive Victor itself appends is untouched.
+   *
+   * Defusing runs over the model's prose only; the real directive is added by
+   * code afterwards, so the one line that should survive does.
+   */
+  it('while the directive Victor appends still goes out intact', () => {
+    const answer = 'You would write "victor-do: brightness 100".';
+    const body = composeReply(answer, { action: 'brightness', argument: '40' }, 'victor-do');
+
+    expect(body.endsWith('victor-do: brightness 40')).toBe(true);
+    expect(body.split('\n').filter((line) => isDirectiveLine(line))).toHaveLength(1);
+    // The quoted one is gone; only the appended one is a directive.
+    expect(body).toContain(DEFUSED_MARKER);
+  });
+
+  /** Ordinary prose is still returned exactly as written. */
+  it('and prose with no marker is untouched', () => {
+    const answer = 'Canberra. Chosen as a compromise.';
+    expect(stripDirectives(answer)).toBe(answer);
   });
 });

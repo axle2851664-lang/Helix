@@ -423,11 +423,29 @@ Retiring a generation later is one edit: drop it from the list in
 case the arrangement exists for — prose carrying the *old* marker is still
 scrubbed while the *new* one is being written.
 
-One thing the scrubber does not do: it removes lines that **begin** with a
-marker, not mentions inside a sentence. That matches a Shortcut that reads the
-last line, and it is what lets Victor explain the directive format without
-triggering it. A Shortcut written to match "contains" rather than "line starts
-with" would not be covered by that assumption.
+### What the Shortcut can rely on
+
+This was never written down, which was the problem. The scrubber removed lines
+that **began** with a marker and left mentions inside a sentence alone, on the
+reasoning that a Shortcut reads a line starting with the marker — so an answer
+quoting the format stayed readable. But nothing in Victor ever told the user
+how to build that Shortcut, so this was an assumption about software on
+someone else's phone, and a Shortcut matching "contains" would have executed
+the surviving sentence. Asking Victor a question about itself would have been
+a remote command channel.
+
+So the assumption is gone, and these are guarantees instead:
+
+- A directive is always the **last line** of the reply, always at the
+  **start** of that line, and there is never more than one.
+- Any *other* line beginning with a marker is removed from the model's prose.
+- Any marker mentioned *inside* a line is replaced with `[directive]`, so the
+  sentence survives and the literal does not.
+
+Matching "contains" and matching "line begins with" are therefore both safe.
+The cost is a replaced word in the rare answer that quotes the format, which
+is a better trade than a channel that depends on how someone built a Shortcut
+two years ago.
 
 ## Known limitations
 

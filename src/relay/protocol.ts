@@ -86,6 +86,28 @@ export function isDirectiveLine(line: string): boolean {
   return DIRECTIVE_MARKERS.some((marker) => start.startsWith(`${marker}:`));
 }
 
+/**
+ * What a defused marker is rendered as.
+ *
+ * Readable, so a sentence explaining the format still says something useful,
+ * and matched by nothing on the phone.
+ */
+export const DEFUSED_MARKER = '[directive]';
+
+/**
+ * Render any marker mention harmless, leaving the rest of the line intact.
+ *
+ * For the mentions `isDirectiveLine` does not catch: a marker in the middle of
+ * a sentence rather than at the head of a line. Dropping the whole line would
+ * delete the answer; leaving the literal in place assumes the Shortcut matches
+ * the start of a line, and that assumption was never written down anywhere the
+ * user could have agreed to it. So the marker is replaced and the sentence
+ * survives.
+ */
+export function defuseMarkers(line: string): string {
+  return line.replace(new RegExp(`(?:${DIRECTIVE_MARKERS.join('|')}):`, 'gi'), DEFUSED_MARKER);
+}
+
 /** What Victor writes in front of a directive, for the generation in force. */
 export function directivePrefix(marker: DirectiveMarker = DEFAULT_DIRECTIVE_MARKER): string {
   return `${marker}:`;

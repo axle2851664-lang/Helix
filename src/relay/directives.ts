@@ -35,6 +35,7 @@
 
 import {
   DEFAULT_DIRECTIVE_MARKER,
+  defuseMarkers,
   directivePrefix,
   isDirectiveLine,
   type DirectiveMarker,
@@ -229,11 +230,29 @@ function oneLine(text: string): string {
  * Every generation of the marker is removed, not just the one being written.
  * While any phone still obeys the old name, prose carrying the old name is
  * still dangerous, so this is the list that widens first and narrows last.
+ *
+ * Two rules, because a marker can arrive in two shapes and only one of them
+ * used to be handled:
+ *
+ *   - A line that *begins* with a marker is directive-shaped. It goes.
+ *   - A marker anywhere else on a line is defused in place, and the line
+ *     stays.
+ *
+ * The second rule is new and it closes a real hole. Only the first existed,
+ * on the reasoning that the Shortcut reads a line that starts with the
+ * marker - so a sentence like `the format is "victor-do: torch on"` was left
+ * intact on purpose, with a test calling that the realistic route in. But
+ * nothing in Victor ever told the user how to build that Shortcut, so
+ * "it matches the start of a line" was an assumption about a thing on someone
+ * else's phone, and a Shortcut matching *contains* would have executed that
+ * surviving sentence. Defusing costs a replaced word in a rare answer;
+ * assuming cost a remote command channel.
  */
 export function stripDirectives(text: string): string {
   return text
     .split(/\r?\n/)
     .filter((line) => !isDirectiveLine(line))
+    .map((line) => defuseMarkers(line))
     .join('\n')
     .trim();
 }

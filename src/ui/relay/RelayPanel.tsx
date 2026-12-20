@@ -51,6 +51,14 @@ function PhoneMarkers() {
           one thing here that writes only one name &mdash; change the Shortcut first, then the
           &ldquo;Directive marker&rdquo; setting above.
         </li>
+        <li>
+          It is always the <strong>last line</strong>, always at the <strong>start</strong> of
+          that line, and there is never more than one. Matching
+          &ldquo;contains&rdquo; and matching &ldquo;line begins with&rdquo; are both safe:
+          Victor removes any other line that begins with a marker and defuses any mention of one
+          inside a sentence, so the only one that can reach the phone is the one Victor put
+          there.
+        </li>
       </ul>
     </details>
   );
