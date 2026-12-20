@@ -223,6 +223,41 @@ frame. Seven states drive density, speed, depth and heat independently —
 `MOTION` in `Core.tsx`. There are no rings, no status ring, and no text beneath
 it; the only text on that line is a real failure notice.
 
+## ElevenLabs credit, and three keys
+
+An ElevenLabs plan has a monthly character allowance. With one key, running out
+ends Victor's voice for the month; with three, the first that still has credit
+answers and Victor moves on by itself.
+
+`src-tauri/src/credits.rs`. The slots are `ELEVENLABS_API_KEY`,
+`ELEVENLABS_API_KEY_2` and `ELEVENLABS_API_KEY_3`, tried in that order — the
+first keeps its original name so a key already set keeps working.
+
+A slot is retired **only when ElevenLabs itself refuses a request for want of
+credit**, never by Victor counting characters: a ledger of a number only
+ElevenLabs knows will drift, and a drifting ledger is worse than none. Status
+alone is not enough either — a 401 is also what a mistyped key gets, so the
+body has to say what ran out. A rate limit is explicitly *not* exhaustion: it
+is a wait, and moving on because a key was asked too quickly would burn all
+three in seconds.
+
+Retirement lives for the life of the process, not on disk. A stored
+"exhausted" flag outlives the thing it describes — allowances renew and plans
+get topped up — and forgetting on restart is the cheaper mistake. Settings has
+a Reset for when the allowance renews, so it need not cost a restart.
+
+Settings shows which slot is **in use**, which are **ready**, which are
+**spent** and which are **empty**, in words as well as colour. A rotation
+nobody can see is one nobody can trust, and a silent failover cannot be told
+from a key that simply works.
+
+**Unverified.** The exact shape of ElevenLabs' refusal has not been seen from
+the authoring environment: the host is unreachable there and no key was
+available to provoke one. `is_exhausted` reads the documented shape — a 401
+carrying `quota_exceeded` — and widens to any 401/402/429 whose body mentions
+quota, credits or a character limit. It is one function and one word list, so
+correcting it against a real refusal is a small edit.
+
 ## Known limitations
 
 1. The passcode gates the interface and does not encrypt the database.
@@ -233,7 +268,8 @@ it; the only text on that line is a real failure notice.
    app launching or clipboard access. The only external processes the shell
    starts are a browser for Google sign-in and `tailscale`.
 6. The ElevenLabs transcription request has never been exercised against the
-   live API.
+   live API, and nor has the credit-exhaustion refusal that drives key
+   rotation — see above.
 7. The Tauri crate cannot be built in the authoring environment, so Rust
    changes are verified by standalone compilation of their pure parts, by
    review, and by the TypeScript suite — not by running the desktop app.

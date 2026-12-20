@@ -22,6 +22,21 @@ import { useVictor } from '../VictorProvider.js';
  * in this component's state after a save.
  */
 
+/**
+ * What each ElevenLabs slot is doing.
+ *
+ * Shown because a rotation nobody can see is a rotation nobody can trust: the
+ * point of three keys is that Victor keeps talking when one runs out, and the
+ * only way to know that happened is to be told which one is answering.
+ */
+interface CreditSlot {
+  name: string;
+  position: number;
+  configured: boolean;
+  exhausted: boolean;
+  active: boolean;
+}
+
 interface KeyStatus {
   name: string;
   label: string;
@@ -33,6 +48,7 @@ interface KeyStatus {
 export function KeysPanel() {
   const { bus } = useVictor();
   const [statuses, setStatuses] = useState<readonly KeyStatus[] | null>(null);
+  const [slots, setSlots] = useState<readonly CreditSlot[]>([]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -42,6 +58,13 @@ export function KeysPanel() {
     if (!invoke) return;
     try {
       setStatuses(await invoke<KeyStatus[]>('key_status'));
+      try {
+        setSlots(await invoke<CreditSlot[]>('credit_slots'));
+      } catch {
+        // An older shell has no slots. The keys still save; only the rotation
+        // readout is missing, so this is not worth failing the panel over.
+        setSlots([]);
+      }
     } catch {
       // An older shell has no such command. The panel then says what it says
       // in a browser, which is true of it too.
@@ -125,6 +148,58 @@ export function KeysPanel() {
       </p>
 
       {note !== null && <p className="helix-keys__note">{note}</p>}
+
+      {slots.some((slot) => slot.configured) && (
+        <div className="helix-keys__slots">
+          <div className="helix-keys__slots-head">
+            <span>ElevenLabs credit</span>
+            {slots.some((slot) => slot.exhausted) && (
+              <button
+                type="button"
+                className="hx-btn hx-btn--quiet"
+                disabled={busy !== null}
+                onClick={() =>
+                  void (async () => {
+                    const invoke = tauriInvoke();
+                    if (!invoke) return;
+                    await invoke<void>('reset_credit_slots');
+                    setNote('Credit reset. All keys will be tried again.');
+                    await refresh();
+                  })()
+                }
+              >
+                Reset
+              </button>
+            )}
+          </div>
+          <div className="helix-keys__slot-row">
+            {slots.map((slot) => (
+              <span
+                key={slot.name}
+                className={`helix-keys__slot helix-keys__slot--${
+                  !slot.configured ? 'empty' : slot.exhausted ? 'spent' : slot.active ? 'live' : 'ready'
+                }`}
+                title={slot.name}
+              >
+                {slot.position}
+                <span className="helix-keys__slot-state">
+                  {!slot.configured
+                    ? 'empty'
+                    : slot.exhausted
+                      ? 'spent'
+                      : slot.active
+                        ? 'in use'
+                        : 'ready'}
+                </span>
+              </span>
+            ))}
+          </div>
+          <p className="helix-settings__note">
+            Victor uses key 1 until ElevenLabs says it is out of credit, then moves to the
+            next on its own. Reset when your allowance renews.
+          </p>
+        </div>
+      )}
 
       {statuses.map((status) => (
         <div className="helix-keys__row" key={status.name}>

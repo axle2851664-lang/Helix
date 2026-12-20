@@ -62,16 +62,49 @@ impl From<String> for VoiceError {
 }
 
 fn key() -> Option<String> {
-    // Through `keys`, so a key pasted into Settings works at once rather than
-    // at the next launch. See keys.rs for why nothing calls `set_var`.
-    crate::keys::get(KEY_VAR)
+    // Whichever of the three slots still has credit. Through `keys`, so a key
+    // pasted into Settings works at once rather than at the next launch.
+    crate::credits::current().map(|(_, key)| key)
 }
 
-fn require_key() -> Result<String, VoiceError> {
-    key().ok_or_else(|| {
-        VoiceError::from(format!(
-            "ElevenLabs voice is not configured. Set {KEY_VAR} in the environment."
-        ))
+/// The slot to use, and its key.
+///
+/// Two different failures, reported differently, because they send the user to
+/// two different places: no key anywhere, or every key spent.
+fn require_slot() -> Result<(usize, String), VoiceError> {
+    if let Some(slot) = crate::credits::current() {
+        return Ok(slot);
+    }
+
+    Err(VoiceError::from(if crate::credits::configured_count() > 0 {
+        "Every ElevenLabs key has run out of credit. Add another in Settings, or reset them if the allowance has renewed.".to_string()
+    } else {
+        format!("ElevenLabs voice is not configured. Add a key in Settings, or set {KEY_VAR} in the environment.")
+    }))
+}
+
+/// Retire the slot when ElevenLabs says it is out of credit, and say which.
+///
+/// The message names the slot and the move, because a failover that happens
+/// silently is one the user cannot tell from a key that simply works - and
+/// when the last one goes, the difference between "spent" and "broken" is the
+/// whole of what they need to know.
+fn note_refusal(slot: usize, status: u16, body: &str) -> Option<String> {
+    if !crate::credits::is_exhausted(status, body) {
+        return None;
+    }
+    crate::credits::retire(slot);
+
+    Some(match crate::credits::current() {
+        Some((next, _)) => format!(
+            "ElevenLabs key {} is out of credit. Moved to key {}.",
+            slot + 1,
+            next + 1
+        ),
+        None => format!(
+            "ElevenLabs key {} is out of credit, and it was the last one with any.",
+            slot + 1
+        ),
     })
 }
 
@@ -268,7 +301,7 @@ pub fn elevenlabs_configured() -> bool {
 /// The voices on the account.
 #[tauri::command]
 pub async fn elevenlabs_voices() -> Result<serde_json::Value, VoiceError> {
-    let key = require_key()?;
+    let (slot, key) = require_slot()?;
 
     let response = client()?
         .get(format!("{API_BASE}/v1/voices"))
@@ -284,6 +317,12 @@ pub async fn elevenlabs_voices() -> Result<serde_json::Value, VoiceError> {
         .map_err(|error| VoiceError::from(format!("Unreadable response: {error}")))?;
 
     if !status.is_success() {
+        // A refusal for want of credit retires this slot and names the move,
+        // so the next request uses the next key. The user is told either way:
+        // a silent failover cannot be told from a key that simply works.
+        if let Some(note) = note_refusal(slot, status.as_u16(), &text) {
+            return Err(VoiceError::from(note));
+        }
         return Err(failure(status.as_u16(), &text));
     }
 
@@ -301,7 +340,7 @@ pub async fn elevenlabs_transcribe(
     audio: String,
     mime: String,
 ) -> Result<serde_json::Value, VoiceError> {
-    let key = require_key()?;
+    let (slot, key) = require_slot()?;
 
     let bytes = decode(&audio).map_err(VoiceError::from)?;
     if bytes.is_empty() {
@@ -344,6 +383,12 @@ pub async fn elevenlabs_transcribe(
         .map_err(|error| VoiceError::from(format!("Unreadable response: {error}")))?;
 
     if !status.is_success() {
+        // A refusal for want of credit retires this slot and names the move,
+        // so the next request uses the next key. The user is told either way:
+        // a silent failover cannot be told from a key that simply works.
+        if let Some(note) = note_refusal(slot, status.as_u16(), &text) {
+            return Err(VoiceError::from(note));
+        }
         return Err(failure(status.as_u16(), &text));
     }
 
@@ -354,7 +399,7 @@ pub async fn elevenlabs_transcribe(
 /// Speak text. Returns base64 audio for the web view to play.
 #[tauri::command]
 pub async fn elevenlabs_speak(text: String, voice_id: String) -> Result<String, VoiceError> {
-    let key = require_key()?;
+    let (slot, key) = require_slot()?;
 
     if text.trim().is_empty() {
         return Err(VoiceError::from("There was nothing to say.".to_string()));
@@ -385,6 +430,12 @@ pub async fn elevenlabs_speak(text: String, voice_id: String) -> Result<String, 
     let status = response.status();
     if !status.is_success() {
         let text = response.text().await.unwrap_or_default();
+        // A refusal for want of credit retires this slot and names the move,
+        // so the next request uses the next key. The user is told either way:
+        // a silent failover cannot be told from a key that simply works.
+        if let Some(note) = note_refusal(slot, status.as_u16(), &text) {
+            return Err(VoiceError::from(note));
+        }
         return Err(failure(status.as_u16(), &text));
     }
 
