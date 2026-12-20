@@ -289,7 +289,24 @@ export class VoiceManager {
    * pause in the middle of a conversation.
    */
   async #resolveVoice(tts: TextToSpeechProvider): Promise<SpeechVoice | null> {
-    const preferred = this.#settings.get('voiceId');
+    /**
+     * A provider may know better which voice to use than the stored setting.
+     *
+     * ElevenLabs does: its three keys are three accounts, and the voice that
+     * applies depends on which key has credit right now. Duck-typed like
+     * `onWord` and `onLevel`, so a provider with no such notion simply does
+     * not answer and the stored preference stands.
+     *
+     * It takes precedence over the setting because it is the more specific
+     * answer - the setting cannot know which account is answering.
+     */
+    const perAccount = tts as { preferredVoiceId?: () => Promise<string | null> };
+    const fromProvider =
+      typeof perAccount.preferredVoiceId === 'function'
+        ? await perAccount.preferredVoiceId().catch(() => null)
+        : null;
+
+    const preferred = fromProvider ?? this.#settings.get('voiceId');
 
     if (this.#voice !== undefined && this.#voiceChosenFor === preferred) return this.#voice;
 

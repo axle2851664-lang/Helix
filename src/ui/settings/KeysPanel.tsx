@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { tauriInvoke } from '../../platform/TauriPlatform.js';
-import { useVictor } from '../VictorProvider.js';
+import { useVictor, useSettings } from '../VictorProvider.js';
 
 /**
  * Where keys are put.
@@ -45,8 +45,15 @@ interface KeyStatus {
   source: 'saved' | 'environment' | 'none';
 }
 
+/** The settings holding one ElevenLabs voice per key slot, in slot order. */
+const VOICE_KEYS = ['elevenLabsVoice1', 'elevenLabsVoice2', 'elevenLabsVoice3'] as const;
+
 export function KeysPanel() {
-  const { bus } = useVictor();
+  const { bus, settings } = useVictor();
+  const voices = useSettings([...VOICE_KEYS]);
+  /** Voices the live account offers, once asked for. Never asked unprompted:
+      it is a network call to ElevenLabs and costs a request. */
+  const [offered, setOffered] = useState<Array<{ id: string; name: string }> | null>(null);
   const [statuses, setStatuses] = useState<readonly KeyStatus[] | null>(null);
   const [slots, setSlots] = useState<readonly CreditSlot[]>([]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -198,6 +205,94 @@ export function KeysPanel() {
             Victor uses key 1 until ElevenLabs says it is out of credit, then moves to the
             next on its own. Reset when your allowance renews.
           </p>
+
+          {/*
+            One voice per key, because the three keys are three accounts and a
+            voice id issued by one does not exist on another. Without this,
+            moving to key 2 means asking account 2 for account 1's voice,
+            finding nothing, and falling back to whichever voice that account
+            happens to offer - so Victor keeps talking in a voice nobody chose.
+          */}
+          <div className="helix-keys__voices">
+            <div className="helix-keys__slots-head">
+              <span>Voice for each key</span>
+              <button
+                type="button"
+                className="hx-btn hx-btn--quiet"
+                disabled={busy !== null}
+                onClick={() =>
+                  void (async () => {
+                    const invoke = tauriInvoke();
+                    if (!invoke) return;
+                    try {
+                      const listed = await invoke<{ voices?: unknown }>('elevenlabs_voices');
+                      const rows = Array.isArray(listed.voices) ? listed.voices : [];
+                      setOffered(
+                        rows.flatMap((entry) => {
+                          const voice = entry as { voice_id?: unknown; name?: unknown };
+                          return typeof voice.voice_id === 'string'
+                            ? [{
+                                id: voice.voice_id,
+                                name: typeof voice.name === 'string' ? voice.name : voice.voice_id,
+                              }]
+                            : [];
+                        }),
+                      );
+                      setNote(null);
+                    } catch (error) {
+                      setNote(messageOf(error));
+                    }
+                  })()
+                }
+              >
+                List voices
+              </button>
+            </div>
+
+            {VOICE_KEYS.map((key, index) => (
+              <div className="helix-keys__controls" key={key}>
+                <span className="helix-keys__voice-slot">{index + 1}</span>
+                <input
+                  className="hx-input helix-keys__input"
+                  type="text"
+                  spellCheck={false}
+                  autoComplete="off"
+                  placeholder={`Voice id for key ${index + 1}`}
+                  value={voices[key]}
+                  onChange={(event) => void settings.set(key, event.target.value)}
+                  aria-label={`ElevenLabs voice id for key ${index + 1}`}
+                />
+              </div>
+            ))}
+
+            {/*
+              The account's own voices, so an id can be copied rather than
+              hunted for on the website. Only the live key's account - listing
+              the others would need their keys, which is a request each.
+            */}
+            {offered !== null && (
+              <div className="helix-keys__offered">
+                {offered.length === 0 ? (
+                  <p className="helix-settings__note">
+                    That account lists no voices.
+                  </p>
+                ) : (
+                  <>
+                    <p className="helix-settings__note">
+                      From the account whose key is in use now:
+                    </p>
+                    <ul className="helix-settings__paths">
+                      {offered.map((voice) => (
+                        <li key={voice.id}>
+                          {voice.name} &mdash; <code>{voice.id}</code>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       )}
 

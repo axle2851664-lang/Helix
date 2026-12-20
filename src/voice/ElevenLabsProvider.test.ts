@@ -313,3 +313,94 @@ describe('the level while speaking', () => {
     expect(new ElevenLabsTextToSpeech().level).toBe(0);
   });
 });
+
+/**
+ * One voice per key.
+ *
+ * The three keys are three accounts, and a voice id issued by one does not
+ * exist on another. Without this, running out of credit on key 1 means asking
+ * account 2 for account 1's voice, finding nothing, and falling back to
+ * whichever voice that account happens to offer - so Victor keeps talking in a
+ * voice nobody chose, and nothing says so.
+ */
+describe('the voice that belongs to the live key', () => {
+  const slots = (activePosition: number) =>
+    (async (command: string) =>
+      command === 'credit_slots'
+        ? [1, 2, 3].map((position) => ({ position, active: position === activePosition }))
+        : {}) as unknown as ShellInvoke;
+
+  it('uses the voice for whichever key is answering', async () => {
+    const configured = ['voice-one', 'voice-two', 'voice-three'];
+
+    expect(
+      await new ElevenLabsTextToSpeech({
+        invoke: slots(1),
+        voices: () => configured,
+      }).preferredVoiceId(),
+    ).toBe('voice-one');
+
+    // Key 1 is spent, so key 2 answers - and so does its voice.
+    expect(
+      await new ElevenLabsTextToSpeech({
+        invoke: slots(2),
+        voices: () => configured,
+      }).preferredVoiceId(),
+    ).toBe('voice-two');
+
+    expect(
+      await new ElevenLabsTextToSpeech({
+        invoke: slots(3),
+        voices: () => configured,
+      }).preferredVoiceId(),
+    ).toBe('voice-three');
+  });
+
+  /**
+   * An unset slot must not borrow the previous one's voice. That id belongs to
+   * another account and would not resolve; answering null lets the provider
+   * pick from the voices that account actually has.
+   */
+  it('answers null for a key with no voice set, rather than borrowing one', async () => {
+    const tts = new ElevenLabsTextToSpeech({
+      invoke: slots(2),
+      voices: () => ['voice-one', '', 'voice-three'],
+    });
+    expect(await tts.preferredVoiceId()).toBeNull();
+  });
+
+  it('trims, so a pasted id with whitespace still matches', async () => {
+    const tts = new ElevenLabsTextToSpeech({
+      invoke: slots(1),
+      voices: () => ['  voice-one  '],
+    });
+    expect(await tts.preferredVoiceId()).toBe('voice-one');
+  });
+
+  it('answers null when no voices are configured at all', async () => {
+    expect(
+      await new ElevenLabsTextToSpeech({ invoke: slots(1), voices: () => [] }).preferredVoiceId(),
+    ).toBeNull();
+    expect(await new ElevenLabsTextToSpeech({ invoke: slots(1) }).preferredVoiceId()).toBeNull();
+  });
+
+  /** An older shell has no slots; one key and one voice is the old behaviour. */
+  it('answers null when the shell cannot say which key is live', async () => {
+    const broken = (async () => {
+      throw new Error('no such command');
+    }) as unknown as ShellInvoke;
+
+    expect(
+      await new ElevenLabsTextToSpeech({
+        invoke: broken,
+        voices: () => ['voice-one'],
+      }).preferredVoiceId(),
+    ).toBeNull();
+  });
+
+  it('answers null with no shell at all', async () => {
+    expect(
+      await new ElevenLabsTextToSpeech({ voices: () => ['voice-one'] }).preferredVoiceId(),
+    ).toBeNull();
+  });
+});

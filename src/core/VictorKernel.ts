@@ -406,7 +406,18 @@ export class VictorKernel {
         const shell = platform.kind === 'tauri' ? tauriInvoke() : null;
 
         if (wantsElevenLabs && shell) {
-          return { tts: new ElevenLabsTextToSpeech({ invoke: shell }) };
+          return {
+            tts: new ElevenLabsTextToSpeech({
+              invoke: shell,
+              // Read per reply, not captured, so a voice changed in Settings
+              // applies to the next thing Victor says.
+              voices: () => [
+                settings.get('elevenLabsVoice1'),
+                settings.get('elevenLabsVoice2'),
+                settings.get('elevenLabsVoice3'),
+              ],
+            }),
+          };
         }
         return BrowserSpeechSynthesis.isSupported()
           ? { tts: new BrowserSpeechSynthesis() }

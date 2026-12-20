@@ -50,6 +50,14 @@ export interface ElevenLabsOptions {
   invoke?: ShellInvoke | null;
   /** Injectable for tests. */
   mediaDevices?: MediaDevices;
+  /**
+   * The voice id for each key slot, in slot order.
+   *
+   * Three, because the three keys are three accounts and a voice id issued by
+   * one does not exist on another. Read through a function so a voice changed
+   * in Settings applies to the next reply rather than the next launch.
+   */
+  voices?: () => readonly string[];
 }
 
 /** base64 for the IPC hop. A byte array costs four JSON bytes per byte. */
@@ -327,6 +335,7 @@ export class ElevenLabsTextToSpeech implements TextToSpeechProvider {
   readonly processing = 'remote' as const;
 
   readonly #invoke: ShellInvoke | null;
+  readonly #voices: (() => readonly string[]) | undefined;
 
   #audio: HTMLAudioElement | null = null;
   #url: string | null = null;
@@ -359,6 +368,36 @@ export class ElevenLabsTextToSpeech implements TextToSpeechProvider {
 
   constructor(options: ElevenLabsOptions = {}) {
     this.#invoke = options.invoke ?? null;
+    this.#voices = options.voices;
+  }
+
+  /**
+   * The voice belonging to the key that is answering now, or null.
+   *
+   * Asked of the shell rather than remembered, because which slot is live
+   * changes the moment ElevenLabs refuses one for credit - and a voice chosen
+   * at startup would then belong to the wrong account.
+   *
+   * Duck-typed at the call site like `onWord` and `onLevel`: a provider that
+   * has no concept of a per-account voice does not answer, and VoiceManager
+   * falls back to the single stored preference.
+   */
+  async preferredVoiceId(): Promise<string | null> {
+    const invoke = this.#invoke;
+    const configured = this.#voices?.();
+    if (!invoke || !configured || configured.length === 0) return null;
+
+    try {
+      const slots = await invoke<Array<{ position: number; active: boolean }>>('credit_slots');
+      const active = slots.find((slot) => slot.active);
+      if (!active) return null;
+      // Slots are 1-based for the user and 0-based here.
+      const voice = configured[active.position - 1]?.trim();
+      return voice !== undefined && voice !== '' ? voice : null;
+    } catch {
+      // An older shell has no slots. One key, one voice, the stored one.
+      return null;
+    }
   }
 
   get speaking(): boolean {

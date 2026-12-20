@@ -289,6 +289,20 @@ Retirement lives for the life of the process, not on disk. A stored
 get topped up — and forgetting on restart is the cheaper mistake. Settings has
 a Reset for when the allowance renews, so it need not cost a restart.
 
+**One voice per key.** The three keys are three accounts, and a voice id
+issued by one does not exist on another — so each slot has its own voice id in
+Settings. Without that, running out of credit on key 1 means asking account 2
+for account 1's voice, finding nothing, and falling back to whichever voice
+that account happens to offer: Victor keeps talking, in a voice nobody chose,
+and nothing says so. A slot with no voice set answers *nothing* rather than
+borrowing the previous one's, which would be an id from the wrong account.
+
+Which voice applies is asked of the shell per reply, not decided at startup,
+because the live slot changes the moment ElevenLabs refuses one for credit.
+"List voices" shows the voices of the account whose key is in use, so an id can
+be copied rather than hunted for on the website — only that account, since
+listing the others would need their keys and a request each.
+
 Settings shows which slot is **in use**, which are **ready**, which are
 **spent** and which are **empty**, in words as well as colour. A rotation
 nobody can see is one nobody can trust, and a silent failover cannot be told
