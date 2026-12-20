@@ -31,9 +31,14 @@ export type IconName =
   | 'close'
   | 'check'
   | 'alert'
-  | 'menu';
+  | 'menu'
+  | 'search'
+  | 'edit';
 
 const PATHS: Record<IconName, string> = {
+  // A magnifier and a pencil, in the same 24-unit stroke language as the rest.
+  search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4.1-4.1',
+  edit: 'M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17v3zM15 6l3 3',
   plus: 'M12 5v14M5 12h14',
   conversation: 'M21 11.5a8.4 8.4 0 0 1-9 8.3L3 21l1.2-3.6A8.4 8.4 0 1 1 21 11.5z',
   brain:

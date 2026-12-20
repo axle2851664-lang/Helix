@@ -4535,3 +4535,82 @@ body {
 .helix-keys__slot--empty {
   border-style: dashed;
 }
+
+/* ---- finding and naming a conversation ---- */
+
+.hx-convsearch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 7px 10px;
+  border: 1px solid var(--victor-glass-border);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--victor-text-faint);
+}
+
+.hx-convsearch:focus-within {
+  border-color: var(--victor-accent-line);
+  color: var(--victor-gray);
+}
+
+.hx-convsearch__input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--victor-white);
+  font-size: 13px;
+}
+
+.hx-convsearch__input:focus {
+  outline: none;
+}
+
+/* Clears the browser's own search affordances, which do not match anything
+   else here and cannot be styled into agreement. */
+.hx-convsearch__input::-webkit-search-cancel-button {
+  display: none;
+}
+
+/* The matched words in context. Indented under the title so it reads as
+   evidence for that row rather than as a second row. */
+.hx-convlist__snippet {
+  display: block;
+  margin-top: 4px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--victor-gray);
+  font-style: italic;
+}
+
+.hx-convlist__rename {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--victor-accent-line);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.45);
+  color: var(--victor-white);
+  font-size: 13px;
+}
+
+.hx-convlist__rename:focus {
+  outline: none;
+  box-shadow: 0 0 0 1px var(--victor-accent-soft);
+}
+
+.hx-convlist__none {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+}
+
+/* A delete that has been asked for once. Crimson, because the next press is
+   the one that cannot be undone - and the label changes too, so the warning
+   does not rest on colour alone. */
+.hx-iconbtn--arm {
+  border-color: var(--victor-accent);
+  background: var(--victor-accent-soft);
+  color: var(--victor-white);
+}
