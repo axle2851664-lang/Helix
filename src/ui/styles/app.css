@@ -4614,3 +4614,129 @@ body {
   background: var(--victor-accent-soft);
   color: var(--victor-white);
 }
+
+/* ---- floating panels ---- */
+
+/* Glass, over the workspace, movable. Narrow on purpose: a readout that
+   covers what you were reading is worse than no readout. */
+.hx-float {
+  position: fixed;
+  z-index: 120;
+  width: 268px;
+  border: 1px solid var(--victor-glass-border);
+  border-radius: 10px;
+  background: var(--victor-glass-raised);
+  box-shadow: var(--victor-shadow-lift);
+  overflow: hidden;
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .hx-float {
+    background: var(--victor-glass);
+    backdrop-filter: blur(var(--victor-glass-blur)) saturate(1.3);
+    -webkit-backdrop-filter: blur(var(--victor-glass-blur)) saturate(1.3);
+  }
+}
+
+/* The same hairline as a panel, for the same reason: light catches an edge. */
+.hx-float::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--victor-glass-sheen) 20%,
+    var(--victor-glass-sheen) 80%,
+    transparent
+  );
+  pointer-events: none;
+}
+
+/* The only handle the panel has, so it is unmistakably grabbable. */
+.hx-float__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 8px 6px 11px;
+  border-bottom: 1px solid var(--victor-glass-border);
+  cursor: grab;
+  user-select: none;
+}
+
+.hx-float__bar:active {
+  cursor: grabbing;
+}
+
+.hx-float__title {
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--victor-gray);
+}
+
+.hx-float__body {
+  padding: 11px 12px 13px;
+}
+
+/* ---- what a readout looks like inside one ---- */
+
+.hx-sys__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 0;
+  font-size: 12px;
+}
+
+.hx-sys__label {
+  color: var(--victor-text-faint);
+  letter-spacing: 0.08em;
+}
+
+.hx-sys__value {
+  color: var(--victor-white);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A GPU name is long and must not push the label off the panel. */
+.hx-sys__value--long {
+  max-width: 62%;
+  text-align: right;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--victor-gray);
+}
+
+.hx-sys__bar {
+  height: 3px;
+  margin: 6px 0 8px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.hx-sys__bar-fill {
+  height: 100%;
+  background: var(--victor-accent);
+  box-shadow: 0 0 10px var(--victor-accent-glow);
+}
+
+/* Where a figure is an approximation, or is not the thing it resembles. */
+.hx-sys__caveat {
+  margin: 8px 0 0;
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--victor-text-faint);
+}
+
+/* A capability that is not there. Stated plainly rather than drawn as an
+   empty chart, which would read as "no rain" instead of "no provider". */
+.hx-sys__absent {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--victor-gray);
+}

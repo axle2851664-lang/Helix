@@ -143,6 +143,8 @@ const HANDLED: ReadonlySet<string> = new Set([
   'timer',
   'alarm',
   'stopwatch',
+  'performance',
+  'weather',
 ]);
 
 export interface VictorResponse {
@@ -170,6 +172,14 @@ export interface VictorResponse {
     sidebar?: 'show' | 'hide';
     /** The overlay that should own the screen, or null to clear it. */
     overlay?: 'time' | null;
+    /**
+     * A floating panel to open or close.
+     *
+     * Separate from `overlay` because they are different things: an overlay
+     * owns the screen and there is one, a panel sits over the workspace and
+     * several can be open at once.
+     */
+    panel?: { name: 'system' | 'weather'; action: 'open' | 'close' };
   };
   /**
    * The structured half of a two-part reply. The text above is what Victor says
@@ -1147,6 +1157,56 @@ ${lines}${notice}`,
      * it would be slower, less reliable and - for a clock - wrong, since a
      * model cannot know the time.
      */
+    /**
+     * The floating panels.
+     *
+     * Handled here rather than by a tool, for the same reason the sidebar and
+     * the clock are: opening a panel is something the browser does, and asking
+     * a model to do it would be slower and less reliable. The weather panel in
+     * particular must never reach a model - it would answer, and the answer
+     * would be invented.
+     */
+    if (match.capability.id === 'performance' || match.capability.id === 'weather') {
+      const name = match.capability.id === 'performance' ? 'system' : 'weather';
+      const closing = match.verb === 'close';
+      state.setTopic(match.capability.id);
+      state.record({
+        capability: match.capability.id,
+        verb: match.verb,
+        succeeded: true,
+        utterance: request.text,
+      });
+
+      if (closing) {
+        state.clearFocus();
+        return {
+          text: observe('Closed'),
+          handled: true,
+          ui: { panel: { name, action: 'close' } },
+        };
+      }
+
+      // Focused, so "close that" a turn later means this panel.
+      state.focusOn({
+        kind: match.capability.id,
+        id: name,
+        label: match.capability.label,
+      });
+
+      return {
+        // What is true in each case. The weather panel carries no weather,
+        // and saying "here is the weather" over a panel that says it has none
+        // would be the claim the panel exists to avoid.
+        text: observe(
+          name === 'weather'
+            ? 'No weather provider is connected - the panel says what it would need'
+            : 'What this machine is doing',
+        ),
+        handled: true,
+        ui: { panel: { name, action: 'open' } },
+      };
+    }
+
     if (
       match.capability.id === 'timer'
       || match.capability.id === 'alarm'

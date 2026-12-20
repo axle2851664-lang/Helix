@@ -6,6 +6,12 @@ import { Sidebar } from './sidebar/Sidebar.js';
 import { TopBar } from './header/TopBar.js';
 import { StatusPanel } from './status/StatusPanel.js';
 import { LockScreen } from './LockScreen.js';
+import { FloatingPanel } from './panels/FloatingPanel.js';
+import { SystemPanel } from './panels/SystemPanel.js';
+import { WeatherPanel } from './panels/WeatherPanel.js';
+
+/** The panels Victor can float. */
+export type PanelName = 'system' | 'weather';
 import { VictorProvider, useVictor, useVictorState, useSettings } from './VictorProvider.js';
 import { WorkspaceView } from './workspaces/index.js';
 import { WORKSPACES, type WorkspaceId } from './workspaces/registry.js';
@@ -146,6 +152,14 @@ function VictorWorkspaceShell() {
    * up, and two of them at once would be two things claiming to be the focus.
    */
   const [overlay, setOverlay] = useState<'time' | null>(null);
+  /**
+   * Which floating panels are open.
+   *
+   * A list rather than one at a time, because two readouts side by side is
+   * the point of floating them; and names rather than objects, so opening the
+   * same panel twice is not two panels.
+   */
+  const [panels, setPanels] = useState<readonly PanelName[]>([]);
   const [online, setOnline] = useState(() => platform.isOnline());
 
   useEffect(() => {
@@ -198,6 +212,17 @@ function VictorWorkspaceShell() {
     if (ui.sidebar === 'show') setSidebarOpen(true);
     if (ui.sidebar === 'hide') setSidebarOpen(false);
     if (ui.overlay !== undefined) setOverlay(ui.overlay);
+    if (ui.panel !== undefined) {
+      const { name, action } = ui.panel;
+      setPanels((open) =>
+        action === 'close'
+          ? open.filter((entry) => entry !== name)
+          : // Opening one already open is not two of it.
+            open.includes(name)
+            ? open
+            : [...open, name],
+      );
+    }
   }, []);
 
   const openNote = useCallback(
@@ -306,6 +331,30 @@ function VictorWorkspaceShell() {
           the same way. Unmounted rather than hidden, so nothing invisible is
           left over the interface swallowing clicks. */}
       {overlay === 'time' && <TimeOverlay onClose={() => setOverlay(null)} />}
+
+      {/*
+        Floating panels, over whatever workspace is open and leaving it where
+        it was - the same channel the sidebar and the clock use, for the same
+        reason: none of them is navigation.
+      */}
+      {panels.includes('system') && (
+        <FloatingPanel
+          title="System"
+          initial={{ x: 90, y: 110 }}
+          onClose={() => setPanels((open) => open.filter((name) => name !== 'system'))}
+        >
+          <SystemPanel />
+        </FloatingPanel>
+      )}
+      {panels.includes('weather') && (
+        <FloatingPanel
+          title="Weather"
+          initial={{ x: 420, y: 160 }}
+          onClose={() => setPanels((open) => open.filter((name) => name !== 'weather'))}
+        >
+          <WeatherPanel />
+        </FloatingPanel>
+      )}
 
       {/* Mounted for the whole session: it is what lets Victor ask, and until
           something can ask, every permission and every destructive action is

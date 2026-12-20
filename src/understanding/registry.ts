@@ -576,6 +576,74 @@ export const CAPABILITIES: readonly Capability[] = [
     ],
   },
   {
+    /**
+     * What this machine is doing. A floating readout rather than a workspace,
+     * because the question is usually asked while doing something else.
+     */
+    id: 'performance',
+    label: 'system performance',
+    aliases: ['performance', 'cpu', 'resources', 'load', 'usage'],
+    implied: [
+      { phrase: 'how is the machine', verb: 'open' },
+      { phrase: 'how much memory is free', verb: 'open' },
+      { phrase: 'system performance', verb: 'open' },
+      { phrase: 'system monitor', verb: 'open' },
+      { phrase: 'how hard is this machine working', verb: 'open' },
+    ],
+    bare: 'open',
+    verbs: [
+      {
+        verb: 'open',
+        words: [...OPEN_WORDS, 'how'],
+        risk: 'safe',
+        needsTarget: false,
+        summary: 'show what the machine is doing',
+      },
+      {
+        verb: 'close',
+        words: [...CLOSE_WORDS],
+        risk: 'safe',
+        needsTarget: false,
+        summary: 'close the performance panel',
+      },
+    ],
+  },
+  {
+    /**
+     * The weather, which Victor cannot actually tell you - no provider is
+     * connected. The capability exists so the request is understood and
+     * answered honestly rather than falling through to a model, which would
+     * invent a forecast and present it as one.
+     */
+    id: 'weather',
+    label: 'the weather',
+    aliases: ['weather', 'forecast', 'temperature', 'raining'],
+    implied: [
+      { phrase: 'what is the weather', verb: 'open' },
+      { phrase: "what's the weather", verb: 'open' },
+      { phrase: 'is it going to rain', verb: 'open' },
+      { phrase: 'how cold is it', verb: 'open' },
+      { phrase: 'how hot is it', verb: 'open' },
+    ],
+    bare: 'open',
+    verbs: [
+      {
+        verb: 'open',
+        words: [...OPEN_WORDS, 'what', 'how'],
+        risk: 'safe',
+        needsTarget: false,
+        summary: 'show the weather panel',
+      },
+      {
+        verb: 'close',
+        words: [...CLOSE_WORDS],
+        risk: 'safe',
+        needsTarget: false,
+        summary: 'close the weather panel',
+      },
+    ],
+  },
+  {
     id: 'files',
     label: 'Files',
     aliases: ['files', 'documents', 'library', 'file'],
