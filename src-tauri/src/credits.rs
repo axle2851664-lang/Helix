@@ -78,11 +78,29 @@ pub fn is_exhausted(status: u16, body: &str) -> bool {
 /// such by the caller.
 pub fn current() -> Option<(usize, String)> {
     let spent = EXHAUSTED.lock().ok()?;
-    for (index, name) in SLOTS.iter().enumerate() {
+    pick(SLOTS, &spent, crate::keys::get)
+}
+
+/// Which slot to use, given the slots, the spent ones and a way to read a key.
+///
+/// Separated from `current` so the sequence can be driven in a test: recognise
+/// a refusal, retire that slot, and check the *next* request uses the next
+/// key. The detector being right about the wording and the rotation actually
+/// moving are two different claims, and only the first was covered - a
+/// detector that never fired would have passed every test there was.
+///
+/// Skips a spent slot and a slot with no key alike, so an empty middle slot
+/// does not stop the third being reached.
+fn pick(
+    slots: &[&str],
+    spent: &[usize],
+    key_for: impl Fn(&str) -> Option<String>,
+) -> Option<(usize, String)> {
+    for (index, name) in slots.iter().enumerate() {
         if spent.contains(&index) {
             continue;
         }
-        if let Some(key) = crate::keys::get(name) {
+        if let Some(key) = key_for(name) {
             return Some((index, key));
         }
     }
@@ -201,6 +219,75 @@ mod tests {
         retire(1);
         let spent = EXHAUSTED.lock().unwrap();
         assert_eq!(spent.iter().filter(|index| **index == 1).count(), 1);
+    }
+
+    /// The claim test 2 on the real machine could not make.
+    ///
+    /// A wrong key leaving the slot in place proves the detector is not firing
+    /// wrongly; it does not prove it fires at all, because a detector that
+    /// never fired would pass that test too. This drives the whole sequence
+    /// instead: refusal recognised, slot retired, next request on the next
+    /// key.
+    #[test]
+    fn a_refusal_moves_the_next_request_to_the_next_key() {
+        let slots = &["ONE", "TWO", "THREE"];
+        let keys = |name: &str| Some(format!("key-for-{name}"));
+        let mut spent: Vec<usize> = Vec::new();
+
+        // First request: slot 1.
+        let (first, key) = pick(slots, &spent, keys).expect("a slot");
+        assert_eq!((first, key.as_str()), (0, "key-for-ONE"));
+
+        // ElevenLabs refuses it for credit, so it is retired.
+        assert!(is_exhausted(401, r#"{"detail":{"status":"quota_exceeded"}}"#));
+        spent.push(first);
+
+        // Second request: slot 2, not slot 1 again.
+        let (second, key) = pick(slots, &spent, keys).expect("a slot");
+        assert_eq!((second, key.as_str()), (1, "key-for-TWO"));
+
+        // And again, to the third.
+        spent.push(second);
+        assert_eq!(pick(slots, &spent, keys).map(|(index, _)| index), Some(2));
+
+        // When the last one goes, there is nothing left - which is a different
+        // answer from "none configured" and is reported as one.
+        spent.push(2);
+        assert!(pick(slots, &spent, keys).is_none());
+    }
+
+    /// What the real machine did: the slot must survive a refusal that is not
+    /// about credit.
+    #[test]
+    fn a_wrong_key_leaves_the_slot_in_use() {
+        let slots = &["ONE", "TWO"];
+        let keys = |name: &str| Some(format!("key-for-{name}"));
+        let spent: Vec<usize> = Vec::new();
+
+        // The 401 a mistyped key gets.
+        assert!(!is_exhausted(401, r#"{"detail":{"status":"invalid_api_key"}}"#));
+        // Nothing is retired, so the next request is the same slot.
+        assert_eq!(pick(slots, &spent, keys).map(|(index, _)| index), Some(0));
+    }
+
+    /// An empty slot in the middle must not stop the third being reached.
+    #[test]
+    fn an_empty_slot_is_stepped_over_rather_than_ending_the_search() {
+        let slots = &["ONE", "TWO", "THREE"];
+        let only_third = |name: &str| (name == "THREE").then(|| "key".to_string());
+
+        assert_eq!(pick(slots, &[], only_third).map(|(index, _)| index), Some(2));
+    }
+
+    #[test]
+    fn no_keys_at_all_is_not_the_same_as_all_spent() {
+        let slots = &["ONE", "TWO"];
+        // Nothing configured.
+        assert!(pick(slots, &[], |_| None).is_none());
+        // Configured but every one retired.
+        assert!(pick(slots, &[0, 1], |_| Some("key".to_string())).is_none());
+        // The caller tells these apart by `configured_count`, which is what
+        // decides between "add a key" and "they are all spent".
     }
 
     #[test]
