@@ -1,4 +1,5 @@
 import { scanForInjection, type InjectionFinding } from '../guardrails/untrusted.js';
+import { KEY_MARKERS, keyPattern, markerList, type DirectiveMarker } from './protocol.js';
 
 /**
  * Turning an email into an instruction, and refusing to most of the time.
@@ -58,6 +59,15 @@ export interface RelayConfig {
   ownerAddress: string;
   /** Shared secret the phone includes. Empty disables the relay. */
   secret: string;
+  /**
+   * Which generation of the directive marker to write back.
+   *
+   * Read fresh on every poll, like the two above, so moving the Shortcut over
+   * and flipping the setting takes effect on the next message rather than at
+   * the next restart. Only affects what Victor writes; both generations are
+   * read and scrubbed whatever this says.
+   */
+  directiveMarker?: DirectiveMarker;
 }
 
 export interface AcceptedCommand {
@@ -110,9 +120,12 @@ function bareAddress(value: string): string {
  * The secret, marked so it can be found and removed.
  *
  * A prefix rather than a bare token so that stripping it cannot accidentally
- * remove a word from the instruction that happens to match.
+ * remove a word from the instruction that happens to match. Built from the
+ * generation list in protocol.ts, so every name the user may have written
+ * down is understood - see that file for why reading widens and writing does
+ * not.
  */
-const SECRET_PATTERN = /^\s*helix-key:\s*(\S+)\s*/i;
+const SECRET_PATTERN = keyPattern();
 
 /**
  * Read one message. Accepts only what passes every check.
@@ -145,10 +158,13 @@ export function readRelayMessage(message: RelayMessage, config: RelayConfig): Re
   const supplied = fromBody?.[1] ?? fromSubject?.[1];
 
   if (supplied === undefined) {
-    return reject('missing-secret', 'No helix-key: line in the subject or body.');
+    return reject(
+      'missing-secret',
+      `No ${markerList(KEY_MARKERS)} line in the subject or body.`,
+    );
   }
   if (!secretsMatch(supplied, config.secret)) {
-    return reject('wrong-secret', 'The helix-key did not match.');
+    return reject('wrong-secret', 'The key did not match.');
   }
 
   // Whichever field carried the secret loses it; the other is used as written.

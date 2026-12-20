@@ -19,7 +19,7 @@
  * exact structural match. The model's prose is carried alongside, never parsed.
  *
  * **And the model's prose is scrubbed before it goes.** A reply that happens to
- * contain a line starting `helix-do:` - because the user asked Victor to explain
+ * contain a line starting `victor-do:` - because the user asked Victor to explain
  * how directives work, or because a mail it summarised contained one - would be
  * executed by the phone. `stripDirectives` removes any such line from text
  * Victor did not generate as a directive, and the real one is appended
@@ -33,8 +33,21 @@
  * put an irreversible action, however well authenticated it is.
  */
 
-/** The marker the phone-side Shortcut looks for. One line, at the end. */
-export const DIRECTIVE_PREFIX = 'helix-do:';
+import {
+  DEFAULT_DIRECTIVE_MARKER,
+  directivePrefix,
+  isDirectiveLine,
+  type DirectiveMarker,
+} from './protocol.js';
+
+/**
+ * The marker the phone-side Shortcut looks for. One line, at the end.
+ *
+ * The generation Victor writes by default. `composeReply` takes another when
+ * the user has moved their Shortcut over - see protocol.ts, which holds every
+ * generation and the reasoning for reading widely and writing narrowly.
+ */
+export const DIRECTIVE_PREFIX = directivePrefix();
 
 /** An action the phone is allowed to be asked to perform. */
 export interface PhoneAction {
@@ -209,14 +222,18 @@ function oneLine(text: string): string {
  * as one.
  *
  * The step without which this whole file is an injection vector. Model prose
- * reaches the phone, and a line beginning `helix-do:` in that prose would be
+ * reaches the phone, and a line beginning `victor-do:` in that prose would be
  * executed - whether it got there because the user asked Victor to explain the
  * directive format, or because Victor summarised an email that contained one.
+ *
+ * Every generation of the marker is removed, not just the one being written.
+ * While any phone still obeys the old name, prose carrying the old name is
+ * still dangerous, so this is the list that widens first and narrows last.
  */
 export function stripDirectives(text: string): string {
   return text
     .split(/\r?\n/)
-    .filter((line) => !line.trim().toLowerCase().startsWith(DIRECTIVE_PREFIX))
+    .filter((line) => !isDirectiveLine(line))
     .join('\n')
     .trim();
 }
@@ -228,13 +245,18 @@ export function stripDirectives(text: string): string {
  * is added afterwards by code, so the only directive that can survive is the
  * one this function put there.
  */
-export function composeReply(answer: string, directive: Directive | null): string {
+export function composeReply(
+  answer: string,
+  directive: Directive | null,
+  marker: DirectiveMarker = DEFAULT_DIRECTIVE_MARKER,
+): string {
   const body = stripDirectives(answer);
   if (directive === null) return body;
 
+  const prefix = directivePrefix(marker);
   const line = directive.argument === ''
-    ? `${DIRECTIVE_PREFIX} ${directive.action}`
-    : `${DIRECTIVE_PREFIX} ${directive.action} ${directive.argument}`;
+    ? `${prefix} ${directive.action}`
+    : `${prefix} ${directive.action} ${directive.argument}`;
 
   return body === '' ? line : `${body}\n\n${line}`;
 }

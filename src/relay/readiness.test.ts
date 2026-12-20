@@ -6,7 +6,7 @@ const ready = {
   listenerEnabled: true,
   listenerRunning: true,
   key: 'a'.repeat(32),
-  host: 'helix-desktop.tail1234.ts.net',
+  host: 'victor-desktop.tail1234.ts.net',
   port: 8765,
 };
 

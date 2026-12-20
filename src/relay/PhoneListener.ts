@@ -1,4 +1,5 @@
 import { composeReply, matchPhoneAction } from './directives.js';
+import { DEFAULT_DIRECTIVE_MARKER, type DirectiveMarker } from './protocol.js';
 import type { CommandSink } from './RelayWatcher.js';
 
 /**
@@ -34,6 +35,15 @@ export interface PhoneListenerOptions {
   /** Hand an answer back to the waiting HTTP request. */
   reply: (id: string, text: string) => Promise<void>;
   conversationId?: string;
+  /**
+   * Which generation of the directive marker to write.
+   *
+   * A function rather than a value, so changing the setting takes effect on
+   * the next command instead of at the next restart. See protocol.ts: this
+   * chooses only what is written; both generations are read and scrubbed
+   * whatever it returns.
+   */
+  directiveMarker?: () => DirectiveMarker;
   log?: (message: string, detail?: unknown) => void;
 }
 
@@ -61,6 +71,7 @@ export class PhoneListener {
       listen: options.listen,
       reply: options.reply,
       conversationId: options.conversationId ?? 'phone',
+      directiveMarker: options.directiveMarker ?? (() => DEFAULT_DIRECTIVE_MARKER),
       log: options.log ?? (() => {}),
     };
   }
@@ -130,7 +141,10 @@ export class PhoneListener {
         // words, never from the model's, and the model's prose scrubbed of
         // anything directive-shaped before the real one is appended.
         const directive = matchPhoneAction(command.text, response.text);
-        await this.#options.reply(command.id, composeReply(response.text, directive));
+        await this.#options.reply(
+          command.id,
+          composeReply(response.text, directive, this.#options.directiveMarker()),
+        );
         this.#announce({ at: Date.now(), text: command.text, outcome: 'answered' });
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);

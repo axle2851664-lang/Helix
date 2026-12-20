@@ -6,7 +6,7 @@
  * address and port. Five chances to get something wrong, and the one that
  * matters most - the key - was left to a person to invent, which is how a
  * connection whose only credential is a shared secret ends up protected by
- * "helix123".
+ * "victor123".
  *
  * So the key is generated here, and the whole connection is handed over as one
  * scannable code. What the code carries is deliberately plain text rather than

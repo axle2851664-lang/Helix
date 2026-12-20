@@ -307,6 +307,26 @@ export const SETTINGS_SCHEMA = {
     maxLength: 200,
     default: '',
   },
+  /**
+   * Which generation of the directive marker Victor writes.
+   *
+   * The one setting in the relay that can break the phone silently, which is
+   * why it is a setting rather than a rename. A Shortcut matches one literal
+   * string; if Victor sends the other, the automation never fires and nothing
+   * anywhere reports it. Victor understands both on the way in regardless -
+   * this chooses only what it writes - so the safe order is: change the
+   * Shortcut on the phone first, then change this.
+   */
+  relayDirectiveMarker: {
+    kind: 'enum',
+    section: 'relay',
+    label: 'Directive marker',
+    description:
+      'The line Victor puts in replies for the Shortcut to match. Change this only after the Shortcut on the phone has been changed to match.',
+    options: ['helix-do', 'victor-do'],
+    optionLabels: { 'helix-do': 'helix-do: (original)', 'victor-do': 'victor-do: (current name)' },
+    default: 'helix-do',
+  },
   relayPollSeconds: {
     kind: 'number',
     section: 'relay',

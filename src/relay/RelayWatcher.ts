@@ -212,7 +212,7 @@ export class RelayWatcher {
         subject: REPLY_SUBJECT,
         // Scrubs the model's prose of anything directive-shaped, then appends
         // the real one. Order matters; see `directives.ts`.
-        body: composeReply(response.text, directive),
+        body: composeReply(response.text, directive, config.directiveMarker),
       });
     } catch (error) {
       this.#options.log('Could not send the reply. The answer is in the transcript.', error);

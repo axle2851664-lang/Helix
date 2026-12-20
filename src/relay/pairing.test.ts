@@ -49,10 +49,10 @@ describe('the key', () => {
 
 describe('the address', () => {
   it('takes what people actually paste', () => {
-    expect(normaliseHost('  https://helix-desktop.tail1234.ts.net/  ')).toBe(
-      'helix-desktop.tail1234.ts.net',
+    expect(normaliseHost('  https://victor-desktop.tail1234.ts.net/  ')).toBe(
+      'victor-desktop.tail1234.ts.net',
     );
-    expect(normaliseHost('helix-desktop:8765')).toBe('helix-desktop');
+    expect(normaliseHost('victor-desktop:8765')).toBe('victor-desktop');
     expect(normaliseHost('100.101.102.103')).toBe('100.101.102.103');
   });
 
@@ -62,7 +62,7 @@ describe('the address', () => {
   });
 
   it('accepts the shapes a VPN actually hands out', () => {
-    for (const host of ['helix-desktop', 'victor.tail1234.ts.net', '100.101.102.103', 'fd7a:115c::1']) {
+    for (const host of ['victor-desktop', 'victor.tail1234.ts.net', '100.101.102.103', 'fd7a:115c::1']) {
       expect(hostProblem(host)).toBeNull();
     }
   });
@@ -76,10 +76,10 @@ describe('the address', () => {
 });
 
 describe('what the phone is given', () => {
-  const details = { host: 'helix-desktop.tail1234.ts.net', port: 8765, key: 'a'.repeat(32) };
+  const details = { host: 'victor-desktop.tail1234.ts.net', port: 8765, key: 'a'.repeat(32) };
 
   it('builds the address the listener actually answers on', () => {
-    expect(endpointUrl(details)).toBe('http://helix-desktop.tail1234.ts.net:8765/');
+    expect(endpointUrl(details)).toBe('http://victor-desktop.tail1234.ts.net:8765/');
   });
 
   it('brackets a bare IPv6 address so the port is not read as part of it', () => {
@@ -88,7 +88,7 @@ describe('what the phone is given', () => {
 
   it('labels both values, because they go in two different boxes', () => {
     const text = pairingText(details);
-    expect(text).toContain('URL: http://helix-desktop.tail1234.ts.net:8765/');
+    expect(text).toContain('URL: http://victor-desktop.tail1234.ts.net:8765/');
     expect(text).toContain(`Key: ${details.key}`);
   });
 

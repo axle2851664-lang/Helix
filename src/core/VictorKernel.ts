@@ -899,6 +899,7 @@ export class VictorKernel {
             config: () => ({
               ownerAddress: settings.get('relayOwnerAddress'),
               secret: settings.get('relaySecret'),
+              directiveMarker: settings.get('relayDirectiveMarker'),
             }),
             intervalSeconds: settings.get('relayPollSeconds'),
             log: (message, detail) => logger.info(message, detail),
@@ -938,6 +939,9 @@ export class VictorKernel {
         ? null
         : new PhoneListener({
             sink: orchestrator,
+            // Read per command, so moving the Shortcut over and flipping the
+            // setting takes effect at once. See protocol.ts.
+            directiveMarker: () => settings.get('relayDirectiveMarker'),
             /**
              * Through Tauri's own module, not a global.
              *

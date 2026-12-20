@@ -392,6 +392,43 @@ process calls and the focus behaviour have not been executed on a Windows
 machine, and whether `SetForegroundWindow` succeeds depends on which process
 Windows thinks owns the foreground.
 
+## The relay protocol, and renaming it
+
+Two literal strings cross the boundary between Victor and the phone:
+`victor-key:` leads a message sent *to* Victor, and `victor-do:` leads a line
+Victor sends *to* the phone for an iOS Shortcut to act on.
+
+Both were `helix-` before the rename, and this is the one rename Victor cannot
+perform. The other end is not code that ships here — it is a Shortcut the user
+built by hand and notes they may have written down. So `src/relay/protocol.ts`
+holds every generation in one place and the changeover is three separate
+promises, each failing in a different direction on purpose:
+
+| Half | Covers | Why |
+|---|---|---|
+| Reading an inbound key | **Every generation** | Widening what is accepted cannot break anything that already worked |
+| Scrubbing model prose | **Every generation** | A phone still obeying the old name is still at risk from prose carrying it, so this list widens first and narrows last |
+| Writing a directive | **Exactly one, chosen by a setting** | A Shortcut matches one literal string, and sending the other makes the phone do nothing at all |
+
+That last row is the whole reason this is a setting rather than a rename. The
+failure is silence: the automation never fires, no error is raised, no mail
+bounces, and nothing on either device says why. So `relayDirectiveMarker`
+defaults to `helix-do` — the generation an existing Shortcut was built against
+— and the Relay panel prints the exact strings the phone must match, including
+which directive marker is currently in force. The safe order is written on the
+panel: change the Shortcut first, then the setting.
+
+Retiring a generation later is one edit: drop it from the list in
+`protocol.ts`. `src/relay/protocol.test.ts` covers each half, including the
+case the arrangement exists for — prose carrying the *old* marker is still
+scrubbed while the *new* one is being written.
+
+One thing the scrubber does not do: it removes lines that **begin** with a
+marker, not mentions inside a sentence. That matches a Shortcut that reads the
+last line, and it is what lets Victor explain the directive format without
+triggering it. A Shortcut written to match "contains" rather than "line starts
+with" would not be covered by that assumption.
+
 ## Known limitations
 
 1. The passcode gates the interface and does not encrypt the database.

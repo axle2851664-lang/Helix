@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useVictor, useSettings } from '../VictorProvider.js';
 import { googleProblem } from './googleProblem.js';
+import { KEY_MARKERS } from '../../relay/protocol.js';
 
 /**
  * Connecting the Google account, and proving the relay works.
@@ -19,6 +20,42 @@ import { googleProblem } from './googleProblem.js';
  *     wrong shared key is a miserable way to set this up, so one poll can be
  *     run on demand and reports exactly what it found.
  */
+/**
+ * The two literal strings the phone has to agree with.
+ *
+ * Its own component, and shown whether or not the shell is present, because
+ * it is the only part of this that lives outside Victor: a Shortcut matches
+ * one exact string, and if it matches the wrong one the phone simply never
+ * acts - no error, no bounced mail, nothing to notice. Someone writing the
+ * Shortcut wants these strings in front of them, and whether a Google account
+ * happens to be connected yet has nothing to do with it.
+ *
+ * The key line shows both names because both are accepted. The directive line
+ * shows only the one Victor is writing, because only one is.
+ */
+function PhoneMarkers() {
+  const config = useSettings(['relayDirectiveMarker']);
+
+  return (
+    <details className="hx-pairing__how">
+      <summary>What the phone has to match</summary>
+      <ul className="victor-list">
+        <li>
+          Start the message with <code>{`${KEY_MARKERS[0]}: your shared key`}</code>. The older{' '}
+          <code>{`${KEY_MARKERS[1]}:`}</code> is still accepted, so an existing Shortcut keeps
+          working.
+        </li>
+        <li>
+          Victor&rsquo;s replies carry <code>{`${config.relayDirectiveMarker}: action`}</code> on
+          the last line. This is what the Shortcut&rsquo;s automation must match, and it is the
+          one thing here that writes only one name &mdash; change the Shortcut first, then the
+          &ldquo;Directive marker&rdquo; setting above.
+        </li>
+      </ul>
+    </details>
+  );
+}
+
 export function RelayPanel() {
   const { google, relay } = useVictor();
   const config = useSettings([
@@ -46,11 +83,14 @@ export function RelayPanel() {
   // beyond saying why. This is the same wall Gmail hits everywhere else.
   if (!google) {
     return (
-      <p className="victor-settings__note">
-        Connecting a Google account needs the desktop shell. A web page cannot hold a mailbox
-        token safely, so these fields save here but cannot be used until Victor is running as the
-        desktop app.
-      </p>
+      <div className="victor-settings__note">
+        <p>
+          Connecting a Google account needs the desktop shell. A web page cannot hold a mailbox
+          token safely, so these fields save here but cannot be used until Victor is running as
+          the desktop app.
+        </p>
+        <PhoneMarkers />
+      </div>
     );
   }
 
@@ -163,6 +203,8 @@ export function RelayPanel() {
           {busy === 'poll' ? 'Checking…' : 'Check for messages now'}
         </button>
       </div>
+
+      <PhoneMarkers />
 
       {message && <p role="status">{message}</p>}
       {remedy && (
