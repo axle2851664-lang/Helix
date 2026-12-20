@@ -19,6 +19,7 @@ import { docsActions } from './docs.js';
 import { googleActions } from './google.js';
 import { imageActions } from './images.js';
 import { phoneActions } from './phone.js';
+import { computerActions, type ComputerActionServices } from './computer.js';
 import { optionalNumber, readString, readValue } from './action.js';
 
 /**
@@ -69,6 +70,12 @@ export interface BuiltinActionServices {
   notepad?: NotepadManager;
   /** Absent in tests that do not exercise image search. */
   images?: { search: ImageSearch; results: ImageResultsStore };
+  /**
+   * Acting on this computer. Absent in a browser, where there is no shell to
+   * act through - and absent means the actions are not registered at all,
+   * rather than registered and failing when used.
+   */
+  computer?: ComputerActionServices;
   /** Absent in tests that do not exercise Google Docs. */
   docs?: DocsProvider;
   /** Absent in tests that do not exercise mail or calendar. */
@@ -279,6 +286,10 @@ export function builtinActions(services: BuiltinActionServices): ActionDefinitio
     forgetMemory(services.memory),
     ...(services.notepad ? [deleteNote(services.notepad)] : []),
     ...phoneActions({ settings: services.settings }),
+    // Only where there is a computer to act on. In a browser these are absent
+    // rather than present and failing, so "what can you do" does not list
+    // three things that cannot happen.
+    ...(services.computer ? computerActions(services.computer) : []),
     ...(services.images
       ? imageActions({
           search: services.images.search,

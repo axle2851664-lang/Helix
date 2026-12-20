@@ -33,6 +33,7 @@ import { ProjectManager } from '../projects/ProjectManager.js';
 import { MemoryManager } from '../memory/MemoryManager.js';
 import { NotepadManager } from '../notepad/NotepadManager.js';
 import { TimeKeeper } from '../time/TimeKeeper.js';
+import { REAL_VAULT } from '../vault/config.js';
 import { Passcode } from '../security/passcode.js';
 import { newestMistralLarge, shouldRepin } from '../ai/pinLarge.js';
 import { KnowledgeIndex } from '../knowledge/KnowledgeIndex.js';
@@ -594,6 +595,22 @@ export class VictorKernel {
         memory,
         notepad,
         images: { search: images, results: imageResults },
+        /**
+         * Only in the shell. The roots are read through a function rather
+         * than captured, so a folder added in Settings is allowed on the next
+         * action instead of at the next launch.
+         */
+        ...(platform.kind === 'tauri' && typeof window !== 'undefined'
+          ? {
+              computer: {
+                invoke: tauriInvoke(),
+                // The same roots the vault indexer is given, so the folders
+                // Victor may *open* are exactly the folders it may *read* -
+                // one list, one decision, no chance of the two disagreeing.
+                roots: () => REAL_VAULT.roots,
+              },
+            }
+          : {}),
         docs,
         google: { gmail: mail, calendar },
       }),

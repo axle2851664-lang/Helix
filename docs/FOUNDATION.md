@@ -266,15 +266,49 @@ carrying `quota_exceeded` — and widens to any 401/402/429 whose body mentions
 quota, credits or a character limit. It is one function and one word list, so
 correcting it against a real refusal is a small edit.
 
+## Acting on this computer
+
+`src-tauri/src/computer.rs` and `src/actions/computer.ts`. Three actions, all
+behind `SYSTEM_ACTIONS` — high risk, always confirmed, with a second gate the
+operating system holds.
+
+**There is no command that runs a string, and that is the design rather than
+an omission.** The shell's own rule is named commands with narrow shapes, not
+a filesystem and not a terminal, and "control the computer" is precisely the
+request that tempts you to break it. Every process started has a fixed program
+and a fixed argument shape; only a validated value varies.
+
+The reason is where the text comes from. Not all of it is typed by the user —
+a web page Victor summarised, a document it read, a model's own output can all
+propose a program name or a path. A command assembled from any of those is
+remote code execution with extra steps.
+
+Confirmation is necessary and not sufficient: a prompt reading
+`run: notepad.exe & del /s C:\` is one nobody can evaluate. So a program is a
+**key into a fixed table**, never a path, and a folder is checked against the
+roots Victor may read — the same list the indexer uses, so what it may *open*
+and what it may *read* cannot disagree.
+
+Path checking happens on the **canonical** path, because `C:\Victor\..\Windows`
+sits inside a permitted root right up until it is resolved. A path that cannot
+be resolved is refused: an unmade check has to fail closed.
+
+**Not run on Windows.** The Tauri crate cannot be compiled here, so the process
+calls are written from documentation and reviewed, not executed. The parts that
+decide *whether* to act are pure and tested; the parts that act are not. The
+dangerous half is the tested one.
+
 ## Known limitations
 
 1. The passcode gates the interface and does not encrypt the database.
 2. Semantic search is absent; all matching is lexical.
 3. Mistral Large 4 is not yet pinned by a verified API id.
 4. Image generation does not exist and reports so.
-5. Windows control does not exist: no window management, keystroke injection,
-   app launching or clipboard access. The only external processes the shell
-   starts are a browser for Google sign-in and `tailscale`.
+5. Windows control is **three named doors and no general one**: lock the
+   screen, open an application from a fixed table, show a folder inside the
+   roots Victor may read. There is no "run a command" action and there is not
+   going to be one — see below. Still absent: window management, keystroke
+   injection, clipboard access.
 6. The ElevenLabs transcription request has never been exercised against the
    live API, and nor has the credit-exhaustion refusal that drives key
    rotation — see above.

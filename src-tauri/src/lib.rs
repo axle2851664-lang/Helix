@@ -22,6 +22,7 @@
 //! that Victor never writes outside its own folders survives the move only if
 //! this file refuses to offer the means.
 
+mod computer;
 mod credits;
 mod env_file;
 mod keys;
@@ -174,6 +175,10 @@ pub fn run() {
             vault::vault_documents,
             env_file::env_file_report,
             migrate::profile_migration,
+            computer::computer_programs,
+            computer::computer_lock,
+            computer::computer_launch,
+            computer::computer_reveal,
             credits::credit_slots,
             credits::reset_credit_slots,
             keys::key_status,
