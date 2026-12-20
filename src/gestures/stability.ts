@@ -1,0 +1,379 @@
+import { distance, handSpan } from './recognize.js';
+import {
+  pinchPoint,
+  readFist,
+  readOpenPalm,
+  readPalmForward,
+  readPinch,
+  readPoint,
+  readTwoHandPinch,
+  type GestureName,
+  type Reading,
+} from './vocabulary.js';
+import type { Handedness, Point2D, TrackedHand } from './types.js';
+
+/**
+ * Turning what a hand looks like into what the user meant.
+ *
+ * This is the half that says a gesture *happened*, and it is a separate file
+ * from `vocabulary.ts` because the two jobs pull in opposite directions. A
+ * classifier wants to be generous: tell me every frame that looks like a
+ * pinch. An event source wants to be mean: a hand on its way to scratching
+ * someone's nose passes through a pinch, a point and a fist in about four
+ * frames, and every one of those frames is a correct classification and a
+ * wrong command.
+ *
+ * Five defences, and each one exists because a different thing goes wrong:
+ *
+ *   CONFIDENCE FLOOR. A reading barely past its threshold is discarded.
+ *   Thresholds are where the shape begins, not where it is convincing.
+ *
+ *   CONFIRMATION. A shape must hold for several consecutive frames. This is
+ *   the one that catches hands in transit, and it is why no gesture can ever
+ *   fire from a single frame - the brief asks for that and it is enforced
+ *   structurally, by there being no path from one frame to an event.
+ *
+ *   HOLD. Gestures that commit to something - opening a menu, changing
+ *   workspace - additionally need wall-clock time, so a deliberate hold is
+ *   distinguishable from a shape held briefly by accident.
+ *
+ *   COOLDOWN. After firing, the same gesture is refused for a while. Without
+ *   it a held open palm opens the menu sixty times a second.
+ *
+ *   RANGE. A hand too small in frame is ignored, because landmarks on a
+ *   distant hand are mostly noise and noise classifies as something.
+ *
+ * Everything is driven by a clock passed in, never `Date.now()` read
+ * directly, so the timing rules are testable without waiting in real time.
+ */
+
+export interface GestureTuning {
+  /**
+   * 0..1 from the user's sensitivity setting, applied to the two thresholds
+   * worth moving: how sure a reading must be, and how long it must hold.
+   * Higher means easier to trigger.
+   */
+  sensitivity: number;
+  /** Consecutive frames a shape must persist. Never below 2, by construction. */
+  confirmFrames: number;
+  /** Milliseconds a committing gesture must be held. */
+  holdMs: number;
+  /** Milliseconds before the same gesture may fire again. */
+  cooldownMs: number;
+  /** Minimum reading confidence before a frame counts at all. */
+  minConfidence: number;
+  /**
+   * Smallest hand, as wrist-to-knuckle distance in normalised units, that is
+   * tracked at all. The activation distance, expressed the way the camera
+   * sees it: further away means smaller in frame.
+   */
+  minHandSpan: number;
+}
+
+export const DEFAULT_TUNING: GestureTuning = {
+  sensitivity: 0.5,
+  confirmFrames: 4,
+  holdMs: 350,
+  cooldownMs: 700,
+  minConfidence: 0.15,
+  minHandSpan: 0.08,
+};
+
+/**
+ * Gestures that commit to something, and so need a deliberate hold.
+ *
+ * Only the ones that are a *pose*. Swipe and double-pinch were in this set
+ * and should not have been: both are movements, over by the time a hold
+ * would be satisfied, so requiring one made them unfireable - a swipe had to
+ * be held still for a third of a second to count as a swipe. They carry
+ * their own temporal evidence instead, and it is stronger than a hold:
+ * a swipe must travel a real distance along one axis, and a double pinch
+ * must be two separate pinches inside a window. Neither can be produced by
+ * a hand sitting still, which is what the hold was guarding against.
+ */
+const COMMITTING: ReadonlySet<GestureName> = new Set([
+  'open-palm',
+  'palm-forward',
+  'fist',
+]);
+
+export interface GestureEvent {
+  name: GestureName;
+  at: number;
+  confidence: number;
+  hand: Handedness;
+  /** Where it happened, normalised 0..1. Null for gestures without a point. */
+  point: Point2D | null;
+  /** Swipe direction, for 'swipe' only. */
+  direction?: 'left' | 'right' | 'up' | 'down';
+  /** Live separation and angle, for two-handed manipulation. */
+  separation?: number;
+  angle?: number;
+}
+
+interface Candidate {
+  /** Consecutive frames seen. */
+  frames: number;
+  /** When the shape was first seen. */
+  since: number;
+  /** Best confidence seen during this run. */
+  confidence: number;
+}
+
+/** One sample of where a hand was, for the motion gestures. */
+interface Sample {
+  at: number;
+  point: Point2D;
+}
+
+const TRAIL_MS = 400;
+const SWIPE_MIN_TRAVEL = 0.22;
+const DOUBLE_PINCH_WINDOW_MS = 600;
+const ROTATE_MIN_RADIANS = 0.25;
+
+export class GestureStability {
+  #tuning: GestureTuning;
+  #candidates = new Map<GestureName, Candidate>();
+  #firedAt = new Map<GestureName, number>();
+  #trail: Sample[] = [];
+  #pinching = false;
+  #pinchStartedAt: number | null = null;
+  #lastPinchEndedAt: number | null = null;
+  #lastAngle: number | null = null;
+  /** While paused, shapes are still read but nothing is emitted. */
+  #paused = false;
+
+  constructor(tuning: Partial<GestureTuning> = {}) {
+    this.#tuning = { ...DEFAULT_TUNING, ...tuning };
+  }
+
+  get paused(): boolean {
+    return this.#paused;
+  }
+
+  set tuning(next: Partial<GestureTuning>) {
+    this.#tuning = { ...this.#tuning, ...next };
+  }
+
+  /** Forget everything. Used when tracking stops, so a stale shape cannot
+   *  carry across a restart and fire on the first frame back. */
+  reset(): void {
+    this.#candidates.clear();
+    this.#firedAt.clear();
+    this.#trail = [];
+    this.#pinching = false;
+    this.#pinchStartedAt = null;
+    this.#lastPinchEndedAt = null;
+    this.#lastAngle = null;
+  }
+
+  /**
+   * Confirmation and hold scale with sensitivity.
+   *
+   * At maximum sensitivity confirmation still needs two frames, never one.
+   * That floor is the point: the brief says a gesture must not fire from one
+   * unreliable frame, and a setting that can be turned up until it does would
+   * make that promise a suggestion.
+   */
+  #framesNeeded(): number {
+    const eased = Math.round(this.#tuning.confirmFrames * (1.4 - this.#tuning.sensitivity * 0.8));
+    return Math.max(2, eased);
+  }
+
+  #holdNeeded(): number {
+    return Math.round(this.#tuning.holdMs * (1.4 - this.#tuning.sensitivity * 0.8));
+  }
+
+  #ready(name: GestureName, now: number): boolean {
+    const last = this.#firedAt.get(name);
+    return last === undefined || now - last >= this.#tuning.cooldownMs;
+  }
+
+  /**
+   * Feed one frame. Returns the gestures that became real on this frame.
+   *
+   * Hands too small in frame are dropped before anything else, so a distant
+   * hand cannot contribute a single frame towards any candidate.
+   */
+  push(hands: readonly TrackedHand[], now: number): GestureEvent[] {
+    const close = hands.filter(
+      (hand) => handSpan(hand.landmarks) >= this.#tuning.minHandSpan,
+    );
+
+    const events: GestureEvent[] = [];
+    const seen = new Set<GestureName>();
+    const primary = close[0];
+
+    /* ---- continuous state: pinch, trail, rotation ---- */
+    const pinch = primary ? readPinch(primary, this.#pinching) : { present: false, confidence: 0 };
+    const wasPinching = this.#pinching;
+    this.#pinching = pinch.present;
+
+    if (pinch.present && !wasPinching) {
+      this.#pinchStartedAt = now;
+    } else if (!pinch.present && wasPinching) {
+      this.#lastPinchEndedAt = now;
+      this.#pinchStartedAt = null;
+    }
+
+    if (primary) {
+      this.#trail.push({ at: now, point: primary.palm });
+      this.#trail = this.#trail.filter((sample) => now - sample.at <= TRAIL_MS);
+    } else {
+      this.#trail = [];
+    }
+
+    /* ---- the shapes, this frame ---- */
+    const readings = new Map<GestureName, Reading>();
+    if (primary) {
+      readings.set('pinch', pinch);
+      readings.set('open-palm', readOpenPalm(primary));
+      readings.set('fist', readFist(primary));
+      readings.set('point', readPoint(primary));
+      readings.set('palm-forward', readPalmForward(primary));
+    }
+
+    const two = readTwoHandPinch(close, wasPinching);
+    if (two.present) readings.set('two-hand-pinch', two);
+
+    const swipe = this.#readSwipe(now);
+    if (swipe) readings.set('swipe', { present: true, confidence: swipe.confidence });
+
+    const doublePinch = this.#readDoublePinch(pinch.present, wasPinching, now);
+    if (doublePinch) readings.set('double-pinch', doublePinch);
+
+    /* ---- promote shapes into events ---- */
+    for (const [name, reading] of readings) {
+      if (!reading.present || reading.confidence < this.#tuning.minConfidence) continue;
+      seen.add(name);
+
+      const existing = this.#candidates.get(name);
+      const candidate: Candidate = existing
+        ? {
+            frames: existing.frames + 1,
+            since: existing.since,
+            confidence: Math.max(existing.confidence, reading.confidence),
+          }
+        : { frames: 1, since: now, confidence: reading.confidence };
+      this.#candidates.set(name, candidate);
+
+      if (candidate.frames < this.#framesNeeded()) continue;
+      if (COMMITTING.has(name) && now - candidate.since < this.#holdNeeded()) continue;
+      if (!this.#ready(name, now)) continue;
+      if (this.#paused && name !== 'fist') continue;
+
+      this.#firedAt.set(name, now);
+      events.push(this.#event(name, candidate.confidence, now, primary, two, swipe));
+    }
+
+    // A shape not seen this frame loses its run. Consecutive means
+    // consecutive; letting a gap through is how a flickering hand
+    // accumulates a confirmation it never actually held.
+    for (const name of [...this.#candidates.keys()]) {
+      if (!seen.has(name)) this.#candidates.delete(name);
+    }
+
+    for (const event of events) {
+      if (event.name === 'fist') this.#paused = !this.#paused;
+    }
+
+    return events;
+  }
+
+  /** Pinch held beyond the hold time, reported every frame while it lasts. */
+  heldPinch(now: number): GestureEvent | null {
+    if (!this.#pinching || this.#pinchStartedAt === null) return null;
+    if (now - this.#pinchStartedAt < this.#holdNeeded()) return null;
+    if (this.#paused) return null;
+    return {
+      name: 'pinch-hold',
+      at: now,
+      confidence: 1,
+      hand: 'unknown',
+      point: null,
+    };
+  }
+
+  #readSwipe(now: number): { confidence: number; direction: GestureEvent['direction'] } | null {
+    const first = this.#trail[0];
+    const last = this.#trail[this.#trail.length - 1];
+    if (!first || !last || first === last) return null;
+    if (now - first.at < 90) return null;
+
+    const dx = last.point.x - first.point.x;
+    const dy = last.point.y - first.point.y;
+    const travel = Math.hypot(dx, dy);
+    if (travel < SWIPE_MIN_TRAVEL) return null;
+
+    // A swipe is mostly along one axis. A diagonal drift is somebody moving
+    // their hand, not sweeping it.
+    const horizontal = Math.abs(dx) > Math.abs(dy) * 1.6;
+    const vertical = Math.abs(dy) > Math.abs(dx) * 1.6;
+    if (!horizontal && !vertical) return null;
+
+    return {
+      confidence: Math.min(1, (travel - SWIPE_MIN_TRAVEL) / SWIPE_MIN_TRAVEL),
+      direction: horizontal ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up',
+    };
+  }
+
+  #readDoublePinch(pinching: boolean, wasPinching: boolean, now: number): Reading | null {
+    const opened = pinching && !wasPinching;
+    if (!opened || this.#lastPinchEndedAt === null) return null;
+    const gap = now - this.#lastPinchEndedAt;
+    if (gap > DOUBLE_PINCH_WINDOW_MS) return null;
+    return { present: true, confidence: 1 - gap / DOUBLE_PINCH_WINDOW_MS };
+  }
+
+  /**
+   * Two-finger rotation, as the change in the pinch axis since last frame.
+   *
+   * Reported rather than fired: rotation is a continuous quantity, and
+   * confirming it over frames would make it lag the hand by exactly the
+   * confirmation window. The gate is that it only reports while a two-handed
+   * pinch is active, which has already been confirmed.
+   */
+  rotationDelta(hands: readonly TrackedHand[]): number | null {
+    const two = readTwoHandPinch(hands, this.#pinching);
+    if (!two.present || two.angle === null) {
+      this.#lastAngle = null;
+      return null;
+    }
+    const previous = this.#lastAngle;
+    this.#lastAngle = two.angle;
+    if (previous === null) return null;
+
+    let delta = two.angle - previous;
+    // Shortest way round, so crossing the discontinuity at pi does not read
+    // as a sudden near-full rotation.
+    while (delta > Math.PI) delta -= 2 * Math.PI;
+    while (delta < -Math.PI) delta += 2 * Math.PI;
+    return Math.abs(delta) < ROTATE_MIN_RADIANS ? 0 : delta;
+  }
+
+  #event(
+    name: GestureName,
+    confidence: number,
+    now: number,
+    primary: TrackedHand | undefined,
+    two: ReturnType<typeof readTwoHandPinch>,
+    swipe: { confidence: number; direction: GestureEvent['direction'] } | null,
+  ): GestureEvent {
+    const event: GestureEvent = {
+      name,
+      at: now,
+      confidence,
+      hand: primary?.handedness ?? 'unknown',
+      point: primary ? pinchPoint(primary) : null,
+    };
+    if (name === 'swipe' && swipe?.direction) event.direction = swipe.direction;
+    if (name === 'two-hand-pinch') {
+      if (two.separation !== null) event.separation = two.separation;
+      if (two.angle !== null) event.angle = two.angle;
+    }
+    return event;
+  }
+}
+
+/** Distance between two points, re-exported so callers need one import. */
+export { distance };
