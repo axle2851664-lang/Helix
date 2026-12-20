@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { computerActions } from './computer.js';
 import type { ActionDefinition } from './action.js';
 
@@ -99,8 +99,20 @@ describe('what is deliberately absent', () => {
    * runs a string, this test is the one that should stop it.
    */
   it('offers no way to run an arbitrary command', () => {
+    /**
+     * The list is pinned deliberately. Adding an action here should mean
+     * editing this line and thinking about whether the new one runs a string,
+     * which is what this test is for.
+     */
     const ids = actions(vi.fn()).map((action) => action.id);
-    expect(ids).toEqual(['computer.lock', 'computer.launch', 'computer.reveal']);
+    expect(ids).toEqual([
+      'computer.lock',
+      'computer.launch',
+      'computer.reveal',
+      'computer.focusWindow',
+      'computer.copyToClipboard',
+      'computer.readClipboard',
+    ]);
 
     for (const action of actions(vi.fn())) {
       const names = Object.keys(action.parameters);
@@ -108,5 +120,104 @@ describe('what is deliberately absent', () => {
       expect(names, action.id).not.toContain('script');
       expect(names, action.id).not.toContain('args');
     }
+  });
+});
+
+/**
+ * Bringing a window forward.
+ *
+ * The match is loose - a title substring is all Windows offers - so what is
+ * asserted is that the loose match cannot be made arbitrarily loose, and that
+ * the title reported back is the one Windows actually raised.
+ */
+describe('bringing a window to the front', () => {
+  it.each([['a'], [''], ['  ']])('refuses %j rather than taking the first window', async (title) => {
+    const invoke = vi.fn();
+    await expect(
+      byId(actions(invoke), 'computer.focusWindow').run({ title }),
+    ).rejects.toThrow(/at least two characters/i);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('reports the window it actually raised, not the one asked for', async () => {
+    // Matching is by substring, so these differ in practice.
+    const invoke = vi.fn(async () => 'Notes - Notepad');
+    const result = await byId(actions(invoke), 'computer.focusWindow').run({ title: 'notepad' });
+
+    expect(invoke).toHaveBeenCalledWith('computer_focus_window', { title: 'notepad' });
+    expect(result.message).toContain('Notes - Notepad');
+  });
+});
+
+/**
+ * The clipboard.
+ *
+ * It holds whatever was last copied, which is routinely a password or a key -
+ * so the thing to assert is that the text does not travel in a message, which
+ * is the field the action runner logs.
+ */
+describe('the clipboard', () => {
+  /**
+   * `navigator` is a getter-only global in node, so plain assignment throws.
+   * `stubGlobal` is the supported way and undoes itself.
+   */
+  const withClipboard = (board: Partial<Clipboard>) => {
+    vi.stubGlobal('navigator', { clipboard: board });
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('copies, and reports the length rather than the text', async () => {
+    const writeText = vi.fn(async () => undefined);
+    withClipboard({ writeText } as Partial<Clipboard>);
+
+    const result = await byId(actions(vi.fn()), 'computer.copyToClipboard').run({
+      text: 'hunter2-is-a-password',
+    });
+
+    expect(writeText).toHaveBeenCalledWith('hunter2-is-a-password');
+    // The message is the logged field. The secret must not be in it.
+    expect(result.message).not.toContain('hunter2');
+    expect(result.message).toMatch(/21 characters/);
+  });
+
+  it('reads, and keeps the text out of the message', async () => {
+    withClipboard({ readText: async () => 'sk-a-secret-key' } as Partial<Clipboard>);
+
+    const result = await byId(actions(vi.fn()), 'computer.readClipboard').run({});
+
+    expect(result.message).not.toContain('sk-a-secret');
+    expect((result.data as { text: string }).text).toBe('sk-a-secret-key');
+  });
+
+  it('says the clipboard is empty rather than reporting nothing', async () => {
+    withClipboard({ readText: async () => '' } as Partial<Clipboard>);
+    const result = await byId(actions(vi.fn()), 'computer.readClipboard').run({});
+    expect(result.message).toMatch(/empty/i);
+  });
+
+  it('reports a refusal as a refusal, not as a failure', async () => {
+    withClipboard({
+      readText: async () => {
+        throw new Error('NotAllowedError');
+      },
+    } as Partial<Clipboard>);
+
+    await expect(byId(actions(vi.fn()), 'computer.readClipboard').run({})).rejects.toThrow(
+      /refused to be read/i,
+    );
+  });
+
+  /** Warning the user is the point of the confirmation text. */
+  it('says what a clipboard may hold, in the confirmation', () => {
+    const describe_ = byId(actions(vi.fn()), 'computer.readClipboard').describe({});
+    expect(describe_).toMatch(/password or a key/i);
+  });
+
+  /** The previous contents are gone and nothing here can put them back. */
+  it('does not claim copying is reversible', () => {
+    expect(byId(actions(vi.fn()), 'computer.copyToClipboard').reversible).toBe(false);
   });
 });

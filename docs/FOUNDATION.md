@@ -268,7 +268,7 @@ correcting it against a real refusal is a small edit.
 
 ## Acting on this computer
 
-`src-tauri/src/computer.rs` and `src/actions/computer.ts`. Three actions, all
+`src-tauri/src/computer.rs` and `src/actions/computer.ts`. Six actions, all
 behind `SYSTEM_ACTIONS` — high risk, always confirmed, with a second gate the
 operating system holds.
 
@@ -293,10 +293,31 @@ Path checking happens on the **canonical** path, because `C:\Victor\..\Windows`
 sits inside a permitted root right up until it is resolved. A path that cannot
 be resolved is refused: an unmade check has to fail closed.
 
-**Not run on Windows.** The Tauri crate cannot be compiled here, so the process
-calls are written from documentation and reviewed, not executed. The parts that
-decide *whether* to act are pure and tested; the parts that act are not. The
-dangerous half is the tested one.
+**Window focus** is the one place with a platform dependency: Tauri can focus
+its own window and nothing else, so asking the OS about another application's
+window needs Win32. The `windows` crate is declared under `cfg(windows)`, so no
+other platform fetches or builds it. Matching is by title substring — the only
+handle Windows offers — which means "notes" can match a browser tab about
+notes, so the command answers with the title it *actually* raised. And
+`SetForegroundWindow` can be refused outright: a process without foreground
+rights gets a flashing taskbar button, which is reported rather than called
+success.
+
+**The clipboard needs no Rust.** `navigator.clipboard` is already in the web
+view and already used by the copy button on a code block; a Tauri plugin would
+have added a dependency to do what the platform does, and a second clipboard
+implementation is a second thing that can disagree about what is on it.
+Reading is the half that matters — a clipboard holds whatever was last copied,
+routinely a password — so the text travels in `data` and never in the message,
+which is the field the action runner logs. The confirmation says so in those
+words rather than "read the clipboard", which sounds like nothing.
+
+**Verification.** The Win32 module is type-checked against
+`x86_64-pc-windows-gnu`, so it genuinely compiles for Windows — that is more
+than the last report could claim. What is still unverified is runtime: the
+process calls and the focus behaviour have not been executed on a Windows
+machine, and whether `SetForegroundWindow` succeeds depends on which process
+Windows thinks owns the foreground.
 
 ## Known limitations
 

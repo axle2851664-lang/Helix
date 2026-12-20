@@ -53,6 +53,22 @@ function requireShell(invoke: ShellInvoke | null): ShellInvoke {
   return invoke;
 }
 
+/**
+ * The clipboard, which needs no Rust at all.
+ *
+ * `navigator.clipboard` is already in the web view and is already used by the
+ * copy button on a code block. Reaching for a Tauri plugin would have added a
+ * dependency to do what the platform does, and a second implementation of the
+ * clipboard is a second thing that can disagree about what is on it.
+ *
+ * Reading is the half that matters. A clipboard holds whatever was last
+ * copied, which is routinely a password or a key, so what comes out of it is
+ * returned to the caller and never logged - and the caller is the action
+ * runner, which logs an action's id and outcome and not its result.
+ */
+const clipboard = () =>
+  typeof navigator !== 'undefined' && 'clipboard' in navigator ? navigator.clipboard : null;
+
 export function computerActions(services: ComputerActionServices): ActionDefinition[] {
   const { invoke, roots } = services;
 
@@ -149,6 +165,142 @@ export function computerActions(services: ComputerActionServices): ActionDefinit
         // implementation of the rule that matters most.
         await requireShell(invoke)<void>('computer_reveal', { path, roots: allowed });
         return { message: `Showed ${path} in File Explorer.`, data: { path } };
+      },
+    },
+    {
+      id: 'computer.focusWindow',
+      label: 'Bring a window to the front',
+      group: 'system',
+      summary: 'Raise an open window by part of its title.',
+      parameters: {
+        title: {
+          type: 'string',
+          description: 'Part of the window title, as it appears on screen.',
+          required: true,
+          maxLength: 120,
+        },
+      },
+      permission: 'SYSTEM_ACTIONS',
+      confirmation: 'none',
+      reversible: true,
+      appliesTo: [],
+      describe: (params) => `Bring the window matching "${readString(params, 'title')}" forward.`,
+      run: async (params) => {
+        const title = readString(params, 'title').trim();
+        // A blank or near-blank match would take the first visible window on
+        // the desktop, which nobody asked for. Checked here and again in the
+        // shell, because a check that only exists in the caller is not a gate.
+        if (title.length < 2) {
+          throw new VictorError(
+            'VALIDATION_FAILED',
+            'Say which window - at least two characters of its title.',
+            { technical: 'computer.focusWindow called with a title under two characters.' },
+          );
+        }
+        const focused = await requireShell(invoke)<string>('computer_focus_window', { title });
+        // The title Windows actually raised, not the one asked for: matching
+        // is loose, so saying which window was chosen is the only way the user
+        // can tell it chose the right one.
+        return { message: `Brought "${focused}" to the front.`, data: { focused } };
+      },
+    },
+
+    {
+      id: 'computer.copyToClipboard',
+      label: 'Copy to the clipboard',
+      group: 'system',
+      summary: 'Put text on this computer\u2019s clipboard.',
+      parameters: {
+        text: {
+          type: 'string',
+          description: 'The text to copy.',
+          required: true,
+          maxLength: 100_000,
+        },
+      },
+      permission: 'SYSTEM_ACTIONS',
+      confirmation: 'none',
+      // The previous clipboard contents are gone, and nothing here can put
+      // them back. Flagged rather than described as reversible.
+      reversible: false,
+      appliesTo: [],
+      describe: (params) => {
+        const text = readString(params, 'text');
+        const preview = text.length > 40 ? `${text.slice(0, 40)}\u2026` : text;
+        // The text itself, because the confirmation is the last chance to see
+        // what is about to replace what is on the clipboard.
+        return `Copy "${preview}" to the clipboard.`;
+      },
+      run: async (params) => {
+        const board = clipboard();
+        if (!board) {
+          throw new VictorError(
+            'CAPABILITY_UNAVAILABLE',
+            'This build cannot reach the clipboard.',
+            { technical: 'navigator.clipboard is absent.' },
+          );
+        }
+        const text = readString(params, 'text');
+        try {
+          await board.writeText(text);
+        } catch (error) {
+          // A refusal is the browser's, and saying so beats "failed".
+          throw new VictorError(
+            'CAPABILITY_UNAVAILABLE',
+            'The clipboard refused the write. Windows or the web view blocked it.',
+            { technical: `clipboard.writeText: ${String(error)}` },
+          );
+        }
+        // The length, never the text. An action's outcome is logged.
+        return { message: `Copied ${text.length} characters.`, data: { length: text.length } };
+      },
+    },
+
+    {
+      id: 'computer.readClipboard',
+      label: 'Read the clipboard',
+      group: 'system',
+      summary: 'Read what is currently on this computer\u2019s clipboard.',
+      parameters: {},
+      permission: 'SYSTEM_ACTIONS',
+      confirmation: 'none',
+      reversible: true,
+      appliesTo: [],
+      /**
+       * Named for what it is, in the confirmation.
+       *
+       * A clipboard holds whatever was last copied, which is routinely a
+       * password, a key or someone else's private text. The user confirming
+       * this should be told that rather than told "read the clipboard", which
+       * sounds like nothing.
+       */
+      describe: () =>
+        'Read the clipboard. It may hold a password or a key, if that is what you last copied.',
+      run: async () => {
+        const board = clipboard();
+        if (!board) {
+          throw new VictorError(
+            'CAPABILITY_UNAVAILABLE',
+            'This build cannot reach the clipboard.',
+            { technical: 'navigator.clipboard is absent.' },
+          );
+        }
+        let text: string;
+        try {
+          text = await board.readText();
+        } catch (error) {
+          throw new VictorError(
+            'CAPABILITY_UNAVAILABLE',
+            'The clipboard refused to be read. Windows or the web view blocked it.',
+            { technical: `clipboard.readText: ${String(error)}` },
+          );
+        }
+        // The text goes to the caller in `data` and the message carries only
+        // its size, because the runner logs the message.
+        return {
+          message: text === '' ? 'The clipboard is empty.' : `Read ${text.length} characters.`,
+          data: { text },
+        };
       },
     },
   ];

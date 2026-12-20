@@ -201,6 +201,124 @@ pub fn computer_reveal(path: String, roots: Vec<String>) -> Result<(), ComputerE
     }
 }
 
+/// Bringing another application's window to the front.
+///
+/// WHY THIS NEEDS WIN32 AT ALL. Tauri can focus its own window and nothing
+/// else; asking the operating system about somebody else's window is a
+/// platform call, so this is the one place in the shell with a Windows-only
+/// dependency. It is declared under `cfg(windows)` in `Cargo.toml`, so a
+/// build anywhere else does not fetch it and does not need it.
+///
+/// MATCHED ON THE TITLE, LOOSELY, AND THAT IS A REAL LIMIT. There is no stable
+/// handle for "the user's text editor": the title is what a person would name
+/// and what Windows exposes. So the first visible window whose title contains
+/// the text wins, which means "notes" can match a browser tab about notes. It
+/// is stated rather than hidden, and the command answers with the title it
+/// actually focused so the user can see what it chose.
+///
+/// WHAT WINDOWS MAY REFUSE. `SetForegroundWindow` is restricted: a process
+/// without foreground rights gets a flashing taskbar button instead of a
+/// raised window, and the call reports that honestly rather than failing. This
+/// returns what the call said rather than assuming it worked, because "I
+/// focused it" about a window that did not come forward is the kind of false
+/// report this project keeps refusing to make.
+#[cfg(target_os = "windows")]
+mod win {
+    use windows::Win32::Foundation::{BOOL, HWND, LPARAM, TRUE};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindowTextLengthW, GetWindowTextW, IsWindowVisible, SetForegroundWindow,
+        ShowWindow, SW_RESTORE,
+    };
+
+    struct Search {
+        needle: String,
+        found: Option<(HWND, String)>,
+    }
+
+    unsafe extern "system" fn visit(window: HWND, state: LPARAM) -> BOOL {
+        let search = &mut *(state.0 as *mut Search);
+        // Keep enumerating once a match is held: stopping early is an
+        // optimisation, and the cost of a few more windows is nothing against
+        // the cost of getting the unsafe exit condition wrong.
+        if search.found.is_some() || !IsWindowVisible(window).as_bool() {
+            return TRUE;
+        }
+
+        let length = GetWindowTextLengthW(window);
+        if length <= 0 {
+            return TRUE;
+        }
+        let mut buffer = vec![0u16; (length + 1) as usize];
+        let written = GetWindowTextW(window, &mut buffer);
+        if written <= 0 {
+            return TRUE;
+        }
+
+        let title = String::from_utf16_lossy(&buffer[..written as usize]);
+        if title.to_lowercase().contains(&search.needle) {
+            search.found = Some((window, title));
+        }
+        TRUE
+    }
+
+    /// The first visible window matching, raised. Returns its title.
+    pub fn focus(needle: &str) -> Result<String, String> {
+        let mut search = Search {
+            needle: needle.to_lowercase(),
+            found: None,
+        };
+
+        unsafe {
+            let _ = EnumWindows(
+                Some(visit),
+                LPARAM(&mut search as *mut Search as isize),
+            );
+        }
+
+        let Some((window, title)) = search.found else {
+            return Err(format!("No open window matches \"{needle}\"."));
+        };
+
+        unsafe {
+            // Restore first: a minimised window that is brought forward
+            // without this is focused and still not visible.
+            let _ = ShowWindow(window, SW_RESTORE);
+            if !SetForegroundWindow(window).as_bool() {
+                return Err(format!(
+                    "Windows would not bring \"{title}\" forward. It flashes in the taskbar instead - that is Windows' own rule about which process may steal focus."
+                ));
+            }
+        }
+
+        Ok(title)
+    }
+}
+
+/// Bring a window to the front by part of its title.
+#[tauri::command]
+pub fn computer_focus_window(title: String) -> Result<String, ComputerError> {
+    let needle = title.trim();
+    // A blank match would take the first visible window on the desktop, which
+    // is not a thing anybody asked for.
+    if needle.len() < 2 {
+        return Err(ComputerError::from(
+            "Say which window - at least two characters of its title.".to_string(),
+        ));
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        return win::focus(needle).map_err(ComputerError::from);
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        Err(ComputerError::from(
+            "Focusing a window is only wired up for Windows.".to_string(),
+        ))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

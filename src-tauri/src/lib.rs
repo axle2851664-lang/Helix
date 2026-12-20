@@ -179,6 +179,7 @@ pub fn run() {
             computer::computer_lock,
             computer::computer_launch,
             computer::computer_reveal,
+            computer::computer_focus_window,
             credits::credit_slots,
             credits::reset_credit_slots,
             keys::key_status,

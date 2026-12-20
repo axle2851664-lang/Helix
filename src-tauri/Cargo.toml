@@ -39,6 +39,15 @@ getrandom = "0.3"
 # reqwest; named because web.rs depends on it directly to re-check every hop.
 url = "2"
 
+# Win32, for the one thing Tauri cannot do: ask the operating system about
+# another application's window. Declared per-target so a build on any other
+# platform neither fetches nor needs it.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.58", features = [
+  "Win32_Foundation",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
 [features]
 # Kept so a release build can be produced without the devtools payload.
 default = ["custom-protocol"]
