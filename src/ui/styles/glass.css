@@ -1,0 +1,403 @@
+/*
+  LIQUID GLASS: the material, in one place.
+
+  Victor already had glass - a translucent fill, a blur and a hairline along
+  one edge. That reads as glass in a still screenshot and as a flat panel the
+  moment you move. What was missing is the part that makes real glass legible:
+  it is a solid object with thickness, and it responds to where the light is.
+
+  Four things are added here, and nothing else, because each one is a cue the
+  eye actually uses:
+
+    THICKNESS. An inset highlight along the top inner edge and an inset
+    shadow along the bottom. Light entering the top face of a slab and the
+    slab's own shadow on what is behind it. This is what separates a pane of
+    glass from a grey rectangle, and it costs two inset shadows.
+
+    REFRACTION. Backdrop blur, plus a slight saturate and brightness lift.
+    Glass bends and concentrates what is behind it; blur alone just hides it.
+    The lift is small on purpose - the background is near-black, and a large
+    one turns every panel into a grey cloud.
+
+    SPECULAR HIGHLIGHT. A soft bright spot that follows the pointer across
+    the surface, because a fixed highlight is a painted-on gradient and reads
+    as one as soon as anything moves. Driven by --vg-x / --vg-y, which the
+    `useGlassPointer` hook writes from pointermove; with no pointer over the
+    panel it fades out entirely rather than parking in a corner.
+
+    DEPTH. Three elevations, each with more blur, a brighter edge and a
+    deeper shadow, so stacked surfaces separate instead of merging into one
+    translucent soup.
+
+  WHAT IS DELIBERATELY NOT HERE. No animated sheen sweeps, no rainbow
+  dispersion, no frosted noise. The brief asks for restraint and those read as
+  decoration within a minute of use. Transparency is also capped: every
+  elevation is opaque enough to put white text on, because a panel you cannot
+  read is a failed panel however good the material looks.
+*/
+
+:root {
+  /* The three elevations. Higher means closer to the viewer. */
+  --vg-fill-1: rgba(16, 16, 18, 0.55);
+  --vg-fill-2: rgba(20, 20, 23, 0.68);
+  --vg-fill-3: rgba(26, 26, 30, 0.8);
+
+  --vg-blur-1: 14px;
+  --vg-blur-2: 22px;
+  --vg-blur-3: 30px;
+
+  /* The rim: brighter the closer a surface is. */
+  --vg-rim-1: rgba(255, 255, 255, 0.08);
+  --vg-rim-2: rgba(255, 255, 255, 0.12);
+  --vg-rim-3: rgba(255, 255, 255, 0.16);
+
+  /* Thickness: light on the top inner edge, the slab's own shade below. */
+  --vg-bevel-top: rgba(255, 255, 255, 0.14);
+  --vg-bevel-bottom: rgba(0, 0, 0, 0.5);
+
+  /*
+    The specular spot. White with a crimson core, because the room this glass
+    sits in is lit by the sphere, and a neutral white highlight looks like it
+    belongs to a different interface.
+  */
+  --vg-spec: rgba(255, 255, 255, 0.1);
+  --vg-spec-warm: rgba(255, 96, 120, 0.08);
+  --vg-spec-size: 320px;
+  /* Off-surface until a pointer says otherwise, so nothing starts lit. */
+  --vg-x: 50%;
+  --vg-y: -40%;
+  --vg-lit: 0;
+
+  --vg-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --vg-fast: 160ms;
+  --vg-slow: 420ms;
+}
+
+/*
+  The material itself.
+
+  `isolation` gives the highlight its own stacking context so it cannot bleed
+  over a neighbouring panel, and the pseudo-elements are inert to the pointer
+  so none of this interferes with what is underneath.
+*/
+.vg {
+  position: relative;
+  isolation: isolate;
+  border-radius: var(--victor-radius);
+  background: var(--vg-fill-2);
+  border: 1px solid var(--vg-rim-2);
+  box-shadow:
+    inset 0 1px 0 0 var(--vg-bevel-top),
+    inset 0 -1px 0 0 var(--vg-bevel-bottom),
+    var(--victor-shadow);
+  transition:
+    background var(--vg-fast) var(--vg-ease),
+    border-color var(--vg-fast) var(--vg-ease),
+    box-shadow var(--vg-slow) var(--vg-ease),
+    transform var(--vg-slow) var(--vg-ease);
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .vg {
+    background: var(--vg-fill-1);
+    backdrop-filter: blur(var(--vg-blur-2)) saturate(1.3) brightness(1.06);
+  }
+}
+
+/* The specular highlight, following the pointer. */
+.vg::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: var(--vg-lit);
+  transition: opacity var(--vg-slow) var(--vg-ease);
+  background:
+    radial-gradient(
+      var(--vg-spec-size) var(--vg-spec-size) at var(--vg-x) var(--vg-y),
+      var(--vg-spec) 0%,
+      var(--vg-spec-warm) 38%,
+      transparent 70%
+    );
+}
+
+/* Elevations. */
+.vg--1 { background: var(--vg-fill-1); border-color: var(--vg-rim-1); }
+.vg--3 { background: var(--vg-fill-3); border-color: var(--vg-rim-3); }
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .vg--1 {
+    backdrop-filter: blur(var(--vg-blur-1)) saturate(1.2) brightness(1.04);
+  }
+  .vg--3 {
+    backdrop-filter: blur(var(--vg-blur-3)) saturate(1.35) brightness(1.08);
+    box-shadow:
+      inset 0 1px 0 0 var(--vg-bevel-top),
+      inset 0 -1px 0 0 var(--vg-bevel-bottom),
+      var(--victor-shadow-lift);
+  }
+}
+
+/*
+  Interaction. Illuminate, do not inflate.
+
+  An interactive panel brightens its rim and deepens its shadow, which reads
+  as the surface coming towards you without moving it - a panel that grows on
+  hover shifts whatever is beside it, and at this blur radius that is visible
+  as a wobble across the whole screen.
+*/
+.vg--live {
+  cursor: pointer;
+}
+
+.vg--live:hover,
+.vg--live:focus-visible {
+  border-color: var(--victor-accent-line);
+  box-shadow:
+    inset 0 1px 0 0 var(--vg-bevel-top),
+    inset 0 -1px 0 0 var(--vg-bevel-bottom),
+    var(--victor-shadow-lift);
+}
+
+.vg--live:active {
+  /* The one place it moves: a press, by a single pixel. */
+  transform: translateY(1px);
+  transition-duration: var(--vg-fast);
+}
+
+/*
+  Entering and leaving.
+
+  Scale from slightly small and slightly behind, so a panel arrives as though
+  it came forward out of the background rather than being drawn on top of it.
+*/
+@keyframes vg-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.vg--enter {
+  animation: vg-in var(--vg-slow) var(--vg-ease) both;
+}
+
+/*
+  Motion off.
+
+  Everything above degrades to the material without the movement: the glass,
+  the thickness and the rim all stay, because they are not animation - they
+  are what the surface is. Only the travel and the following highlight go.
+*/
+[data-reduce-motion='true'] .vg,
+[data-reduce-motion='true'] .vg--live:active {
+  transition: none;
+  transform: none;
+}
+
+[data-reduce-motion='true'] .vg--enter {
+  animation: none;
+}
+
+[data-reduce-motion='true'] .vg::before {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vg,
+  .vg--live:active {
+    transition: none;
+    transform: none;
+  }
+  .vg--enter {
+    animation: none;
+  }
+}
+
+/* =================================================================== */
+/* THE DOCKED SPHERE                                                   */
+/* =================================================================== */
+
+/*
+  The sphere lives on the side and stays there.
+
+  `hx-home` was a column: hero on top, composer beneath, and the sphere only
+  present while the conversation was empty. It is a row now - conversation on
+  the left, sphere on the right - so the sphere has somewhere to be that is
+  not the middle, and nothing has to move when a conversation starts.
+
+  Order matters in the markup: the dock is written first so screen readers and
+  keyboard tabbing reach the sphere's button before the transcript, and placed
+  second visually. A sphere that is a control should not be the last thing a
+  keyboard finds.
+*/
+.hx-home {
+  flex-direction: row;
+  align-items: stretch;
+  gap: 0;
+}
+
+.hx-home__flow {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.hx-home__dock {
+  order: 2;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 16px 22px;
+  /* No border and no fill: the sphere lights its own space, and a panel
+     around it would put a rectangle where the aura should be. */
+  pointer-events: auto;
+}
+
+/*
+  Narrow windows: the column would squeeze the conversation to nothing, so
+  the sphere stops taking space and sits behind it instead, dimmed. Still on
+  the side, still never centred - just overlapping rather than beside.
+*/
+@media (max-width: 1000px) {
+  .hx-home__dock {
+    position: absolute;
+    right: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    padding: 0 8px;
+    opacity: 0.38;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .hx-home {
+    position: relative;
+  }
+
+  .hx-home__flow {
+    position: relative;
+    z-index: 1;
+  }
+}
+
+/* The hero is now an empty spacer, so it holds no layout of its own. */
+.hx-home__hero:empty {
+  flex: 1;
+  padding: 0;
+}
+
+/* =================================================================== */
+/* THE FLOATING NAVIGATION PANEL                                       */
+/* =================================================================== */
+
+/*
+  Navigation is summoned, not resident.
+
+  The rail was already conditional - it rendered only when open - but it was
+  in the flow, 300px wide, and opening it shoved the entire workspace sideways
+  and reflowed the conversation. That is a permanent sidebar that happens to
+  be hideable, not an on-demand panel.
+
+  Now it floats above the workspace and takes it no space at all: the room
+  behind it does not move, which is the whole difference between a drawer and
+  a panel.
+*/
+.hx-navscrim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  border: 0;
+  padding: 0;
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(2px);
+  animation: vg-scrim var(--vg-fast) var(--vg-ease) both;
+  cursor: default;
+}
+
+@keyframes vg-scrim {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.hx-app .hx-sidebar {
+  position: fixed;
+  z-index: 41;
+  top: 14px;
+  left: 14px;
+  bottom: 14px;
+  width: 290px;
+  max-width: calc(100vw - 28px);
+  border: 1px solid var(--vg-rim-3);
+  border-radius: 18px;
+  background: var(--vg-fill-3);
+  box-shadow:
+    inset 0 1px 0 0 var(--vg-bevel-top),
+    inset 0 -1px 0 0 var(--vg-bevel-bottom),
+    var(--victor-shadow-lift);
+  overflow: hidden;
+  animation: vg-nav-in var(--vg-slow) var(--vg-ease) both;
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .hx-app .hx-sidebar {
+    background: var(--vg-fill-2);
+    backdrop-filter: blur(var(--vg-blur-3)) saturate(1.35) brightness(1.08);
+  }
+}
+
+/* Arriving from the edge it belongs to, not from nowhere. */
+@keyframes vg-nav-in {
+  from {
+    opacity: 0;
+    transform: translateX(-14px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* The inner-edge sheen was for a rail against a wall. A floating panel is lit
+   along its top edge like everything else, which the bevel above already
+   does - so the old one is turned off rather than left crossing the corner. */
+.hx-app .hx-sidebar::after {
+  display: none;
+}
+
+[data-reduce-motion='true'] .hx-app .hx-sidebar,
+[data-reduce-motion='true'] .hx-navscrim {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hx-app .hx-sidebar,
+  .hx-navscrim {
+    animation: none;
+  }
+}
+
+/*
+  The nav list scrolls inside the panel.
+
+  `.hx-nav` already asked for `overflow-y: auto`, and it never worked: a flex
+  child will not shrink below its content without `min-height: 0`, so the list
+  stayed full height, overflowed the panel and was clipped by its
+  `overflow: hidden`. Invisible while the rail was the full height of the
+  window and the list happened to fit; immediately visible once the panel
+  floated with a margin top and bottom, which cut off the last two
+  destinations - Settings among them.
+*/
+.hx-app .hx-sidebar .hx-nav {
+  min-height: 0;
+}

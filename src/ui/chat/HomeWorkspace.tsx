@@ -43,7 +43,12 @@ const WORD_DECAY_MS = 90;
  * composer and on a phone it simply did not fit.
  */
 function coreSizeFor(width: number, height: number): number {
-  return Math.round(Math.max(280, Math.min(560, width * 0.62, height * 0.66)));
+  // Docked to the side rather than filling the screen, so it is sized against
+  // the column it lives in: a share of the width, capped by the height so it
+  // cannot overrun a short window. The floor keeps it recognisable on a
+  // narrow laptop, where the column collapses and the sphere sits behind the
+  // conversation instead of beside it.
+  return Math.round(Math.max(240, Math.min(420, width * 0.3, height * 0.58)));
 }
 
 interface HomeWorkspaceProps {
@@ -406,51 +411,55 @@ export function HomeWorkspace({
 
   return (
     <div className="hx-home">
+      {/*
+        The sphere is a fixture of the room, not a state of the screen.
+
+        It used to live inside the empty-state branch: centred when there was
+        nothing to show, and gone the moment a conversation started. So the
+        thing that represents Victor disappeared exactly when Victor began
+        talking, and the layout jumped from a centred sphere to a transcript.
+
+        Now it is outside the branch and docked to one side, which is the
+        whole point of putting it there - a sphere on the side can stay while
+        the conversation fills the rest, and never has to move.
+      */}
+      <div className="hx-home__dock" aria-hidden={false}>
+        <Core
+          state={coreState}
+          level={level}
+          reduceMotion={config.reduceMotion === true}
+          size={coreSize}
+          onActivate={() => void toggleCall()}
+          label={voiceState.state === 'listening' ? 'Stop listening' : 'Speak to Victor'}
+        />
+        {/*
+          A notice, and only a notice.
+
+          The state word that used to live here - "Thinking", "Listening" - is
+          gone. What the core is doing, the core says: that is what the
+          brightness, the particle motion and the swell are for, and a word
+          underneath was the interface explaining its own animation.
+
+          What remains is the line that carries a real failure, which is not
+          decoration: it is the only place a declined microphone or a rejected
+          key is ever seen. It keeps its line whether or not there is anything
+          in it, so the core does not shift up and down.
+        */}
+        <p className="hx-core__state" role="status" aria-live="polite">
+          {coreNotice ?? ''}
+        </p>
+      </div>
+
+      <div className="hx-home__flow">
       {isEmpty ? (
-        <div className="hx-home__hero">
-          {/*
-            The whole screen: one sphere and its aura.
+        /*
+          Nothing said yet.
 
-            What used to be here is gone in two passes. First a segmented
-            capability ring, a four-corner HUD, a title, a subtitle and a row
-            of suggestion chips. Then the last two capability readouts: the
-            word that named the core's state, and the sphere's own banding,
-            which was brighter at the latitudes whose subsystem worked. None
-            of it was invented, which is why it survived, but a status display
-            is a status display whether it is drawn as a ring, a word or a
-            gradient across a sphere.
-
-            The measurements are not lost; they are in Diagnostics, where the
-            words that explain them already were.
-          */}
-          <Core
-            state={coreState}
-            level={level}
-            reduceMotion={config.reduceMotion === true}
-            size={coreSize}
-            onActivate={() => void toggleCall()}
-            label={
-              voiceState.state === 'listening' ? 'Stop listening' : 'Speak to Victor'
-            }
-          />
-
-          {/*
-            A notice, and only a notice.
-            
-            The state word that used to live here - "Thinking", "Listening" -
-            is gone. What the core is doing, the core says: that is what the
-            brightness, the particle motion and the swell are for, and a word
-            underneath was the interface explaining its own animation.
-            
-            What remains is the line that carries a real failure, which is not
-            decoration: it is the only place a declined microphone or a
-            rejected key is ever seen. It keeps its line whether or not there
-            is anything in it, so the core does not shift up and down.
-          */}
-          <p className="hx-core__state" role="status" aria-live="polite">
-            {coreNotice ?? ''}
-          </p>
-        </div>
+          Empty does not mean a different layout any more - the sphere is
+          docked whatever is happening, so this branch exists only to leave
+          the conversation column blank rather than to rearrange the screen.
+        */
+        <div className="hx-home__hero" aria-hidden="true" />
       ) : (
         <div className="hx-transcript" ref={transcriptRef}>
           {messages.map((message) => (
@@ -478,6 +487,7 @@ export function HomeWorkspace({
       )}
 
       <Composer value={draft} onChange={setDraft} onSubmit={(t) => void send(t)} busy={busy} autoFocus />
+      </div>
     </div>
   );
 }

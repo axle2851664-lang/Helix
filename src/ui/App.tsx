@@ -146,6 +146,21 @@ function VictorWorkspaceShell() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   /**
+   * Escape closes the navigation panel.
+   *
+   * Bound only while it is open, so this adds no listener to the common case
+   * and cannot swallow Escape from anything else on the screen.
+   */
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSidebarOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [sidebarOpen]);
+
+  /**
    * The overlay that currently owns the screen, or null.
    *
    * One at a time, deliberately: these are full-screen displays Victor brings
@@ -261,13 +276,35 @@ function VictorWorkspaceShell() {
       data-reduce-motion={appearance.reduceMotion ? 'true' : 'false'}
       style={{ ['--hx-accent-strength' as string]: String(appearance.accentIntensity / 100) }}
     >
+      {/*
+        Navigation, while it is asked for.
+
+        The scrim is a button rather than a div with a click handler: it is a
+        real dismiss control, so it is reachable by keyboard and announced as
+        what it does. Escape closes it too - a panel that floats over the work
+        has to be dismissible without aiming at anything.
+      */}
       {sidebarOpen && (
-        <Sidebar
-          active={workspace}
-          onNavigate={navigate}
-          onNewConversation={newConversation}
-          collapsed={false}
-        />
+        <>
+          <button
+            type="button"
+            className="hx-navscrim"
+            aria-label="Close navigation"
+            onClick={() => setSidebarOpen(false)}
+          />
+          <Sidebar
+            active={workspace}
+            onNavigate={(id) => {
+              navigate(id);
+              setSidebarOpen(false);
+            }}
+            onNewConversation={() => {
+              newConversation();
+              setSidebarOpen(false);
+            }}
+            collapsed={false}
+          />
+        </>
       )}
 
       <div className="hx-main">

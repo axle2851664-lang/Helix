@@ -100,3 +100,52 @@ describe('the UI harness stays out of the product', () => {
     expect(offenders).toEqual([]);
   });
 });
+
+/**
+ * No hand-written vendor prefixes for backdrop-filter.
+ *
+ * A build setting, caught as a bug, kept as a test, because of how completely
+ * it hid. Every glass surface in Victor declared `backdrop-filter` and then
+ * `-webkit-backdrop-filter` on the next line, the belt-and-braces spelling
+ * that has been correct for a decade. The CSS minifier, lacking an explicit
+ * target, read the pair as a duplicate, kept the prefixed one and dropped the
+ * standard one - and Chromium, which is what WebView2 is, removed support for
+ * the `-webkit-` alias years ago.
+ *
+ * So the shipped stylesheet asked for a blur using the one spelling the
+ * engine no longer answers to. `CSS.supports('-webkit-backdrop-filter', ...)`
+ * returns false in Chromium; the declaration was inert. Every panel rendered
+ * as flat translucent fill, the whole time, and it looked like a design
+ * choice rather than a broken one.
+ *
+ * The fix is `build.cssTarget` naming the browsers Victor actually runs in,
+ * which makes prefixing the build's job. This test keeps the hand-written
+ * ones from coming back, because a re-added `-webkit-` line would shadow the
+ * standard property again and the only symptom would be glass that quietly
+ * stopped being glass.
+ */
+describe('backdrop-filter prefixes', () => {
+  it('are left to the build, not written by hand', () => {
+    const styles = join(ROOT, 'ui', 'styles');
+    const offenders: string[] = [];
+
+    for (const name of readdirSync(styles)) {
+      if (!name.endsWith('.css')) continue;
+      const text = readFileSync(join(styles, name), 'utf8');
+      text.split(/\r?\n/).forEach((line, index) => {
+        // A declaration, not the @supports condition that tests for it.
+        if (/^\s*-webkit-backdrop-filter\s*:/.test(line)) {
+          offenders.push(`${name}:${index + 1}`);
+        }
+      });
+    }
+
+    expect(offenders, 'remove these and let cssTarget handle prefixing').toEqual([]);
+  });
+
+  /** And the target that makes that safe is actually set. */
+  it('because the build names the browsers it targets', () => {
+    const config = readFileSync(join(ROOT, '..', 'vite.config.ts'), 'utf8');
+    expect(config).toMatch(/cssTarget\s*:/);
+  });
+});

@@ -78,6 +78,26 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     target: 'es2022',
+    /*
+      The CSS target, and why it is stated rather than left to default.
+
+      Without this the CSS minifier assumed an ancient browser list and
+      "helpfully" rewrote every backdrop-filter into `-webkit-backdrop-filter`
+      alone - dropping the standard property on the way. Chromium removed the
+      webkit alias, so the shipped stylesheet asked for a blur using the one
+      spelling the engine no longer answers to, and every glass surface in
+      Victor rendered as flat translucent fill. It looked like a design
+      choice. It was a build setting.
+
+      Victor runs in WebView2 on Windows, which is evergreen Chromium, and
+      the web build is installed on a phone, so Safari is named too and the
+      prefix is still emitted where it is genuinely needed. The hand-written
+      `-webkit-` lines are gone with it: having both in the source is what
+      let the minifier treat the standard one as an overridden duplicate and
+      drop it. Prefixes are the build's job, and now it has the information
+      to do it.
+    */
+    cssTarget: ['chrome114', 'safari16'],
     sourcemap: true,
   },
   test: {
