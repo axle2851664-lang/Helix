@@ -33,6 +33,7 @@ import { ProjectManager } from '../projects/ProjectManager.js';
 import { MemoryManager } from '../memory/MemoryManager.js';
 import { NotepadManager } from '../notepad/NotepadManager.js';
 import { TimeKeeper } from '../time/TimeKeeper.js';
+import { Recall } from '../conversations/Recall.js';
 import { REAL_VAULT } from '../vault/config.js';
 import { Passcode } from '../security/passcode.js';
 import { newestMistralLarge, shouldRepin } from '../ai/pinLarge.js';
@@ -130,6 +131,8 @@ export interface KernelServices {
   /** Victor's own notes (Notepad). */
   readonly notepad: NotepadManager;
   readonly timekeeper: TimeKeeper;
+  /** What was said in earlier conversations, cached and searchable. */
+  readonly recall: Recall;
   readonly passcode: Passcode;
   readonly knowledge: KnowledgeIndex;
   readonly storage: StorageManager;
@@ -623,6 +626,14 @@ export class VictorKernel {
       quickActions: () => settings.get('quickActions'),
     });
 
+    /**
+     * The cache of what was said in earlier conversations.
+     *
+     * Built from the same store the Conversations screen reads, so there is
+     * one archive and not a second copy that can fall behind it.
+     */
+    const recall = new Recall({ conversations });
+
     const orchestrator = new VictorOrchestrator({
       research,
       settings,
@@ -632,6 +643,7 @@ export class VictorKernel {
       memory,
       notepad,
       timekeeper,
+      recall,
       permissions,
       knowledge,
       logger,
@@ -1058,6 +1070,7 @@ export class VictorKernel {
       memory,
       notepad,
       timekeeper,
+      recall,
       passcode,
       knowledge,
       storage,

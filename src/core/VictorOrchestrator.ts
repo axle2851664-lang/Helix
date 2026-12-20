@@ -66,6 +66,7 @@ import { emailIntent, emailPrompt, subjectFrom } from '../outbound/emailIntent.j
 import { mailIntent, type MailIntent, type MailTarget } from '../integrations/google/mailIntent.js';
 import type { GmailProvider } from '../integrations/google/GmailProvider.js';
 import type { CalendarProvider } from '../integrations/google/CalendarProvider.js';
+import type { Recall } from '../conversations/Recall.js';
 import type { AIRouter } from '../ai/AIRouter.js';
 import { classify } from '../ai/AIRouter.js';
 import { BRIEF_SYSTEM_PROMPT, SYSTEM_PROMPT } from '../persona/systemPrompt.js';
@@ -225,6 +226,9 @@ export interface OrchestratorOptions {
    * kind of fake capability, because the user walks away trusting it.
    */
   timekeeper?: TimeKeeper;
+  /** Recall over earlier conversations. Absent means Victor does not reach
+      back, rather than reaching back and finding nothing. */
+  recall?: Recall;
   /**
    * Read, never written. It is here so Victor can answer "what are you allowed
    * to do" from the real record instead of letting a model guess at it.
@@ -258,6 +262,11 @@ export class VictorOrchestrator {
   readonly #memory: MemoryManager;
   readonly #notepad: NotepadManager | undefined;
   readonly #timekeeper: TimeKeeper | undefined;
+  /**
+   * The cache of what was said before. Absent means no recall, which is how
+   * every test that does not exercise it behaves.
+   */
+  readonly #recall: Recall | undefined;
   /**
    * What each conversation is currently about. Working state, held in memory
    * and never persisted - the equivalent of what a person holds in their head
@@ -293,6 +302,7 @@ export class VictorOrchestrator {
     this.#memory = options.memory;
     this.#notepad = options.notepad;
     this.#timekeeper = options.timekeeper;
+    this.#recall = options.recall;
     this.#permissions = options.permissions;
     this.#knowledge = options.knowledge;
     this.#logger = options.logger.child('orchestrator');
@@ -444,6 +454,22 @@ export class VictorOrchestrator {
       // prompt evaluation is effectively instant, gets both in full.
       const local = this.#ai.describeSelection(requirement).provider?.location === 'local';
 
+      /**
+       * What was said in earlier conversations, where it bears on this.
+       *
+       * Quotations with their date attached, never a summary: a summary is a
+       * text nobody wrote, it drifts from what was said, and a model reading
+       * one cannot tell which parts are quotation. Marked as earlier
+       * conversations so the model does not present them as part of this one.
+       *
+       * Absent means nothing relevant was found, which the model is also told
+       * nothing about - it simply gets no such turn, rather than a line
+       * saying the archive was searched and came back empty.
+       */
+      const recalled = this.#recall
+        ? await this.#recall.recall(request.text, request.conversationId).catch(() => [])
+        : [];
+
       const conversation = await this.#conversations.get(request.conversationId);
       const history = (conversation?.messages ?? [])
         .filter((message) => message.role === 'user' || message.role === 'victor')
@@ -452,6 +478,33 @@ export class VictorOrchestrator {
           role: message.role === 'victor' ? ('assistant' as const) : ('user' as const),
           content: message.text,
         }));
+
+      /**
+       * The recalled passages, as one turn before the conversation's own.
+       *
+       * A user turn rather than a system line, because every provider here
+       * handles conversation turns identically and a system message is one
+       * more thing that behaves differently between them. It says what it is
+       * so the model quotes it rather than claiming it.
+       */
+      const context =
+        recalled.length === 0
+          ? []
+          : [
+              {
+                role: 'user' as const,
+                content: [
+                  'For reference, things I said in earlier conversations. These are',
+                  'quotations, not part of what we are discussing now. Use them only if',
+                  'they are relevant, and say so when you do.',
+                  '',
+                  ...recalled.map(
+                    (hit) =>
+                      `- ${new Date(hit.at).toLocaleDateString()}, in "${hit.conversationTitle}": ${hit.text}`,
+                  ),
+                ].join('\n'),
+              },
+            ];
 
       /**
        * The demonstrations, and why a local model no longer gets them.
@@ -519,6 +572,9 @@ export class VictorOrchestrator {
           content: (local ? BRIEF_SYSTEM_PROMPT : SYSTEM_PROMPT) + knowledge,
         },
         ...demonstrations,
+        // Before the conversation's own turns, so the model reads it as
+        // background and then the live exchange.
+        ...context,
         ...history,
       ];
 

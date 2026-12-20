@@ -159,6 +159,41 @@ finding the one you mean without loading them all into context, and returning
 whole conversations would defeat it. A title match ranks above a message match;
 the snippet shows the matched words so the user can see why something matched.
 
+## Recall: what was said before
+
+`src/conversations/Recall.ts`. Before Victor answers, the question is matched
+against every message in every saved conversation, and up to three relevant
+passages are put in front of the model as **quotations with their date and
+conversation attached**.
+
+Without this the model saw the last six to twelve turns of the conversation in
+front of it and nothing else — so Victor genuinely could not remember
+something said last week, not because the messages were gone but because
+nothing looked at them.
+
+**A cache, not a search per turn.** `ConversationStore.search` reads the whole
+archive out of IndexedDB each call, which is fine for a search box and wrong
+before every reply. The text is indexed once, held in memory, and dropped
+whenever a conversation changes.
+
+**Quotations, never summaries.** A summary is a text nobody wrote, it drifts
+from what was actually said, and a model reading one cannot tell which parts
+are quotation. Everything recalled is verbatim, truncated only when very long,
+and labelled as being from an earlier conversation so the model does not
+present it as part of this one.
+
+**What it matches, and what it misses.** Significant-word coverage: a passage
+must cover at least half the question's substance. An absolute floor of two
+shared words was the first attempt and rejected "what was the problem with the
+supplier" against the line that answered it, because they share only
+`supplier`. Questions with one significant word recall nothing — "the
+supplier" would match everything that ever mentioned one. A paraphrase with no
+shared words is missed, which is the honest limit of lexical matching and the
+reason recalled text is shown as quotation rather than asserted as fact.
+
+At most one passage per conversation, because three lines from one chat crowd
+out three different chats and the one being reached for is usually elsewhere.
+
 ## Knowledge
 
 `src/knowledge/` plus `src/vault/` and `src-tauri/src/vault.rs`. Text is
