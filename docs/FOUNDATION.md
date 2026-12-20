@@ -92,34 +92,58 @@ host backs it with IndexedDB; `MemoryKeyValueStore` backs tests and advertises
 
 ### Migrations
 
-Victor has been renamed twice (Helix → Havoc → Victor). Renaming a storage key
-does not move what it points at — it points somewhere empty — so each name
-carries a chain of previous ones, newest first:
+Victor was renamed twice (Helix → Havoc → Victor). Renaming a storage key does
+not move what it points at — it points somewhere empty — so for a while each
+name carried a chain of previous ones and read whichever was actually there.
 
-| Thing | Now | Also read |
-|---|---|---|
-| Database | `victor` | `havoc`, then `helix` |
-| Backup marker | `victor.backup` | `havoc.backup`, `helix.backup` |
-| Attachment tag in a backup | `__victorBinary` | `__havocBinary`, `__helixBinary` |
-| Drive folder | `Victor` | `Havoc`, `Helix` |
-| Drive data file | `data.victor.json` | `data.havoc.json`, `data.helix.json` |
-| App data directory | `com.victor.assistant` | copied from `com.havoc.assistant`, else `com.helix.assistant` |
-| Assistant message role | `victor` | `havoc`, `helix` normalised on read |
+**Those readers have been removed.** The migration ran: the profile has been
+opened under the Victor name, the database was copied across, and the chains
+were doing nothing but keeping two dead names in the source. Only the current
+name is read now:
 
-Order matters: a profile that has been through the previous rename holds its
-data under `havoc` with an empty `helix` shell behind it, so reading
-oldest-first would import nothing over something. **No old copy is ever
-deleted** — a copy that went wrong and one that went right look identical from
-inside, and only one of them is recoverable.
+| Thing | Name |
+|---|---|
+| Database | `victor` |
+| Backup marker | `victor.backup` |
+| Attachment tag in a backup | `__victorBinary` |
+| Drive folder | `Victor` |
+| Drive data file | `data.victor.json` |
+| App data directory | `com.victor.assistant` |
+| Assistant message role | `victor` |
+
+**No old copy was ever deleted**, which is what makes this reversible: the
+`helix` and `havoc` databases, the old app-data directory and any old folder on
+a USB stick are all still where they were. Reverting the commit that stripped
+the readers brings them back into use.
+
+Three things are worth knowing about what the strip costs:
+
+- **A backup file written before the rename is now refused.** No launch
+  migrated it — it is a file on a disk — so `parseArchive` rejects its
+  `helix.backup` or `havoc.backup` marker. The refusal is clear rather than
+  partial, and the file is not damaged: the marker is one string near the top
+  of the JSON, so changing it to `victor.backup` by hand makes the file
+  readable again.
+- **A USB stick written before the rename reads as empty.** Same reason.
+  `layout` points at the `Victor` folder and a fresh copy is written beside the
+  old one, which is left untouched.
+- **A conversation that was never reopened still has old roles in storage, and
+  that is fine.** The role was rewritten lazily, on read, so old transcripts
+  on disk still say `havoc` or `helix`. Nothing normalises them now. Instead
+  the history sent to the model is built by *excluding* system notes rather
+  than by naming the roles to keep, so any role but `user` and `system` is sent
+  as the assistant. An unfamiliar role is therefore shown and sent as Victor
+  rather than dropped — which is what the previous, exclusive filter did, and
+  it silently deleted Victor's half of every un-reopened conversation.
+  `VictorOrchestrator.messages.test.ts` pins this.
 
 ### Backup and recovery
 
 `src/backup/`. `build('full' | 'records-only')` produces an archive; `restore`
 reads one. An archive names its format and version, refuses a version newer
 than the code understands rather than half-understanding it, and refuses a
-namespace Victor does not own. Attachments travel base64-encoded under a tag,
-and all three generations of that tag are recognised. The `security` namespace
-is not archivable.
+namespace Victor does not own. Attachments travel base64-encoded under the
+`__victorBinary` tag. The `security` namespace is not archivable.
 
 ## Memory
 

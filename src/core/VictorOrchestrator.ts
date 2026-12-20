@@ -470,12 +470,26 @@ export class VictorOrchestrator {
         ? await this.#recall.recall(request.text, request.conversationId).catch(() => [])
         : [];
 
+      /*
+        Everything but the system notes, and anything that is not the user is
+        treated as Victor.
+
+        Written this way round deliberately. Naming the two roles to keep
+        looked equivalent and was not: a message whose role was anything else -
+        one stored under an earlier name for Victor, or one written by a build
+        from after this one - was dropped from the model's context silently,
+        taking Victor's own half of an old conversation with it and leaving the
+        user's questions with no answers beside them. Excluding what is known
+        to be unwanted degrades instead: an unfamiliar role is shown and sent
+        as Victor, which is what every role but 'user' and 'system' has ever
+        meant here.
+      */
       const conversation = await this.#conversations.get(request.conversationId);
       const history = (conversation?.messages ?? [])
-        .filter((message) => message.role === 'user' || message.role === 'victor')
+        .filter((message) => message.role !== 'system')
         .slice(local ? -6 : -12)
         .map((message) => ({
-          role: message.role === 'victor' ? ('assistant' as const) : ('user' as const),
+          role: message.role === 'user' ? ('user' as const) : ('assistant' as const),
           content: message.text,
         }));
 
@@ -3290,7 +3304,14 @@ ${lines}${more}`,
           const conversation = await this.#conversations.get(request.conversationId);
           const previous = [...(conversation?.messages ?? [])]
             .reverse()
-            .find((message) => message.role === 'victor' && message.text.trim() !== '');
+            // Same rule as the history above: not the user and not a system
+            // note means Victor said it.
+            .find(
+              (message) =>
+                message.role !== 'user'
+                && message.role !== 'system'
+                && message.text.trim() !== '',
+            );
 
           if (!previous) {
             return {

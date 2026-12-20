@@ -20,8 +20,6 @@ import type { ToolCard } from '../tools/cards.js';
 export type MessageRole = 'user' | 'victor' | 'system';
 
 /** What the assistant's own messages were called before each rename. */
-const LEGACY_ROLES: readonly string[] = ['havoc', 'helix'];
-
 export interface ConversationMessage {
   id: string;
   role: MessageRole;
@@ -158,7 +156,7 @@ export class ConversationStore {
 
     try {
       const stored = await this.#store.get<Conversation>(NAMESPACE, id);
-      const conversation = stored === undefined ? undefined : migrateRoles(stored);
+      const conversation = stored;
       if (conversation) this.#session.set(id, conversation);
       return conversation;
     } catch (error) {
@@ -332,7 +330,7 @@ export class ConversationStore {
     if (this.persisting) {
       try {
         const stored = await this.#store.entries<Conversation>(NAMESPACE);
-        for (const [, conversation] of stored) byId.set(conversation.id, migrateRoles(conversation));
+        for (const [, conversation] of stored) byId.set(conversation.id, conversation);
       } catch (error) {
         this.#logger.error('Could not read stored conversations.', error);
       }
@@ -379,39 +377,3 @@ export class ConversationStore {
   }
 }
 
-/**
- * Messages stored before a rename said `role: 'helix'` or `role: 'havoc'`.
- *
- * Normalised here, at the one place conversations are read, because the role
- * is compared by value all over the orchestrator - which decides what the
- * model is shown, and what counts as the last thing Victor said. Renaming the
- * union and nothing else silently dropped every message of an existing
- * conversation out of the context sent to the model: Victor would have been
- * answering with no memory of anything it had ever said, which is far worse
- * than an error, because it looks like forgetfulness rather than a bug.
- *
- * A read-time normalisation rather than a stored migration. It costs a pass
- * over a conversation that was being loaded anyway, it cannot half-finish, and
- * a conversation that is never opened never needs it. The value is written
- * back the next time a message is appended.
- */
-function migrateRoles(conversation: Conversation): Conversation {
-  /**
-   * Both previous names. There have been two renames, so a conversation can
-   * carry either - and one from the last rename carries 'havoc', which is the
-   * generation a reader written for 'helix' alone would walk straight past.
-   */
-  const stale = conversation.messages.some((message) =>
-    LEGACY_ROLES.includes(message.role as string),
-  );
-  if (!stale) return conversation;
-
-  return {
-    ...conversation,
-    messages: conversation.messages.map((message) =>
-      LEGACY_ROLES.includes(message.role as string)
-        ? { ...message, role: 'victor' as const }
-        : message,
-    ),
-  };
-}

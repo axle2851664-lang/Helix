@@ -172,7 +172,7 @@ describe('archiveFileName', () => {
   it('sorts chronologically and says what it is', () => {
     const name = archiveFileName(Date.UTC(2026, 7, 31, 9, 30), 'full');
 
-    expect(name).toMatch(/^helix-backup-2026-08-31/);
+    expect(name).toMatch(/^victor-backup-2026-08-31/);
     expect(name.endsWith('.json')).toBe(true);
   });
 
@@ -232,7 +232,7 @@ describe('BackupManager', () => {
     const exported = await context.backup.export('full');
 
     expect(exported.bytes).toBe(new TextEncoder().encode(exported.text).length);
-    expect(exported.fileName).toMatch(/^helix-backup-/);
+    expect(exported.fileName).toMatch(/^victor-backup-/);
   });
 
   /**
@@ -408,13 +408,16 @@ describe('carrying only what was chosen', () => {
 });
 
 /**
- * A backup written before the rename.
+ * A backup written before the rename is no longer read.
  *
- * `parseArchive` rejects any file whose format marker does not match, so
- * renaming the constant made every archive already on disk unreadable - with
- * Victor saying "that file is not a Victor backup" about a file it had written
- * itself. The old marker is accepted on the way in for exactly that reason,
- * and this is what keeps it accepted.
+ * Unlike the database, a backup is a file sitting on disk: no launch of Victor
+ * migrated it, so stripping the old markers means such a file is refused from
+ * now on. The refusal is at least honest and the file is not damaged - the
+ * marker is one string near the top of the JSON, so changing `helix.backup` or
+ * `havoc.backup` to `victor.backup` by hand makes it readable again, and
+ * reverting the strip commit does the same for every file at once. Asserted
+ * rather than assumed, so the refusal stays a clear "not a Victor backup"
+ * rather than becoming a partial restore.
  */
 describe('a backup written before the rename', () => {
   const archive = (format: string) =>
@@ -427,59 +430,48 @@ describe('a backup written before the rename', () => {
       omitted: [],
     });
 
-  it.each([['helix.backup'], ['havoc.backup']])('%s is still read', (marker) => {
-    const parsed = parseArchive(archive(marker));
-    expect(parsed.sections[0]?.namespace).toBe('memory');
+  it.each([['helix.backup'], ['havoc.backup']])('%s is refused, not half-read', (marker) => {
+    expect(() => parseArchive(archive(marker))).toThrow(/not a Victor backup/i);
+    expect(() => parseArchive(archive(marker))).toThrow(ArchiveError);
   });
 
-  it('as is one written since', () => {
+  it('while one written since reads', () => {
     expect(parseArchive(archive('victor.backup')).sections).toHaveLength(1);
   });
 
-  /** A marker from no generation at all is still refused. */
+  /** A marker from no generation at all is refused too. */
   it('while an invented marker is refused', () => {
     expect(() => parseArchive(archive('victor.backup.v2'))).toThrow(/not a Victor backup/i);
   });
 
-  /** Accepting the old marker must not mean accepting anything. */
-  it('while a file that is not a backup at all is still refused', () => {
+  it('as is a file that is not a backup at all', () => {
     expect(() => parseArchive(archive('something.else'))).toThrow(/not a Victor backup/i);
     expect(() => parseArchive(archive('something.else'))).toThrow(ArchiveError);
   });
 });
 
 /**
- * An attachment inside a backup written before the rename.
+ * An attachment tagged before the rename is no longer an attachment.
  *
  * `isEncodedBlob` is what a restore uses to tell an attachment from an
- * ordinary object. Renaming the tag alone let an old backup restore and report
- * success with every image and file turned into a meaningless object - the
- * worst shape this failure has, because nothing says anything went wrong.
+ * ordinary object, and it now recognises only the Victor tag. It cannot be
+ * reached by a restore any more - the archive carrying such a tag is refused
+ * by its format marker first - but the narrowing is asserted here so it stays
+ * deliberate.
  */
 describe('an attachment tagged before a rename', () => {
-  /**
-   * Every generation, because there have been two renames and an export
-   * carries whichever tag was current when it was made. An unrecognised tag
-   * does not fail loudly - the restore reports success and turns every image
-   * and file into a meaningless object.
-   */
-  it.each([['__helixBinary'], ['__havocBinary']])('%s is still recognised and decoded', (tag) => {
-    const legacy = { [tag]: true, type: 'image/png', base64: 'TWFu' };
-    expect(isEncodedBlob(legacy)).toBe(true);
-    const blob = decodeBinary(legacy as never);
-    expect(blob.type).toBe('image/png');
-    expect(blob.size).toBe(3);
+  it.each([['__helixBinary'], ['__havocBinary']])('%s is not recognised', (tag) => {
+    expect(isEncodedBlob({ [tag]: true, type: 'image/png', base64: 'TWFu' })).toBe(false);
   });
 
-  it('as is one tagged since', async () => {
+  it('while one tagged since is', async () => {
     const encoded = await encodeBinary(new Blob(['Man'], { type: 'image/png' }));
     expect(encoded.__victorBinary).toBe(true);
     expect(isEncodedBlob(encoded)).toBe(true);
     expect(decodeBinary(encoded).size).toBe(3);
   });
 
-  /** Recognising both tags must not mean recognising anything. */
-  it('while an ordinary object is still not an attachment', () => {
+  it('as an ordinary object is not', () => {
     expect(isEncodedBlob({ type: 'image/png', base64: 'TWFu' })).toBe(false);
     expect(isEncodedBlob({ __havocBinary: true })).toBe(false);
     expect(isEncodedBlob(null)).toBe(false);

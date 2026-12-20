@@ -25,19 +25,6 @@
 export const ARCHIVE_FORMAT = 'victor.backup';
 
 /**
- * The markers written before each rename, all still accepted on the way in.
- *
- * This is the one the user's existing backups carry. `readArchive` rejects any
- * file whose format does not match, so renaming the constant and nothing else
- * made every backup already on disk unreadable - "that file is not a Victor
- * backup", about a file Victor itself wrote. The rename found this by
- * accident, which is the argument for the list of names that were left alone.
- *
- * Read, never written: a new archive is branded Victor. This exists so an old
- * one still restores.
- */
-export const LEGACY_ARCHIVE_FORMATS = ['havoc.backup', 'helix.backup'] as const;
-/**
  * Bumped to 2 when the Notepad was added.
  *
  * Not cosmetic. An archive carrying a `notepad` section handed to a Victor
@@ -147,38 +134,13 @@ export interface EncodedBlob {
   base64: string;
 }
 
-/**
- * The tags written before each rename. Read, never written.
- *
- * Both, because there have been two renames and an export carries whichever
- * tag was current when it was made. `isEncodedBlob` is what a restore uses to
- * tell an attachment from an ordinary object, so a tag that is not recognised
- * does not fail - it restores, reports success, and turns every image and
- * file into a meaningless object.
- */
-interface LegacyEncodedBlob {
-  __havocBinary?: true;
-  __helixBinary?: true;
-  type: string;
-  base64: string;
-}
 
-/**
- * Either tag, for the places that only need the payload.
- *
- * Decoding reads `base64` and `type`, which both shapes carry - so the reader
- * is widened rather than the old tag being cast into the new one. A cast would
- * have claimed the field was there.
- */
-export type AnyEncodedBlob = EncodedBlob | LegacyEncodedBlob;
-
-export function isEncodedBlob(value: unknown): value is AnyEncodedBlob {
+export function isEncodedBlob(value: unknown): value is EncodedBlob {
   if (typeof value !== 'object' || value === null) return false;
-  const tagged =
-    (value as EncodedBlob).__victorBinary === true ||
-    (value as LegacyEncodedBlob).__havocBinary === true ||
-    (value as LegacyEncodedBlob).__helixBinary === true;
-  return tagged && typeof (value as EncodedBlob).base64 === 'string';
+  return (
+    (value as EncodedBlob).__victorBinary === true &&
+    typeof (value as EncodedBlob).base64 === 'string'
+  );
 }
 
 export async function encodeBinary(value: Blob | ArrayBuffer): Promise<EncodedBlob> {
@@ -190,7 +152,7 @@ export async function encodeBinary(value: Blob | ArrayBuffer): Promise<EncodedBl
   };
 }
 
-export function decodeBinary(value: AnyEncodedBlob): Blob {
+export function decodeBinary(value: EncodedBlob): Blob {
   return new Blob([decodeBase64(value.base64) as BlobPart], { type: value.type });
 }
 
@@ -237,8 +199,7 @@ export function parseArchive(text: string): Archive {
 
   const candidate = raw as Partial<Archive>;
 
-  const known: readonly string[] = [ARCHIVE_FORMAT, ...LEGACY_ARCHIVE_FORMATS];
-  if (typeof candidate.format !== 'string' || !known.includes(candidate.format)) {
+  if (candidate.format !== ARCHIVE_FORMAT) {
     throw new ArchiveError('That file is not a Victor backup - it has no Victor backup marker.');
   }
 
@@ -351,5 +312,5 @@ export function planRestore(
 /** A filename that sorts chronologically and says what it is. */
 export function archiveFileName(createdAt: number, scope: ArchiveScope): string {
   const stamp = new Date(createdAt).toISOString().replace(/[:.]/g, '-').slice(0, 19);
-  return `helix-backup-${stamp}${scope === 'records-only' ? '-records' : ''}.json`;
+  return `victor-backup-${stamp}${scope === 'records-only' ? '-records' : ''}.json`;
 }

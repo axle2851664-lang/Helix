@@ -186,15 +186,16 @@ describe('store durability flags', () => {
 });
 
 /**
- * The rename of the database itself, and the copy that makes it true.
+ * The pre-rename databases are no longer read.
  *
- * Renaming the constant alone would have opened a different, empty database
- * with everything still on disk and none of it reachable - no error, no
- * warning, just an assistant that had forgotten everything. These tests are
- * the difference between that and a migration.
+ * The copy ran once, on the first launch under the Victor name, and the
+ * readers for `helix` and `havoc` have been removed now that it has. What is
+ * asserted here is the cost of that: a profile that somehow never ran the
+ * migration starts empty instead of being carried across. The old databases
+ * are still on disk and still untouched - reverting the strip commit brings
+ * the readers, and the data, back.
  */
-describe.each([['helix'], ['havoc']])('migrating from the %s database', (legacy) => {
-  const OLD = legacy;
+describe('a database written before the rename', () => {
   const NEW = 'victor';
 
   const wipe = (name: string) =>
@@ -206,9 +207,9 @@ describe.each([['helix'], ['havoc']])('migrating from the %s database', (legacy)
     });
 
   /** Write records the way the old build wrote them: compound [ns, key]. */
-  const seedLegacy = (entries: Array<[string, string, unknown]>) =>
+  const seedLegacy = (name: string, entries: Array<[string, string, unknown]>) =>
     new Promise<void>((resolve, reject) => {
-      const request = indexedDB.open(OLD, 1);
+      const request = indexedDB.open(name, 1);
       request.onupgradeneeded = () => request.result.createObjectStore('records');
       request.onsuccess = () => {
         const db = request.result;
@@ -231,77 +232,44 @@ describe.each([['helix'], ['havoc']])('migrating from the %s database', (legacy)
     await wipe(NEW);
   });
 
-  it('brings every namespace across on first open', async () => {
-    await seedLegacy([
-      ['settings', 'theme', 'dark'],
-      ['notes', 'n1', { title: 'Supplier', body: 'late again' }],
-      ['memory', 'm1', { text: 'the project is called AXUM' }],
-    ]);
+  it.each([['helix'], ['havoc']])('is not imported from %s', async (legacy) => {
+    await seedLegacy(legacy, [['settings', 'theme', 'dark']]);
 
     const store = new IndexedDbStore();
-    expect(await store.get('settings', 'theme')).toBe('dark');
-    expect(await store.get<{ title: string }>('notes', 'n1')).toMatchObject({
-      title: 'Supplier',
-    });
-    expect(await store.get<{ text: string }>('memory', 'm1')).toMatchObject({
-      text: 'the project is called AXUM',
-    });
-    await store.close();
-  });
-
-  /** Range queries depend on the compound key surviving the copy intact. */
-  it('keeps the keys usable, not just the values', async () => {
-    await seedLegacy([
-      ['notes', 'a', { title: 'one' }],
-      ['notes', 'b', { title: 'two' }],
-      ['settings', 'theme', 'dark'],
-    ]);
-
-    const store = new IndexedDbStore();
-    expect((await store.keys('notes')).sort()).toEqual(['a', 'b']);
-    expect(await store.entries('notes')).toHaveLength(2);
-    // And a namespace query does not bleed into its neighbour.
-    expect(await store.keys('settings')).toEqual(['theme']);
+    expect(await store.get('settings', 'theme')).toBeUndefined();
+    expect(await store.keys('settings')).toEqual([]);
     await store.close();
   });
 
   /**
-   * The old database is never deleted. A copy that went wrong and a copy that
-   * went right look identical from here, and only one of them is recoverable.
+   * And nothing was deleted on the way past. This is what makes the strip
+   * reversible: the records are still there for a revert to pick up.
    */
-  it('leaves the old database where it was', async () => {
-    await seedLegacy([['settings', 'theme', 'dark']]);
+  it.each([['helix'], ['havoc']])('leaves the %s database untouched', async (legacy) => {
+    await seedLegacy(legacy, [['settings', 'theme', 'dark']]);
+
     const store = new IndexedDbStore();
     await store.get('settings', 'theme');
     await store.close();
 
-    const still = await new Promise<boolean>((resolve) => {
-      const request = indexedDB.open(OLD);
+    const value = await new Promise<unknown>((resolve) => {
+      const request = indexedDB.open(legacy);
       request.onsuccess = () => {
-        const has = request.result.objectStoreNames.contains('records');
-        request.result.close();
-        resolve(has);
+        const db = request.result;
+        const read = db.transaction('records', 'readonly');
+        const got = read.objectStore('records').get(['settings', 'theme']);
+        got.onsuccess = () => {
+          db.close();
+          resolve(got.result);
+        };
+        got.onerror = () => {
+          db.close();
+          resolve(undefined);
+        };
       };
-      request.onerror = () => resolve(false);
+      request.onerror = () => resolve(undefined);
     });
-    expect(still).toBe(true);
-  });
-
-  /**
-   * A second launch must not copy again. By then the user may have changed
-   * something, and re-importing would quietly replace it with the older value.
-   */
-  it('does not copy a second time over newer records', async () => {
-    await seedLegacy([['settings', 'theme', 'dark']]);
-
-    const first = new IndexedDbStore();
-    await first.get('settings', 'theme');
-    await first.set('settings', 'theme', 'light');
-    await first.close();
-
-    const second = new IndexedDbStore();
-    expect(await second.get('settings', 'theme')).toBe('light');
-    await second.close();
+    expect(value).toBe('dark');
   });
 
   it('starts empty and invents nothing when there is no old database', async () => {

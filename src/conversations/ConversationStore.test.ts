@@ -219,16 +219,17 @@ describe('ConversationStore', () => {
 /**
  * A conversation stored before the rename.
  *
- * The role is compared by value in the orchestrator, which decides what the
- * model is shown and what counts as the last thing Victor said. Renaming the
- * union without this dropped every message of an existing conversation out of
- * the model's context - Victor answering with no memory of anything it had
- * said, which reads as forgetfulness rather than as a bug.
+ * The role was 'helix', then 'havoc', and is now 'victor'. The reader that
+ * rewrote the old ones on the way past has been removed, so a conversation
+ * that was never reopened still carries its old role in storage - which makes
+ * what happens to an unfamiliar role the thing worth pinning down. It is not
+ * dropped: the orchestrator keeps everything that is not a system note and
+ * treats it as Victor, so an old transcript still reaches the model with both
+ * halves intact. What follows asserts the storage half - the message comes
+ * back unchanged, rather than being discarded as unreadable.
  */
 describe('a conversation stored before the rename', () => {
-  it.each([['helix'], ['havoc']])(
-    'reads a %s-era message back as Victor, not as an unknown role',
-    async (role) => {
+  it.each([['helix'], ['havoc']])('reads a %s-era message back intact', async (role) => {
     const kv = new MemoryKeyValueStore();
     const logger = new Logger('test', { level: 'ERROR', sinks: [] });
     const settings = new SettingsManager({ store: kv, logger });
@@ -256,10 +257,11 @@ describe('a conversation stored before the rename', () => {
     const second = new ConversationStore({ store: kv, settings, logger });
     const loaded = await second.get(created.id);
 
-    expect(loaded?.messages.map((message) => message.role)).toEqual(['user', 'victor']);
+    expect(loaded?.messages).toHaveLength(2);
     expect(loaded?.messages[1]?.text).toBe('standing by');
-  },
-  );
+    // Not rewritten, and not thrown away either.
+    expect(loaded?.messages[1]?.role).toBe(role);
+  });
 });
 
 /**

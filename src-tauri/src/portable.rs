@@ -41,22 +41,9 @@ pub struct RemovableDrive {
 /// this module builds - so "where did it put things" has a single answer.
 pub const FOLDER: &str = "Victor";
 
-/// The folders written before each rename, newest first.
-///
-/// Read, never written. A stick the user has already copied to carries
-/// whichever name was current then, and renaming the constant alone would have
-/// made Victor report that drive as empty with every file still sitting on it.
-/// `layout` prefers whichever folder is actually there.
-///
-/// Two, because there have been two renames, and newest first so a stick that
-/// carries both is read from the newer one.
-pub const LEGACY_FOLDERS: &[&str] = &["Havoc", "Helix"];
 
-/// The data file's name, and the one it had before the rename.
-///
-/// Same rule: either is read, only the first is written.
+/// The data file's name, inside that folder.
 pub const DATA_FILE: &str = "data.victor.json";
-pub const LEGACY_DATA_FILES: &[&str] = &["data.havoc.json", "data.helix.json"];
 
 /// Where each piece goes on the disk.
 ///
@@ -65,34 +52,8 @@ pub const LEGACY_DATA_FILES: &[&str] = &["data.havoc.json", "data.helix.json"];
 /// is what keeps a mount point with a space or a trailing slash from
 /// producing something that is not a path at all.
 pub fn layout(mount: &Path) -> (PathBuf, PathBuf, PathBuf) {
-    // Whichever folder is on the disk wins, so a stick written before the
-    // rename is still found. A disk with neither gets the new name, because
-    // nothing is there to disagree with.
-    let renamed = mount.join(FOLDER);
-    let root = if renamed.exists() {
-        renamed
-    } else {
-        LEGACY_FOLDERS
-            .iter()
-            .map(|name| mount.join(name))
-            .find(|path| path.exists())
-            .unwrap_or(renamed)
-    };
-
-    // And the same for the file inside it: an old folder holds an old file
-    // name, and writing a second file beside it would leave two copies with
-    // only one of them current.
-    let renamed_data = root.join(DATA_FILE);
-    let data = if renamed_data.exists() {
-        renamed_data
-    } else {
-        LEGACY_DATA_FILES
-            .iter()
-            .map(|name| root.join(name))
-            .find(|path| path.is_file())
-            .unwrap_or(renamed_data)
-    };
-
+    let root = mount.join(FOLDER);
+    let data = root.join(DATA_FILE);
     let manifest = root.join("what-is-here.txt");
     (root, data, manifest)
 }
@@ -277,37 +238,26 @@ mod tests {
         }
     }
 
-    /// A stick written before the rename.
+    /// A stick written before the rename is no longer looked for.
     ///
-    /// The folder and the file both carry the old name on a drive the user has
-    /// already copied to. Renaming the constants alone would have made Victor
-    /// report that drive as empty with every file still on it, so `layout`
-    /// prefers whatever is actually there.
+    /// The readers for `Havoc` and `Helix` folders are gone, so a drive that
+    /// still carries one is treated as a drive with nothing on it: `layout`
+    /// points at the Victor folder and the copy starts fresh beside the old
+    /// one. Nothing is deleted - the old folder stays exactly where it is -
+    /// but Victor will not read it. Asserted rather than assumed, because
+    /// "reports an old stick as empty" is the cost of the strip and should
+    /// fail loudly here if it ever becomes something worse.
     #[test]
-    fn an_old_stick_is_still_found() {
+    fn an_old_stick_is_ignored_rather_than_read() {
         let base = std::env::temp_dir().join(format!("victor-old-{}", std::process::id()));
-        let old = base.join(LEGACY_FOLDERS[1]);
+        let old = base.join("Helix");
         std::fs::create_dir_all(&old).unwrap();
-        std::fs::write(old.join(LEGACY_DATA_FILES[1]), b"{}").unwrap();
+        std::fs::write(old.join("data.helix.json"), b"{}").unwrap();
 
         let (root, data, _) = layout(&base);
-        assert_eq!(root, old, "the old folder is used when it is the one present");
-        assert_eq!(data.file_name().unwrap(), LEGACY_DATA_FILES[1]);
-
-        std::fs::remove_dir_all(&base).ok();
-    }
-
-    /// And a drive with the new folder is not dragged back to the old one,
-    /// even when both happen to exist.
-    #[test]
-    fn the_new_folder_wins_when_both_are_present() {
-        let base = std::env::temp_dir().join(format!("victor-both-{}", std::process::id()));
-        std::fs::create_dir_all(base.join(LEGACY_FOLDERS[1])).unwrap();
-        std::fs::create_dir_all(base.join(FOLDER)).unwrap();
-
-        let (root, data, _) = layout(&base);
-        assert_eq!(root, base.join(FOLDER));
+        assert_eq!(root, base.join(FOLDER), "the old folder is not adopted");
         assert_eq!(data.file_name().unwrap(), DATA_FILE);
+        assert!(old.exists(), "and the old folder is left untouched");
 
         std::fs::remove_dir_all(&base).ok();
     }

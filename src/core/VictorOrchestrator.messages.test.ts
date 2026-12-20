@@ -60,9 +60,10 @@ async function makeContext(location: 'local' | 'cloud') {
   });
   const conversation = await conversations.create();
 
-  const ask = (text: string) => orchestrator.submit({ text, conversationId: conversation.id });
+  const ask = (text: string, conversationId = conversation.id) =>
+    orchestrator.submit({ text, conversationId });
 
-  return { ask, memory, sent: () => sent };
+  return { ask, memory, sent: () => sent, kv };
 }
 
 describe('what the model is sent', () => {
@@ -185,5 +186,51 @@ describe('what Victor remembers', () => {
     await context.ask('hello');
 
     expect(context.sent()[0]?.content).not.toContain('ASKED TO REMEMBER');
+  });
+});
+
+/**
+ * A transcript stored under an earlier name for Victor.
+ *
+ * The role was 'helix', then 'havoc', and the reader that rewrote the old ones
+ * on the way past has been removed. What replaced it is this: the history is
+ * built by excluding system notes rather than by naming the two roles to keep,
+ * so a role this build has never heard of is sent as Victor instead of being
+ * dropped.
+ *
+ * Worth a test of its own because the failure it prevents is invisible. Naming
+ * the roles to keep looked identical and silently deleted Victor's half of
+ * every conversation that had not been reopened since the rename - the user's
+ * questions arriving at the model with no answers beside them, no error
+ * anywhere, and an assistant that appeared to have forgotten what it had said.
+ */
+describe('a transcript stored under an earlier name', () => {
+  it.each([['helix'], ['havoc']])('sends a %s-era reply as Victor, not nothing', async (role) => {
+    const context = await makeContext('cloud');
+
+    // Written straight into the store the way the old build wrote it, under an
+    // id this session has never opened - so the store reads it from disk
+    // rather than handing back a copy it is already holding.
+    await context.kv.set('conversations', 'old-1', {
+      id: 'old-1',
+      title: 'The supplier',
+      createdAt: 1,
+      updatedAt: 2,
+      messages: [
+        { id: 'a', role: 'user', text: 'what did we decide about the supplier', createdAt: 1 },
+        { id: 'b', role, text: 'we agreed to switch to the Tuesday delivery', createdAt: 2 },
+      ],
+    });
+
+    await context.ask('remind me again', 'old-1');
+
+    const history = context.sent().filter((message) => message.role !== 'system');
+    const reply = history.find((message) => message.content.includes('Tuesday delivery'));
+    expect(reply, 'the old reply reached the model at all').toBeDefined();
+    expect(reply?.role).toBe('assistant');
+
+    // And the user's own turn is still the user's.
+    const asked = history.find((message) => message.content.includes('about the supplier'));
+    expect(asked?.role).toBe('user');
   });
 });

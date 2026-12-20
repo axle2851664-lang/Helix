@@ -522,7 +522,7 @@ function MessageBubble({ message }: { message: ConversationMessage }) {
   const parts = message.role === 'user' ? null : messageParts(message.text);
 
   return (
-    <div className={`hx-msg hx-msg--${message.role}`}>
+    <div className={`hx-msg hx-msg--${message.role === 'user' ? 'user' : 'victor'}`}>
       <div className="hx-msg__role">{message.role === 'user' ? 'You' : 'Victor'}</div>
       <div className={`hx-msg__body${failed ? ' hx-msg__body--failed' : ''}`}>
         {parts === null
