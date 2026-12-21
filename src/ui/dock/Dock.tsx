@@ -34,6 +34,15 @@ import { DockMenu } from './DockMenu.js';
  * drift from the first. A dock that is sometimes wrong about Victor is
  * worse than one that says nothing.
  */
+/**
+ * How long after opening the menu a reported pointer-leave is ignored.
+ *
+ * Long enough to cover the window resize that opening the menu causes, and
+ * short enough that it is over before anyone could have moved the mouse
+ * away on purpose.
+ */
+const MENU_SETTLE_MS = 400;
+
 export function Dock() {
   const [reduceMotion, setReduceMotion] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -91,16 +100,29 @@ export function Dock() {
    * no blur to listen for when you go and click something else. Without
    * this, a menu left open would hold the window at its larger size over
    * your desktop indefinitely, and the empty part of it takes clicks.
+   *
+   * THE GRACE PERIOD IS NOT A NICETY. Opening the menu resizes the window
+   * underneath the cursor, and a webview whose window is resized and moved
+   * out from under the pointer reports that the pointer left. Without the
+   * grace the menu closed itself on the very resize that opened it: the
+   * window grew and shrank again in one frame, which from the outside is a
+   * right-click that does nothing at all.
+   *
+   * `blur` used to be in here too and has been taken out. A window that is
+   * never focused cannot reliably tell you it has lost focus, and what it
+   * did instead was fire during that same resize.
    */
   useEffect(() => {
     if (!menuOpen) return;
-    const onLeave = () => setMenu(false);
-    document.addEventListener('pointerleave', onLeave);
-    window.addEventListener('blur', onLeave);
-    return () => {
-      document.removeEventListener('pointerleave', onLeave);
-      window.removeEventListener('blur', onLeave);
+    const openedAt = Date.now();
+
+    const onLeave = () => {
+      if (Date.now() - openedAt < MENU_SETTLE_MS) return;
+      setMenu(false);
     };
+
+    document.documentElement.addEventListener('pointerleave', onLeave);
+    return () => document.documentElement.removeEventListener('pointerleave', onLeave);
   }, [menuOpen, setMenu]);
 
   return (
