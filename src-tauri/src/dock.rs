@@ -260,8 +260,12 @@ struct LoginItem(CheckMenuItem<tauri::Wry>);
 /// exists only because the tray does.
 pub fn install_tray(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open Victor", true, None::<&str>)?;
-    let show_dock = MenuItem::with_id(app, "show-dock", "Show the dock", true, None::<&str>)?;
-    let hide_dock = MenuItem::with_id(app, "hide-dock", "Hide the dock", true, None::<&str>)?;
+    // Worded the same as the dock's own right-click menu. Two menus that
+    // do the same thing under two different names is two features as far
+    // as the person reading them is concerned.
+    let show_dock = MenuItem::with_id(app, "show-dock", "Put him on the sidebar", true, None::<&str>)?;
+    let hide_dock =
+        MenuItem::with_id(app, "hide-dock", "Remove from the sidebar", true, None::<&str>)?;
 
     /*
       Starting at login, with its switch beside the thing it starts.

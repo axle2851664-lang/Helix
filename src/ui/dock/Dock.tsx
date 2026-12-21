@@ -54,8 +54,18 @@ export function Dock() {
    * window and clip it to the sphere.
    */
   const setMenu = useCallback((open: boolean) => {
-    setMenuOpen(open);
-    void dockMenu(open);
+    if (open) {
+      // Room first, menu second. Drawing it and resizing afterwards meant
+      // the menu's visibility depended on a resize still in flight, and for
+      // the moment before it landed the menu was being painted into a 132px
+      // window and clipped away to nothing.
+      void dockMenu(true).then(() => setMenuOpen(true));
+      return;
+    }
+    // On the way out, the other order: take the menu away before the window
+    // shrinks, so nothing is mid-paint in a window that no longer fits it.
+    setMenuOpen(false);
+    void dockMenu(false);
   }, []);
 
   // The window has no settings of its own - it is not the application - so
