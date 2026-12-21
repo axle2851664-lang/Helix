@@ -1,0 +1,178 @@
+# REQUESTED, NOT YET BUILT
+
+Six things asked for on 21 December 2026, in the order they were asked. None
+of them is started. Each entry says what was asked, what is actually possible
+on Windows, and what decision is needed before any of it can be written.
+
+Nothing here has been installed, connected, enabled or paid for.
+
+---
+
+## 1. Notice a video or a game, change the display settings, change them back
+
+> "I want Victor to be able to realize when I'm watching a video or when I'm
+> playing a game, and I wanted to adjust the brightness... and when I get out
+> of it, it should set the settings to back to where they were originally."
+
+**Possible, and the most self-contained thing on this list.**
+
+Detection does not need the screen. Windows already answers "is something
+playing": `SystemMediaTransportControls` / the Global System Media Transport
+Controls session reports a playing media session and its app, which covers
+YouTube in a browser, Spotify, VLC and most players. Games are detectable
+from the foreground window going exclusive fullscreen, plus the Xbox Game Bar
+registry hints, plus a simple list of known executables. Both are cheap polls
+of state Windows already keeps.
+
+Brightness is two different problems depending on the monitor. A laptop panel
+is `WmiMonitorBrightnessMethods` over WMI, which works. An external monitor
+over HDMI or DisplayPort is DDC/CI, which works on most monitors and silently
+fails on some. Victor has to say which it managed.
+
+**The part to get right is restoring.** The previous value must be read and
+stored *before* the first change, kept somewhere that survives a crash, and
+reapplied on exit, on Victor quitting, and on Victor starting up and finding
+a saved value it never restored. A brightness setter without that last case
+leaves a dark monitor behind after a crash.
+
+**Needed from you:** the actual preset. Brightness, and anything else. Until
+then the preset is a placeholder in settings with the restore machinery
+around it, which is the part worth building anyway.
+
+---
+
+## 2. WhatsApp, iMessage, and phone calls
+
+> "I also want him to have access to my messages, as like WhatsApp, normal
+> iMessages, and normal iCalls. And for it to be able to make like actual
+> calls through the Mistral 4 brain."
+
+**This one is mostly bad news, and the bad news is worth having early.**
+
+**iMessage on Windows.** There is no API. Phone Link with an iPhone can show
+iMessage conversations, but it does not expose them to another program, and
+scraping its window is the kind of thing that breaks on every update.
+Honestly: not possible from a Windows app without a Mac in the loop.
+
+**WhatsApp.** Two routes, and they are not close to each other.
+- *The official one*: the WhatsApp Business Platform. It works, it is stable,
+  and it is for a business number, not a personal one. Messages to people who
+  have not messaged first are limited to approved templates, and it costs per
+  conversation.
+- *The unofficial one*: the libraries that drive WhatsApp Web. They reach a
+  personal account and they violate WhatsApp's terms. Numbers do get banned
+  for it. I am not building this one without you saying, in your own words,
+  that you accept losing the number.
+
+**Phone calls.** Technically available: a telephony provider (Twilio or
+similar) for the line, speech-to-text in, Mistral in the middle, ElevenLabs
+out. All three are paid, per minute. Two things are not negotiable in it:
+Victor says at the start of every call that it is an AI assistant calling on
+your behalf, and you confirm each call before it dials. Several places
+require the first by law and the second is how a bug stops being a phone bill.
+
+**Needed from you:** which WhatsApp route, and whether the call feature is
+worth three paid accounts. Nothing gets signed up for before you say so.
+
+---
+
+## 3. Always running, docked at the edge of the screen
+
+> "I want him to also be permanently on my PC even when I've exited out of his
+> window. So he'll just be on the sidebar all the time."
+
+**Possible.** Tauri can keep the process alive with the window closed, put an
+icon in the tray, and run a second always-on-top, click-through-where-empty
+window docked to one edge. Start at login is a registry key the installer
+writes, and it must be a setting you can turn off.
+
+**This does not conflict with "the sidebar should only be there if I ask."**
+That was the navigation drawer inside the app. This is Victor's own sphere
+outside it. The two are different objects and the rule for each stands:
+navigation appears when asked for, the sphere is always somewhere.
+
+---
+
+## 4. Seeing the screen in real time
+
+> "And he will be able to see what's happening to my screen real time when
+> I'm on my PC."
+
+**Possible, and the one with the sharpest edges.**
+
+Capture is `PrintWindow` or `Windows.Graphics.Capture`; neither needs a new
+dependency beyond two feature flags on the `windows` crate already in
+`Cargo.toml`. That part is easy. Everything around it is not:
+
+- A visible indicator whenever a frame is being captured. Not a settings
+  toggle somewhere - something on screen, while it is happening.
+- One click and one hotkey to stop, reachable without opening Victor.
+- An exclude list, on by default, with password managers and banking.
+- A capture rate low enough to be affordable. Every frame sent to Mistral is
+  billed. Something like one frame every few seconds while the foreground
+  window changes, and nothing at all while it does not.
+- Frames are not written to disk unless you turn that on.
+
+**Needed from you:** explicit confirmation before this is enabled, separately
+from it being built. It is built behind a flag that is off.
+
+---
+
+## 5. Blanking password fields before a frame leaves the machine
+
+> "Let Victor be able to recognize when I have to enter a password... he
+> should like censor out the whole text box."
+
+**Possible, and partly. The limits matter more than the feature.**
+
+Windows UI Automation exposes `IsPassword` on edit controls, and browsers
+publish their accessibility tree, so password boxes can be located and their
+rectangles painted over **on this machine, before the frame is encoded or
+sent**. Capture also stops entirely while keyboard focus is in one.
+
+Where it does not work: an application that does not implement UI Automation
+properly, a password drawn inside a canvas or a game, a remote desktop
+session, a virtual machine window. For those the exclude list is the only
+protection, which is why the exclude list is not optional.
+
+This is a reason to be careful, not a reason to trust the feature. It will
+miss some. Nothing captured near a password field is ever written to disk.
+
+---
+
+## 6. Following you between devices
+
+> "Let him be able to jump through devices, my phone, the computer, the PC,
+> everything, seamlessly. Like when I open my phone, he immediately just jumps
+> through with a slick animation."
+
+**Partly possible, and the part that is not is the part you described.**
+
+An iPhone app cannot put itself on screen when the phone unlocks. iOS does not
+allow it, and no amount of engineering changes that. What is actually
+available, in rough order of how close each gets:
+
+- A Lock Screen or Home Screen widget showing Victor, which is visible the
+  moment the phone wakes.
+- A Live Activity / Dynamic Island presence while something is running.
+- The Action button or a Shortcut, which opens Victor in one press.
+- A notification you tap.
+
+In every one of those, the hand-off animation plays when the app opens, not
+before. It can be good; it cannot be automatic.
+
+Underneath, the real work is shared state: conversation and memory synced
+between the PC and the phone, which means a server somewhere, which is the
+hosting decision that is still open. Presence - which device is in use - is
+easy once that exists.
+
+**Needed from you:** the hosting decision, and whether an Apple developer
+account is worth it for this.
+
+---
+
+## WHAT IS BEING BUILT NEXT
+
+Victor remembering your routine and your preferences. You said to skip the
+Google sign-in for now and go to this, and it is the one item on the list
+that needs no account, no install and no decision from you.
