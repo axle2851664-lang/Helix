@@ -309,3 +309,52 @@ describe('SettingsManager', () => {
     });
   });
 });
+
+describe('the local-only inference setting, and getting out of it', () => {
+  /**
+   * It shipped on, and it is a hard filter rather than a preference: with it
+   * on, no cloud provider is a candidate at all. A Mistral key entered
+   * correctly therefore did nothing, and nothing anywhere said why.
+   */
+  it('defaults to off, so a connected cloud model can answer', () => {
+    expect(getDefaultSettings().localInferenceOnly).toBe(false);
+  });
+
+  /**
+   * A default only governs a key that was never written, and the settings
+   * record holds every key once it has been saved even once. Without this,
+   * anyone who had ever opened Settings would stay stuck on the old value
+   * and the new default would be decorative.
+   */
+  it('clears a value stored by version 1, so the new default is reached', async () => {
+    const store = new MemoryKeyValueStore();
+    await store.set('settings', 'current', {
+      version: 1,
+      values: { localInferenceOnly: true, theme: 'midnight' },
+    });
+
+    const manager = makeManager(store);
+    await manager.load();
+
+    expect(manager.get('localInferenceOnly')).toBe(false);
+    // Only that one key. A migration that reset the rest would be a
+    // different and much worse thing.
+    expect(manager.get('theme')).toBe('midnight');
+  });
+
+  /**
+   * Once. Somebody who turns it back on after the migration means it, and
+   * a migration that fired every load would overrule them forever.
+   */
+  it('respects the switch once it has been set again', async () => {
+    const store = new MemoryKeyValueStore();
+    const first = makeManager(store);
+    await first.load();
+    await first.set('localInferenceOnly', true);
+
+    const second = makeManager(store);
+    await second.load();
+
+    expect(second.get('localInferenceOnly')).toBe(true);
+  });
+});

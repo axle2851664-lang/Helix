@@ -651,7 +651,22 @@ export const SETTINGS_SCHEMA = {
     label: 'Run entirely on this machine',
     description:
       'Never send a conversation to a cloud model, even when one is configured and no local model is running. Victor says it cannot answer rather than answering from somebody else\u2019s computer.',
-    default: true,
+    /*
+      Off, because on refused the model Victor is built around.
+
+      This is a hard filter rather than a preference: with it on, a cloud
+      provider is not a candidate at all, so a Mistral key entered correctly
+      changed nothing and nothing said why. Defaulting it on meant Victor
+      shipped unable to use his own primary model until a switch nobody knew
+      about was found.
+
+      Off does not mean the cloud is used whenever it is there: with no key
+      the only candidate is still local, and "prefer local inference" - which
+      is a preference and stays on - keeps local ahead of a cloud model the
+      user has not named. What changes is that a key you connected and a
+      model you chose are no longer silently discarded.
+    */
+    default: false,
   },
   preferLocalInference: {
     kind: 'boolean',

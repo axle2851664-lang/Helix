@@ -14,7 +14,25 @@ import {
 const NAMESPACE = 'settings';
 const RECORD_KEY = 'current';
 /** Bump when a stored shape needs migrating; see #migrate. */
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
+
+/**
+ * Version 2 stops refusing the cloud model you connected and chose.
+ *
+ * `localInferenceOnly` shipped defaulting to on, and it is a hard filter:
+ * it removes every cloud provider before any ranking happens. A Mistral key
+ * entered correctly therefore did nothing at all, with no way for Victor to
+ * say why. The default is now off, but a default only governs a key that was
+ * never written - and the settings file holds every key once it has been
+ * saved even once, so for anyone who has opened Settings the new default
+ * would never be reached.
+ *
+ * So the stored value is dropped once, on the way from version 1, which
+ * hands the decision back to the default. This does discard a deliberate
+ * "on" from someone who meant it, which is the cost of not leaving everyone
+ * else stuck; the switch is still in Providers and is respected from here on.
+ */
+const LOCAL_ONLY_RELEASED_IN = 2;
 
 interface StoredSettings {
   version: number;
@@ -251,6 +269,16 @@ export class SettingsManager {
       });
       return { version: SCHEMA_VERSION, values: stored.values ?? {} };
     }
-    return { version: SCHEMA_VERSION, values: stored.values ?? {} };
+    const values = { ...(stored.values ?? {}) };
+
+    if (stored.version < LOCAL_ONLY_RELEASED_IN && 'localInferenceOnly' in values) {
+      this.#logger.info(
+        'Clearing the stored local-only inference setting, so the new default applies.',
+        { was: values.localInferenceOnly },
+      );
+      delete values.localInferenceOnly;
+    }
+
+    return { version: SCHEMA_VERSION, values };
   }
 }
