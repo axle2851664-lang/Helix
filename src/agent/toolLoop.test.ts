@@ -8,7 +8,7 @@ const action = (over: Partial<ActionDefinition> = {}): ActionDefinition =>
   ({
     id: 'mail.archive',
     label: 'Archive',
-    group: 'mail',
+    group: 'workspace',
     summary: 'Move messages out of the inbox.',
     parameters: {},
     permission: null,
@@ -16,7 +16,7 @@ const action = (over: Partial<ActionDefinition> = {}): ActionDefinition =>
     reversible: true,
     appliesTo: [],
     describe: () => 'Archive',
-    run: async () => ({ ok: true, message: 'done' }),
+    run: async () => ({ message: 'done' }),
     ...over,
   }) as ActionDefinition;
 

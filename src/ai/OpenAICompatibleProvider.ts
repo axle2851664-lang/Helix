@@ -1,10 +1,12 @@
 import type {
+  ChatMessage,
   GenerateRequest,
   GenerateResult,
   InferenceProvider,
   InferenceTransport,
   ModelInfo,
   ProviderConfiguration,
+  ToolCallRequest,
 } from './types.js';
 import { MODEL_REGISTRY } from './registry.js';
 
@@ -34,7 +36,7 @@ const MODELS_PATH = '/v1/models';
 /** The OpenAI-compatible response shape, read defensively. */
 interface ChatCompletionResponse {
   choices?: Array<{
-    message?: { content?: unknown };
+    message?: { content?: unknown; tool_calls?: unknown };
     delta?: { content?: unknown };
     finish_reason?: unknown;
   }>;
@@ -48,6 +50,48 @@ interface ModelListResponse {
 
 function asNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+/**
+ * Read `tool_calls` off a response, defensively.
+ *
+ * Anything malformed is dropped rather than throwing. A provider that returns
+ * one unreadable call among three should still run the other two, and a call
+ * with no name is not a call - it is noise that would otherwise become an
+ * exception on a path the model cannot be told about.
+ */
+export function readToolCalls(value: unknown): ToolCallRequest[] {
+  if (!Array.isArray(value)) return [];
+  const calls: ToolCallRequest[] = [];
+  for (const [index, entry] of value.entries()) {
+    if (typeof entry !== 'object' || entry === null) continue;
+    const row = entry as { id?: unknown; function?: unknown };
+    const fn = row.function as { name?: unknown; arguments?: unknown } | undefined;
+    if (typeof fn?.name !== 'string' || fn.name === '') continue;
+    calls.push({
+      // Some providers omit the id when there is only one call. The index is
+      // a stable stand-in: it is unique within the response, which is all a
+      // tool result needs to be matched back to its call.
+      id: typeof row.id === 'string' && row.id !== '' ? row.id : `call_${index}`,
+      name: fn.name,
+      arguments: typeof fn.arguments === 'string' ? fn.arguments : '{}',
+    });
+  }
+  return calls;
+}
+
+/** A message in the shape the wire expects. */
+function wireMessage(message: ChatMessage): Record<string, unknown> {
+  const base: Record<string, unknown> = { role: message.role, content: message.content };
+  if (message.toolCallId !== undefined) base.tool_call_id = message.toolCallId;
+  if (message.toolCalls && message.toolCalls.length > 0) {
+    base.tool_calls = message.toolCalls.map((call) => ({
+      id: call.id,
+      type: 'function',
+      function: { name: call.name, arguments: call.arguments },
+    }));
+  }
+  return base;
 }
 
 export interface OpenAICompatibleOptions {
@@ -154,7 +198,10 @@ export abstract class OpenAICompatibleProvider implements InferenceProvider {
         // Never defaulted here. A provider that substituted its own model
         // would make the status panel a lie.
         model: request.model,
-        messages: request.messages,
+        messages: request.messages.map(wireMessage),
+        // Omitted rather than sent empty: some providers refuse a request
+        // that declares tools and offers none.
+        ...(request.tools && request.tools.length > 0 ? { tools: request.tools } : {}),
         ...(request.temperature !== undefined ? { temperature: request.temperature } : {}),
         ...(request.maxOutputTokens !== undefined
           ? { [this.maxTokensParam]: request.maxOutputTokens }
@@ -166,13 +213,17 @@ export abstract class OpenAICompatibleProvider implements InferenceProvider {
 
     const choice = response.choices?.[0];
     const content = choice?.message?.content;
+    const toolCalls = readToolCalls(choice?.message?.tool_calls);
 
-    if (typeof content !== 'string') {
+    // A model that is calling a tool usually returns no text at all, so an
+    // absent `content` is only a failure when nothing was proposed either.
+    if (typeof content !== 'string' && toolCalls.length === 0) {
       throw new Error(`${this.name} returned a response with no text in it.`);
     }
 
     return {
-      text: content,
+      text: typeof content === 'string' ? content : '',
+      toolCalls,
       // What the provider says it ran, falling back to what was asked. These
       // are usually the same and the difference matters when they are not.
       model: typeof response.model === 'string' ? response.model : request.model,

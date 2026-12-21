@@ -78,13 +78,26 @@ in, rather than hard-coding a name from memory.
    can fetch a message. An inbox is a channel strangers write into; the
    quotation is fenced with a nonce the content cannot predict, and every
    field is scanned, not just the body.
-2. ~~The tool-use loop~~ — **done.** `src/agent/tools.ts` describes the
-   registry's actions as function schemas; `src/agent/loop.ts` runs the
-   rounds. The loop never runs an action itself: it calls `ActionRunner`,
-   which checks permission and asks the user. A declined action stops the
-   loop rather than letting the model ask again, and a call already made with
-   the same arguments is refused. Not yet connected to a provider or the
-   orchestrator.
+2. ~~The tool-use loop~~ — **done and wired.** `tools.ts` describes the
+   registry as function schemas, `loop.ts` runs the rounds, `Agent.ts` keeps
+   the transcript and talks to a model, and `connect.ts` joins all of it to
+   the router, the registry and the runner. `VictorKernel` builds one and
+   hands it to the orchestrator, which exposes it as `act()`. The loop never
+   runs an action itself: it calls `ActionRunner`, which checks permission
+   and asks. A declined action stops the loop rather than letting the model
+   ask again, and a call already made with the same arguments is refused.
+
+   `AIRouter.generate` now carries `tools` through to whichever model
+   answers, so a substituted model is offered the same actions rather than
+   quietly losing them.
+
+   **One thing is deliberately not done**, and it is the reason `act()` is a
+   separate entry point rather than the reply path. The reply path streams;
+   the router's tool-calling path does not. Routing every message through the
+   loop today would take streaming away from every answer to buy actions on
+   the few turns that need them — a regression the user would notice before
+   they noticed the actions. The remaining work is to stream the final answer
+   once the tool rounds have finished. It is a piece of work, not a switch.
 3. Mail search, read and draft as actions. Read paths return quoted content
    from step 1. Drafts are never sent without confirmation.
 4. Memory of routine and preference, on top of `MemoryManager`.

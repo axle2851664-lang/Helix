@@ -216,9 +216,19 @@ export class AIRouter {
    * provider that just failed is not more likely to succeed immediately after,
    * and retrying a billable call on a hunch spends money for nothing.
    */
+  /**
+   * `tools` is passed straight through to whichever model is chosen.
+   *
+   * It is routed like any other request, which matters: if the first choice
+   * is unavailable and a substitute answers, the substitute is offered the
+   * same actions. A fallback that silently lost the ability to act would
+   * produce a model explaining that it cannot do something it was asked to
+   * do, with no indication that the tools were the thing missing.
+   */
   async generate(
     messages: readonly ChatMessage[],
     requirement: Requirement = { capabilities: ['chat'], reason: 'An ordinary request.' },
+    tools?: readonly unknown[],
   ): Promise<RoutedResult> {
     const candidates = this.plan(requirement);
 
@@ -236,6 +246,7 @@ export class AIRouter {
         const result = await candidate.provider.generate({
           model: candidate.model.id,
           messages,
+          ...(tools && tools.length > 0 ? { tools } : {}),
           ...(this.#options.temperature !== undefined
             ? { temperature: this.#options.temperature }
             : {}),

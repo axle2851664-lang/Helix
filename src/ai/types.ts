@@ -53,8 +53,30 @@ export interface ModelInfo {
 }
 
 export interface ChatMessage {
-  role: 'system' | 'user' | 'assistant';
+  role: 'system' | 'user' | 'assistant' | 'tool';
   content: string;
+  /**
+   * What the assistant asked to run. Present only on an assistant turn that
+   * proposed actions, and sent back verbatim on the next request - a provider
+   * that is handed results for calls it has no record of making rejects them.
+   */
+  toolCalls?: readonly ToolCallRequest[];
+  /** Which call this message answers. Required on a `tool` message. */
+  toolCallId?: string;
+}
+
+/**
+ * A model's request to run one action.
+ *
+ * `arguments` is the raw JSON string the model produced, kept as a string
+ * rather than parsed here. It is routinely malformed, and parsing it at the
+ * boundary would turn a recoverable "those arguments were not valid JSON,
+ * try again" into an exception thrown somewhere the model cannot be told.
+ */
+export interface ToolCallRequest {
+  readonly id: string;
+  readonly name: string;
+  readonly arguments: string;
 }
 
 /** One piece of a streamed reply, mirroring the shell's own tagged events. */
@@ -70,6 +92,12 @@ export interface GenerateRequest {
   temperature?: number;
   maxOutputTokens?: number;
   signal?: AbortSignal;
+  /**
+   * Actions the model may call, as JSON Schema function definitions. Omitted
+   * entirely when there are none: an empty array is not the same thing, and
+   * some providers treat it as a reason to refuse the request.
+   */
+  tools?: readonly unknown[];
 }
 
 export interface TokenUsage {
@@ -79,6 +107,12 @@ export interface TokenUsage {
 
 export interface GenerateResult {
   text: string;
+  /**
+   * Actions the model wants run. Empty when it only spoke. A model that
+   * proposes calls usually returns no text at all, so `text` being empty is
+   * normal here rather than a failure.
+   */
+  toolCalls?: readonly ToolCallRequest[];
   /** The model that actually produced this. May differ from what was asked. */
   model: string;
   /** The provider that actually ran it. */

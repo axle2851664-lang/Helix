@@ -61,6 +61,8 @@ import type { WebResearch } from '../web/WebResearch.js';
 import { asEvidence } from '../web/WebResearch.js';
 import { researchCard } from '../tools/researchCard.js';
 import type { ActionRunner } from '../actions/ActionRunner.js';
+import type { Agent, AgentTurn } from '../agent/Agent.js';
+import type { ChatMessage } from '../ai/types.js';
 import type { OutboundManager } from '../outbound/OutboundManager.js';
 import { emailIntent, emailPrompt, subjectFrom } from '../outbound/emailIntent.js';
 import { mailIntent, type MailIntent, type MailTarget } from '../integrations/google/mailIntent.js';
@@ -246,6 +248,12 @@ export interface OrchestratorOptions {
    * absent means those requests are refused rather than performed unconfirmed.
    */
   runner?: ActionRunner;
+  /**
+   * Victor acting rather than only answering: the tool-use loop, already
+   * joined to the router, the registry and the runner. Absent means `act`
+   * says so plainly instead of answering without the ability to do anything.
+   */
+  agent?: Agent;
   /** The outbox, where a drafted message waits to be read and agreed to. */
   outbound?: OutboundManager;
   /** Reading the inbox. Absent means the requirement card is the honest answer. */
@@ -279,6 +287,7 @@ export class VictorOrchestrator {
   readonly #ai: AIRouter | undefined;
   readonly #research: WebResearch | undefined;
   readonly #runner: ActionRunner | undefined;
+  readonly #agent: Agent | undefined;
   readonly #bus: EventBus | undefined;
   readonly #outbound: OutboundManager | undefined;
   readonly #gmail: GmailProvider | undefined;
@@ -309,6 +318,7 @@ export class VictorOrchestrator {
     this.#ai = options.ai;
     this.#research = options.research;
     this.#runner = options.runner;
+    this.#agent = options.agent;
     this.#bus = options.bus;
     this.#outbound = options.outbound;
     this.#gmail = options.gmail;
@@ -353,6 +363,26 @@ export class VictorOrchestrator {
     this.registerTool(this.#slangTool());
     this.registerTool(this.#researchTool());
     this.registerTool(this.#navigationTool());
+  }
+
+  /**
+   * One turn of Victor acting: the model may choose actions, and they run.
+   *
+   * Separate from the reply path on purpose. That path streams and the
+   * router's tool-calling path does not, so a turn that may act finishes
+   * before it speaks. Folding the two together without first teaching the
+   * agent path to stream its final answer would take streaming away from
+   * every ordinary reply to buy actions on the few that need them.
+   *
+   * An absent agent is said plainly rather than answered around: a Victor
+   * that cannot act should not reply as though it tried.
+   */
+  async act(text: string, history: readonly ChatMessage[] = []): Promise<AgentTurn> {
+    const agent = this.#agent;
+    if (agent === undefined) {
+      throw new Error('Victor cannot run actions here: the action pipeline is not available.');
+    }
+    return agent.turn(text, history);
   }
 
   registerTool(tool: VictorTool): void {

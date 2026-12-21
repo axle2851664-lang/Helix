@@ -52,6 +52,8 @@ import {
 import type { SpeechToTextProvider } from '../voice/types.js';
 import { SpeechChain } from '../voice/SpeechChain.js';
 import { AIRouter } from '../ai/AIRouter.js';
+import { connectAgent } from '../agent/connect.js';
+import { SYSTEM_PROMPT } from '../persona/systemPrompt.js';
 import { OllamaProvider } from '../ai/OllamaProvider.js';
 import { GeminiProvider } from '../ai/GeminiProvider.js';
 import { DocsProvider } from '../integrations/google/DocsProvider.js';
@@ -645,6 +647,29 @@ export class VictorKernel {
      */
     const recall = new Recall({ conversations });
 
+    /**
+     * Victor acting rather than only answering.
+     *
+     * Built here because this is the only place that holds all four parts at
+     * once - the router, the action registry, the runner with its
+     * confirmation gate, and the persona. Anywhere else would have to be
+     * handed them, and a second place that knows how they fit is a second
+     * place for them to be fitted differently.
+     *
+     * Not yet on the conversation path. `AIRouter.generate` does not stream,
+     * and the reply path does: routing every message through this would take
+     * streaming away from every answer, which is a regression the user would
+     * notice before they noticed the actions. The remaining work is to stream
+     * the final answer once the tool rounds have finished, not to flip a
+     * switch.
+     */
+    const agent = connectAgent({
+      router: ai,
+      registry: actions,
+      runner,
+      systemPrompt: SYSTEM_PROMPT,
+    });
+
     const orchestrator = new VictorOrchestrator({
       research,
       settings,
@@ -665,6 +690,7 @@ export class VictorKernel {
       // machine. Wiring, not capability, was the whole of that fault.
       ai,
       runner,
+      agent,
       // Both were constructed above and handed only to the action registry,
       // so "what's on my calendar" and "read my inbox" answered with a
       // not-built card while the providers sat wired to nothing. Reading is
