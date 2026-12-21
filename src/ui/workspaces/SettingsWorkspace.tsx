@@ -4,6 +4,7 @@ import { AddDevicePanel } from '../relay/AddDevicePanel.js';
 import { PhoneListenerStatus } from '../relay/PhoneListenerStatus.js';
 import { RelayPanel } from '../relay/RelayPanel.js';
 import { KeysPanel } from '../settings/KeysPanel.js';
+import { StartupPanel } from '../settings/StartupPanel.js';
 import { PasscodePanel } from '../settings/PasscodePanel.js';
 import {
   SETTINGS_KEYS,
@@ -125,6 +126,7 @@ export function SettingsWorkspace() {
         back to a key that never arrived.
       */}
       <KeysPanel />
+      <StartupPanel />
       <PasscodePanel />
 
       {grouped.map(({ section, keys }) => (

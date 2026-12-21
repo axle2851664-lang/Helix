@@ -23,6 +23,7 @@
 //! this file refuses to offer the means.
 
 mod computer;
+mod autostart;
 mod dock;
 mod credits;
 mod env_file;
@@ -173,6 +174,23 @@ pub fn run() {
             if let Err(error) = dock::install_tray(app.handle()) {
                 eprintln!("Victor: the tray icon could not be created: {error}");
             }
+
+            /*
+              Started by the login entry rather than by a person.
+
+              Victor goes straight to the edge of the screen instead of
+              opening his window over whatever is being restored at login.
+              A assistant that throws a full-screen window up while you are
+              signing in is one that gets removed from the Run key inside a
+              week, so "start by himself" means be there, not be in front.
+            */
+            if autostart::started_into_dock() {
+                if let Some(window) = app.get_webview_window(dock::MAIN) {
+                    let _ = window.hide();
+                }
+                let _ = dock::dock_show(app.handle().clone());
+            }
+
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -191,6 +209,9 @@ pub fn run() {
             dock::dock_open_main,
             dock::dock_hide_main,
             dock::dock_quit,
+            autostart::autostart_status,
+            autostart::autostart_enable,
+            autostart::autostart_disable,
             volume_stats,
             total_memory,
             available_memory,

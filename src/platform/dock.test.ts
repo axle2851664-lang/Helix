@@ -3,11 +3,13 @@ import { describe, expect, it } from 'vitest';
 import type { TauriInvoke } from './TauriPlatform.js';
 
 import {
+  autostartStatus,
   dockAvailable,
   dockState,
   hideDock,
   isDockWindow,
   openMainWindow,
+  setAutostart,
   showDock,
 } from './dock.js';
 
@@ -87,5 +89,58 @@ describe('with the shell there', () => {
 
     expect(await dockState(shell.invoke)).toEqual({ showing: false, mainVisible: true });
     await expect(showDock(shell.invoke)).resolves.toBeUndefined();
+  });
+});
+
+describe('starting at login', () => {
+  /**
+   * A browser cannot register anything to start with the machine, and the
+   * panel reads `supported` to decide whether to offer a switch at all. A
+   * dead switch is worse than an absent one.
+   */
+  it('is unsupported where there is no shell', async () => {
+    expect(await autostartStatus(null)).toEqual({
+      enabled: false,
+      supported: false,
+      command: null,
+    });
+  });
+
+  it('reports no shell as null rather than as a failed change', async () => {
+    expect(await setAutostart(true, null)).toBeNull();
+  });
+
+  it('calls enable and disable by name', async () => {
+    const on = fakeShell({ enabled: true, supported: true, command: '"V.exe" --dock' });
+    await setAutostart(true, on.invoke);
+    expect(on.calls).toEqual(['autostart_enable']);
+
+    const off = fakeShell({ enabled: false, supported: true, command: '"V.exe" --dock' });
+    await setAutostart(false, off.invoke);
+    expect(off.calls).toEqual(['autostart_disable']);
+  });
+
+  /**
+   * The status that comes back is the one the shell read *after* writing,
+   * not the one that was asked for. A write the registry refused has to
+   * leave the switch off, or the interface is promising something that
+   * will not happen tomorrow morning.
+   */
+  it('returns what the registry ended up holding, not what was asked for', async () => {
+    const shell = fakeShell({ enabled: false, supported: true, command: '"V.exe" --dock' });
+    expect(await setAutostart(true, shell.invoke)).toEqual({
+      enabled: false,
+      supported: true,
+      command: '"V.exe" --dock',
+    });
+  });
+
+  it('treats a status read that failed as not registered', async () => {
+    const shell = fakeShell(null, true);
+    expect(await autostartStatus(shell.invoke)).toEqual({
+      enabled: false,
+      supported: false,
+      command: null,
+    });
   });
 });

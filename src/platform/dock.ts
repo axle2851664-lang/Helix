@@ -74,3 +74,44 @@ export async function quitVictor(invoke?: TauriInvoke | null): Promise<void> {
 export function isDockWindow(location: { hash: string } = window.location): boolean {
   return location.hash === '#dock';
 }
+
+/* ------------------------------------------------------------------ */
+/* Starting at login                                                  */
+/* ------------------------------------------------------------------ */
+
+export interface AutostartStatus {
+  enabled: boolean;
+  /** False where there is nothing to register: anywhere but Windows, and
+      in a browser. A dead switch is worse than an absent one. */
+  supported: boolean;
+  /** Exactly what is, or would be, written to the registry. Shown, because
+      a feature that edits the registry should say what it put there. */
+  command: string | null;
+}
+
+const NO_AUTOSTART: AutostartStatus = { enabled: false, supported: false, command: null };
+
+export async function autostartStatus(invoke?: TauriInvoke | null): Promise<AutostartStatus> {
+  return call<AutostartStatus>('autostart_status', invoke ?? null, NO_AUTOSTART);
+}
+
+/**
+ * Turn starting at login on or off.
+ *
+ * Returns the status the shell read back *after* the change, rather than
+ * the one that was asked for. A write the registry refused has to leave the
+ * switch off, not on, or the interface is telling the person something that
+ * will not happen tomorrow morning.
+ *
+ * `null` means the shell is not there at all, which the caller shows as the
+ * feature being unavailable rather than as a failure.
+ */
+export async function setAutostart(
+  enabled: boolean,
+  invoke?: TauriInvoke | null,
+): Promise<AutostartStatus | null> {
+  const target = invoke ?? tauriInvoke();
+  if (target === null) return null;
+
+  return (await target(enabled ? 'autostart_enable' : 'autostart_disable')) as AutostartStatus;
+}

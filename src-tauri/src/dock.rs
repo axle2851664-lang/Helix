@@ -184,10 +184,20 @@ pub fn dock_quit(app: AppHandle) {
 /* The tray                                                           */
 /* ------------------------------------------------------------------ */
 
+use crate::autostart;
 use tauri::{
-    menu::{Menu, MenuEvent, MenuItem},
+    menu::{CheckMenuItem, Menu, MenuEvent, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
+
+/// The "Start with Windows" item, kept so its tick can be corrected.
+///
+/// Held in Tauri's managed state rather than captured by the menu-event
+/// closure. `TrayIcon` has no getter for its own menu, so there is no way
+/// to find the item again from the handle alone, and capturing it in the
+/// closure would keep it alive for the process's lifetime whether or not
+/// the tray still exists.
+struct LoginItem(CheckMenuItem<tauri::Wry>);
 
 /// Why there is a tray icon at all.
 ///
@@ -200,9 +210,35 @@ pub fn install_tray(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open Victor", true, None::<&str>)?;
     let show_dock = MenuItem::with_id(app, "show-dock", "Show the dock", true, None::<&str>)?;
     let hide_dock = MenuItem::with_id(app, "hide-dock", "Hide the dock", true, None::<&str>)?;
+
+    /*
+      Starting at login, with its switch beside the thing it starts.
+
+      Checked from the registry each time the tray is built rather than
+      from anything Victor remembers, so somebody who deleted the value in
+      regedit sees an unchecked box. A remembered flag would disagree with
+      the machine and the machine would be right.
+
+      Disabled rather than hidden where it cannot work - off Windows, or
+      when the executable's own path is unavailable - because an absent
+      switch looks like a missing feature and a greyed one does not.
+    */
+    let login = autostart::autostart_status();
+    let start_with_windows = CheckMenuItem::with_id(
+        app,
+        "autostart",
+        "Start with Windows",
+        login.supported,
+        login.enabled,
+        None::<&str>,
+    )?;
+
     let quit = MenuItem::with_id(app, "quit", "Quit Victor", true, None::<&str>)?;
 
-    let menu = Menu::with_items(app, &[&open, &show_dock, &hide_dock, &quit])?;
+    let menu = Menu::with_items(
+        app,
+        &[&open, &show_dock, &hide_dock, &start_with_windows, &quit],
+    )?;
 
     let mut tray = TrayIconBuilder::with_id("victor")
         .menu(&menu)
@@ -229,6 +265,7 @@ pub fn install_tray(app: &AppHandle) -> tauri::Result<()> {
     }
 
     tray.build(app)?;
+    app.manage(LoginItem(start_with_windows));
     Ok(())
 }
 
@@ -242,6 +279,39 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
         }
         "hide-dock" => {
             let _ = dock_hide(app.clone());
+        }
+        "autostart" => {
+            /*
+              Toggled from what the registry says now, not from the menu
+              item's own checked state. The two can disagree - regedit, or
+              another copy of Victor - and the registry is the one that
+              decides whether Victor actually starts.
+
+              The item is then set to whatever the registry ended up
+              holding, including after a failure, so a write that was
+              refused leaves an unchecked box rather than a checked one
+              that lies.
+            */
+            let enabled = autostart::autostart_status().enabled;
+            let outcome = if enabled {
+                autostart::autostart_disable()
+            } else {
+                autostart::autostart_enable()
+            };
+
+            match outcome {
+                Ok(status) => {
+                    if let Some(item) = app.try_state::<LoginItem>() {
+                        let _ = item.0.set_checked(status.enabled);
+                    }
+                }
+                Err(error) => {
+                    eprintln!("Victor: starting at login could not be changed: {error}");
+                    if let Some(item) = app.try_state::<LoginItem>() {
+                        let _ = item.0.set_checked(autostart::autostart_status().enabled);
+                    }
+                }
+            }
         }
         "quit" => app.exit(0),
         _ => {}

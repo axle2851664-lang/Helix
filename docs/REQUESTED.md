@@ -86,13 +86,16 @@ undecorated always-on-top window appears at the right edge of the screen with
 the sphere in it. Clicking it brings Victor back. A tray icon gives Open,
 Show the dock, Hide the dock and Quit.
 
-**Two things are deliberately not there.**
+**Starting at login is now in**, since you asked for it. One value under
+`HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run` - the
+per-user key, never the all-users one, so nothing needs administrator
+rights and nothing touches another account. It registers Victor's own
+executable path, quoted, with `--dock`, so a login start puts him at the
+edge of the screen rather than throwing his window up over whatever is
+being restored. There is a switch in Settings and a ticked item in the
+tray, and turning it off deletes the value.
 
-It does not start at login. That writes a registry key - a change to the
-machine outside Victor's own folder - and you have not asked for it. The
-command for it is not in the code at all rather than there and switched off,
-because a switched-off command is one `if` away from running. Say the word
-and it is a small change.
+**One thing is still deliberately not there.**
 
 It is not click-through over its empty corners. Making a transparent window
 pass clicks through only where nothing is drawn needs per-pixel hit testing
@@ -106,8 +109,12 @@ outside it. The two are different objects and the rule for each stands.
 
 **Not verified running.** The Rust compiles for Windows and the dock window
 renders correctly in a browser, but this container cannot run a Windows
-build. The close-to-hide, the tray and the window placement are checked by
-the compiler and by reading, not by use.
+build. The close-to-hide, the tray, the window placement and every line of
+the registry code are checked by the compiler and by reading, not by use.
+The Settings panel renders and is styled, but only its "this build cannot
+register one" branch was seen: forcing the other branch needs a convincing
+fake of the whole shell, and the effort was going into scaffolding rather
+than into the part that could actually be wrong.
 
 ---
 
