@@ -76,20 +76,38 @@ worth three paid accounts. Nothing gets signed up for before you say so.
 
 ---
 
-## 3. Always running, docked at the edge of the screen
+## 3. Always running, docked at the edge of the screen — BUILT
 
 > "I want him to also be permanently on my PC even when I've exited out of his
 > window. So he'll just be on the sidebar all the time."
 
-**Possible.** Tauri can keep the process alive with the window closed, put an
-icon in the tray, and run a second always-on-top, click-through-where-empty
-window docked to one edge. Start at login is a registry key the installer
-writes, and it must be a setting you can turn off.
+**Built.** Closing the main window hides it instead of quitting, and a small
+undecorated always-on-top window appears at the right edge of the screen with
+the sphere in it. Clicking it brings Victor back. A tray icon gives Open,
+Show the dock, Hide the dock and Quit.
+
+**Two things are deliberately not there.**
+
+It does not start at login. That writes a registry key - a change to the
+machine outside Victor's own folder - and you have not asked for it. The
+command for it is not in the code at all rather than there and switched off,
+because a switched-off command is one `if` away from running. Say the word
+and it is a small change.
+
+It is not click-through over its empty corners. Making a transparent window
+pass clicks through only where nothing is drawn needs per-pixel hit testing
+that Tauri does not expose, so the window is small and tight to the edge
+instead of large and mostly empty. A 132-pixel square at the right edge
+swallows clicks; nothing outside it does.
 
 **This does not conflict with "the sidebar should only be there if I ask."**
 That was the navigation drawer inside the app. This is Victor's own sphere
-outside it. The two are different objects and the rule for each stands:
-navigation appears when asked for, the sphere is always somewhere.
+outside it. The two are different objects and the rule for each stands.
+
+**Not verified running.** The Rust compiles for Windows and the dock window
+renders correctly in a browser, but this container cannot run a Windows
+build. The close-to-hide, the tray and the window placement are checked by
+the compiler and by reading, not by use.
 
 ---
 
@@ -171,8 +189,9 @@ account is worth it for this.
 
 ---
 
-## WHAT IS BEING BUILT NEXT
+## DONE SINCE THIS WAS WRITTEN
 
-Victor remembering your routine and your preferences. You said to skip the
-Google sign-in for now and go to this, and it is the one item on the list
-that needs no account, no install and no decision from you.
+Victor remembering your routine and your preferences, and the always-on dock
+above. Four left: the video and game brightness preset, live screen
+awareness with the password blanking, messages and calls, and following you
+between devices.

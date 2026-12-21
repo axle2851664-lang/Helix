@@ -178,6 +178,19 @@ describe('the core sphere', () => {
         }
         if (!entry.name.endsWith('.tsx') || entry.name.endsWith('.test.tsx')) continue;
         if (entry.name === 'App.tsx') continue;
+        /*
+          The dock window's root, which is a second *window* and not a
+          workspace.
+
+          The rule here is that no screen inside the application may draw
+          its own sphere, because then one screen has one and the rest do
+          not. `ui/dock/Dock.tsx` is the entire contents of the always-on
+          edge window the shell opens at `index.html#dock`; it has no
+          workspaces under it to be inconsistent with. The exemption is
+          this one path and not the folder, so a second component added
+          beside it still has to answer to the rule.
+        */
+        if (path.endsWith(join('dock', 'Dock.tsx'))) continue;
         const text = readFileSync(path, 'utf8');
         if (/from\s+'[^']*hero\/Core\.js'/.test(text)) offenders.push(entry.name);
       }

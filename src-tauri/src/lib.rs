@@ -23,6 +23,7 @@
 //! this file refuses to offer the means.
 
 mod computer;
+mod dock;
 mod credits;
 mod env_file;
 mod keys;
@@ -36,6 +37,7 @@ mod portable;
 mod vault;
 
 use serde::Serialize;
+use tauri::Manager;
 use sysinfo::Disks;
 
 /// Volume figures for the disk Victor lives on.
@@ -148,7 +150,47 @@ pub fn run() {
     env_file::load();
 
     tauri::Builder::default()
+        /*
+          Victor stays running when his window is closed.
+
+          The close button hides the main window instead of destroying it.
+          Without this the webview is torn down, and bringing Victor back
+          would mean a fresh application start - every conversation reloaded
+          from disk, the models re-probed - which is not "he was still
+          there", it is a relaunch with extra steps.
+
+          Only the main window. A dock closed by the system is a dock that
+          should go.
+        */
+        /*
+          The tray goes up at startup, before any window is hidden.
+
+          A failure here is logged and not fatal: a missing tray icon is a
+          worse Victor, but refusing to start at all over it would be worse
+          still. The dock stays reachable from the main window either way.
+        */
+        .setup(|app| {
+            if let Err(error) = dock::install_tray(app.handle()) {
+                eprintln!("Victor: the tray icon could not be created: {error}");
+            }
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == dock::MAIN {
+                    api.prevent_close();
+                    let _ = window.hide();
+                    let _ = dock::dock_show(window.app_handle().clone());
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
+            dock::dock_show,
+            dock::dock_hide,
+            dock::dock_state,
+            dock::dock_open_main,
+            dock::dock_hide_main,
+            dock::dock_quit,
             volume_stats,
             total_memory,
             available_memory,
@@ -188,6 +230,23 @@ pub fn run() {
             voice::elevenlabs_speak,
             tailscale::tailscale_address
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Victor");
+        .build(tauri::generate_context!())
+        .expect("error while running Victor")
+        /*
+          The last word on exiting.
+
+          With the close button hiding the window, the window count reaching
+          zero is the normal state rather than the end, and Tauri's default
+          is to exit on it. Prevented here, so the only ways out are
+          `dock_quit` and the operating system. `ExitRequested` carries no
+          `api` to prevent when the exit came from `app.exit`, which is
+          exactly the distinction that makes this safe: Quit still quits.
+        */
+        .run(|_app, event| {
+            if let tauri::RunEvent::ExitRequested { api, code, .. } = event {
+                if code.is_none() {
+                    api.prevent_exit();
+                }
+            }
+        });
 }

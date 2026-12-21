@@ -758,3 +758,45 @@ afternoon is an afternoon, and without that rule it is the strongest signal
 in the data. The other one worth knowing: times of day are angles. 23:40 and
 00:20 are forty minutes apart, and subtracting them as numbers hides every
 habit that straddles midnight.
+
+## STAYING RUNNING IS TWO PROBLEMS, NOT ONE
+
+**The process has to survive the window.** Tauri exits when the last window
+closes. The main window's close is intercepted and hides it, and
+`ExitRequested` is prevented - but only when it carries no exit code, which
+is exactly what separates "the last window closed" from "the person chose
+Quit". Without that distinction Quit would not quit.
+
+**There has to be something to click.** A second window, undecorated,
+always-on-top, off the taskbar, docked to the right edge, showing the sphere
+and nothing else. It is `index.html#dock` in the same bundle: a second HTML
+entry point would be a second build target for one component.
+
+Three rules the dock follows, each for a reason that bites:
+
+- **It never takes focus.** `focused(false)` at creation and `set_focus` is
+  never called on it. A window that steals focus while you are typing
+  somewhere else is the fastest way to get an always-on-top widget removed.
+- **It is placed from the monitor's own origin**, not from zero. A second
+  monitor to the left of the primary has negative coordinates, and anything
+  assuming an origin at zero puts the dock on the wrong screen.
+- **It is small and tight to the edge.** A transparent window still swallows
+  clicks everywhere its content reaches, and click-through-where-empty needs
+  per-pixel hit testing Tauri does not expose. So the dead area is kept the
+  size of the visible thing rather than made large and mostly empty.
+
+**The tray is not decoration.** With the close button hiding the window, a
+person who also hides the dock would have Victor running with nothing to
+click and no way to stop him but Task Manager. The tray is the guaranteed
+way back and the one unambiguous way out, and the dock's hide control only
+exists because the tray does.
+
+**Auto-start at login is deliberately absent, not disabled.** It writes a
+registry key, which is a change outside Victor's own folder, and nobody has
+asked for it. The command is not in the file at all: a disabled command is
+one `if` away from running.
+
+**What is not verified.** This container compiles the shell for Windows and
+cannot run it. The dock window's contents are checked in a browser at
+`#dock`; the close-to-hide, the tray and the monitor placement are checked
+by the compiler and by reading.

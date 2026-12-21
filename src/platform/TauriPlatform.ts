@@ -36,7 +36,7 @@ import type {
  */
 
 /** The narrow slice of the Tauri global this file relies on. */
-interface TauriInvoke {
+export interface TauriInvoke {
   <T>(command: string, args?: Record<string, unknown>): Promise<T>;
 }
 

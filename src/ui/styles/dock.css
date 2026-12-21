@@ -1,0 +1,58 @@
+/*
+  The dock window.
+
+  Loaded only in the dock window, which is why it is allowed to set a
+  transparent background on `body` - doing that in the main window would
+  leave the application sitting on whatever the webview defaults to.
+
+  The shell gives this window `transparent: true`, and a transparent window
+  on Windows still swallows clicks everywhere its content extends. So the
+  content is tight: the sphere and a small halo, nothing else, so the dead
+  area at the screen edge is as small as the thing you can see.
+*/
+
+html.hx-dockwin,
+html.hx-dockwin body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  /* The window is not a document. Nothing here is selectable, and a drag
+     that starts a text selection over a click target is a click that does
+     not happen. */
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.hx-edge {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  /* No background and no border. The sphere draws its own glow, and a panel
+     behind it would be a grey square floating over the desktop. */
+  background: transparent;
+  cursor: pointer;
+}
+
+/*
+  A hint that it is a button, without decorating it.
+
+  Brightness rather than scale: the window is fixed size and clipped to it,
+  so anything that grows is a sphere with its edge cut off.
+*/
+.hx-edge canvas {
+  transition: filter 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hx-edge:hover canvas {
+  filter: brightness(1.18);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hx-edge canvas {
+    transition: none;
+  }
+}

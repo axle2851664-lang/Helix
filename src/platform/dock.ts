@@ -1,0 +1,76 @@
+import { tauriInvoke, type TauriInvoke } from './TauriPlatform.js';
+
+/**
+ * The always-on dock, from the web side.
+ *
+ * Victor keeps running when his window is closed, and a small undecorated
+ * window stays at the edge of the screen as the way back in. All of that is
+ * the shell's work; this is the narrow set of calls the interface makes.
+ *
+ * EVERY ONE OF THESE IS A NO-OP IN A BROWSER, and that is reported rather
+ * than hidden. A page cannot create an always-on-top window outside itself,
+ * cannot stay running once it is closed, and cannot put an icon in the
+ * system tray. `dockAvailable()` says so, and the interface says so too -
+ * a toggle that silently does nothing is worse than an absent one.
+ */
+
+export interface DockState {
+  showing: boolean;
+  mainVisible: boolean;
+}
+
+export function dockAvailable(invoke: TauriInvoke | null = tauriInvoke()): boolean {
+  return invoke !== null;
+}
+
+async function call<T>(
+  command: string,
+  invoke: TauriInvoke | null,
+  fallback: T,
+): Promise<T> {
+  const target = invoke ?? tauriInvoke();
+  if (target === null) return fallback;
+
+  try {
+    return (await target(command)) as T;
+  } catch {
+    // A shell command that failed is a dock that is not there. Reporting it
+    // as "not showing" is true, and is what the interface can act on.
+    return fallback;
+  }
+}
+
+export async function dockState(invoke?: TauriInvoke | null): Promise<DockState> {
+  return call<DockState>('dock_state', invoke ?? null, { showing: false, mainVisible: true });
+}
+
+export async function showDock(invoke?: TauriInvoke | null): Promise<void> {
+  await call<null>('dock_show', invoke ?? null, null);
+}
+
+export async function hideDock(invoke?: TauriInvoke | null): Promise<void> {
+  await call<null>('dock_hide', invoke ?? null, null);
+}
+
+export async function openMainWindow(invoke?: TauriInvoke | null): Promise<void> {
+  await call<null>('dock_open_main', invoke ?? null, null);
+}
+
+export async function hideMainWindow(invoke?: TauriInvoke | null): Promise<void> {
+  await call<null>('dock_hide_main', invoke ?? null, null);
+}
+
+export async function quitVictor(invoke?: TauriInvoke | null): Promise<void> {
+  await call<null>('dock_quit', invoke ?? null, null);
+}
+
+/**
+ * Is this window the dock rather than the main one?
+ *
+ * The hash, because the one bundle serves both windows and the shell opens
+ * the dock at `index.html#dock`. A second HTML entry point would mean a
+ * second build target for one component.
+ */
+export function isDockWindow(location: { hash: string } = window.location): boolean {
+  return location.hash === '#dock';
+}
