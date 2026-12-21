@@ -10,7 +10,6 @@ import { InboxWorkspace } from '../mail/InboxWorkspace.js';
 import { OutboxWorkspace } from '../outbound/OutboxWorkspace.js';
 import { PortableWorkspace } from '../portable/PortableWorkspace.js';
 import { ImageSearchWorkspace } from '../images/ImageSearchWorkspace.js';
-import type { VictorResponse } from '../../core/VictorOrchestrator.js';
 import { MemoryWorkspace } from '../memory/MemoryWorkspace.js';
 import { NotepadWorkspace } from '../notepad/NotepadWorkspace.js';
 import { FilesWorkspace } from '../knowledge/FilesWorkspace.js';
@@ -21,6 +20,7 @@ import { CameraWorkspace } from '../camera/CameraWorkspace.js';
 import { SpatialWorkspace } from '../spatial/SpatialWorkspace.js';
 import { GraphWorkspace } from '../graph/GraphWorkspace.js';
 import { WORKSPACES, type WorkspaceId } from './registry.js';
+import type { Turn } from '../chat/useTurn.js';
 
 /**
  * Workspace router. Each id maps to exactly one component; workspaces whose
@@ -30,42 +30,28 @@ import { WORKSPACES, type WorkspaceId } from './registry.js';
 export function WorkspaceView({
   workspace,
   conversationId,
-  ensureConversation,
+  turn,
   selectedProjectId,
   onSelectProject,
-  onOpenProject,
   onNavigate,
   onOpenConversation,
-  onOpenNote,
-  onUi,
   openNoteId,
 }: {
   workspace: WorkspaceId;
   conversationId: string | null;
-  ensureConversation: () => Promise<string>;
+  /** The turn, owned by the shell; see useTurn. */
+  turn: Turn;
   selectedProjectId: string | null;
   onSelectProject: (projectId: string | null) => void;
-  onOpenProject: (projectId: string) => void;
   onNavigate: (workspace: WorkspaceId) => void;
   onOpenConversation: (conversationId: string) => void;
-  /** Called when a tool resolved a note the Notepad should open on. */
-  onOpenNote: (noteId: string) => void;
-  /** Called when Victor asked for a change to the interface itself. */
-  onUi: (ui: VictorResponse['ui']) => void;
   /** Set when a tool resolved a note the Notepad should open on. */
   openNoteId: string | null;
 }) {
   switch (workspace) {
     case 'home':
       return (
-        <HomeWorkspace
-          conversationId={conversationId}
-          ensureConversation={ensureConversation}
-          onNavigate={onNavigate}
-          onOpenProject={onOpenProject}
-          onOpenNote={onOpenNote}
-          onUi={onUi}
-        />
+        <HomeWorkspace conversationId={conversationId} turn={turn} />
       );
     case 'conversations':
       return <ConversationsWorkspace onOpen={onOpenConversation} />;

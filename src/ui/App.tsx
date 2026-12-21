@@ -15,6 +15,8 @@ export type PanelName = 'system' | 'weather';
 import { VictorProvider, useVictor, useVictorState, useSettings } from './VictorProvider.js';
 import { WorkspaceView } from './workspaces/index.js';
 import { WORKSPACES, type WorkspaceId } from './workspaces/registry.js';
+import { useTurn } from './chat/useTurn.js';
+import { CoreDock } from './hero/CoreDock.js';
 import { TimeOverlay } from './time/TimeOverlay.js';
 import type { VictorResponse } from '../core/VictorOrchestrator.js';
 
@@ -263,6 +265,22 @@ function VictorWorkspaceShell() {
     [navigate],
   );
 
+  /**
+   * One turn, owned by the shell.
+   *
+   * Created here rather than in the home workspace because the sphere is now
+   * a fixture of the shell and can start a turn from any screen. Two submit
+   * paths would be two paths that agree until they do not.
+   */
+  const turn = useTurn({
+    conversationId,
+    ensureConversation,
+    onNavigate: navigate,
+    onOpenProject: openProject,
+    onOpenNote: openNote,
+    onUi: applyUi,
+  });
+
   const openConversation = useCallback(
     (id: string) => {
       setConversationId(id);
@@ -314,6 +332,22 @@ function VictorWorkspaceShell() {
         </>
       )}
 
+      {/*
+        Victor's sphere, a sibling of the whole main area rather than part of
+        any workspace.
+
+        Written before the main column and placed after it visually, by CSS
+        order. A sphere that is a control should not be the last thing a
+        keyboard finds, and putting it last in the markup is exactly what
+        would do that.
+
+        It is written after the main column and placed to its side, so it is
+        on screen in Settings, in Spatial, everywhere - which is what a
+        permanent sphere means. It was inside the home workspace before, which
+        made it a feature of one screen.
+      */}
+      <CoreDock turn={turn} />
+
       <div className="hx-main">
         <TopBar
           online={effectivelyOnline}
@@ -354,12 +388,9 @@ function VictorWorkspaceShell() {
           <WorkspaceView
             workspace={workspace}
             conversationId={conversationId}
-            ensureConversation={ensureConversation}
+            turn={turn}
             selectedProjectId={selectedProjectId}
             onSelectProject={setSelectedProjectId}
-            onOpenProject={openProject}
-            onOpenNote={openNote}
-            onUi={applyUi}
             onNavigate={navigate}
             onOpenConversation={openConversation}
             openNoteId={openNoteId}

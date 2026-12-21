@@ -149,3 +149,44 @@ describe('backdrop-filter prefixes', () => {
     expect(config).toMatch(/cssTarget\s*:/);
   });
 });
+
+/**
+ * The sphere belongs to the shell, not to a workspace.
+ *
+ * It spent most of its life inside the home workspace, which meant it was not
+ * permanent at all: walking to Settings or Spatial left the screen with no
+ * Victor on it, and the sphere could only be pressed from one screen. Moving
+ * it to the shell fixed that, and this keeps it fixed - a `<Core>` rendered
+ * from a workspace would be a second sphere on one screen and none on the
+ * rest, which is the exact arrangement that was wrong before.
+ *
+ * Checked on the import rather than the render, because importing it is the
+ * first step either way and it is the thing a future edit would reach for.
+ */
+describe('the core sphere', () => {
+  it('is rendered by the shell, not by any workspace', () => {
+    const offenders: string[] = [];
+
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) {
+          // The dock is the shell's own component and lives beside Core.
+          if (entry.name === 'hero') continue;
+          walk(path);
+          continue;
+        }
+        if (!entry.name.endsWith('.tsx') || entry.name.endsWith('.test.tsx')) continue;
+        if (entry.name === 'App.tsx') continue;
+        const text = readFileSync(path, 'utf8');
+        if (/from\s+'[^']*hero\/Core\.js'/.test(text)) offenders.push(entry.name);
+      }
+    };
+    walk(join(ROOT, 'ui'));
+
+    expect(
+      offenders,
+      'the sphere is docked by the shell (ui/hero/CoreDock.tsx); a workspace rendering its own would be a sphere on one screen and none on the others',
+    ).toEqual([]);
+  });
+});

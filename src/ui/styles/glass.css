@@ -236,12 +236,6 @@
   second visually. A sphere that is a control should not be the last thing a
   keyboard finds.
 */
-.hx-home {
-  flex-direction: row;
-  align-items: stretch;
-  gap: 0;
-}
-
 .hx-home__flow {
   flex: 1;
   min-width: 0;
@@ -250,7 +244,18 @@
   overflow: hidden;
 }
 
-.hx-home__dock {
+/* The main column keeps its place when the dock is ordered past it. */
+.hx-app > .hx-main {
+  order: 1;
+}
+
+/*
+  The dock is a column beside the whole application, not beside a
+  conversation. No border and no fill: the sphere lights its own space, and a
+  panel around it would put a rectangle where the aura should be.
+*/
+.hx-dock {
+  /* Written before the main column for keyboard order; shown after it. */
   order: 2;
   flex: none;
   display: flex;
@@ -259,18 +264,20 @@
   justify-content: center;
   gap: 4px;
   padding: 16px 22px;
-  /* No border and no fill: the sphere lights its own space, and a panel
-     around it would put a rectangle where the aura should be. */
   pointer-events: auto;
 }
 
 /*
-  Narrow windows: the column would squeeze the conversation to nothing, so
+  Narrow windows: a column of its own would squeeze the work to nothing, so
   the sphere stops taking space and sits behind it instead, dimmed. Still on
   the side, still never centred - just overlapping rather than beside.
 */
 @media (max-width: 1000px) {
-  .hx-home__dock {
+  .hx-app {
+    position: relative;
+  }
+
+  .hx-dock {
     position: absolute;
     right: 0;
     top: 50%;
@@ -279,15 +286,6 @@
     opacity: 0.38;
     pointer-events: none;
     z-index: 0;
-  }
-
-  .hx-home {
-    position: relative;
-  }
-
-  .hx-home__flow {
-    position: relative;
-    z-index: 1;
   }
 }
 
