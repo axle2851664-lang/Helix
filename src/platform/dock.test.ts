@@ -5,6 +5,7 @@ import type { TauriInvoke } from './TauriPlatform.js';
 import {
   autostartStatus,
   dockAvailable,
+  dockMenu,
   dockState,
   hideDock,
   isDockWindow,
@@ -56,13 +57,39 @@ describe('in a browser, where none of this exists', () => {
  */
 function fakeShell(answer: unknown, fail = false) {
   const calls: string[] = [];
-  const invoke: TauriInvoke = async <T,>(command: string): Promise<T> => {
+  const args: (Record<string, unknown> | undefined)[] = [];
+  const invoke: TauriInvoke = async <T,>(
+    command: string,
+    commandArgs?: Record<string, unknown>,
+  ): Promise<T> => {
     calls.push(command);
+    args.push(commandArgs);
     if (fail) throw new Error('the shell said no');
     return answer as T;
   };
-  return { invoke, calls };
+  return { invoke, calls, args };
 }
+
+describe('making room for the dock menu', () => {
+  /**
+   * The command carries which way it is going. A resize that assumed the
+   * menu was opening would leave the window wide after the menu closed,
+   * which is an invisible strip down the side of the screen that eats
+   * clicks meant for whatever is behind it.
+   */
+  it('tells the shell whether the menu is opening or closing', async () => {
+    const shell = fakeShell(null);
+    await dockMenu(true, shell.invoke);
+    await dockMenu(false, shell.invoke);
+
+    expect(shell.calls).toEqual(['dock_menu', 'dock_menu']);
+    expect(shell.args).toEqual([{ open: true }, { open: false }]);
+  });
+
+  it('does nothing, quietly, in a browser', async () => {
+    await expect(dockMenu(true, null)).resolves.toBeUndefined();
+  });
+});
 
 describe('with the shell there', () => {
   it('calls the shell command by name', async () => {

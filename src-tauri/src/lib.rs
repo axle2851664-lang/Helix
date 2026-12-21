@@ -214,6 +214,7 @@ pub fn run() {
             screen::screen_grab,
             dock::dock_show,
             dock::dock_hide,
+            dock::dock_menu,
             dock::dock_state,
             dock::dock_open_main,
             dock::dock_hide_main,

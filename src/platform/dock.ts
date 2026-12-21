@@ -27,12 +27,15 @@ async function call<T>(
   command: string,
   invoke: TauriInvoke | null,
   fallback: T,
+  args?: Record<string, unknown>,
 ): Promise<T> {
   const target = invoke ?? tauriInvoke();
   if (target === null) return fallback;
 
   try {
-    return (await target(command)) as T;
+    return (args === undefined
+      ? await target(command)
+      : await target(command, args)) as T;
   } catch {
     // A shell command that failed is a dock that is not there. Reporting it
     // as "not showing" is true, and is what the interface can act on.
@@ -58,6 +61,22 @@ export async function openMainWindow(invoke?: TauriInvoke | null): Promise<void>
 
 export async function hideMainWindow(invoke?: TauriInvoke | null): Promise<void> {
   await call<null>('dock_hide_main', invoke ?? null, null);
+}
+
+/**
+ * Make room beside the sphere for the dock's own menu, or take it back.
+ *
+ * The dock window is sized to the sphere, so a menu drawn inside it would
+ * be clipped to a 132px square. The window grows leftward instead and the
+ * sphere stays exactly where it was, so the cursor is still over the thing
+ * it right-clicked.
+ *
+ * It grows on demand rather than staying wide because that window sits on
+ * top of everything: the empty part of it is invisible but not harmless,
+ * and it would take clicks meant for whatever is behind it.
+ */
+export async function dockMenu(open: boolean, invoke?: TauriInvoke | null): Promise<void> {
+  await call<null>('dock_menu', invoke ?? null, null, { open });
 }
 
 export async function quitVictor(invoke?: TauriInvoke | null): Promise<void> {

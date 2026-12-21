@@ -46,6 +46,21 @@ const DOCK_HEIGHT: f64 = 132.0;
 /// How far off the screen edge it sits.
 const MARGIN: f64 = 18.0;
 
+/// How much room the right-click menu needs beside the sphere.
+///
+/// The window grows leftward by exactly this much, and the sphere keeps the
+/// column it already had on the right. That is the whole point: the thing
+/// under the cursor must not move out from under the cursor the instant the
+/// menu opens.
+///
+/// It grows rather than staying large because the extra area is part of an
+/// always-on-top window. Transparent or not, it swallows clicks meant for
+/// whatever is underneath, so a permanently wide dock would be a dead strip
+/// down the side of the screen all day for the sake of a menu that is open
+/// for two seconds.
+const MENU_WIDTH: f64 = 236.0;
+const MENU_HEIGHT: f64 = 236.0;
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DockState {
@@ -63,6 +78,20 @@ pub struct DockState {
 /// second monitor to the left of the primary has negative coordinates and
 /// anything assuming an origin at zero puts the dock on the wrong screen.
 fn place(app: &AppHandle, window: &tauri::WebviewWindow) -> tauri::Result<()> {
+    let _ = app;
+    place_sized(window, DOCK_WIDTH, DOCK_HEIGHT)
+}
+
+/// Put a window of this logical size against the right edge, vertically
+/// centred, with the sphere's own column flush to the margin.
+///
+/// Both the compact dock and the dock-with-menu go through here, so the two
+/// cannot drift apart in which monitor they land on or how they handle a
+/// scale factor. The sphere occupies the rightmost `DOCK_WIDTH` of whatever
+/// width is asked for, which is why a wider window has to start further
+/// left by exactly the difference, and the arithmetic for that lives in one
+/// place rather than at each call.
+fn place_sized(window: &tauri::WebviewWindow, logical_width: f64, logical_height: f64) -> tauri::Result<()> {
     let monitor = match window.primary_monitor()? {
         Some(monitor) => monitor,
         // No monitor information: leave it where the builder put it rather
@@ -74,8 +103,8 @@ fn place(app: &AppHandle, window: &tauri::WebviewWindow) -> tauri::Result<()> {
     let area = monitor.size();
     let origin = monitor.position();
 
-    let width = (DOCK_WIDTH * scale) as i32;
-    let height = (DOCK_HEIGHT * scale) as i32;
+    let width = (logical_width * scale) as i32;
+    let height = (logical_height * scale) as i32;
     let margin = (MARGIN * scale) as i32;
 
     let x = origin.x + area.width as i32 - width - margin;
@@ -83,8 +112,31 @@ fn place(app: &AppHandle, window: &tauri::WebviewWindow) -> tauri::Result<()> {
 
     window.set_size(PhysicalSize::new(width as u32, height as u32))?;
     window.set_position(PhysicalPosition::new(x, y))?;
-    let _ = app;
     Ok(())
+}
+
+/// Make room for the dock's own right-click menu, or take it away again.
+///
+/// Called by the dock window itself, which is the only thing that knows
+/// whether its menu is open. Resizing from the web side rather than
+/// rendering a native menu keeps the menu looking like the rest of Victor
+/// instead of like a Windows context menu; the cost is this command, and
+/// the dock having to remember to close it.
+#[tauri::command]
+pub fn dock_menu(app: AppHandle, open: bool) -> Result<(), String> {
+    let Some(window) = app.get_webview_window(DOCK) else {
+        // No dock window, nothing to resize. Not an error: the dock may
+        // have been hidden by the item the user just chose.
+        return Ok(());
+    };
+
+    let (width, height) = if open {
+        (DOCK_WIDTH + MENU_WIDTH, MENU_HEIGHT.max(DOCK_HEIGHT))
+    } else {
+        (DOCK_WIDTH, DOCK_HEIGHT)
+    };
+
+    place_sized(&window, width, height).map_err(|error| error.to_string())
 }
 
 /// Build the dock window, or return the one already there.

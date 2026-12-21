@@ -56,3 +56,120 @@ html.hx-dockwin body {
     transition: none;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* The right-click menu                                               */
+/* ------------------------------------------------------------------ */
+
+/*
+  With the menu open the window is wider, and the sphere must not move.
+
+  It keeps the rightmost 132px - the width the window has to itself the
+  rest of the time - and the menu takes whatever is left. Centring the pair
+  instead would slide the sphere out from under the cursor that had just
+  right-clicked it.
+*/
+.hx-edge--menu {
+  grid-template-columns: 1fr 132px;
+  place-items: center;
+}
+
+.hx-dockmenu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 7px;
+  margin-right: 8px;
+  border-radius: 14px;
+  border: 1px solid var(--victor-glass-border);
+  /* Opaque enough to read over a bright window underneath. This one floats
+     over the desktop rather than over Victor's own dark background, so the
+     transparency that works inside the app would leave it unreadable on top
+     of a white page. */
+  background: rgba(14, 13, 15, 0.9);
+  box-shadow:
+    0 18px 40px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 var(--victor-glass-sheen);
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .hx-dockmenu {
+    background: rgba(14, 13, 15, 0.72);
+    backdrop-filter: blur(22px) saturate(1.2);
+  }
+}
+
+.hx-dockmenu__item {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--victor-text, #f4f3f5);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Everything is placed explicitly.
+
+   It was not, and a bare text label became an anonymous grid item in the
+   16px tick column - one word per line, with the note printed on top of
+   it. Every item now carries a tick span, empty or not, so the labels line
+   up down the menu instead of stepping in and out. */
+.hx-dockmenu__tick {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.hx-dockmenu__label {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.hx-dockmenu__item:hover:not(:disabled),
+.hx-dockmenu__item:focus-visible {
+  background: var(--hx-accent-soft);
+  outline: none;
+}
+
+.hx-dockmenu__item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.hx-dockmenu__item--danger:hover:not(:disabled) {
+  background: rgba(190, 30, 45, 0.28);
+}
+
+.hx-dockmenu__tick {
+  width: 16px;
+  color: var(--hx-accent);
+  font-size: 12px;
+  line-height: 1;
+}
+
+/* The consequence, under the item that has one. Quieter than the label and
+   still readable: it is the difference between hiding Victor and stopping
+   him, which is worth a line. */
+.hx-dockmenu__note {
+  grid-column: 2;
+  grid-row: 2;
+  display: block;
+  margin-top: 2px;
+  color: rgba(244, 243, 245, 0.55);
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.hx-dockmenu__rule {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--victor-glass-border);
+}

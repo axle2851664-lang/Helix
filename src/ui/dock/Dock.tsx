@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 
-import { hideDock, openMainWindow } from '../../platform/dock.js';
+import { dockMenu, hideDock, openMainWindow } from '../../platform/dock.js';
 import { Core } from '../hero/Core.js';
+import { DockMenu } from './DockMenu.js';
 
 /**
  * Victor at the edge of the screen, after his window is closed.
@@ -22,6 +23,11 @@ import { Core } from '../hero/Core.js';
  * forever, in a window nobody is looking at. `Core` already slows right
  * down when idle; what it is never given here is a reason not to.
  *
+ * It does have a menu, on the right button, which is the one thing here
+ * that is not just a doorway: it is how Victor is told to take himself off
+ * the sidebar. The menu needs more room than the sphere's window has, so
+ * opening it grows the window leftward and closing it gives the space back.
+ *
  * It does not show what Victor is doing. That would need the whole kernel
  * running in a second webview - two of everything, two sets of listeners,
  * two models probed - and the second would be a copy whose state could
@@ -30,6 +36,18 @@ import { Core } from '../hero/Core.js';
  */
 export function Dock() {
   const [reduceMotion, setReduceMotion] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  /**
+   * Opening and closing the menu is also a window resize, so it goes
+   * through here rather than through `setMenuOpen` at each call site. A
+   * state change that forgot the resize would draw the menu into a 132px
+   * window and clip it to the sphere.
+   */
+  const setMenu = useCallback((open: boolean) => {
+    setMenuOpen(open);
+    void dockMenu(open);
+  }, []);
 
   // The window has no settings of its own - it is not the application - so
   // this reads the system preference directly.
@@ -55,19 +73,55 @@ export function Dock() {
    */
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') void hideDock();
+      if (event.key !== 'Escape') return;
+      // With the menu open, Escape is the menu's. Hiding the dock out from
+      // under an open menu would leave the window resized and gone.
+      if (menuOpen) setMenu(false);
+      else void hideDock();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [menuOpen, setMenu]);
+
+  /**
+   * The pointer leaving puts the menu away.
+   *
+   * This window is never focused - that is deliberate, so Victor does not
+   * steal the caret from whatever you are typing in - which means there is
+   * no blur to listen for when you go and click something else. Without
+   * this, a menu left open would hold the window at its larger size over
+   * your desktop indefinitely, and the empty part of it takes clicks.
+   */
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onLeave = () => setMenu(false);
+    document.addEventListener('pointerleave', onLeave);
+    window.addEventListener('blur', onLeave);
+    return () => {
+      document.removeEventListener('pointerleave', onLeave);
+      window.removeEventListener('blur', onLeave);
+    };
+  }, [menuOpen, setMenu]);
 
   return (
-    <div className="hx-edge">
+    <div
+      className={`hx-edge${menuOpen ? ' hx-edge--menu' : ''}`}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        setMenu(!menuOpen);
+      }}
+    >
+      {menuOpen ? <DockMenu onClose={() => setMenu(false)} /> : null}
       <Core
         state="idle"
         level={0}
         reduceMotion={reduceMotion}
-        onActivate={open}
+        onActivate={() => {
+          // A left click on the sphere while the menu is open means "not
+          // that" rather than "open the window as well".
+          if (menuOpen) setMenu(false);
+          else open();
+        }}
         label="Open Victor"
         size={112}
       />
