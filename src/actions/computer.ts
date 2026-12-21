@@ -2,6 +2,29 @@ import { VictorError } from '../core/VictorError.js';
 import type { ActionDefinition } from './action.js';
 import { readString } from './action.js';
 
+/** One desktop window, exactly as the shell reports it. */
+export interface DesktopWindow {
+  /** The OS handle, as a number. Opaque: it is validated in the shell. */
+  id: number;
+  title: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  state: 'restored' | 'minimised' | 'maximised';
+}
+
+/**
+ * Validation has already proved the type; this says so without a cast.
+ * Throws rather than defaulting, because a missing required number here
+ * means validation was skipped, which is a programming error.
+ */
+function readNumber(params: Parameters<typeof readString>[0], name: string): number {
+  const value = params[name];
+  if (typeof value !== 'number') throw new Error(`Parameter "${name}" is not a number.`);
+  return value;
+}
+
 /**
  * Acting on this computer (spec 6).
  *
@@ -202,6 +225,110 @@ export function computerActions(services: ComputerActionServices): ActionDefinit
         // is loose, so saying which window was chosen is the only way the user
         // can tell it chose the right one.
         return { message: `Brought "${focused}" to the front.`, data: { focused } };
+      },
+    },
+
+    /**
+     * The windows open on the desktop.
+     *
+     * Handles, not titles. `computer.focusWindow` matches a title substring,
+     * which is right for "bring up my browser" and wrong for moving one: a
+     * hand dragging a window issues many calls a second, and re-matching a
+     * substring each time can land on a different window between frames. A
+     * handle names one window or no window.
+     *
+     * The handle is opaque here and validated in the shell before use - it
+     * crosses into the web view as a number, so it comes back as a number
+     * anyone could have written.
+     */
+    {
+      id: 'computer.listWindows',
+      label: 'List open windows',
+      group: 'system',
+      summary: 'The ordinary windows open on the desktop, with their positions.',
+      parameters: {},
+      permission: 'SYSTEM_ACTIONS',
+      confirmation: 'none',
+      reversible: true,
+      appliesTo: [],
+      describe: () => 'List the windows open on the desktop.',
+      run: async () => {
+        const windows = await requireShell(invoke)<DesktopWindow[]>('computer_list_windows');
+        return {
+          message:
+            windows.length === 0
+              ? 'No ordinary windows are open.'
+              : `${windows.length} ${windows.length === 1 ? 'window' : 'windows'} open.`,
+          data: { windows },
+        };
+      },
+    },
+
+    /**
+     * Move and resize in one action, because they are one call in Win32 and
+     * splitting them would make a drag that also resizes flicker.
+     *
+     * Not confirmed. Moving a window is visible the instant it happens and
+     * undone by moving it back, and a confirmation dialog in the middle of a
+     * drag would be worse than the thing it was guarding against. The shell
+     * clamps the result so a window cannot be put somewhere it can no longer
+     * be grabbed.
+     */
+    {
+      id: 'computer.placeWindow',
+      label: 'Move or resize a window',
+      group: 'system',
+      summary: 'Put a window at a position and size, by the handle a listing gave.',
+      parameters: {
+        id: { type: 'number', description: 'The window handle from a listing.', required: true },
+        x: { type: 'number', description: 'Left edge, in desktop pixels.', required: true },
+        y: { type: 'number', description: 'Top edge, in desktop pixels.', required: true },
+        width: { type: 'number', description: 'Width in pixels.', required: true, min: 1 },
+        height: { type: 'number', description: 'Height in pixels.', required: true, min: 1 },
+      },
+      permission: 'SYSTEM_ACTIONS',
+      confirmation: 'none',
+      reversible: true,
+      appliesTo: [],
+      describe: () => 'Move a window on the desktop.',
+      run: async (params) => {
+        const id = readNumber(params, 'id');
+        const x = readNumber(params, 'x');
+        const y = readNumber(params, 'y');
+        const width = readNumber(params, 'width');
+        const height = readNumber(params, 'height');
+        await requireShell(invoke)<void>('computer_place_window', { id, x, y, width, height });
+        // What was asked for, not what Windows settled on: the shell clamps,
+        // so saying "moved to x, y" here could be untrue. The caller reads
+        // the real position from the next listing.
+        return { message: 'Moved the window.', data: { id } };
+      },
+    },
+
+    {
+      id: 'computer.setWindowState',
+      label: 'Minimise or maximise a window',
+      group: 'system',
+      summary: 'Minimise, maximise or restore a window by its handle.',
+      parameters: {
+        id: { type: 'number', description: 'The window handle from a listing.', required: true },
+        state: {
+          type: 'string',
+          description: 'What the window should become.',
+          required: true,
+          options: ['restored', 'minimised', 'maximised'],
+        },
+      },
+      permission: 'SYSTEM_ACTIONS',
+      confirmation: 'none',
+      reversible: true,
+      appliesTo: [],
+      describe: (params) => `Set a window to ${readString(params, 'state')}.`,
+      run: async (params) => {
+        const id = readNumber(params, 'id');
+        const state = readString(params, 'state');
+        await requireShell(invoke)<void>('computer_set_window_state', { id, state });
+        return { message: `Window ${state}.`, data: { id, state } };
       },
     },
 

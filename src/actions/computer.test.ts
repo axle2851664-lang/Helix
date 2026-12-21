@@ -110,6 +110,14 @@ describe('what is deliberately absent', () => {
       'computer.launch',
       'computer.reveal',
       'computer.focusWindow',
+      // The three window-control doors. None of them takes a program, a path
+      // or a string that reaches an operating-system call: a window handle is
+      // a number the shell validates with IsWindow before it is used, the
+      // geometry is numbers the shell clamps, and the state is one of three
+      // named values parsed in Rust rather than an index into anything.
+      'computer.listWindows',
+      'computer.placeWindow',
+      'computer.setWindowState',
       'computer.copyToClipboard',
       'computer.readClipboard',
     ]);
@@ -219,5 +227,61 @@ describe('the clipboard', () => {
   /** The previous contents are gone and nothing here can put them back. */
   it('does not claim copying is reversible', () => {
     expect(byId(actions(vi.fn()), 'computer.copyToClipboard').reversible).toBe(false);
+  });
+});
+
+/**
+ * Window control, at the boundary this file guards.
+ *
+ * The Win32 side cannot be run here - there is no Windows - so what is
+ * tested is the half that decides what crosses the bridge: that a handle
+ * goes over as a number rather than a title, that the geometry is passed
+ * through untouched for the shell to clamp, and that the state is one of
+ * three named values.
+ */
+describe('window control', () => {
+  it('moves a window by handle, not by title', async () => {
+    const invoke = vi.fn().mockResolvedValue(undefined);
+    const action = byId(actions(invoke), 'computer.placeWindow');
+
+    await action.run({ id: 12345, x: 40, y: 60, width: 800, height: 600 });
+
+    expect(invoke).toHaveBeenCalledWith('computer_place_window', {
+      id: 12345,
+      x: 40,
+      y: 60,
+      width: 800,
+      height: 600,
+    });
+  });
+
+  /**
+   * The message does not claim a position.
+   *
+   * The shell clamps, so "moved to 40, 60" could be false by the time it is
+   * read. Saying only that it moved is the honest version; the caller reads
+   * the real position from the next listing.
+   */
+  it('does not report a position it cannot know', async () => {
+    const invoke = vi.fn().mockResolvedValue(undefined);
+    const action = byId(actions(invoke), 'computer.placeWindow');
+    const outcome = await action.run({ id: 1, x: 99_999, y: 99_999, width: 10, height: 10 });
+    expect(outcome.message).not.toMatch(/99,?999/);
+  });
+
+  it('accepts only the three named window states', () => {
+    const action = byId(actions(vi.fn()), 'computer.setWindowState');
+    expect(action.parameters.state?.options).toEqual(['restored', 'minimised', 'maximised']);
+  });
+
+  it('reports the windows the shell found', async () => {
+    const windows = [
+      { id: 7, title: 'Notepad', x: 0, y: 0, width: 400, height: 300, state: 'restored' },
+    ];
+    const invoke = vi.fn().mockResolvedValue(windows);
+    const action = byId(actions(invoke), 'computer.listWindows');
+    const outcome = await action.run({});
+    expect(outcome.data).toEqual({ windows });
+    expect(outcome.message).toBe('1 window open.');
   });
 });

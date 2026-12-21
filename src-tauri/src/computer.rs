@@ -319,6 +319,334 @@ pub fn computer_focus_window(title: String) -> Result<String, ComputerError> {
     }
 }
 
+/// A window on the desktop, as the interface sees it.
+///
+/// Identified by its handle rather than by its title. The existing focus
+/// command matches a title substring, which is right for "bring up my
+/// browser" and wrong for everything below: moving a window issues many calls
+/// a second while a hand drags it, and re-matching a substring each time can
+/// land on a different window between one frame and the next. A handle names
+/// one window or no window.
+///
+/// The handle crosses into the web view as a number, which means it comes back
+/// as a number anyone could have written. It is therefore never used without
+/// `IsWindow` first - see `resolve`.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopWindow {
+    /// The OS handle, as a number. Opaque to the interface.
+    pub id: i64,
+    pub title: String,
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub state: String,
+}
+
+/// What a window may be asked to become.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum WindowState {
+    Restored,
+    Minimised,
+    Maximised,
+}
+
+/// Parsed from the interface's string rather than taken as a number, so an
+/// unknown value is refused instead of landing on whatever it happened to
+/// index.
+pub fn window_state_from(name: &str) -> Option<WindowState> {
+    match name.trim().to_lowercase().as_str() {
+        "restored" | "restore" | "normal" => Some(WindowState::Restored),
+        "minimised" | "minimized" | "minimise" | "minimize" => Some(WindowState::Minimised),
+        "maximised" | "maximized" | "maximise" | "maximize" => Some(WindowState::Maximised),
+        _ => None,
+    }
+}
+
+/// The smallest a window may be made.
+///
+/// A window dragged down to nothing cannot be grabbed again, by hand or by
+/// mouse, and the only way back is the taskbar. A resize gesture that can
+/// destroy its own target is not a resize gesture.
+pub const MIN_WINDOW_SIZE: i32 = 120;
+
+/// How much of a window must stay inside the desktop.
+///
+/// Not the whole window: dragging a window partly off the edge is ordinary
+/// and useful. But a title bar pushed past the top is unreachable with a
+/// mouse, and a window flung past the right edge is gone. This keeps a
+/// grabbable strip on screen, for the same reason the spatial scene clamps
+/// its objects.
+pub const WINDOW_MARGIN: i32 = 80;
+
+/// The bounds of the whole desktop, which may be several monitors wide and
+/// may start at a negative coordinate when a monitor sits left of the main one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Desktop {
+    pub left: i32,
+    pub top: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
+/// Where a window may actually be put, given where it was asked to go.
+///
+/// Pure, and tested, because this is the part that decides whether the result
+/// is usable. The Win32 call that carries it out is not tested - there is no
+/// Windows here - and that split is deliberate: the half that can lose a
+/// window off the edge of the desktop is the half with tests.
+pub fn place_window(
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+    desktop: Desktop,
+) -> (i32, i32, i32, i32) {
+    let w = width.max(MIN_WINDOW_SIZE).min(desktop.width.max(MIN_WINDOW_SIZE));
+    let h = height.max(MIN_WINDOW_SIZE).min(desktop.height.max(MIN_WINDOW_SIZE));
+
+    let right = desktop.left + desktop.width;
+    let bottom = desktop.top + desktop.height;
+
+    // Leave a grabbable strip inside each edge. The left bound allows the
+    // window to hang off the right of the desktop by all but WINDOW_MARGIN,
+    // and the right bound does the same on the other side.
+    let min_x = desktop.left - (w - WINDOW_MARGIN).max(0);
+    let max_x = right - WINDOW_MARGIN.min(w);
+    // The top is not symmetrical: a title bar above the desktop cannot be
+    // grabbed at all, so a window may never start higher than the desktop.
+    let min_y = desktop.top;
+    let max_y = bottom - WINDOW_MARGIN.min(h);
+
+    (
+        x.clamp(min_x.min(max_x), max_x.max(min_x)),
+        y.clamp(min_y.min(max_y), max_y.max(min_y)),
+        w,
+        h,
+    )
+}
+
+/// Whether a window belongs in the list the interface is shown.
+///
+/// Pure for the same reason as `place_window`: the decision is testable, the
+/// enumeration is not. Victor's own windows are excluded - a gesture that
+/// could fling Victor off the screen would take the thing recognising the
+/// gesture with it.
+pub fn is_listable(visible: bool, tool_window: bool, title_length: i32, own_process: bool) -> bool {
+    visible && !tool_window && title_length > 0 && !own_process
+}
+
+#[cfg(target_os = "windows")]
+mod winctl {
+    use super::{is_listable, place_window, Desktop, DesktopWindow, WindowState, MIN_WINDOW_SIZE};
+    use windows::Win32::Foundation::{BOOL, HWND, LPARAM, RECT, TRUE};
+    use windows::Win32::System::Threading::GetCurrentProcessId;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetSystemMetrics, GetWindowLongW, GetWindowRect, GetWindowTextLengthW,
+        GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed,
+        SetWindowPos, ShowWindow, GWL_EXSTYLE, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN,
+        SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SWP_NOACTIVATE, SWP_NOZORDER, SW_MAXIMIZE,
+        SW_MINIMIZE, SW_RESTORE, WS_EX_TOOLWINDOW,
+    };
+
+    /// The desktop across every monitor, not just the primary one.
+    pub fn desktop() -> Desktop {
+        unsafe {
+            Desktop {
+                left: GetSystemMetrics(SM_XVIRTUALSCREEN),
+                top: GetSystemMetrics(SM_YVIRTUALSCREEN),
+                width: GetSystemMetrics(SM_CXVIRTUALSCREEN).max(MIN_WINDOW_SIZE),
+                height: GetSystemMetrics(SM_CYVIRTUALSCREEN).max(MIN_WINDOW_SIZE),
+            }
+        }
+    }
+
+    /// Turn a number from the web view back into a window, or refuse.
+    ///
+    /// `IsWindow` is the whole point of this function. The id arrives as JSON
+    /// from a web view, so it is an arbitrary integer until Windows says
+    /// otherwise, and handing an arbitrary integer to `SetWindowPos` as a
+    /// handle is not something to do on trust. A window that has closed since
+    /// the list was taken fails here too, which is the same check.
+    pub fn resolve(id: i64) -> Result<HWND, String> {
+        let window = HWND(id as *mut core::ffi::c_void);
+        let known = unsafe { IsWindow(window) }.as_bool();
+        if !known {
+            return Err("That window is no longer open.".to_string());
+        }
+        if own(window) {
+            return Err("That is one of Victor's own windows.".to_string());
+        }
+        Ok(window)
+    }
+
+    fn own(window: HWND) -> bool {
+        let mut pid = 0u32;
+        unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
+        pid == unsafe { GetCurrentProcessId() }
+    }
+
+    fn title_of(window: HWND) -> String {
+        let length = unsafe { GetWindowTextLengthW(window) };
+        if length <= 0 {
+            return String::new();
+        }
+        let mut buffer = vec![0u16; (length + 1) as usize];
+        let written = unsafe { GetWindowTextW(window, &mut buffer) };
+        if written <= 0 {
+            return String::new();
+        }
+        String::from_utf16_lossy(&buffer[..written as usize])
+    }
+
+    fn state_of(window: HWND) -> &'static str {
+        if unsafe { IsIconic(window) }.as_bool() {
+            "minimised"
+        } else if unsafe { IsZoomed(window) }.as_bool() {
+            "maximised"
+        } else {
+            "restored"
+        }
+    }
+
+    unsafe extern "system" fn collect(window: HWND, state: LPARAM) -> BOOL {
+        let found = &mut *(state.0 as *mut Vec<DesktopWindow>);
+
+        let ex_style = GetWindowLongW(window, GWL_EXSTYLE) as u32;
+        let tool = ex_style & WS_EX_TOOLWINDOW.0 != 0;
+        if !is_listable(
+            IsWindowVisible(window).as_bool(),
+            tool,
+            GetWindowTextLengthW(window),
+            own(window),
+        ) {
+            return TRUE;
+        }
+
+        let mut rect = RECT::default();
+        if GetWindowRect(window, &mut rect).is_err() {
+            return TRUE;
+        }
+
+        found.push(DesktopWindow {
+            id: window.0 as i64,
+            title: title_of(window),
+            x: rect.left,
+            y: rect.top,
+            width: rect.right - rect.left,
+            height: rect.bottom - rect.top,
+            state: state_of(window).to_string(),
+        });
+        TRUE
+    }
+
+    pub fn list() -> Vec<DesktopWindow> {
+        let mut found: Vec<DesktopWindow> = Vec::new();
+        unsafe {
+            let _ = EnumWindows(
+                Some(collect),
+                LPARAM(&mut found as *mut Vec<DesktopWindow> as isize),
+            );
+        }
+        found
+    }
+
+    /// Move and resize in one call, because they are one call in Win32 and
+    /// splitting them would make a drag that also resizes flicker.
+    pub fn place(id: i64, x: i32, y: i32, width: i32, height: i32) -> Result<(), String> {
+        let window = resolve(id)?;
+        let (x, y, w, h) = place_window(x, y, width, height, desktop());
+
+        // A maximised window ignores a move, and then reports a position it
+        // was not given. Restore it first so the result matches the request.
+        if unsafe { IsZoomed(window) }.as_bool() {
+            let _ = unsafe { ShowWindow(window, SW_RESTORE) };
+        }
+
+        unsafe { SetWindowPos(window, None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE) }
+            .map_err(|error| format!("Windows refused to move that window: {error}"))
+    }
+
+    pub fn set_state(id: i64, state: WindowState) -> Result<(), String> {
+        let window = resolve(id)?;
+        let command = match state {
+            WindowState::Restored => SW_RESTORE,
+            WindowState::Minimised => SW_MINIMIZE,
+            WindowState::Maximised => SW_MAXIMIZE,
+        };
+        // ShowWindow reports the window's *previous* visibility, not success,
+        // so there is nothing here worth turning into an error.
+        let _ = unsafe { ShowWindow(window, command) };
+        Ok(())
+    }
+}
+
+/// Every ordinary window open on the desktop.
+///
+/// Victor's own windows are left out, and so are tool windows and the many
+/// invisible top-level windows Windows keeps around.
+#[tauri::command]
+pub fn computer_list_windows() -> Result<Vec<DesktopWindow>, ComputerError> {
+    #[cfg(target_os = "windows")]
+    {
+        return Ok(winctl::list());
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        Err(ComputerError::from(
+            "Listing desktop windows is only wired up for Windows.".to_string(),
+        ))
+    }
+}
+
+/// Move and resize one window, by the handle a listing gave.
+#[tauri::command]
+pub fn computer_place_window(
+    id: i64,
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+) -> Result<(), ComputerError> {
+    #[cfg(target_os = "windows")]
+    {
+        return winctl::place(id, x, y, width, height).map_err(ComputerError::from);
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (id, x, y, width, height);
+        Err(ComputerError::from(
+            "Moving a window is only wired up for Windows.".to_string(),
+        ))
+    }
+}
+
+/// Minimise, maximise or restore one window.
+#[tauri::command]
+pub fn computer_set_window_state(id: i64, state: String) -> Result<(), ComputerError> {
+    let Some(wanted) = window_state_from(&state) else {
+        return Err(ComputerError::from(format!(
+            "\"{state}\" is not a window state. Use restored, minimised or maximised."
+        )));
+    };
+
+    #[cfg(target_os = "windows")]
+    {
+        return winctl::set_state(id, wanted).map_err(ComputerError::from);
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (id, wanted);
+        Err(ComputerError::from(
+            "Changing a window's state is only wired up for Windows.".to_string(),
+        ))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -327,6 +655,98 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("victor-computer-{label}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    const SCREEN: Desktop = Desktop {
+        left: 0,
+        top: 0,
+        width: 1920,
+        height: 1080,
+    };
+
+    /// A window dragged down to nothing cannot be grabbed again by hand or by
+    /// mouse. A resize gesture that can destroy its own target is not one.
+    #[test]
+    fn a_window_cannot_be_shrunk_until_it_cannot_be_grabbed() {
+        let (_, _, w, h) = place_window(100, 100, 2, 2, SCREEN);
+        assert_eq!(w, MIN_WINDOW_SIZE);
+        assert_eq!(h, MIN_WINDOW_SIZE);
+    }
+
+    /// Nor grown past the desktop it lives on.
+    #[test]
+    fn a_window_cannot_be_grown_past_the_desktop() {
+        let (_, _, w, h) = place_window(0, 0, 99_999, 99_999, SCREEN);
+        assert_eq!(w, SCREEN.width);
+        assert_eq!(h, SCREEN.height);
+    }
+
+    /// Hanging off an edge is ordinary. Vanishing past it is not: what is
+    /// kept on screen is a strip big enough to grab.
+    #[test]
+    fn a_window_keeps_a_grabbable_strip_on_screen() {
+        let (x, _, _, _) = place_window(5000, 100, 400, 300, SCREEN);
+        assert!(x < SCREEN.width, "a window may not start beyond the desktop");
+        assert!(
+            SCREEN.width - x >= WINDOW_MARGIN,
+            "at least {WINDOW_MARGIN}px must remain on screen, got {}",
+            SCREEN.width - x
+        );
+
+        let (far_left, _, _, _) = place_window(-5000, 100, 400, 300, SCREEN);
+        assert!(
+            far_left + 400 >= WINDOW_MARGIN,
+            "the right edge must stay reachable, got {}",
+            far_left + 400
+        );
+    }
+
+    /// Asymmetric on purpose: a title bar above the desktop cannot be
+    /// grabbed at all, so the top is a hard floor rather than a margin.
+    #[test]
+    fn a_window_is_never_pushed_above_the_desktop() {
+        let (_, y, _, _) = place_window(100, -400, 400, 300, SCREEN);
+        assert_eq!(y, SCREEN.top);
+    }
+
+    /// A monitor to the left of the main one gives the desktop a negative
+    /// origin. Clamping to zero would make windows there unreachable.
+    #[test]
+    fn a_desktop_that_starts_left_of_zero_is_respected() {
+        let wide = Desktop {
+            left: -1920,
+            top: 0,
+            width: 3840,
+            height: 1080,
+        };
+        let (x, _, _, _) = place_window(-1800, 10, 400, 300, wide);
+        assert_eq!(x, -1800, "a position already on the desktop is left alone");
+    }
+
+    /// Victor's own windows are excluded. A gesture that could fling Victor
+    /// off the screen would take the thing recognising the gesture with it.
+    #[test]
+    fn victors_own_windows_are_not_listed() {
+        assert!(!is_listable(true, false, 12, true));
+        assert!(is_listable(true, false, 12, false));
+    }
+
+    #[test]
+    fn invisible_untitled_and_tool_windows_are_not_listed() {
+        assert!(!is_listable(false, false, 12, false), "invisible");
+        assert!(!is_listable(true, true, 12, false), "tool window");
+        assert!(!is_listable(true, false, 0, false), "no title");
+    }
+
+    /// Parsed from a string so an unknown value is refused rather than
+    /// landing on whatever it happened to index.
+    #[test]
+    fn only_real_window_states_are_accepted() {
+        assert_eq!(window_state_from("minimise"), Some(WindowState::Minimised));
+        assert_eq!(window_state_from("  Maximized "), Some(WindowState::Maximised));
+        assert_eq!(window_state_from("restored"), Some(WindowState::Restored));
+        assert_eq!(window_state_from("closed"), None);
+        assert_eq!(window_state_from(""), None);
     }
 
     #[test]
