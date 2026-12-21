@@ -28,29 +28,49 @@ order of the work and most of the cost.
 3. **Screenshots and input injection** on Windows.
 4. **Proactivity** — noticing without being asked.
 
-## One thing to settle first
+## Settled: Mistral Large 4 is the brain
 
-The brief asks to run Victor on the Claude Agent SDK, and to use Anthropic's
-computer-use tool. Both conflict with a standing instruction given repeatedly:
-*Mistral Large 4 is Victor's primary intelligence model; do not replace it.*
-Anthropic's computer-use tool is Claude-only, so it cannot be used without a
-Claude model somewhere in the loop.
+Asked and answered — Mistral Large 4 stays Victor's intelligence. No Claude
+Agent SDK, and Anthropic's computer-use tool is therefore out, since it only
+runs against Claude. The provider stays behind the existing interface, so this
+is a decision about what Victor uses, not about what it is welded to.
 
-Three ways to reconcile, none of which is obviously right:
+This costs nothing on the loop. Mistral's API is OpenAI-compatible chat
+completions — `MistralProvider` is eight lines over `OpenAICompatibleProvider`
+— so function calling is the `tools` / `tool_calls` fields that shape already
+speaks. **No new dependency.**
 
-- **Keep Mistral, build the loop here.** Mistral Large 4 supports tool use, and
-  Victor's action registry already describes every tool. No SDK, no new
-  dependency, no model change. Screen control would then be Victor's own Win32
-  actions plus a vision model, not Anthropic's tool.
-- **Mistral for conversation, Claude for the screen only.** A second provider
-  used solely for computer use. Most capable for item 3, but two models means
-  two bills and two sets of behaviour to understand.
-- **Move wholesale to Claude.** Simplest loop, best computer use, and it
-  replaces the model the standing instruction protects.
+### Screen control, since the Anthropic tool is out
 
-**Recommended: the first.** It satisfies "agent loop" without touching the
-model, and the provider stays behind an interface, so the second option
-remains open later as an addition rather than a rewrite.
+Three parts, and my picks:
+
+**Capture: the `windows` crate Victor already depends on, via GDI
+`PrintWindow`.** It is already in `Cargo.toml` at 0.58 with Win32 features, so
+this adds no dependency — it needs `Win32_Graphics_Gdi` added to the feature
+list and nothing else. `PrintWindow` captures one window rather than the whole
+screen, which is the right unit: Victor already addresses windows by handle,
+and capturing one window avoids photographing whatever else is on the desktop.
+The known failure is that some GPU-composited windows come back black. If that
+happens in practice, the fallback is `Windows.Graphics.Capture`, which is
+correct for those and more work. I would not reach for it first.
+
+**Input: `SendInput`, also from the `windows` crate.** Adding
+`Win32_UI_Input_KeyboardAndMouse` to the features is the whole dependency
+story. I would not use `enigo` or a similar crate: they wrap this same call
+and would add a dependency to do what one feature flag does.
+
+One limitation to state now rather than discover later: a process that is not
+elevated cannot send input to a window that is. Victor is not elevated, and
+the standing instruction is that it is not to be given administrator rights
+permanently. So Victor will be unable to drive elevated windows, and must say
+so plainly when it hits one rather than reporting a click it did not land.
+
+**Vision: a Mistral vision model on the same key.** Keeps one account, one
+bill, one provider. Which model exactly is not something to guess — the
+registry's entries are marked `unverified` and are replaced by the live model
+list at startup, so the right answer is whichever vision-capable Mistral model
+the account actually lists. I will read that off the live list once the key is
+in, rather than hard-coding a name from memory.
 
 ## Order of work
 
@@ -58,18 +78,25 @@ remains open later as an addition rather than a rewrite.
    can fetch a message. An inbox is a channel strangers write into; the
    quotation is fenced with a nonce the content cannot predict, and every
    field is scanned, not just the body.
-2. The tool-use loop, provider-agnostic, over the existing action registry.
-   Confirmation stays where it is — the loop asks the action layer, and the
-   action layer asks the user.
+2. ~~The tool-use loop~~ — **done.** `src/agent/tools.ts` describes the
+   registry's actions as function schemas; `src/agent/loop.ts` runs the
+   rounds. The loop never runs an action itself: it calls `ActionRunner`,
+   which checks permission and asks the user. A declined action stops the
+   loop rather than letting the model ask again, and a call already made with
+   the same arguments is refused. Not yet connected to a provider or the
+   orchestrator.
 3. Mail search, read and draft as actions. Read paths return quoted content
    from step 1. Drafts are never sent without confirmation.
 4. Memory of routine and preference, on top of `MemoryManager`.
-5. Screen control, pending the decision above.
+5. Screen control, as above. Needs two feature flags on an existing crate
+   and the user's go-ahead.
 6. Proactivity, last, because a system that acts unasked should be built only
    once the things it acts through are trustworthy.
 
 ## Nothing is installed or connected yet
 
 No dependency has been added, no OAuth client registered, no account
-connected. Steps 2 and 3 need a Google OAuth client ID and secret; step 5 may
-need a new dependency. Both will be asked for before they happen.
+connected. Step 3 needs a Google OAuth client ID and secret. Step 5 needs two feature
+flags added to a crate that is already a dependency, and a rebuild of the
+shell. Both will be asked for before they happen. The loop in step 2 added no
+dependency at all.
