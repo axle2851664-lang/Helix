@@ -68,11 +68,21 @@ Media is checked first, so a film played full screen is a film.
 
 ### What is not there, and what that costs
 
-**The laptop panel path is not written.** Only DDC/CI is. Most laptop panels
-ignore DDC/CI, so on such a machine Victor finds no display it can control and
-changes nothing. The settings panel has a "Check my displays" button that says
-exactly this, so it is one click to find out rather than a feature that
-silently never works. `WmiMonitorBrightnessMethods` over WMI is the follow-up.
+**Both brightness paths are now written.** DDC/CI through Dxva2 for external
+monitors, and WMI in the `root\wmi` namespace for a laptop's own panel, which
+usually ignores DDC/CI. Both run and their results are concatenated, so a
+laptop with a monitor plugged in gets two controllable displays. Neither is
+guaranteed on any given machine - a monitor can ignore DDC/CI and a machine can
+have no WMI brightness class - and both failures produce an empty list rather
+than an error, because one display answering and one not is ordinary.
+
+**"Check my displays" is how you find out which you have.** One click, and it
+names what answered. Worth pressing before anything else.
+
+**There is no need to guess at a number.** Put the screen where you want it
+with your own brightness keys, then press "Use this for playing" or "Use this
+for games". Nobody knows what brightness they want as a number; they know it
+when they see it.
 
 **None of the Windows calls have been run.** This container compiles the shell
 for Windows and cannot execute it. The Rust is compiler-checked and read back;

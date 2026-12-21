@@ -258,6 +258,29 @@ describe('BrightnessKeeper', () => {
     });
   });
 
+  it('takes the brightness the screen is at now as the number', async () => {
+    port.levelsNow = [{ display: 'panel', level: 42 }];
+    await keeper.start();
+    expect(await keeper.captureCurrent('media')).toBe(42);
+    expect((await keeper.state()).preset).toEqual({ media: 42, game: 70 });
+  });
+
+  it('takes the first display when two disagree', async () => {
+    port.levelsNow = [
+      { display: 'panel', level: 42 },
+      { display: 'desk', level: 90 },
+    ];
+    await keeper.start();
+    expect(await keeper.captureCurrent('game')).toBe(42);
+  });
+
+  it('stores nothing when no display can be read', async () => {
+    port.levelsNow = [];
+    await keeper.start();
+    expect(await keeper.captureCurrent('media')).toBeNull();
+    expect((await keeper.state()).preset).toEqual({ media: 30, game: 70 });
+  });
+
   it('says so and does not watch when the build has no display control', async () => {
     port.available = false;
     await keeper.start();

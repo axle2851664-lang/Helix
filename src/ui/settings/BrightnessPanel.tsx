@@ -162,6 +162,31 @@ export function BrightnessPanel() {
         );
       })}
 
+      <p className="victor-settings__note">
+        Easiest way to set these: put the screen where you want it with your own brightness keys,
+        then press the matching button below. Nobody knows what brightness they want as a number
+        &mdash; they know it when they see it.
+      </p>
+
+      <div className="victor-keys__controls">
+        <button
+          type="button"
+          className="victor-btn"
+          disabled={busy || !state.available}
+          onClick={() => void run(async () => void (await brightness.captureCurrent('media')))}
+        >
+          Use this for playing
+        </button>
+        <button
+          type="button"
+          className="victor-btn"
+          disabled={busy || !state.available}
+          onClick={() => void run(async () => void (await brightness.captureCurrent('game')))}
+        >
+          Use this for games
+        </button>
+      </div>
+
       <div className="victor-keys__controls">
         <button type="button" className="victor-btn" disabled={busy} onClick={check}>
           Check my displays

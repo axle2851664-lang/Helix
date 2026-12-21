@@ -169,6 +169,31 @@ export class BrightnessKeeper {
     await this.#act(await this.#planFor(settled));
   }
 
+  /**
+   * Take whatever the screen is at right now as the number for an activity.
+   *
+   * This exists because nobody knows what brightness they want as a number.
+   * They know it when they see it. So the way to set this is to put the
+   * screen where you like it with the keys you already use, and then tell
+   * Victor to remember that - rather than guessing at "thirty per cent" and
+   * sliding until it looks right.
+   *
+   * With more than one display it takes the first, which is the built-in
+   * panel when there is one. One number cannot describe two screens that
+   * disagree, and picking the one the person is almost certainly looking at
+   * beats averaging two into a brightness neither of them has.
+   *
+   * Returns what it stored, or null when no display could be read.
+   */
+  async captureCurrent(which: 'media' | 'game'): Promise<number | null> {
+    const levels = await this.#port.levels();
+    const first = levels[0];
+    if (first === undefined) return null;
+    const preset = await this.#memory.preset();
+    await this.setPreset({ ...preset, [which]: first.level });
+    return first.level;
+  }
+
   /** One poll. Does nothing unless the samples have settled on something new. */
   async tick(): Promise<void> {
     if (!this.#running || this.#busy) return;

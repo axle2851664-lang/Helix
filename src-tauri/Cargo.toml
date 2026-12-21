@@ -70,6 +70,12 @@ windows = { version = "0.58", features = [
   "Win32_System_Com",
   "Win32_System_Variant",
   "Win32_UI_Accessibility",
+  # The laptop panel's brightness, which does not answer DDC/CI. WMI, in the
+  # root\wmi namespace. See the `wmi` module in display.rs.
+  "Win32_System_Wmi",
+  "Win32_System_Rpc",
+  "Win32_System_Ole",
+  "Win32_Security",
 ] }
 # PNG encoding for captured frames. Pure Rust, and only on Windows, because
 # nowhere else can capture one.

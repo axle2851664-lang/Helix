@@ -875,3 +875,19 @@ a crate with no Windows in it, specifically so that its tests run in an
 environment that cannot run Windows. When the dangerous part of a feature is
 unavoidably unverifiable, carve out the part that is not and test that one
 properly, rather than accepting that none of it can be tested.
+
+## ASK FOR THE STATE, NOT FOR THE NUMBER
+
+The brightness preset shipped with no values in it, and the obvious next step
+looked like "ask what numbers they want". It was the wrong question. Nobody
+knows what brightness they want as a number. They know it when they see it.
+
+So the control is a button that reads what the screen is at right now and
+stores that. The person sets their screen the way they always do - the keys on
+their keyboard - and then tells Victor to remember it. No translation step, no
+sliding a control until it looks right, and no number anybody has to have an
+opinion about.
+
+The general form: when a setting describes something the person can already
+see or feel, offer to capture the current state rather than asking them to
+describe it. A slider that starts at a guess is a question in disguise.

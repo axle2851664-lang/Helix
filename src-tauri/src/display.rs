@@ -19,12 +19,17 @@
 //!   "cannot read" rather than guessed at.
 //!
 //!   A LAPTOP'S OWN PANEL usually does not answer DDC/CI at all. It is driven
-//!   through WMI instead, in the root\wmi namespace. That path is NOT in this
-//!   file yet, and the consequence is stated plainly rather than hidden: on a
-//!   laptop whose panel ignores DDC/CI, Victor will find no display it can
-//!   control, will say so, and will change nothing. A feature that does
-//!   nothing and admits it is better than one that reports success it did not
-//!   have.
+//!   through WMI instead, in the root\wmi namespace - a class to read from
+//!   and a different class to call a method on. That is the `wmi` module at
+//!   the bottom of this file, and it is why this file is long. Both paths run
+//!   and their results are concatenated, so a laptop with an external monitor
+//!   plugged in gets two controllable displays and a desktop gets one.
+//!
+//!   NEITHER IS GUARANTEED. A monitor can ignore DDC/CI, and a machine can
+//!   have no WMI brightness class at all. Both failures produce an empty list
+//!   rather than an error, because having one display that answers and one
+//!   that does not is ordinary. What never happens is a reported success that
+//!   did not occur: a write that fails is named.
 //!
 //! WHY THE ACTIVITY CHECK USES THE MEDIA SESSION LIST. Guessing "a video is
 //! playing" from window titles is how you get a brightness that dims because
@@ -192,7 +197,9 @@ mod platform {
     }
 
     pub fn levels() -> Result<Vec<DisplayLevel>, DisplayError> {
-        let mut out: Vec<DisplayLevel> = Vec::new();
+        // The built-in panel first, because on a laptop it is the one the
+        // person means, and because it is the one DDC/CI will not answer for.
+        let mut out: Vec<DisplayLevel> = wmi::levels();
         let mut index = 0usize;
         for monitor in monitors() {
             let handles = physical(monitor);
@@ -226,7 +233,7 @@ mod platform {
     }
 
     pub fn write(levels: &[DisplayLevel]) -> Result<(), DisplayError> {
-        let mut refused: Vec<String> = Vec::new();
+        let mut refused: Vec<String> = wmi::write(levels);
         let mut index = 0usize;
         for monitor in monitors() {
             let handles = physical(monitor);
@@ -353,6 +360,308 @@ mod platform {
         }
         Ok("none".into())
     }
+
+/// The laptop panel, which does not answer DDC/CI.
+///
+/// WHY THIS IS TWO HUNDRED LINES OF COM AND NOT ONE CALL. There is no Win32
+/// function for "set the built-in display's brightness". The only supported
+/// route is WMI, in the `root\wmi` namespace: a class to read from
+/// (`WmiMonitorBrightness`) and a different class to call a method on
+/// (`WmiMonitorBrightnessMethods`). Reaching either means COM apartment,
+/// locator, service, proxy blanket, query, enumerate, read a VARIANT - and
+/// for the write, spawn an instance of a method's input signature and fill it
+/// in. None of that is avoidable and all of it is written out here rather
+/// than taken from a crate, because the whole of it is forty lines of real
+/// work wrapped in a hundred and sixty lines of ceremony.
+///
+/// WHAT A FAILURE MEANS HERE. Not an error. A desktop machine has no panel
+/// that answers this, and that is the ordinary case, not a fault. Every
+/// failure path returns an empty list, so a machine with no internal panel
+/// and one DDC/CI monitor ends up with exactly one controllable display and
+/// no complaint.
+///
+/// NONE OF IT HAS BEEN RUN. Same as the rest of this file.
+mod wmi {
+    use super::DisplayLevel;
+    use std::sync::Once;
+    use windows::core::{BSTR, PCWSTR, VARIANT};
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CoInitializeSecurity, CoSetProxyBlanket,
+        CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, EOAC_NONE, RPC_C_AUTHN_LEVEL_CALL,
+        RPC_C_AUTHN_LEVEL_DEFAULT, RPC_C_IMP_LEVEL_IMPERSONATE,
+    };
+    use windows::Win32::System::Wmi::{
+        IWbemClassObject, IWbemLocator, IWbemServices, WbemLocator, WBEM_FLAG_FORWARD_ONLY,
+        WBEM_FLAG_RETURN_IMMEDIATELY, WBEM_INFINITE,
+    };
+
+    const NAMESPACE: &str = r"root\wmi";
+
+    /// Security is set once per process, and only if nobody did it first.
+    ///
+    /// A second call returns RPC_E_TOO_LATE, which is not a failure - it
+    /// means the host already chose, and WMI will use whatever that was.
+    static SECURITY: Once = Once::new();
+
+    fn com() {
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        }
+        SECURITY.call_once(|| unsafe {
+            let _ = CoInitializeSecurity(
+                None,
+                -1,
+                None,
+                None,
+                RPC_C_AUTHN_LEVEL_DEFAULT,
+                RPC_C_IMP_LEVEL_IMPERSONATE,
+                None,
+                EOAC_NONE,
+                None,
+            );
+        });
+    }
+
+    /// A connection to `root\wmi`, with the proxy blanket set.
+    ///
+    /// Without the blanket the service refuses the calls that matter, and it
+    /// refuses them with an access error that reads like a permissions
+    /// problem on the machine rather than a missing line here.
+    fn services() -> Option<IWbemServices> {
+        com();
+        unsafe {
+            let locator: IWbemLocator =
+                CoCreateInstance(&WbemLocator, None, CLSCTX_INPROC_SERVER).ok()?;
+            let services = locator
+                .ConnectServer(
+                    &BSTR::from(NAMESPACE),
+                    &BSTR::new(),
+                    &BSTR::new(),
+                    &BSTR::new(),
+                    0,
+                    &BSTR::new(),
+                    None,
+                )
+                .ok()?;
+            CoSetProxyBlanket(
+                &services,
+                10, // RPC_C_AUTHN_WINNT
+                0,  // RPC_C_AUTHZ_NONE
+                None,
+                RPC_C_AUTHN_LEVEL_CALL,
+                RPC_C_IMP_LEVEL_IMPERSONATE,
+                None,
+                EOAC_NONE,
+            )
+            .ok()?;
+            Some(services)
+        }
+    }
+
+    /// Read a property as a number, whatever numeric type WMI chose for it.
+    ///
+    /// `CurrentBrightness` is documented as a uint8 and has been seen arriving
+    /// as more than one thing. These conversions coerce rather than demand an
+    /// exact type, and they are the crate's own - reaching into the VARIANT
+    /// union by hand would be the single most breakable thing in this file,
+    /// and it is not necessary.
+    fn as_u32(value: &VARIANT) -> Option<u32> {
+        u32::try_from(value).ok()
+    }
+
+    fn as_string(value: &VARIANT) -> Option<String> {
+        BSTR::try_from(value).ok().map(|text| text.to_string())
+    }
+
+    fn property(object: &IWbemClassObject, name: &str) -> Option<VARIANT> {
+        unsafe {
+            let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+            let mut value = VARIANT::default();
+            object
+                .Get(PCWSTR(wide.as_ptr()), 0, &mut value, None, None)
+                .ok()?;
+            Some(value)
+        }
+    }
+
+    /// Every row of a WQL query.
+    fn query(services: &IWbemServices, wql: &str) -> Vec<IWbemClassObject> {
+        let mut rows: Vec<IWbemClassObject> = Vec::new();
+        unsafe {
+            let Ok(enumerator) = services.ExecQuery(
+                &BSTR::from("WQL"),
+                &BSTR::from(wql),
+                WBEM_FLAG_FORWARD_ONLY | WBEM_FLAG_RETURN_IMMEDIATELY,
+                None,
+            ) else {
+                return rows;
+            };
+            loop {
+                let mut batch: [Option<IWbemClassObject>; 1] = [None];
+                let mut returned: u32 = 0;
+                if enumerator
+                    .Next(WBEM_INFINITE, &mut batch, &mut returned)
+                    .is_err()
+                {
+                    break;
+                }
+                if returned == 0 {
+                    break;
+                }
+                let Some(row) = batch[0].take() else { break };
+                rows.push(row);
+            }
+        }
+        rows
+    }
+
+    /// The panels, as (instance name, brightness) in enumeration order.
+    fn panels() -> Vec<(String, u32)> {
+        let Some(services) = services() else {
+            return Vec::new();
+        };
+        let mut found: Vec<(String, u32)> = Vec::new();
+        for row in query(&services, "SELECT * FROM WmiMonitorBrightness") {
+            let Some(instance) = property(&row, "InstanceName").and_then(|v| as_string(&v)) else {
+                continue;
+            };
+            let Some(level) = property(&row, "CurrentBrightness").and_then(|v| as_u32(&v)) else {
+                continue;
+            };
+            if instance.is_empty() {
+                continue;
+            }
+            found.push((instance, level.min(100)));
+        }
+        found
+    }
+
+    /// A name a person can read, that survives a restart.
+    ///
+    /// The instance name is the stable identity but it looks like
+    /// `DISPLAY\LGD05F0\4&1ea1b4d8&0&UID265988_0`, which is not something to
+    /// put in a settings screen. One panel - the usual case - gets a plain
+    /// name; several get a number, in the order WMI lists them, which is
+    /// stable for a machine whose hardware has not changed.
+    fn name(index: usize, total: usize) -> String {
+        if total <= 1 {
+            "Built-in display".to_string()
+        } else {
+            format!("Built-in display #{}", index + 1)
+        }
+    }
+
+    pub fn levels() -> Vec<DisplayLevel> {
+        let found = panels();
+        let total = found.len();
+        found
+            .iter()
+            .enumerate()
+            .map(|(index, (_, level))| DisplayLevel {
+                display: name(index, total),
+                level: *level,
+            })
+            .collect()
+    }
+
+    /// Set the panels named in `levels`. Returns the names it could not set.
+    pub fn write(levels: &[DisplayLevel]) -> Vec<String> {
+        let found = panels();
+        let total = found.len();
+        let mut refused: Vec<String> = Vec::new();
+
+        for (index, (instance, _)) in found.iter().enumerate() {
+            let this = name(index, total);
+            let Some(wanted) = levels.iter().find(|entry| entry.display == this) else {
+                continue;
+            };
+            if !set_one(instance, wanted.level.min(100)) {
+                refused.push(this);
+            }
+        }
+        refused
+    }
+
+    /// `WmiMonitorBrightnessMethods.WmiSetBrightness(Timeout, Brightness)`.
+    fn set_one(instance: &str, level: u32) -> bool {
+        let Some(services) = services() else {
+            return false;
+        };
+        unsafe {
+            // The object path of the one instance. The instance name can
+            // contain backslashes and - in principle - a quote, both of which
+            // end the path early if they are not escaped. Getting this wrong
+            // does not fail safely: it addresses a different object.
+            let escaped = instance.replace('\\', r"\\").replace('"', r#"\""#);
+            let path = format!(r#"WmiMonitorBrightnessMethods.InstanceName="{escaped}""#);
+
+            let mut class: Option<IWbemClassObject> = None;
+            if services
+                .GetObject(
+                    &BSTR::from("WmiMonitorBrightnessMethods"),
+                    Default::default(),
+                    None,
+                    Some(&mut class),
+                    None,
+                )
+                .is_err()
+            {
+                return false;
+            }
+            let Some(class) = class else { return false };
+
+            let mut signature: Option<IWbemClassObject> = None;
+            if class
+                .GetMethod(
+                    windows::core::w!("WmiSetBrightness"),
+                    0,
+                    &mut signature,
+                    std::ptr::null_mut(),
+                )
+                .is_err()
+            {
+                return false;
+            }
+            let Some(signature) = signature else {
+                return false;
+            };
+            let Ok(input) = signature.SpawnInstance(0) else {
+                return false;
+            };
+
+            // Timeout is in seconds and is how long the panel may take to
+            // reach the value. Zero means "immediately", which is what a
+            // film starting wants.
+            let timeout = VARIANT::from(0i32);
+            let brightness = VARIANT::from(level as i32);
+            if input
+                .Put(windows::core::w!("Timeout"), 0, &timeout, 0)
+                .is_err()
+            {
+                return false;
+            }
+            if input
+                .Put(windows::core::w!("Brightness"), 0, &brightness, 0)
+                .is_err()
+            {
+                return false;
+            }
+
+            services
+                .ExecMethod(
+                    &BSTR::from(path.as_str()),
+                    &BSTR::from("WmiSetBrightness"),
+                    Default::default(),
+                    None,
+                    &input,
+                    None,
+                    None,
+                )
+                .is_ok()
+        }
+    }
+}
+
 }
 
 #[cfg(not(windows))]
