@@ -45,12 +45,26 @@ interface KeyStatus {
   source: 'saved' | 'environment' | 'none';
 }
 
+/**
+ * Keys that buy a cloud model, as opposed to a voice or a search.
+ *
+ * Only these are worth warning about below: an ElevenLabs key is not
+ * affected by a rule about where conversations are answered.
+ */
+const INFERENCE_KEYS = [
+  'MISTRAL_API_KEY',
+  'CEREBRAS_API_KEY',
+  'GEMINI_API_KEY',
+  'ANTHROPIC_API_KEY',
+] as const;
+
 /** The settings holding one ElevenLabs voice per key slot, in slot order. */
 const VOICE_KEYS = ['elevenLabsVoice1', 'elevenLabsVoice2', 'elevenLabsVoice3'] as const;
 
 export function KeysPanel() {
   const { bus, settings } = useVictor();
   const voices = useSettings([...VOICE_KEYS]);
+  const inference = useSettings(['localInferenceOnly']);
   /** Voices the live account offers, once asked for. Never asked unprompted:
       it is a network call to ElevenLabs and costs a request. */
   const [offered, setOffered] = useState<Array<{ id: string; name: string }> | null>(null);
@@ -155,6 +169,29 @@ export function KeysPanel() {
       </p>
 
       {note !== null && <p className="victor-keys__note">{note}</p>}
+
+      {/*
+        A saved key that is doing nothing should say so, here, where it was
+        saved.
+
+        "Run entirely on this machine" is a hard filter, not a preference: it
+        removes every cloud provider from consideration before any ranking
+        happens. So a Mistral key could be entered correctly, show as saved
+        on this page, and change nothing at all - Victor went on answering
+        from Ollama and had no way to say why. Hours went into looking for a
+        broken key that was never broken. The setting is right to exist and
+        right to default to private; what was wrong was that it worked
+        silently.
+      */}
+      {inference.localInferenceOnly === true &&
+        statuses.some((status) => status.set && INFERENCE_KEYS.some((key) => key === status.name)) && (
+          <p className="victor-notice">
+            A cloud model key is saved here, and it is not being used. &ldquo;Run entirely on
+            this machine&rdquo; is on, which refuses cloud models outright - even one you have
+            paid for and chosen. Turn it off in Providers to let Victor answer on your cloud
+            model; leave it on and he stays local, whatever is saved here.
+          </p>
+        )}
 
       {slots.some((slot) => slot.configured) && (
         <div className="victor-keys__slots">
