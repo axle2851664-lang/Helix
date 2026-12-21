@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GestureBridge, type GestureBridgeHandlers } from './GestureBridge.js';
 import { GestureController } from './GestureController.js';
 import { SpatialScene } from './SpatialScene.js';
+import { PanelLayout } from '../windows/PanelLayout.js';
 import { buildHand, recognize } from '../gestures/recognize.js';
 import { makeHand, type SyntheticHand } from '../gestures/hands.js';
 import { pointTarget } from '../gestures/vocabulary.js';
@@ -270,5 +271,101 @@ describe('GestureBridge', () => {
       run(bridge, repeat(pointingAt({ x: 0.5, y: 0.5 }), 10), 30_000);
       expect(bridge.highlighted).toBe(object.id);
     });
+  });
+});
+
+/**
+ * Victor's own floating panels, moved by hand.
+ *
+ * A panel is laid out in pixels over the whole window; the stage is laid out
+ * in fractions of itself. The bridge converts between them, and that
+ * conversion is most of what these check - a panel that moved by the wrong
+ * amount, or in the wrong direction, is the failure to expect.
+ */
+describe('GestureBridge: floating panels', () => {
+  const VIEW = { left: 0, top: 0, width: 1000, height: 1000 };
+
+  let scene: SpatialScene;
+  let controller: GestureController;
+  let panels: PanelLayout;
+  let bridge: GestureBridge;
+
+  beforeEach(() => {
+    scene = new SpatialScene();
+    controller = new GestureController({ scene });
+    panels = new PanelLayout();
+    panels.open('system', { x: 300, y: 300, width: 200, height: 200 }, VIEW);
+    bridge = new GestureBridge({ scene, controller, panels, viewport: () => VIEW });
+    wasPinching = false;
+  });
+
+  /**
+   * A pinching hand whose *pinch point* lands on a screen fraction.
+   *
+   * What grabs is where the fingers meet, not the palm centre, and the two
+   * are a tenth of the frame apart. Measured from the builder rather than
+   * written down, so this survives a change to the synthetic hand.
+   */
+  const pinchAt = (screenX: number, screenY: number) => {
+    const probe = { x: 0.5, y: 0.5 };
+    const built = recognize([hand({ ...PINCH, centre: probe })], { timestamp: 0 });
+    const point = built.pinch.position ?? probe;
+    const offset = { x: point.x - probe.x, y: point.y - probe.y };
+    const wanted = mirrored({ x: screenX, y: screenY });
+    return hand({ ...PINCH, centre: { x: wanted.x - offset.x, y: wanted.y - offset.y } });
+  };
+
+  it('a pinch over a panel picks it up and it follows the hand', () => {
+    // 0.4, 0.4 of a 1000px viewport is 400, 400 - inside the panel.
+    bridge.update(frame([pinchAt(0.4, 0.4)], 1000));
+    bridge.update(frame([pinchAt(0.5, 0.5)], 1016));
+
+    const box = panels.get('system');
+    // The hand moved 100px right and down, so the panel did too.
+    expect(box?.x).toBeCloseTo(400, 0);
+    expect(box?.y).toBeCloseTo(400, 0);
+  });
+
+  it('keeps the grab offset, so the panel does not snap to the fingers', () => {
+    bridge.update(frame([pinchAt(0.49, 0.49)], 1000));
+    // Grabbed near its bottom-right; the panel must not jump its corner up.
+    expect(panels.get('system')).toMatchObject({ x: 300, y: 300 });
+  });
+
+  it('a pinch over empty space moves no panel', () => {
+    bridge.update(frame([pinchAt(0.9, 0.9)], 1000));
+    bridge.update(frame([pinchAt(0.8, 0.8)], 1016));
+    expect(panels.get('system')).toMatchObject({ x: 300, y: 300 });
+  });
+
+  /**
+   * The panel and the stage must not both follow one hand. A pinch is one
+   * grab; moving a panel and dragging an object behind it would be two.
+   */
+  it('does not also drag a stage object behind the panel', () => {
+    const object = scene.add({ label: 'Poster', x: 0.4, y: 0.4, scale: 1, rotation: 0 });
+    bridge.update(frame([pinchAt(0.4, 0.4)], 1000));
+    bridge.update(frame([pinchAt(0.5, 0.5)], 1016));
+
+    expect(controller.state.draggingId).toBeNull();
+    expect(scene.get(object.id)).toMatchObject({ x: 0.4, y: 0.4 });
+  });
+
+  it('lets go when the hand opens', () => {
+    bridge.update(frame([pinchAt(0.4, 0.4)], 1000));
+    bridge.update(frame([hand({ ...PALM, centre: mirrored({ x: 0.4, y: 0.4 }) })], 1016));
+    bridge.update(frame([pinchAt(0.9, 0.9)], 1032));
+    // A new pinch somewhere else must not still be holding the panel.
+    expect(panels.get('system')).toMatchObject({ x: 300, y: 300 });
+  });
+
+  it('pausing with a fist drops the panel', () => {
+    bridge.update(frame([pinchAt(0.4, 0.4)], 1000));
+    run(bridge, repeat(FIST, 40), 2000);
+    expect(bridge.paused).toBe(true);
+
+    run(bridge, repeat(null, 2), 9000);
+    bridge.update(frame([pinchAt(0.9, 0.9)], 9100));
+    expect(panels.get('system')).toMatchObject({ x: 300, y: 300 });
   });
 });

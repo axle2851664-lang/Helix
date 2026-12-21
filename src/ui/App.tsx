@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ConsentGate } from './consent/ConsentGate.js';
 import { DropZone } from './intake/DropZone.js';
 import { VictorMark } from './components/VictorMark.js';
@@ -16,6 +16,7 @@ import { VictorProvider, useVictor, useVictorState, useSettings } from './Victor
 import { WorkspaceView } from './workspaces/index.js';
 import { WORKSPACES, type WorkspaceId } from './workspaces/registry.js';
 import { useTurn } from './chat/useTurn.js';
+import { PanelLayout } from '../windows/PanelLayout.js';
 import { CoreDock } from './hero/CoreDock.js';
 import { TimeOverlay } from './time/TimeOverlay.js';
 import type { VictorResponse } from '../core/VictorOrchestrator.js';
@@ -177,6 +178,15 @@ function VictorWorkspaceShell() {
    * same panel twice is not two panels.
    */
   const [panels, setPanels] = useState<readonly PanelName[]>([]);
+
+  /**
+   * Where the floating panels are.
+   *
+   * Held here rather than inside each panel because more than one thing
+   * moves them now: a pointer on the title bar, a hand pinching one, and
+   * Victor when it is asked to tidy the screen.
+   */
+  const panelLayout = useMemo(() => new PanelLayout(), []);
   const [online, setOnline] = useState(() => platform.isOnline());
 
   useEffect(() => {
@@ -389,6 +399,7 @@ function VictorWorkspaceShell() {
             workspace={workspace}
             conversationId={conversationId}
             turn={turn}
+            panelLayout={panelLayout}
             selectedProjectId={selectedProjectId}
             onSelectProject={setSelectedProjectId}
             onNavigate={navigate}
@@ -414,7 +425,9 @@ function VictorWorkspaceShell() {
       */}
       {panels.includes('system') && (
         <FloatingPanel
+          name="system"
           title="System"
+          layout={panelLayout}
           initial={{ x: 90, y: 110 }}
           onClose={() => setPanels((open) => open.filter((name) => name !== 'system'))}
         >
@@ -423,7 +436,9 @@ function VictorWorkspaceShell() {
       )}
       {panels.includes('weather') && (
         <FloatingPanel
+          name="weather"
           title="Weather"
+          layout={panelLayout}
           initial={{ x: 420, y: 160 }}
           onClose={() => setPanels((open) => open.filter((name) => name !== 'weather'))}
         >

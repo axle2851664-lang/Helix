@@ -42,6 +42,14 @@ export const LANDMARK = {
 export const PINCH_ENGAGE = 0.32;
 export const PINCH_RELEASE = 0.45;
 
+/**
+ * How far the index tip must sit from the palm for a pinch to count.
+ *
+ * Shared with `vocabulary.ts`, which found the same fist-reads-as-pinch
+ * collision from the other direction.
+ */
+export const PINCH_MIN_REACH = 0.8;
+
 export function distance(a: Point2D, b: Point2D): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
@@ -142,6 +150,21 @@ export function buildHand(
  * `wasPinching` implements the hysteresis: pass the previous frame's pinch
  * state so an engaged pinch holds until the looser release threshold.
  */
+/**
+ * Whether the index finger is extended away from the palm.
+ *
+ * Measured against hand span, like every other threshold here, so it holds
+ * at any distance from the camera. A fist reaches about 0.56 of a span; an
+ * extended index about 1.2.
+ */
+export function indexIsReaching(landmarks: readonly Point3D[]): boolean {
+  const tip = landmarks[LANDMARK.INDEX_TIP];
+  const palm = palmCentre(landmarks);
+  const span = handSpan(landmarks);
+  if (!tip || !palm || span <= 0) return false;
+  return distance(tip, palm) / span >= PINCH_MIN_REACH;
+}
+
 export function recognize(
   hands: readonly TrackedHand[],
   options: { wasPinching?: boolean; timestamp?: number } = {},
@@ -158,7 +181,13 @@ export function recognize(
 
   if (first) {
     pinchValue = pinchDistance(first.landmarks);
-    if (pinchValue !== null && pinchValue < threshold) {
+    // A closed fist also puts the thumb tip beside the index tip, so the gap
+    // alone says "pinch" for a hand that is doing the opposite. The index
+    // has to be reaching away from the palm as well - see PINCH_MIN_REACH in
+    // vocabulary.ts, where the same collision was found and the same test
+    // fixed it. Without this, clenching a fist to pause gestures first grabs
+    // and flings whatever the hand is over, which is how it was found here.
+    if (pinchValue !== null && pinchValue < threshold && indexIsReaching(first.landmarks)) {
       pinchActive = true;
       const thumb = first.landmarks[LANDMARK.THUMB_TIP];
       const index = first.landmarks[LANDMARK.INDEX_TIP];

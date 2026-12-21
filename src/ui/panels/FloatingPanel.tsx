@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Icon } from '../components/Icon.js';
+import type { PanelLayout } from '../../windows/PanelLayout.js';
 
 /**
  * A pane of glass that floats over whatever is open, and can be moved.
@@ -12,22 +13,59 @@ import { Icon } from '../components/Icon.js';
  * over the main screen. Bending one model into the other would make both
  * harder to read than keeping forty lines of drag here.
  *
- * WHAT IT DELIBERATELY LACKS. No resize, no snapping, no minimise, no z-order
- * beyond the order they were opened. Each is easy to add and none is needed to
- * put a readout somewhere it is not in the way, which is the whole job.
+ * WHERE ITS POSITION LIVES. In `PanelLayout`, not in this component. It was
+ * `useState` here while a pointer on the title bar was the only thing that
+ * could move a panel. A hand pinching one is another, and so is Victor being
+ * asked to tidy the screen; state only one of them can see is state the
+ * others will fight with.
+ *
+ * WHAT IT STILL LACKS. No snapping, no minimise, no z-order beyond the order
+ * they were opened. None is needed to put a readout somewhere it is not in
+ * the way, which is the whole job.
  */
 
 export interface FloatingPanelProps {
+  /** The key this panel's geometry is stored under. */
+  name: string;
   title: string;
-  /** Opening position, in pixels from the top left. */
-  initial?: { x: number; y: number };
+  layout: PanelLayout;
+  /** Opening position, in pixels from the top left. Used only once. */
+  initial?: { x: number; y: number; width?: number; height?: number };
   onClose: () => void;
   children: ReactNode;
 }
 
-export function FloatingPanel({ title, initial, onClose, children }: FloatingPanelProps) {
-  const [at, setAt] = useState(initial ?? { x: 120, y: 120 });
-  const grip = useRef<{ dx: number; dy: number } | null>(null);
+const viewport = () => ({
+  left: 0,
+  top: 0,
+  width: typeof window === 'undefined' ? 1440 : window.innerWidth,
+  height: typeof window === 'undefined' ? 900 : window.innerHeight,
+});
+
+export function FloatingPanel({
+  name,
+  title,
+  layout,
+  initial,
+  onClose,
+  children,
+}: FloatingPanelProps) {
+  const [, bump] = useState(0);
+  useEffect(() => layout.subscribe(() => bump((n) => n + 1)), [layout]);
+
+  // Registered on first render and never again, so reopening a panel leaves
+  // it where the user put it.
+  const opened = useRef(false);
+  if (!opened.current) {
+    opened.current = true;
+    layout.open(name, initial ?? {}, viewport());
+  }
+  useEffect(() => () => layout.close(name), [layout, name]);
+
+  const at = layout.get(name) ?? { x: 120, y: 120, width: 320, height: 240 };
+
+  /** What a press started: moving the whole panel, or dragging its corner. */
+  const grip = useRef<{ mode: 'move' | 'resize'; dx: number; dy: number } | null>(null);
   const frame = useRef<HTMLDivElement | null>(null);
 
   /**
@@ -46,14 +84,25 @@ export function FloatingPanel({ title, initial, onClose, children }: FloatingPan
     const move = (event: PointerEvent) => {
       const held = grip.current;
       if (!held) return;
-      const width = frame.current?.offsetWidth ?? 280;
-      const height = frame.current?.offsetHeight ?? 160;
-      // Kept on screen. A panel dragged off the edge cannot be dragged back:
-      // its title bar is the only handle it has.
-      setAt({
-        x: Math.min(Math.max(0, event.clientX - held.dx), Math.max(0, window.innerWidth - width)),
-        y: Math.min(Math.max(0, event.clientY - held.dy), Math.max(0, window.innerHeight - height)),
-      });
+      const box = layout.get(name);
+      if (!box) return;
+
+      // Clamping is the layout's job, not this component's: the same rules
+      // have to hold whether a pointer, a hand or Victor moved the panel.
+      if (held.mode === 'move') {
+        layout.move(name, event.clientX - held.dx, event.clientY - held.dy, viewport());
+        return;
+      }
+
+      layout.place(
+        name,
+        {
+          ...box,
+          width: event.clientX - box.x + held.dx,
+          height: event.clientY - box.y + held.dy,
+        },
+        viewport(),
+      );
     };
     const release = () => {
       grip.current = null;
@@ -69,19 +118,37 @@ export function FloatingPanel({ title, initial, onClose, children }: FloatingPan
     };
   }, []);
 
-  const grab = useCallback((event: ReactPointerEvent) => {
-    const box = frame.current?.getBoundingClientRect();
-    if (!box) return;
-    grip.current = { dx: event.clientX - box.left, dy: event.clientY - box.top };
-  }, []);
+  const grab = useCallback(
+    (event: ReactPointerEvent) => {
+      const box = frame.current?.getBoundingClientRect();
+      if (!box) return;
+      layout.focus(name);
+      grip.current = { mode: 'move', dx: event.clientX - box.left, dy: event.clientY - box.top };
+    },
+    [layout, name],
+  );
+
+  const grabCorner = useCallback(
+    (event: ReactPointerEvent) => {
+      const box = frame.current?.getBoundingClientRect();
+      if (!box) return;
+      event.stopPropagation();
+      layout.focus(name);
+      // The offset from the corner, so the corner does not jump to the
+      // pointer the instant it is grabbed.
+      grip.current = { mode: 'resize', dx: box.right - event.clientX, dy: box.bottom - event.clientY };
+    },
+    [layout, name],
+  );
 
   return (
     <div
       ref={frame}
       className="hx-float"
-      style={{ left: at.x, top: at.y }}
+      style={{ left: at.x, top: at.y, width: at.width, height: at.height }}
       role="dialog"
       aria-label={title}
+      onPointerDown={() => layout.focus(name)}
     >
       <div className="hx-float__bar" onPointerDown={grab}>
         <span className="hx-float__title">{title}</span>
@@ -96,6 +163,34 @@ export function FloatingPanel({ title, initial, onClose, children }: FloatingPan
         </button>
       </div>
       <div className="hx-float__body">{children}</div>
+      {/*
+        The resize corner.
+
+        A button rather than a bare div so it is reachable by keyboard and
+        announced; the arrow keys resize in steps, because a corner that can
+        only be dragged is a control a keyboard cannot use at all.
+      */}
+      <button
+        type="button"
+        className="hx-float__corner"
+        aria-label={`Resize ${title}`}
+        onPointerDown={grabCorner}
+        onKeyDown={(event) => {
+          const box = layout.get(name);
+          if (!box) return;
+          const step = event.shiftKey ? 40 : 10;
+          const by = { ArrowRight: [step, 0], ArrowLeft: [-step, 0], ArrowDown: [0, step], ArrowUp: [0, -step] }[
+            event.key
+          ];
+          if (!by) return;
+          event.preventDefault();
+          layout.place(
+            name,
+            { ...box, width: box.width + (by[0] ?? 0), height: box.height + (by[1] ?? 0) },
+            viewport(),
+          );
+        }}
+      />
     </div>
   );
 }

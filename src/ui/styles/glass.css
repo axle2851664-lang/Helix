@@ -443,3 +443,54 @@
 .hx-gread__paused {
   color: rgba(232, 36, 60, 0.9);
 }
+
+/* -------------------------------------------------------- floating windows
+   The resize corner. A button, not a bare div, so a keyboard can reach it:
+   a corner that can only be dragged is a control a keyboard cannot use. */
+.hx-float {
+  display: flex;
+  flex-direction: column;
+  min-width: 120px;
+  min-height: 120px;
+}
+
+.hx-float__body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.hx-float__corner {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
+/* Two short strokes, the usual grip, drawn rather than imported. */
+.hx-float__corner::after {
+  content: '';
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 9px;
+  height: 9px;
+  border-right: 1px solid rgba(255, 255, 255, 0.28);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.28);
+  transition: border-color var(--vg-fast) var(--vg-ease);
+}
+
+.hx-float__corner:hover::after {
+  border-color: rgba(232, 36, 60, 0.75);
+}
+
+.hx-float__corner:focus-visible {
+  outline: 2px solid rgba(232, 36, 60, 0.8);
+  outline-offset: -2px;
+}

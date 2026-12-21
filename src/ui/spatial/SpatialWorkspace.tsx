@@ -5,6 +5,7 @@ import { toUserMessage } from '../../core/VictorError.js';
 import { SpatialScene } from '../../spatial/SpatialScene.js';
 import { GestureController } from '../../spatial/GestureController.js';
 import { GestureBridge } from '../../spatial/GestureBridge.js';
+import type { PanelLayout } from '../../windows/PanelLayout.js';
 import type { GestureEvent } from '../../gestures/stability.js';
 import { MediaPipeGestureProvider } from '../../gestures/MediaPipeGestureProvider.js';
 import { SpatialStage } from './SpatialStage.js';
@@ -37,7 +38,7 @@ const GESTURE_LABELS: Record<GestureEvent['name'], string> = {
   'palm-forward': 'Palm to camera',
 };
 
-export function SpatialWorkspace() {
+export function SpatialWorkspace({ panelLayout }: { panelLayout?: PanelLayout }) {
   const { camera, projects, logger, bus, actions, runner, imageResults } = useVictor();
 
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -105,6 +106,9 @@ export function SpatialWorkspace() {
       new GestureBridge({
         scene,
         controller,
+        // When panels are open, a hand over one moves the panel rather than
+        // whatever is on the stage behind it.
+        ...(panelLayout ? { panels: panelLayout } : {}),
         handlers: {
           onGesture: (event) => setLastGesture(event),
           onPausedChange: setGesturesPaused,
@@ -132,7 +136,7 @@ export function SpatialWorkspace() {
         },
       }),
     // `say` is stable, and the bus is for the lifetime of the app.
-    [scene, controller, bus, say],
+    [scene, controller, bus, say, panelLayout],
   );
 
   const stopTracking = useCallback(() => {

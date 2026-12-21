@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { makeHand as sharedHand } from './hands.js';
 import {
   buildHand,
   extendedFingerCount,
@@ -198,5 +199,42 @@ describe('recognize', () => {
     expect(frame.pinch.active).toBe(false);
     expect(frame.openHand).toBe(false);
     expect(frame.twoHand.active).toBe(false);
+  });
+});
+
+/**
+ * A closed fist is not a pinch, on this channel either.
+ *
+ * The same collision was found and fixed in `vocabulary.ts`: in a fist the
+ * thumb tip does sit beside the index tip, so a gap test alone reads it as a
+ * pinch. It was still live here, on the channel that drives dragging - which
+ * meant clenching a fist to pause gestures would first grab and fling
+ * whatever the hand was over. Found by a panel that moved during the test
+ * for the pause gesture.
+ */
+describe('a fist is not a grab', () => {
+  const fist = () =>
+    buildHand(
+      sharedHand({ fingers: [false, false, false, false], pinchGap: 0.3 }),
+      'right',
+      0.9,
+    );
+
+  it('does not report a pinch for a closed fist', () => {
+    const hand = fist();
+    expect(hand).not.toBeNull();
+    expect(recognize([hand!], { timestamp: 0 }).pinch.active).toBe(false);
+  });
+
+  /** And still reports one for an actual pinch, so this is not just "off". */
+  it('still reports a pinch for thumb and forefinger together', () => {
+    const pinching = buildHand(sharedHand({ pinchGap: 0.1 }), 'right', 0.9);
+    expect(recognize([pinching!], { timestamp: 0 }).pinch.active).toBe(true);
+  });
+
+  /** Nor does the looser release threshold let a fist keep a grab alive. */
+  it('a fist does not hold a grab that was already open', () => {
+    const hand = fist();
+    expect(recognize([hand!], { wasPinching: true, timestamp: 0 }).pinch.active).toBe(false);
   });
 });

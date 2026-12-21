@@ -1,14 +1,4 @@
-import {
-  LANDMARK,
-  PINCH_ENGAGE,
-  PINCH_RELEASE,
-  distance,
-  extendedFingerCount,
-  fingerExtended,
-  handSpan,
-  midpoint,
-  pinchDistance,
-} from './recognize.js';
+import { LANDMARK, PINCH_ENGAGE, PINCH_RELEASE, distance, extendedFingerCount, fingerExtended, handSpan, midpoint, pinchDistance, PINCH_MIN_REACH } from './recognize.js';
 import type { Point2D, Point3D, TrackedHand } from './types.js';
 
 /**
@@ -114,7 +104,7 @@ export function readPinch(hand: TrackedHand, engaged = false): Reading {
  * How far the index tip must sit from the palm centre for a pinch to count,
  * as a fraction of hand span. Below this the hand is closed, not pinching.
  */
-export const PINCH_MIN_REACH = 0.8;
+export { PINCH_MIN_REACH };
 
 /** Where a pinch is, for anything being dragged by it. */
 export function pinchPoint(hand: TrackedHand): Point2D {

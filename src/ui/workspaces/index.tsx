@@ -21,6 +21,7 @@ import { SpatialWorkspace } from '../spatial/SpatialWorkspace.js';
 import { GraphWorkspace } from '../graph/GraphWorkspace.js';
 import { WORKSPACES, type WorkspaceId } from './registry.js';
 import type { Turn } from '../chat/useTurn.js';
+import type { PanelLayout } from '../../windows/PanelLayout.js';
 
 /**
  * Workspace router. Each id maps to exactly one component; workspaces whose
@@ -31,6 +32,7 @@ export function WorkspaceView({
   workspace,
   conversationId,
   turn,
+  panelLayout,
   selectedProjectId,
   onSelectProject,
   onNavigate,
@@ -41,6 +43,8 @@ export function WorkspaceView({
   conversationId: string | null;
   /** The turn, owned by the shell; see useTurn. */
   turn: Turn;
+  /** Where the floating panels are, so gestures can move them. */
+  panelLayout: PanelLayout;
   selectedProjectId: string | null;
   onSelectProject: (projectId: string | null) => void;
   onNavigate: (workspace: WorkspaceId) => void;
@@ -93,7 +97,7 @@ export function WorkspaceView({
     case 'gesture-control':
       return <CameraWorkspace />;
     case 'spatial':
-      return <SpatialWorkspace />;
+      return <SpatialWorkspace panelLayout={panelLayout} />;
     case 'models':
       return <ModelsWorkspace />;
     case 'graph':

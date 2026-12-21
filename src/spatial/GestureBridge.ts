@@ -3,6 +3,8 @@ import type { GestureFrame } from '../gestures/types.js';
 import { readTwoHandPinch } from '../gestures/vocabulary.js';
 import type { GestureController } from './GestureController.js';
 import type { SpatialScene } from './SpatialScene.js';
+import type { PanelLayout } from '../windows/PanelLayout.js';
+import type { Viewport } from '../windows/geometry.js';
 
 /**
  * Gestures to interface state (spec 11, 12).
@@ -57,6 +59,15 @@ export interface GestureBridgeHandlers {
 export interface GestureBridgeOptions {
   scene: SpatialScene;
   controller: GestureController;
+  /**
+   * Victor's floating panels, when there are any to move.
+   *
+   * Optional because the scene works without them; a hand over the stage
+   * manipulates objects, and a hand over a panel moves the panel.
+   */
+  panels?: PanelLayout;
+  /** The pixel space the panels live in. Passed in, never read from window. */
+  viewport?: () => Viewport;
   handlers?: GestureBridgeHandlers;
   tuning?: Partial<GestureTuning>;
   /** Matches the mirrored selfie-view preview, as the controller does. */
@@ -78,7 +89,12 @@ export class GestureBridge {
   readonly #stability: GestureStability;
   readonly #mirrored: boolean;
 
+  readonly #panels: PanelLayout | undefined;
+  readonly #viewport: () => Viewport;
+
   #manipulation: Manipulation | null = null;
+  /** The panel a pinch picked up, and where it was grabbed. */
+  #heldPanel: { name: string; dx: number; dy: number; width: number } | null = null;
   #highlighted: string | null = null;
   #paused = false;
 
@@ -87,6 +103,15 @@ export class GestureBridge {
     this.#controller = options.controller;
     this.#handlers = options.handlers ?? {};
     this.#mirrored = options.mirrored ?? true;
+    this.#panels = options.panels;
+    this.#viewport =
+      options.viewport ??
+      (() => ({
+        left: 0,
+        top: 0,
+        width: typeof window === 'undefined' ? 1440 : window.innerWidth,
+        height: typeof window === 'undefined' ? 900 : window.innerHeight,
+      }));
     this.#stability = new GestureStability(options.tuning ?? {});
   }
 
@@ -118,6 +143,7 @@ export class GestureBridge {
       this.#paused = paused;
       if (paused) {
         this.#manipulation = null;
+        this.#heldPanel = null;
         this.#setHighlight(null);
         this.#controller.reset();
       }
@@ -127,6 +153,7 @@ export class GestureBridge {
 
     this.#trackManipulation(frame);
     this.#trackPointer(frame);
+    if (this.#trackPanel(frame)) return events;
 
     // Dragging is the continuous channel; see the note at the top of the file.
     // It is skipped while two hands are manipulating one object, so a resize
@@ -134,6 +161,48 @@ export class GestureBridge {
     if (!this.#manipulation) this.#controller.update(frame);
 
     return events;
+  }
+
+  /**
+   * A pinch over one of Victor's panels moves it.
+   *
+   * Checked before the stage, and returning true stops the stage being
+   * driven by the same hand: a pinch is one grab, and a hand that moved a
+   * panel and dragged an object behind it at the same time would be two.
+   *
+   * Pixels here, not the normalised coordinates the scene uses, because a
+   * panel is laid out in pixels over the whole window and the scene is laid
+   * out in fractions of the stage. Converting one to the other is this
+   * function's job and nothing else's.
+   */
+  #trackPanel(frame: GestureFrame): boolean {
+    const panels = this.#panels;
+    if (!panels) return false;
+
+    if (!frame.pinch.active || !frame.pinch.position) {
+      this.#heldPanel = null;
+      return false;
+    }
+
+    const view = this.#viewport();
+    const screen = this.#toScreen(frame.pinch.position);
+    const point = { x: view.left + screen.x * view.width, y: view.top + screen.y * view.height };
+
+    if (!this.#heldPanel) {
+      const name = panels.at(point);
+      if (!name) return false;
+      const box = panels.get(name);
+      if (!box) return false;
+      panels.focus(name);
+      // The offset from where it was grabbed, so the panel does not snap its
+      // corner to the fingers the instant it is picked up.
+      this.#heldPanel = { name, dx: box.x - point.x, dy: box.y - point.y, width: box.width };
+      return true;
+    }
+
+    const held = this.#heldPanel;
+    panels.move(held.name, point.x + held.dx, point.y + held.dy, view);
+    return true;
   }
 
   #apply(event: GestureEvent, frame: GestureFrame): void {
@@ -177,6 +246,21 @@ export class GestureBridge {
   #beginManipulation(event: GestureEvent): void {
     if (event.separation === undefined) return;
 
+    // A focused panel takes the resize. The alternative - always resizing
+    // the stage object - would mean two hands over a panel resized something
+    // behind it.
+    const panels = this.#panels;
+    const focused = panels?.focused;
+    if (panels && focused && panels.get(focused)) {
+      this.#manipulation = {
+        objectId: `panel:${focused}`,
+        separation: event.separation,
+        scale: 1,
+        rotation: 0,
+      };
+      return;
+    }
+
     const selected = this.#scene.selected;
     const target =
       selected ??
@@ -200,6 +284,19 @@ export class GestureBridge {
     const two = readTwoHandPinch(frame.hands, true);
     if (!two.present || two.separation === null) {
       this.#manipulation = null;
+      return;
+    }
+
+    if (manipulation.objectId.startsWith('panel:')) {
+      const name = manipulation.objectId.slice('panel:'.length);
+      if (manipulation.separation > 0) {
+        // Scaled from the separation at the moment the gesture was
+        // confirmed, so the panel tracks the hands rather than compounding
+        // a factor every frame.
+        const factor = two.separation / manipulation.separation;
+        this.#panels?.scale(name, factor / (manipulation.scale || 1), this.#viewport());
+        manipulation.scale = factor;
+      }
       return;
     }
 
@@ -262,6 +359,7 @@ export class GestureBridge {
   reset(): void {
     this.#stability.reset();
     this.#manipulation = null;
+    this.#heldPanel = null;
     this.#setHighlight(null);
     this.#paused = false;
     this.#controller.reset();
