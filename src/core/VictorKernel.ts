@@ -34,6 +34,7 @@ import { MemoryManager } from '../memory/MemoryManager.js';
 import { NotepadManager } from '../notepad/NotepadManager.js';
 import { TimeKeeper } from '../time/TimeKeeper.js';
 import { Recall } from '../conversations/Recall.js';
+import { RoutineMemory } from '../routine/RoutineMemory.js';
 import { REAL_VAULT } from '../vault/config.js';
 import { Passcode } from '../security/passcode.js';
 import { newestMistralLarge, shouldRepin } from '../ai/pinLarge.js';
@@ -648,6 +649,15 @@ export class VictorKernel {
     const recall = new Recall({ conversations });
 
     /**
+     * What Victor works out about how this person works.
+     *
+     * On the same store as everything else, in its own namespace, so
+     * clearing it cannot touch memory or settings and clearing memory
+     * cannot touch it.
+     */
+    const routine = new RoutineMemory({ store });
+
+    /**
      * Victor acting rather than only answering.
      *
      * Built here because this is the only place that holds all four parts at
@@ -691,6 +701,7 @@ export class VictorKernel {
       ai,
       runner,
       agent,
+      routine,
       actions,
       // Both were constructed above and handed only to the action registry,
       // so "what's on my calendar" and "read my inbox" answered with a

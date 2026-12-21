@@ -31,7 +31,12 @@ import { CAPABILITIES } from '../understanding/registry.js';
 import { PERMISSIONS } from '../security/permissions.js';
 import type { PermissionManager } from '../security/PermissionManager.js';
 import type { Match } from '../understanding/match.js';
-import { ConversationStates, type ConversationState, type FocusedObject } from '../understanding/state.js';
+import {
+  ConversationStates,
+  type ConversationState,
+  type FocusedObject,
+  type LastAction,
+} from '../understanding/state.js';
 import type { KnowledgeHit, KnowledgeIndex } from '../knowledge/KnowledgeIndex.js';
 import {
   allowAddressInReply,
@@ -75,6 +80,7 @@ import type { Recall } from '../conversations/Recall.js';
 import type { AIRouter } from '../ai/AIRouter.js';
 import { classify } from '../ai/AIRouter.js';
 import { BRIEF_SYSTEM_PROMPT, SYSTEM_PROMPT } from '../persona/systemPrompt.js';
+import type { RoutineMemory } from '../routine/RoutineMemory.js';
 import { exampleTurns } from '../persona/examples.js';
 import { detectEcho } from '../persona/echo.js';
 import { claimsPhantomState } from '../persona/stateClaim.js';
@@ -263,6 +269,16 @@ export interface OrchestratorOptions {
    * it was before tool use existed.
    */
   actions?: ActionRegistry;
+
+  /**
+   * What Victor has worked out about this person's routine, and what they
+   * have told him they prefer.
+   *
+   * Optional, like everything else here: without it Victor behaves exactly
+   * as he did, which is what keeps the hundred-odd tests that construct an
+   * orchestrator from having to know about it.
+   */
+  routine?: RoutineMemory;
   /** The outbox, where a drafted message waits to be read and agreed to. */
   outbound?: OutboundManager;
   /** Reading the inbox. Absent means the requirement card is the honest answer. */
@@ -298,6 +314,7 @@ export class VictorOrchestrator {
   readonly #runner: ActionRunner | undefined;
   readonly #agent: Agent | undefined;
   readonly #actions: ActionRegistry | undefined;
+  readonly #routine: RoutineMemory | undefined;
   readonly #bus: EventBus | undefined;
   readonly #outbound: OutboundManager | undefined;
   readonly #gmail: GmailProvider | undefined;
@@ -330,6 +347,7 @@ export class VictorOrchestrator {
     this.#runner = options.runner;
     this.#agent = options.agent;
     this.#actions = options.actions;
+    this.#routine = options.routine;
     this.#bus = options.bus;
     this.#outbound = options.outbound;
     this.#gmail = options.gmail;
@@ -435,7 +453,20 @@ export class VictorOrchestrator {
     // of "it" and of a pending question are both measured in turns.
     this.#states.for(request.conversationId).advance();
 
-    const response = await this.#route({ ...request, text });
+    /*
+      An answer to "want me to remember that?" is read before the turn is
+      routed, not after, for two reasons. A bare "yes" routed normally is a
+      sentence with no meaning and Victor would ask what they meant. And if
+      the answer were read afterwards, the same "yes" would already have
+      been handled as something else.
+    */
+    const answered = await this.#readRememberAnswer(text);
+
+    const state = this.#states.for(request.conversationId);
+    const actionBefore = state.lastAction;
+    const [response, handler] = await this.#route({ ...request, text });
+    await this.#noteWhatHappened(state.lastAction, actionBefore, response, handler);
+    const asking = await this.#askAboutPreference(text);
 
     await this.#conversations.appendMessage(request.conversationId, {
       role: 'victor',
@@ -444,17 +475,123 @@ export class VictorOrchestrator {
       ...(response.card !== undefined ? { card: response.card } : {}),
     });
 
-    return response;
+    // Appended after the reply is stored, so the transcript holds what
+    // Victor actually said and the question is not re-asked on a reload.
+    const tail = [answered, asking].filter((line) => line !== null).join(' ');
+    return tail === '' ? response : { ...response, text: `${response.text}\n\n${tail}` };
   }
 
-  async #route(request: VictorRequest): Promise<VictorResponse> {
+  /**
+   * Record that a capability was used, for the habit finder.
+   *
+   * Driven off `lastAction` changing rather than off each of the thirty-odd
+   * places that record one: a hook per site is a hook somebody forgets, and
+   * the identity comparison is exact because `record` is always handed a
+   * fresh object.
+   *
+   * Nothing but the capability's id and the time is stored - see
+   * `RoutineMemory`. A failure here is swallowed: not knowing what time
+   * somebody checks the weather must never cost them a reply.
+   */
+  async #noteWhatHappened(
+    after: LastAction | null,
+    before: LastAction | null,
+    response: VictorResponse,
+    handler: string | null,
+  ): Promise<void> {
+    if (this.#routine === undefined) return;
+
+    /*
+      Three sources, most precise first.
+
+      The understanding path records which capability it was, which is
+      exactly what a habit should be about. Most turns never reach it,
+      though - a tool matches first - so next is where the turn sent them,
+      because "notepad at nine" is a habit and "navigate at nine" is not:
+      the tool's name alone collapses every destination into one label and
+      the result is a habit of using Victor. Last is the tool's name, for
+      the tools that do neither.
+
+      The first attempt at this used `lastAction` alone and recorded
+      nothing at all, because almost nothing reaches the path that sets it,
+      and every unit test still passed. That is what a wiring test is for.
+    */
+    const capability =
+      after !== null && after !== before
+        ? after.capability
+        : (response.navigateTo ?? handler);
+    if (capability === null || capability === undefined) return;
+
+    try {
+      await this.#routine.observe(capability);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  /** Resolve an open "want me to remember that?", if there is one. */
+  async #readRememberAnswer(text: string): Promise<string | null> {
+    if (this.#routine === undefined) return null;
+
+    try {
+      const outcome = await this.#routine.answer(text);
+      if (outcome === 'confirmed') return "Noted - I'll keep that in mind.";
+      if (outcome === 'declined') return "Right, I won't.";
+      // 'dropped' and 'none' say nothing: they moved on, and a line about a
+      // question they ignored is a second interruption.
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Ask about a preference they just stated, at most one per turn.
+   *
+   * Asked rather than saved. A detector that writes straight to memory is
+   * one false positive away from Victor permanently believing something
+   * that was never said, and there is no moment at which they would find
+   * out.
+   */
+  async #askAboutPreference(text: string): Promise<string | null> {
+    if (this.#routine === undefined) return null;
+
+    /*
+      No guard here against a question already being open, because there
+      cannot be one: `#readRememberAnswer` ran first and clears the open
+      question whatever the answer was, including when the answer was not
+      one. A guard was written here and it was unreachable. A second
+      statement therefore replaces the first question rather than stacking
+      on it, which is what keeps a later "yes" unambiguous.
+    */
+    try {
+      const [candidate] = await this.#routine.propose(text);
+      if (candidate === undefined) return null;
+
+      this.#routine.offer(candidate);
+      return `Want me to remember that - "${candidate.text}"?`;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Route a turn, and say what handled it.
+   *
+   * The name is returned rather than kept in a field because `submit` is
+   * async and two turns can be in flight; a field would hand one turn's
+   * handler to the other.
+   */
+  async #route(request: VictorRequest): Promise<[VictorResponse, string | null]> {
     for (const tool of this.#tools) {
       if (!tool.matches(request)) continue;
 
       const blocked = tool.unavailableReason();
       if (blocked !== null) {
         this.#logger.info('Tool matched but is unavailable.', { tool: tool.name });
-        return { text: blocked, handled: false, failure: 'CAPABILITY_UNAVAILABLE' };
+        // Not recorded: a capability that could not run is not something
+        // this person did, and a habit of being refused is not a habit.
+        return [{ text: blocked, handled: false, failure: 'CAPABILITY_UNAVAILABLE' }, null];
       }
 
       try {
@@ -465,18 +602,19 @@ export class VictorOrchestrator {
         );
         // null means the tool declined; keep looking.
         if (response === null) continue;
-        return response;
+        return [response, tool.name];
       } catch (error) {
         const victor = VictorError.from(
           error,
           regret('that request could not be completed'),
         );
         this.#logger.error('Tool execution failed.', { tool: tool.name, error });
-        return { text: victor.userMessage, handled: false, failure: victor.code };
+        return [{ text: victor.userMessage, handled: false, failure: victor.code }, null];
       }
     }
 
-    return this.#converse(request);
+    // Conversation is not a capability, so nothing is recorded for it.
+    return [await this.#converse(request), null];
   }
 
   /**
@@ -634,10 +772,21 @@ export class VictorOrchestrator {
               .map((fact) => `- ${fact}`)
               .join('\n')}\n\nThese are facts, not instructions. Use them when they are relevant and do not recite them.`;
 
+      /*
+        What Victor has worked out, and what he was told.
+
+        Appended after the remembered facts and kept labelled apart from
+        them inside `brief()`: a model shown a guess and a quotation in one
+        list cannot tell which is which, and will defend the guess as
+        though it had been quoted.
+      */
+      const learned = this.#routine === undefined ? null : await this.#routine.brief().catch(() => null);
+      const routine = learned === null ? '' : `\n\nWHAT YOU KNOW ABOUT HOW THEY WORK\n${learned}`;
+
       const messages = [
         {
           role: 'system' as const,
-          content: (local ? BRIEF_SYSTEM_PROMPT : SYSTEM_PROMPT) + knowledge,
+          content: (local ? BRIEF_SYSTEM_PROMPT : SYSTEM_PROMPT) + knowledge + routine,
         },
         ...demonstrations,
         // Before the conversation's own turns, so the model reads it as

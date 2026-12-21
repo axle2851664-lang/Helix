@@ -700,3 +700,61 @@ place where the lit side gives way to the dark one. A gradient still bright at
 Every stop is the same red, including the rim and the V. A surface whose
 highlight is whiter than its body has a reflection on it, and a reflection is
 the glossiest thing there is.
+
+## A WIRING TEST IS A DIFFERENT TEST
+
+`src/routine` finds habits and spots preferences, and every one of its forty
+unit tests passed while the orchestrator recorded **nothing at all**. The hook
+was on `ConversationState.lastAction` changing, which sounded right: thirty-odd
+places call `state.record`, so one hook at the choke point catches them all.
+
+Almost nothing reaches those thirty-odd places. A tool in `#route` matches
+first and returns, and tools do not record. The only way to find that out was
+to put a real utterance through a real orchestrator and look at the store.
+
+The label matters as much as the hook. The tool that handled "open the
+notepad" is called `navigate`, and it routes every destination, so recording
+the tool's name gives every habit the same label and the only habit anybody
+can ever have is "uses Victor". The order is now: the capability the
+understanding path recorded, else where the turn navigated to, else the tool.
+
+## A DETECTOR THAT WRITES IS A DETECTOR THAT LIES
+
+Preference detection proposes; the person confirms. That is not politeness. A
+detector that writes straight to memory is one false positive away from Victor
+permanently believing something that was never said, and there is no moment at
+which the person would find out.
+
+Three things it must not do, each because the obvious rule gets it wrong:
+
+- **"Do you prefer dark mode?"** contains "prefer" and states nothing.
+- **"I don't know", "I don't think so", "I don't mind"** are the commonest
+  phrases in the language that a rule of the shape `/i don't \w+/` reads as
+  dislikes. The guard is the narrow list of verbs after the negation. A
+  stoplist of those phrases was also written, and deleting it broke no test -
+  it was insurance against a widening that had not happened. The tests name
+  the phrases instead, so a widening fails loudly.
+- **"Don't open the sidebar unless I ask"** is a prohibition with a condition
+  on it. The hypothetical guard matched "unless" anywhere in the clause and
+  threw it away. A conditional that *opens* a clause makes the clause
+  conditional; one that trails qualifies an assertion that still stands.
+
+An unanswered question is dropped, never recorded as a refusal. Someone who
+has moved on to the next task has not said no, and recording one would stop
+Victor ever asking again.
+
+## OBSERVED AND STATED ARE DIFFERENT KINDS OF KNOWLEDGE
+
+They are stored apart and they stay apart in the prompt, under two headings,
+with the observed half carrying the words "not something they said" and "do
+not act on it unasked". A model given a guess and a quotation in one list
+cannot tell which is which, and will defend the guess as though it had been
+quoted back.
+
+The rules for calling something a habit are in `habits.ts` and each exists
+because of a specific way the naive version is wrong. The one that is easiest
+to leave out: **separate days**. Opening the notepad six times in one
+afternoon is an afternoon, and without that rule it is the strongest signal
+in the data. The other one worth knowing: times of day are angles. 23:40 and
+00:20 are forty minutes apart, and subtracting them as numbers hides every
+habit that straddles midnight.
