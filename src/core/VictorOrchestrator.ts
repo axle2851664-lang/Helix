@@ -62,6 +62,9 @@ import { asEvidence } from '../web/WebResearch.js';
 import { researchCard } from '../tools/researchCard.js';
 import type { ActionRunner } from '../actions/ActionRunner.js';
 import type { Agent, AgentTurn } from '../agent/Agent.js';
+import { runToolLoop } from '../agent/loop.js';
+import { describeTools } from '../agent/tools.js';
+import type { ActionRegistry } from '../actions/ActionRegistry.js';
 import type { ChatMessage } from '../ai/types.js';
 import type { OutboundManager } from '../outbound/OutboundManager.js';
 import { emailIntent, emailPrompt, subjectFrom } from '../outbound/emailIntent.js';
@@ -254,6 +257,12 @@ export interface OrchestratorOptions {
    * says so plainly instead of answering without the ability to do anything.
    */
   agent?: Agent;
+  /**
+   * The action registry, so a reply can be offered the actions Victor can
+   * take. Absent means no tools are sent and the reply path is exactly what
+   * it was before tool use existed.
+   */
+  actions?: ActionRegistry;
   /** The outbox, where a drafted message waits to be read and agreed to. */
   outbound?: OutboundManager;
   /** Reading the inbox. Absent means the requirement card is the honest answer. */
@@ -288,6 +297,7 @@ export class VictorOrchestrator {
   readonly #research: WebResearch | undefined;
   readonly #runner: ActionRunner | undefined;
   readonly #agent: Agent | undefined;
+  readonly #actions: ActionRegistry | undefined;
   readonly #bus: EventBus | undefined;
   readonly #outbound: OutboundManager | undefined;
   readonly #gmail: GmailProvider | undefined;
@@ -319,6 +329,7 @@ export class VictorOrchestrator {
     this.#research = options.research;
     this.#runner = options.runner;
     this.#agent = options.agent;
+    this.#actions = options.actions;
     this.#bus = options.bus;
     this.#outbound = options.outbound;
     this.#gmail = options.gmail;
@@ -363,6 +374,19 @@ export class VictorOrchestrator {
     this.registerTool(this.#slangTool());
     this.registerTool(this.#researchTool());
     this.registerTool(this.#navigationTool());
+  }
+
+  /**
+   * The actions a reply may call, as schemas.
+   *
+   * Read fresh each turn, not cached: workspaces register actions as they
+   * load, and a list taken once at construction would leave them invisible.
+   * Empty when there is no registry or no runner to run them - offering a
+   * model a tool that cannot be run is worse than offering none.
+   */
+  #toolSchemas(): readonly unknown[] {
+    if (this.#actions === undefined || this.#runner === undefined) return [];
+    return describeTools(this.#actions.list());
   }
 
   /**
@@ -627,15 +651,97 @@ export class VictorOrchestrator {
       // second instead of after the whole thing, which on a CPU is the
       // difference between a machine that is working and one that has hung.
       const bus = this.#bus;
-      const result =
-        bus === undefined
-          ? await this.#ai.generate(messages, requirement)
-          : await this.#ai.stream(messages, requirement, (chunk) => {
-              bus.emit('AI_STREAM_CHUNK', {
-                conversationId: request.conversationId,
-                text: chunk,
+
+      /**
+       * The reply, with the actions Victor can take offered alongside it.
+       *
+       * The tool rounds reuse `runToolLoop` rather than a second copy of its
+       * rules: a declined action stops the turn instead of being asked
+       * again, a call already made with the same arguments is refused, and
+       * every action goes through `ActionRunner`, which is where permission
+       * is checked and the user is asked. None of that is restated here,
+       * because a second implementation is a second set of rules to drift.
+       *
+       * Streaming survives this. The chunks a round produces are forwarded
+       * as they arrive, and a round that proposes actions almost always
+       * produces no text at all - a model that does say something before
+       * acting ("let me check your calendar") is saying something worth
+       * showing. Only Ollama streams for real; every other provider hands
+       * back the whole reply in one piece, so for those this changes
+       * nothing about when the answer appears.
+       *
+       * With no runner there are no tools, the loop runs exactly one round,
+       * and this is the call it always was.
+       */
+      const tools = this.#toolSchemas();
+      // Captured outside the closure: a narrowing of a private field does
+      // not survive into one, and the guard that established it is above.
+      const ai = this.#ai;
+      const emit = (chunk: string) => {
+        bus?.emit('AI_STREAM_CHUNK', { conversationId: request.conversationId, text: chunk });
+      };
+
+      let routed: Awaited<ReturnType<AIRouter['generate']>> | undefined;
+      const transcript: ChatMessage[] = [...messages];
+      let proposed: readonly { id: string; name: string; arguments: string }[] = [];
+      let consumed = 0;
+
+      const loop = await runToolLoop(
+        async (reports) => {
+          if (proposed.length > 0) {
+            transcript.push({ role: 'assistant', content: '', toolCalls: proposed });
+            for (const report of reports.slice(consumed)) {
+              transcript.push({
+                role: 'tool',
+                toolCallId: report.callId,
+                content: report.result.message,
               });
-            });
+            }
+            consumed = reports.length;
+          }
+
+          const snapshot = [...transcript];
+          const answer =
+            bus === undefined
+              ? await ai.generate(snapshot, requirement, tools)
+              : await ai.stream(snapshot, requirement, emit, tools);
+          routed = answer;
+          proposed = answer.toolCalls ?? [];
+          return {
+            text: answer.text,
+            calls: proposed.map((callRequest) => ({
+              id: callRequest.id,
+              name: callRequest.name,
+              arguments: callRequest.arguments,
+            })),
+          };
+        },
+        async (actionId, params) => {
+          const runner = this.#runner;
+          if (runner === undefined) {
+            return {
+              status: 'refused' as const,
+              action: actionId,
+              reason: 'unknown-action' as const,
+              message: 'Victor cannot run actions here.',
+            };
+          }
+          if (typeof params !== 'string') return runner.run(actionId, params);
+          try {
+            return await runner.run(actionId, JSON.parse(params === '' ? '{}' : params));
+          } catch {
+            return {
+              status: 'refused' as const,
+              action: actionId,
+              reason: 'bad-parameters' as const,
+              message: 'The arguments were not valid JSON. Send them again as a JSON object.',
+            };
+          }
+        },
+      );
+
+      if (routed === undefined) throw new Error('The model returned nothing at all.');
+      const result = { ...routed, text: loop.text };
 
       // Emitted whatever happened, including on the paths below that return
       // early. A stream that never says it ended leaves a cursor blinking on

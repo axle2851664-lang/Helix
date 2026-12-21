@@ -91,13 +91,17 @@ in, rather than hard-coding a name from memory.
    answers, so a substituted model is offered the same actions rather than
    quietly losing them.
 
-   **One thing is deliberately not done**, and it is the reason `act()` is a
-   separate entry point rather than the reply path. The reply path streams;
-   the router's tool-calling path does not. Routing every message through the
-   loop today would take streaming away from every answer to buy actions on
-   the few turns that need them — a regression the user would notice before
-   they noticed the actions. The remaining work is to stream the final answer
-   once the tool rounds have finished. It is a piece of work, not a switch.
+   **The reply path now uses it.** An ordinary message is offered the
+   registry, and a proposed action runs through `ActionRunner` before the
+   answer comes back. The loop is reused rather than reimplemented there, so
+   the decline rule and the repeat rule hold on the conversation path too.
+
+   The earlier reason for holding this back was wrong and is worth recording.
+   It claimed routing chat through the loop would cost streaming. In fact
+   only Ollama streams: `OpenAICompatibleProvider.stream` — which is what
+   Mistral uses — already calls `generate` and hands back the whole reply as
+   one chunk. `AIRouter.stream` now carries tools too, so the one provider
+   that does stream still does.
 3. Mail search, read and draft as actions. Read paths return quoted content
    from step 1. Drafts are never sent without confirmation.
 4. Memory of routine and preference, on top of `MemoryManager`.

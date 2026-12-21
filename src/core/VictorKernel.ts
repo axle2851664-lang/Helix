@@ -691,6 +691,7 @@ export class VictorKernel {
       ai,
       runner,
       agent,
+      actions,
       // Both were constructed above and handed only to the action registry,
       // so "what's on my calendar" and "read my inbox" answered with a
       // not-built card while the providers sat wired to nothing. Reading is

@@ -348,6 +348,7 @@ export class AIRouter {
     messages: readonly ChatMessage[],
     requirement: Requirement,
     onChunk: (text: string) => void,
+    tools?: readonly unknown[],
   ): Promise<RoutedResult> {
     const candidates = this.plan(requirement);
     const first = candidates[0];
@@ -357,6 +358,7 @@ export class AIRouter {
       {
         model: first.model.id,
         messages,
+        ...(tools && tools.length > 0 ? { tools } : {}),
         ...(this.#options.temperature !== undefined
           ? { temperature: this.#options.temperature }
           : {}),
