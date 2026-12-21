@@ -792,7 +792,14 @@ export class VictorKernel {
         // named a 7B as active while a 3B wrote the replies. One decision,
         // told to everything that reports it, is the only way those two
         // cannot drift apart.
-        ai.setPreferredModel(chosen);
+        // The LOCAL slot, not the general one. This answers "what fits this
+        // machine", which is not the same question as "what should answer".
+        // Writing it to the general slot meant this poll - which repeats
+        // until Ollama appears - overwrote a deliberate cloud choice
+        // whenever Ollama started after Victor did. A Mistral key pasted
+        // into Settings then stopped working minutes later, for no reason
+        // the user could see.
+        ai.setPreferredLocalModel(chosen);
         ollama.setModel(chosen);
 
         logger.info('Local models registered.', { installed: assessed.length, usable, chosen });
@@ -888,9 +895,28 @@ export class VictorKernel {
            * answer" and is on the Diagnostics screen.
            */
           let chosen: string | null = null;
-          if (id === 'mistral') {
-            const selected = settings.get('languageModel');
-            const served = models.map((model) => model.id);
+          const selected = settings.get('languageModel');
+          const served = models.map((model) => model.id);
+
+          /*
+            The chosen model, pinned, whoever serves it.
+
+            This was missing entirely: nothing ever told the router which
+            cloud model the person had picked, so connecting a key added
+            candidates and changed no preference. With "prefer local
+            inference" on by default, local then won every time, and Victor
+            went on answering from Ollama with a paid key sitting unused in
+            Settings - which is exactly what it looked like from outside.
+
+            A key is not on its own a decision to use the cloud. The
+            decision is the model named in Settings, and this honours it
+            only when the provider actually serves that id.
+          */
+          if (served.includes(selected)) {
+            ai.setPreferredModel(selected);
+            chosen = selected;
+            logger.info('Pinned the chosen cloud model.', { provider: id, model: selected });
+          } else if (id === 'mistral') {
             if (shouldRepin(selected, served)) {
               const pinned = newestMistralLarge(served);
               if (pinned) {

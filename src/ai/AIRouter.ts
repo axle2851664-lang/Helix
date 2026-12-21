@@ -101,6 +101,22 @@ export interface AIRouterOptions {
    * was computed, logged, and then ignored by the only code that routes.
    */
   preferredModel?: string;
+  /**
+   * Model id to try first *among local models only*.
+   *
+   * Separate from `preferredModel`, and that separation is the whole point.
+   * Both the local hardware probe and the cloud pin used to write the one
+   * slot, so whichever ran last won - and the local probe repeats until it
+   * finds Ollama, so on a machine where Ollama starts late it overwrote a
+   * deliberate cloud choice minutes after the fact. A key pasted into
+   * Settings appeared to do nothing, because something else had quietly
+   * taken the decision back.
+   *
+   * These are two different questions. "Which local model fits this
+   * machine" is about memory; "which model should answer" is the user's.
+   * The second one wins, and now cannot be clobbered by the first.
+   */
+  preferredLocalModel?: string;
   /** Provider id to fall back to. */
   fallbackProvider?: string;
   /** Prefer local inference over cloud whenever local is configured. */
@@ -181,13 +197,32 @@ export class AIRouter {
     if (id === null) delete (this.#options as { preferredModel?: string }).preferredModel;
   }
 
+  /** The largest local model that fits, which ranks only against other local ones. */
+  setPreferredLocalModel(id: string | null): void {
+    this.#options = { ...this.#options, ...(id === null ? {} : { preferredLocalModel: id }) };
+    if (id === null) delete (this.#options as { preferredLocalModel?: string }).preferredLocalModel;
+  }
+
+  /**
+   * Lower is better. The weights are spread so that the person's own choice
+   * cannot be outvoted by a pile of smaller preferences: `preferredModel` is
+   * an order of magnitude above everything else put together, because it is
+   * the one setting that says "use this". Preferring local and preferring a
+   * particular local model can stack, and together they used to beat a named
+   * cloud model, which is how a connected Mistral key lost to Ollama.
+   */
   #rank(entry: { model: ModelInfo; provider: InferenceProvider }): number {
     let score = 0;
+    const local = entry.provider.location === 'local';
 
-    if (this.#options.preferLocal && entry.provider.location === 'local') score -= 1000;
-    // Above the provider preferences: this is a decision about which specific
-    // model should answer, already made against real memory.
-    if (entry.model.id === this.#options.preferredModel) score -= 2000;
+    // The named model answers. Nothing below can add up to this.
+    if (entry.model.id === this.#options.preferredModel) score -= 10_000;
+
+    if (this.#options.preferLocal && local) score -= 1000;
+    // Only among local models: it is the answer to "what fits this machine",
+    // which is not a reason to prefer local over cloud in the first place.
+    if (local && entry.model.id === this.#options.preferredLocalModel) score -= 1500;
+
     if (entry.provider.id === this.#options.preferredProvider) score -= 500;
     if (entry.provider.id === this.#options.fallbackProvider) score -= 100;
     // A documented-but-unconfirmed id is a worse bet than a confirmed one.
