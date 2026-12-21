@@ -20,6 +20,7 @@ import { PanelLayout } from '../windows/PanelLayout.js';
 import { CoreDock } from './hero/CoreDock.js';
 import { TimeOverlay } from './time/TimeOverlay.js';
 import type { VictorResponse } from '../core/VictorOrchestrator.js';
+import { useAmbientLight } from './glass/useAmbientLight.js';
 
 /**
  * Width at or below which the sidebar becomes an overlay drawer. Mirrors the
@@ -187,6 +188,9 @@ function VictorWorkspaceShell() {
    * Victor when it is asked to tidy the screen.
    */
   const panelLayout = useMemo(() => new PanelLayout(), []);
+
+  // One light source, so every glass surface is lit from the same place.
+  useAmbientLight();
   const [online, setOnline] = useState(() => platform.isOnline());
 
   useEffect(() => {

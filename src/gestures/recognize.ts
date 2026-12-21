@@ -42,13 +42,7 @@ export const LANDMARK = {
 export const PINCH_ENGAGE = 0.32;
 export const PINCH_RELEASE = 0.45;
 
-/**
- * How far the index tip must sit from the palm for a pinch to count.
- *
- * Shared with `vocabulary.ts`, which found the same fist-reads-as-pinch
- * collision from the other direction.
- */
-export const PINCH_MIN_REACH = 0.8;
+
 
 export function distance(a: Point2D, b: Point2D): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
@@ -151,18 +145,26 @@ export function buildHand(
  * state so an engaged pinch holds until the looser release threshold.
  */
 /**
- * Whether the index finger is extended away from the palm.
+ * Whether the index finger is not folded into the palm.
  *
- * Measured against hand span, like every other threshold here, so it holds
- * at any distance from the camera. A fist reaches about 0.56 of a span; an
- * extended index about 1.2.
+ * This is what separates a pinch from a fist, and the first attempt at it
+ * was wrong in a way worth recording. It measured the index tip's distance
+ * from the palm centre and required 0.8 of a hand span - a figure taken from
+ * the synthetic hands in `hands.ts`, where a pinch is drawn with the index
+ * *extended* and the thumb moved across to meet it.
+ *
+ * Nobody pinches like that. A real pinch curls the index down towards the
+ * thumb, so the tip sits well inside 0.8 of a span and every real pinch was
+ * rejected. The tests passed because the model of a hand was wrong in the
+ * same way the code was, which is the failure mode synthetic fixtures have.
+ *
+ * `fingerExtended` is the better question and was already here: is the tip
+ * further from the wrist than the middle joint? A fist folds the tip back
+ * past the joint and fails it. A pinch bends the finger without folding it
+ * and passes. It is rotation-invariant and carries no invented ratio.
  */
 export function indexIsReaching(landmarks: readonly Point3D[]): boolean {
-  const tip = landmarks[LANDMARK.INDEX_TIP];
-  const palm = palmCentre(landmarks);
-  const span = handSpan(landmarks);
-  if (!tip || !palm || span <= 0) return false;
-  return distance(tip, palm) / span >= PINCH_MIN_REACH;
+  return fingerExtended(landmarks, LANDMARK.INDEX_TIP, LANDMARK.INDEX_PIP);
 }
 
 export function recognize(
@@ -182,11 +184,9 @@ export function recognize(
   if (first) {
     pinchValue = pinchDistance(first.landmarks);
     // A closed fist also puts the thumb tip beside the index tip, so the gap
-    // alone says "pinch" for a hand that is doing the opposite. The index
-    // has to be reaching away from the palm as well - see PINCH_MIN_REACH in
-    // vocabulary.ts, where the same collision was found and the same test
-    // fixed it. Without this, clenching a fist to pause gestures first grabs
-    // and flings whatever the hand is over, which is how it was found here.
+    // alone says "pinch" for a hand doing the opposite. The index must also
+    // not be folded into the palm - see indexIsReaching, including the note
+    // on how the first version of that test rejected every real pinch.
     if (pinchValue !== null && pinchValue < threshold && indexIsReaching(first.landmarks)) {
       pinchActive = true;
       const thumb = first.landmarks[LANDMARK.THUMB_TIP];

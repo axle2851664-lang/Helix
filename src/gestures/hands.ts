@@ -29,6 +29,17 @@ export interface SyntheticHand {
   pinchGap?: number;
   /** Which of index, middle, ring, pinky are extended. */
   fingers?: [boolean, boolean, boolean, boolean];
+  /**
+   * Draw a realistic pinch: the index curled *down towards the thumb*.
+   *
+   * Without this the builder drew a pinch by leaving the index fully
+   * extended and sliding the thumb across to its tip, which is not how
+   * anyone pinches. Code written against that model rejected every real
+   * pinch, and the tests agreed with it, because the model of a hand was
+   * wrong in the same way the code was. This exists so a test can ask for
+   * the hand people actually make.
+   */
+  pinching?: boolean;
 }
 
 export function makeHand(options: SyntheticHand = {}): Point3D[] {
@@ -68,8 +79,14 @@ export function makeHand(options: SyntheticHand = {}): Point3D[] {
     const extended = fingers[index] ?? true;
     // Extended: the tip reaches well past the middle joint. Curled: the tip
     // folds back towards the palm, so it is nearer the wrist than the joint.
+    // A pinching index is bent forward from the knuckle but not folded
+    // back: its tip is still further from the wrist than its middle joint,
+    // which is what separates it from a fist.
+    const pinchingIndex = options.pinching === true && index === 0;
     const pipY = centre.y - (extended ? span * 0.45 : span * 0.5);
-    const tipY = centre.y - (extended ? span * 0.95 : span * 0.15);
+    const tipY =
+      centre.y -
+      (pinchingIndex ? span * 0.55 : extended ? span * 0.95 : span * 0.15);
     set(pip, centre.x + offsetX, pipY);
     set(tip, centre.x + offsetX, tipY);
   });

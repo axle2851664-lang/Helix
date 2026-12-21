@@ -232,6 +232,20 @@ describe('a fist is not a grab', () => {
     expect(recognize([pinching!], { timestamp: 0 }).pinch.active).toBe(true);
   });
 
+  /**
+   * The pinch people actually make, with the index curled down to the thumb.
+   *
+   * This is the case the first version of the fist guard rejected, and the
+   * reason pinching did nothing in the real application while every test
+   * here passed: the synthetic pinch kept the index fully extended, which
+   * nobody does. Reported from a real hand, not found by these tests.
+   */
+  it('reports a pinch when the index is curled down to meet the thumb', () => {
+    const real = buildHand(sharedHand({ pinching: true, pinchGap: 0.1 }), 'right', 0.9);
+    expect(real).not.toBeNull();
+    expect(recognize([real!], { timestamp: 0 }).pinch.active).toBe(true);
+  });
+
   /** Nor does the looser release threshold let a fist keep a grab alive. */
   it('a fist does not hold a grab that was already open', () => {
     const hand = fist();

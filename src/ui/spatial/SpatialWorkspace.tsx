@@ -7,6 +7,7 @@ import { GestureController } from '../../spatial/GestureController.js';
 import { GestureBridge } from '../../spatial/GestureBridge.js';
 import type { PanelLayout } from '../../windows/PanelLayout.js';
 import type { GestureEvent } from '../../gestures/stability.js';
+import { describeHand, type HandReport } from '../../gestures/diagnostics.js';
 import { MediaPipeGestureProvider } from '../../gestures/MediaPipeGestureProvider.js';
 import { SpatialStage } from './SpatialStage.js';
 import { spatialActions, SPATIAL_ACTION_IDS } from '../../actions/spatial.js';
@@ -75,7 +76,12 @@ export function SpatialWorkspace({ panelLayout }: { panelLayout?: PanelLayout })
   const [lastGesture, setLastGesture] = useState<GestureEvent | null>(null);
   const [gesturesPaused, setGesturesPaused] = useState(false);
   const [highlighted, setHighlighted] = useState<string | null>(null);
+  const [pointAt, setPointAt] = useState<{ x: number; y: number } | null>(null);
   const [performanceMode, setPerformanceMode] = useState(false);
+  const [report, setReport] = useState<HandReport | null>(null);
+  const [showNumbers, setShowNumbers] = useState(false);
+  /** Last time the read-out was refreshed, so it stays readable. */
+  const reportedAt = useRef(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [projectList, setProjectList] = useState<ProjectSummary[]>([]);
 
@@ -113,6 +119,7 @@ export function SpatialWorkspace({ panelLayout }: { panelLayout?: PanelLayout })
           onGesture: (event) => setLastGesture(event),
           onPausedChange: setGesturesPaused,
           onHighlight: setHighlighted,
+          onPointAt: setPointAt,
           onSwitchWorkspace: (direction) => {
             // Reported, not acted on. There is no second stage to switch to
             // yet, and a swipe that silently did nothing would be worse than
@@ -146,6 +153,7 @@ export function SpatialWorkspace({ panelLayout }: { panelLayout?: PanelLayout })
     setLastGesture(null);
     setGesturesPaused(false);
     setHighlighted(null);
+    setPointAt(null);
     bridge.reset();
   }, [bridge]);
 
@@ -199,6 +207,16 @@ export function SpatialWorkspace({ panelLayout }: { panelLayout?: PanelLayout })
       await provider.start(video, (frame) => {
         setHandsSeen(frame.hands.length);
         bridge.update(frame);
+
+        // Five times a second, not sixty: these are numbers for a person to
+        // read, and at frame rate they are an unreadable blur.
+        const hand = frame.hands[0];
+        if (hand && frame.timestamp - reportedAt.current > 200) {
+          reportedAt.current = frame.timestamp;
+          setReport(describeHand(hand));
+        } else if (!hand) {
+          setReport(null);
+        }
       });
       setTracking(true);
     } catch (error) {
@@ -288,6 +306,7 @@ export function SpatialWorkspace({ panelLayout }: { panelLayout?: PanelLayout })
         cameraLive={cameraState.live}
         actions={objectActions}
         highlightedId={highlighted}
+        pointAt={pointAt}
         onRun={(actionId, objectId) => {
           // The menu closes as the action starts. Any question it raises is
           // asked by the consent dialog, which must not be behind a menu.
@@ -340,6 +359,16 @@ export function SpatialWorkspace({ panelLayout }: { panelLayout?: PanelLayout })
           <button
             type="button"
             className="hx-btn hx-btn--quiet"
+            aria-pressed={showNumbers}
+            onClick={() => setShowNumbers((on) => !on)}
+          >
+            <Icon name="gesture" size={15} />
+            {showNumbers ? 'Hide the numbers' : 'Show the numbers'}
+          </button>
+
+          <button
+            type="button"
+            className="hx-btn hx-btn--quiet"
             aria-pressed={performanceMode}
             onClick={() => {
               const next = !performanceMode;
@@ -362,6 +391,44 @@ export function SpatialWorkspace({ panelLayout }: { panelLayout?: PanelLayout })
             </span>
           )}
         </div>
+
+        {tracking && showNumbers && (
+          <div className="hx-gnum">
+            {report ? (
+              <>
+                <ul className="hx-gnum__list">
+                  {report.readings.map((reading) => (
+                    <li
+                      key={reading.label}
+                      className={`hx-gnum__row${
+                        reading.pass === undefined
+                          ? ''
+                          : reading.pass
+                            ? ' hx-gnum__row--pass'
+                            : ' hx-gnum__row--fail'
+                      }`}
+                    >
+                      <span className="hx-gnum__label">{reading.label}</span>
+                      <span className="hx-gnum__value">{reading.value.toFixed(2)}</span>
+                      <span className="hx-gnum__want">
+                        {reading.threshold === undefined
+                          ? ''
+                          : `${reading.direction === 'below' ? '<' : '\u2265'} ${reading.threshold}`}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="hx-gnum__present">
+                  {report.present.length === 0
+                    ? 'No shape recognised on this frame.'
+                    : `Reading: ${report.present.join(', ')}`}
+                </p>
+              </>
+            ) : (
+              <p className="hx-muted">No hand in view.</p>
+            )}
+          </div>
+        )}
 
         {tracking && (
           <div className="hx-gread" role="status" aria-live="polite">

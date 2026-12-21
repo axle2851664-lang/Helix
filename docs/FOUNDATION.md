@@ -273,6 +273,43 @@ shadow with crimson in it so panels sit in the same light as the core. Where
 `backdrop-filter` is unsupported the fallback is a more opaque fill — losing
 the depth and keeping the readability, which is the right way round.
 
+Three rules govern where it is applied, each learned by getting it wrong.
+
+**One light, not one per panel.** `useAmbientLight` writes the pointer's
+position into `--vg-px` / `--vg-py` as a share of the *viewport*, and every
+glass surface draws its sheen from those with `background-attachment: fixed`.
+The gradient is therefore anchored to the screen, so a pointer crossing the
+window lights each surface in turn, as one lamp in one room. This replaced a
+per-element hook that measured the pointer against each element's own box —
+which nothing ever imported, so no highlight was drawn at all, and which would
+have given every panel its own private sun had anything used it.
+
+**Blur is spent, not sprinkled.** `backdrop-filter` blurs what is behind, so it
+earns its cost only where the interface actually passes behind a surface: the
+navigation, the object menu, the floating panels, the top bar, the composer.
+Panels and buttons — `.hx-panel` and `.hx-btn` alone appear 67 and 68 times —
+get translucency, a lit rim, a bevel and the shared sheen instead. A backdrop
+pass each would be dozens of compositor layers to blur a background that
+barely varies behind any one of them.
+
+**The shell's backdrop exists so there is something to refract.** Blurring
+black returns black. `.hx-app` carries three wide, weak pools of colour — a
+crimson one under the sphere, a colder one low on the left — which are there
+to be seen *through* glass rather than in their own right.
+
+Two traps in this stylesheet, both of which have already cost a round:
+
+- `.vg` sets `position: relative`, which it needs for its highlight layer.
+  `glass.css` loads last, so adding `.vg` to an element that was already
+  `position: absolute` silently drops it into normal flow. The object menu was
+  given `vg vg--3` and stretched across the whole stage. **A positioned
+  surface takes the glass properties directly**, as `.hx-objmenu` does.
+- **There are two class families.** The rename left `hx-` and `victor-` side by
+  side — the settings screens are built from `victor-panel`, the rest of the
+  application from `hx-panel`. Styling one and not the other produces exactly
+  the inconsistency the glass pass exists to remove. Grep the markup; do not
+  guess a class name.
+
 **The sphere moves with measurements, never with an oscillator.** While
 listening, the microphone level. While speaking, the loudness of the audio
 actually playing — ElevenLabs reports no word boundaries, so its element is
@@ -412,6 +449,34 @@ not trust geometry handed to it by the web view, and the panel clamp must run
 in the web view because panels never reach the shell. Sharing one would mean
 one of them trusting the other. They are written to the same numbers and
 pinned by a test in each place; if one drifts, one of the two suites goes red.
+
+### A pinch the tests believed in and no hand could make
+
+Worth keeping, because the tests passed throughout and the feature was dead.
+
+Separating a pinch from a fist needs some test that the index finger is not
+folded into the palm — in a fist the thumb rests beside the index too, so the
+thumb-to-index gap alone says nothing. The first attempt measured the index
+tip's distance from the palm centre and required 0.8 of a hand span. That
+figure was read off the synthetic hands in `src/gestures/hands.ts`, where a
+pinch is drawn with the index **fully extended** and the thumb moved across to
+meet it.
+
+Nobody pinches like that. A real pinch curls the index down, so its reach
+falls well below 0.8 and **every pinch a human made was rejected**. On the
+machine it shipped to, only open palm worked.
+
+The model of a hand was wrong in exactly the same way the code was, so the
+suite agreed with it. The gate is now `fingerExtended(INDEX_TIP, INDEX_PIP)` —
+is the tip further from the wrist than the knuckle — which is rotation-
+invariant and invents no ratio.
+
+**The lesson is about what the suite can be asked.** A fixture built from the
+same belief as the code tests nothing. Hand geometry cannot be validated in a
+container with no camera, so `src/gestures/diagnostics.ts` exists to report
+what a real hand actually measures — span, pinch gap, index extension, and
+which shapes were recognised — behind "Show the numbers" on the spatial
+screen. When a gesture misbehaves, read the numbers off a real hand first.
 
 ### Outstanding: gestures do not reach desktop windows yet
 

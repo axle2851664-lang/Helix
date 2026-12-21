@@ -1,4 +1,4 @@
-import { LANDMARK, PINCH_ENGAGE, PINCH_RELEASE, distance, extendedFingerCount, fingerExtended, handSpan, midpoint, pinchDistance, PINCH_MIN_REACH } from './recognize.js';
+import { LANDMARK, PINCH_ENGAGE, PINCH_RELEASE, distance, extendedFingerCount, fingerExtended, handSpan, midpoint, pinchDistance, indexIsReaching } from './recognize.js';
 import type { Point2D, Point3D, TrackedHand } from './types.js';
 
 /**
@@ -92,10 +92,9 @@ export function readPinch(hand: TrackedHand, engaged = false): Reading {
     away from the palm centre - which is scale-free, like everything else
     here, and does not care how the hand is rotated.
   */
-  const indexTip = hand.landmarks[LANDMARK.INDEX_TIP];
-  if (!indexTip) return NO;
-  const reach = distance(indexTip, hand.palm) / handSpan(hand.landmarks);
-  if (reach < PINCH_MIN_REACH) return NO;
+  // A fist puts the thumb beside the index too, so the gap alone is not a
+  // pinch. The index must not be folded into the palm - see indexIsReaching.
+  if (!indexIsReaching(hand.landmarks)) return NO;
 
   return { present: true, confidence: margin(d, threshold, threshold) };
 }
@@ -104,7 +103,6 @@ export function readPinch(hand: TrackedHand, engaged = false): Reading {
  * How far the index tip must sit from the palm centre for a pinch to count,
  * as a fraction of hand span. Below this the hand is closed, not pinching.
  */
-export { PINCH_MIN_REACH };
 
 /** Where a pinch is, for anything being dragged by it. */
 export function pinchPoint(hand: TrackedHand): Point2D {

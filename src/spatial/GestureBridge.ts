@@ -50,6 +50,14 @@ export interface GestureBridgeHandlers {
   onOpenInterface?: () => void;
   /** Pointing highlights an object without selecting it. */
   onHighlight?: (objectId: string | null) => void;
+  /**
+   * Where the index finger is pointing, in screen fractions, or null.
+   *
+   * Separate from `onHighlight`, which names a scene object. A finger can
+   * also be over a menu, and the menu is laid out by the browser rather than
+   * by the scene, so what it needs is the position - not an object id.
+   */
+  onPointAt?: (point: { x: number; y: number } | null) => void;
   /** Gesture interaction was paused or resumed by a closed fist. */
   onPausedChange?: (paused: boolean) => void;
   /** Every confirmed gesture, for the on-screen read-out. */
@@ -145,6 +153,7 @@ export class GestureBridge {
         this.#manipulation = null;
         this.#heldPanel = null;
         this.#setHighlight(null);
+        this.#report(null);
         this.#controller.reset();
       }
       this.#handlers.onPausedChange?.(paused);
@@ -330,10 +339,30 @@ export class GestureBridge {
     const pointing = this.#stability.heldPoint(frame.timestamp);
     if (!pointing?.point) {
       this.#setHighlight(null);
+      this.#report(null);
       return;
     }
-    const hit = this.#scene.hitTest(this.#toScreen(pointing.point));
+    const screen = this.#toScreen(pointing.point);
+    this.#report(screen);
+    const hit = this.#scene.hitTest(screen);
     this.#setHighlight(hit?.id ?? null);
+  }
+
+  /** Only when it changes meaningfully, so the menu is not re-rendered at
+   *  camera frame rate by a hand that is holding still. */
+  #lastPoint: { x: number; y: number } | null = null;
+
+  #report(point: { x: number; y: number } | null): void {
+    const last = this.#lastPoint;
+    if (point === null) {
+      if (last === null) return;
+      this.#lastPoint = null;
+      this.#handlers.onPointAt?.(null);
+      return;
+    }
+    if (last && Math.abs(last.x - point.x) < 0.002 && Math.abs(last.y - point.y) < 0.002) return;
+    this.#lastPoint = point;
+    this.#handlers.onPointAt?.(point);
   }
 
   #setHighlight(id: string | null): void {

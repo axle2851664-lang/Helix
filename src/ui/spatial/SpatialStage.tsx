@@ -3,6 +3,7 @@ import { Icon } from '../components/Icon.js';
 import type { GestureController, ControllerState } from '../../spatial/GestureController.js';
 import type { SpatialObject, SpatialScene } from '../../spatial/SpatialScene.js';
 import type { ActionDefinition } from '../../actions/action.js';
+import { AimDwell, boxAt, toClient } from './aim.js';
 
 /**
  * The spatial stage: objects laid over the camera view.
@@ -21,6 +22,13 @@ import type { ActionDefinition } from '../../actions/action.js';
  * rather than from a check written into this file.
  */
 
+/**
+ * How long a finger must rest on a menu item before it presses.
+ *
+ * Short enough to feel like a tap, long enough that a finger crossing the
+ * menu on its way somewhere else does not fire everything it passes over.
+ */
+
 interface SpatialStageProps {
   scene: SpatialScene;
   controller: GestureController;
@@ -34,6 +42,15 @@ interface SpatialStageProps {
    * purpose: pointing suggests, a pinch commits.
    */
   highlightedId?: string | null;
+  /**
+   * Where a pointing finger is, in fractions of the stage, or null.
+   *
+   * Used to press menu items: a finger resting on one for a moment presses
+   * it, the same way a palm resting on an object opens the menu. The dwell
+   * is the whole safety margin - a finger sweeping across a menu on its way
+   * somewhere else must not fire every item it crosses.
+   */
+  pointAt?: { x: number; y: number } | null;
   /** Runs one, through the permission and confirmation pipeline. */
   onRun: (actionId: string, objectId: string) => void;
 }
@@ -45,6 +62,7 @@ export function SpatialStage({
   cameraLive,
   actions,
   highlightedId = null,
+  pointAt = null,
   onRun,
 }: SpatialStageProps) {
   const stageRef = useRef<HTMLDivElement>(null);
@@ -107,6 +125,60 @@ export function SpatialStage({
 
   const menu = control.menu;
   const menuObject = menu ? scene.get(menu.objectId) : null;
+
+  /**
+   * Pressing a menu item by pointing at it.
+   *
+   * The item is found by measuring where the items actually are, rather than
+   * by hit-testing the document: `elementFromPoint` would also find whatever
+   * is behind the menu, and a finger that happened to cross the stage would
+   * press things it was never over.
+   */
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const dwell = useRef(new AimDwell());
+  const [aimedAt, setAimedAt] = useState<string | null>(null);
+
+  useEffect(() => {
+    const menu = menuRef.current;
+    const stage = stageRef.current?.getBoundingClientRect();
+    if (!pointAt || !menu || !stage) {
+      dwell.current.clear();
+      setAimedAt(null);
+      return;
+    }
+
+    const at = toClient(pointAt, stage);
+    const items = [...menu.querySelectorAll<HTMLButtonElement>('[data-action]')];
+    const index = boxAt(
+      at,
+      items.map((item) => item.getBoundingClientRect()),
+    );
+    const over = index === -1 ? null : items[index];
+
+    if (!over) {
+      dwell.current.clear();
+      setAimedAt(null);
+      return;
+    }
+
+    const id = over.getAttribute('data-action') ?? '';
+    setAimedAt(id);
+
+    if (dwell.current.aim(id, performance.now()) === 'press') {
+      over.click();
+      return;
+    }
+
+    // Nothing else will wake this effect while the finger holds still - the
+    // bridge only reports movement - so finish the dwell on a clock of our
+    // own. Moving away cancels it, because the effect re-runs and this
+    // timer is cleared.
+    const left = dwell.current.remaining(performance.now()) ?? 0;
+    const timer = setTimeout(() => {
+      if (dwell.current.aim(id, performance.now()) === 'press') over.click();
+    }, left);
+    return () => clearTimeout(timer);
+  }, [pointAt]);
 
   return (
     <div
@@ -181,6 +253,7 @@ export function SpatialStage({
 
       {menu && menuObject && (
         <div
+          ref={menuRef}
           className="hx-objmenu"
           style={{ left: `${menuObject.x * 100}%`, top: `${menuObject.y * 100}%` }}
           role="menu"
@@ -197,9 +270,10 @@ export function SpatialStage({
               key={action.id}
               type="button"
               role="menuitem"
+              data-action={action.id}
               className={`hx-objmenu__item${
                 action.reversible ? '' : ' hx-objmenu__item--danger'
-              }`}
+              }${aimedAt === action.id ? ' hx-objmenu__item--aimed' : ''}`}
               onClick={() => onRun(action.id, menuObject.id)}
             >
               {action.reversible ? null : <Icon name="close" size={14} />}
@@ -210,7 +284,10 @@ export function SpatialStage({
           <button
             type="button"
             role="menuitem"
-            className="hx-objmenu__item hx-objmenu__item--quiet"
+            data-action="dismiss"
+            className={`hx-objmenu__item hx-objmenu__item--quiet${
+              aimedAt === 'dismiss' ? ' hx-objmenu__item--aimed' : ''
+            }`}
             onClick={() => controller.dismissMenu()}
           >
             Cancel
