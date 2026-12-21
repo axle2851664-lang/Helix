@@ -113,7 +113,7 @@ function VictorGate() {
 }
 
 function VictorWorkspaceShell() {
-  const { bus, platform, conversations } = useVictor();
+  const { bus, platform, conversations, screen } = useVictor();
   const { warnings } = useVictorState();
   const appearance = useSettings(['reduceMotion', 'accentIntensity', 'theme', 'offlineMode']);
 
@@ -163,6 +163,25 @@ function VictorWorkspaceShell() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [sidebarOpen]);
+
+  /**
+   * The hotkey that stops Victor looking at the screen.
+   *
+   * Escape and Shift together, bound always rather than only while a frame
+   * is being taken: the whole value of a stop is that it works when you
+   * reach for it, and a listener that only exists while the thing is running
+   * is a stop you cannot find. Harmless when nothing is running.
+   *
+   * It pauses rather than switching the feature off, so turning it back on
+   * afterwards is one click and not a trip to settings.
+   */
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && event.shiftKey) screen.pause();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [screen]);
 
   /**
    * The overlay that currently owns the screen, or null.

@@ -35,6 +35,10 @@ sha2 = "0.10"
 # in the tree beneath the TLS stack; named here because this code depends on
 # it directly and a weak source would make PKCE decorative.
 getrandom = "0.3"
+# Painting over password boxes before a screen frame is encoded. Its own
+# crate because it needs no Windows, so unlike the rest of the screen code
+# its tests actually run. See crates/redact.
+redact = { path = "crates/redact" }
 # URL parsing and joining for redirect handling. Already in the tree beneath
 # reqwest; named because web.rs depends on it directly to re-check every hop.
 url = "2"
@@ -61,7 +65,15 @@ windows = { version = "0.58", features = [
   "Media_Control",
   "Foundation",
   "Foundation_Collections",
+  # Reading the screen, and asking the accessibility tree which boxes on it
+  # are password boxes. See screen.rs.
+  "Win32_System_Com",
+  "Win32_System_Variant",
+  "Win32_UI_Accessibility",
 ] }
+# PNG encoding for captured frames. Pure Rust, and only on Windows, because
+# nowhere else can capture one.
+png = "0.17"
 
 [features]
 # Kept so a release build can be produced without the devtools payload.

@@ -1,0 +1,8 @@
+[package]
+name = "redact"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.77"
+description = "Painting over the parts of a screen frame that must not leave the machine"
+
+[dependencies]

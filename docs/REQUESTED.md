@@ -160,7 +160,7 @@ than into the part that could actually be wrong.
 
 ---
 
-## 4. Seeing the screen in real time
+## 4. Seeing the screen in real time — BUILT, OFF BY DEFAULT
 
 > "And he will be able to see what's happening to my screen real time when
 > I'm on my PC."
@@ -180,12 +180,39 @@ dependency beyond two feature flags on the `windows` crate already in
   window changes, and nothing at all while it does not.
 - Frames are not written to disk unless you turn that on.
 
-**Needed from you:** explicit confirmation before this is enabled, separately
-from it being built. It is built behind a flag that is off.
+### What was built
+
+All six of the conditions above, and the switch is off.
+
+`src/screen/policy.ts` is the gate. Every rule in it can only refuse, never
+permit, and the first refusal wins — so adding a rule can only ever make
+Victor look less. **Not being able to check counts as a refusal**: if the
+password probe did not run, the answer is no. That is why there is no list of
+"applications that need checking", which would be wrong the day a new browser
+ships.
+
+`ScreenWatch` runs the cheap probe first and only then captures, holds exactly
+one frame in memory, and lets go of it the moment anything refuses — paused,
+switched off, closed, or a bank page coming to the front. The indicator in the
+header is set *after* a frame was taken, so a light that is on means Victor
+looked, not that Victor was configured to. Clicking it stops him; so does
+Shift and Escape, bound everywhere, always, so the stop is there when you
+reach for it.
+
+Nothing reaches the disk. Writing frames out is a separate decision with its
+own switch, and that switch is off too.
+
+### Where to check it
+
+Settings → Seeing your screen. The panel lists what it cannot see in the same
+size type as what it can.
+
+**Needed from you:** your explicit say-so before it is turned on. It is built,
+and it is off.
 
 ---
 
-## 5. Blanking password fields before a frame leaves the machine
+## 5. Blanking password fields before a frame leaves the machine — BUILT
 
 > "Let Victor be able to recognize when I have to enter a password... he
 > should like censor out the whole text box."
@@ -202,8 +229,52 @@ properly, a password drawn inside a canvas or a game, a remote desktop
 session, a virtual machine window. For those the exclude list is the only
 protection, which is why the exclude list is not optional.
 
-This is a reason to be careful, not a reason to trust the feature. It will
-miss some. Nothing captured near a password field is ever written to disk.
+### What was built
+
+Three layers, in this order, and the order is the safety property:
+
+1. **Capture stops entirely** while the caret is in a password box. No frame
+   is taken at all.
+2. **Every password box in the foreground window is painted black** before
+   anything is encoded. The painting happens in the shell, on the raw pixels,
+   so there is no moment at which an unpainted frame exists where the web
+   view, a log or a crash dump could reach it.
+3. **A frame that could not be fully covered is not encoded.** The painter
+   reports how many areas it managed to cover; if that is fewer than it found,
+   no picture is made and the counts come back instead so the reason can be
+   shown. A frame with two of three password boxes covered is worse than no
+   frame, because it looks like it worked.
+
+The painting itself lives in `src-tauri/crates/redact` — its own crate,
+because it needs no Windows and therefore its tests actually run here. Thirteen
+of them, covering the padding past the reported edge of a field, merging two
+fields close enough to leave a hairline between them, a row stride wider than
+the image, and a field at the very edge of the screen. Each rule was checked by
+breaking it on purpose and watching the right test fail.
+
+### What it still misses
+
+Unchanged from the paragraph above, and repeated in the settings panel itself
+rather than buried here. The exclude list is the answer to those, it is on by
+default, and the entries in it cannot be removed.
+
+### The one thing to confirm on your machine
+
+**Set a display to 150% and check that the black lands on the password box.**
+The rectangles from the accessibility tree and the metrics used for the capture
+have to be in the same pixels. They are, as long as the process is marked
+per-monitor DPI aware, which Tauri does. If that is ever not true, the black
+would land in the wrong place *while the count still reported success* — the
+one failure mode here that would look like success.
+
+### What is not verified
+
+None of the Windows calls have been run. This container compiles the shell for
+Windows and cannot execute it, so the capture, the accessibility query and the
+process lookup are compiler-checked and read back, not executed. What was
+genuinely run: the redaction arithmetic (13 Rust tests), the gate and the loop
+(43 TypeScript tests), and the settings panel in a browser, where the exclude
+list was added, reloaded and removed.
 
 ---
 

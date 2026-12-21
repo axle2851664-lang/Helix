@@ -136,7 +136,7 @@ const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwx
 /// Standard and padded, deliberately unlike `google.rs`'s `base64_url`: this
 /// is what a browser's `atob` reads, and the audio decoded on the other side
 /// of the IPC goes straight into one.
-fn encode(input: &[u8]) -> String {
+pub(crate) fn encode(input: &[u8]) -> String {
     let mut out = String::with_capacity((input.len() + 2) / 3 * 4);
 
     for chunk in input.chunks(3) {

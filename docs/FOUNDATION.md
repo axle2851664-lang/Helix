@@ -837,3 +837,41 @@ orderings matter. Record-then-change means a failed write leaves the screen
 alone. Undo-then-forget means a failed undo leaves the record for the next
 attempt. Getting either backwards loses a brightness, and both are tested by
 reversing them and watching the right test fail.
+
+## A CAPABILITY THIS INVASIVE IS BUILT GATE-FIRST
+
+Screen awareness was written in this order, and the order is not incidental:
+the gate, then the loop, then the capture. The pixels came last. Anything
+built the other way round ends up with a working capture and a policy bolted
+on, and the policy is then the part with the holes in it.
+
+Four rules fell out of it, and they generalise to anything that reads the
+person's world rather than Victor's own:
+
+**Every rule may only refuse.** The gate is a list of checks, each of which
+can say no, and the first no wins. Nothing further down can permit what
+something above refused. This makes the gate safe to extend: a new rule can
+only ever reduce what Victor sees, and nobody has to re-reason about the whole
+list to add one.
+
+**"I could not check" is not "there is nothing there".** The password probe
+has three answers, not two, and the third refuses. The alternative is a list
+of applications that need checking, and such a list is wrong the day a new
+browser ships. Collapsing an unknown into a safe default is how these features
+fail silently.
+
+**Refusing means letting go, not merely not adding.** When the gate says no,
+whatever was already held is thrown away. A frame kept from thirty seconds
+before a bank page opened is still a frame of that session.
+
+**The indicator reflects what happened, not what was intended.** It is set
+after a frame was actually taken. A light driven by configuration says "this
+is switched on"; a light driven by the event says "Victor just looked", and
+only the second is worth having.
+
+And one that is about where code lives rather than what it does: the
+computation that decides where to paint black is in `src-tauri/crates/redact`,
+a crate with no Windows in it, specifically so that its tests run in an
+environment that cannot run Windows. When the dangerous part of a feature is
+unavoidably unverifiable, carve out the part that is not and test that one
+properly, rather than accepting that none of it can be tested.

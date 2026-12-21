@@ -28,9 +28,21 @@ export function TopBar({
   // The active-camera indicator lives in the top bar, not on the camera screen,
   // so it stays visible wherever the user navigates while the device is live
   // (spec 10: a visible camera-active indicator is mandatory).
-  const { camera } = useVictor();
+  const { camera, screen } = useVictor();
   const [cameraState, setCameraState] = useState<CameraSnapshot>(() => camera.snapshot);
   useEffect(() => camera.subscribe(setCameraState), [camera]);
+
+  /**
+   * The same indicator, for the same reason, for the screen.
+   *
+   * Beside the camera one and not on the settings screen: a thing that is
+   * reading your display has to be visible from wherever you happen to be,
+   * and it has to be one click from stopping. `looking` is set after a frame
+   * was actually taken, so this light means Victor looked - not that Victor
+   * was configured to.
+   */
+  const [screenLooking, setScreenLooking] = useState(false);
+  useEffect(() => screen.subscribe((state) => setScreenLooking(state.looking)), [screen]);
 
   return (
     <header className="hx-topbar">
@@ -53,6 +65,17 @@ export function TopBar({
           >
             <span className="hx-camlive__dot" aria-hidden="true" />
             CAMERA ON
+          </button>
+        )}
+        {screenLooking && (
+          <button
+            type="button"
+            className="hx-camlive hx-camlive--button"
+            onClick={() => screen.pause()}
+            title="Victor is looking at your screen. Click to stop."
+          >
+            <span className="hx-camlive__dot" aria-hidden="true" />
+            SCREEN ON
           </button>
         )}
         <span className={`hx-conn hx-conn--${online ? 'online' : 'offline'}`}>

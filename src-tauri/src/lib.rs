@@ -26,6 +26,7 @@ mod computer;
 mod autostart;
 mod display;
 mod dock;
+mod screen;
 mod credits;
 mod env_file;
 mod keys;
@@ -208,6 +209,9 @@ pub fn run() {
             display::display_levels,
             display::display_write,
             display::display_activity,
+            screen::screen_available,
+            screen::screen_look,
+            screen::screen_grab,
             dock::dock_show,
             dock::dock_hide,
             dock::dock_state,

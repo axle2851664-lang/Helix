@@ -38,6 +38,9 @@ import { RoutineMemory } from '../routine/RoutineMemory.js';
 import { BrightnessKeeper } from '../display/BrightnessKeeper.js';
 import { BrightnessMemory } from '../display/BrightnessMemory.js';
 import { ShellDisplays } from '../platform/display.js';
+import { ScreenMemory } from '../screen/ScreenMemory.js';
+import { ScreenWatch } from '../screen/ScreenWatch.js';
+import { ShellScreen } from '../platform/screen.js';
 import { REAL_VAULT } from '../vault/config.js';
 import { Passcode } from '../security/passcode.js';
 import { newestMistralLarge, shouldRepin } from '../ai/pinLarge.js';
@@ -122,6 +125,15 @@ const LOCAL_PROBE_INTERVAL_MS = 10_000;
  */
 const BRIGHTNESS_POLL_MS = 2_000;
 
+/**
+ * How often Victor may glance at the screen.
+ *
+ * Three seconds. Slow enough that this is a glance and not a recording, and
+ * deliberately longer than the minimum gap the watch enforces for itself, so
+ * the limit that actually binds is the tested one rather than this constant.
+ */
+const SCREEN_POLL_MS = 3_000;
+
 export interface KernelServices {
   readonly bus: EventBus;
   readonly logger: Logger;
@@ -160,6 +172,8 @@ export interface KernelServices {
   readonly orchestrator: VictorOrchestrator;
   /** The screen brightness while a film or a game is on. */
   readonly brightness: BrightnessKeeper;
+  /** Victor glancing at the screen. Off until asked for. */
+  readonly screen: ScreenWatch;
   /** The Google bridge, or null in a browser where no token can be held. */
   readonly google: TauriGoogleTransport | null;
   /** The mailbox. Present always; it reports for itself whether it can act. */
@@ -1161,6 +1175,39 @@ export class VictorKernel {
       });
     });
 
+    /**
+     * Victor glancing at the screen.
+     *
+     * Off. Not "off by default" in the sense of a setting that something
+     * else might flip - the switch is read from the store on every single
+     * tick, so nothing in memory can keep it on, and a restart cannot
+     * inherit it from a field that was still true.
+     *
+     * The loop is here rather than inside the watch so that the watch stays
+     * a thing that can be stepped one tick at a time in a test. The gap
+     * between ticks is longer than the gap the watch itself enforces, so the
+     * limit that matters is the one that is tested.
+     */
+    const screen = new ScreenWatch({
+      port: new ShellScreen(),
+      memory: new ScreenMemory({ store }),
+    });
+
+    const screenWatch = setInterval(() => {
+      void screen.tick().catch((error: unknown) => {
+        logger.debug('Screen look failed.', error);
+      });
+    }, SCREEN_POLL_MS);
+    (screenWatch as unknown as { unref?: () => void }).unref?.();
+
+    bus.on('victor:shutdown', () => {
+      clearInterval(screenWatch);
+      // Whatever was in hand goes with it. A frame outliving the session it
+      // was taken in is the kind of thing nobody intends and everybody
+      // regrets.
+      screen.forget();
+    });
+
     // Newly imported files are indexed in the background. Indexing failures
     // are recorded on the document, not thrown at the import, so a file that
     // cannot be read still imports successfully.
@@ -1182,6 +1229,7 @@ export class VictorKernel {
       settings,
       permissions,
       brightness,
+      screen,
       images,
       imageResults,
       actions,
