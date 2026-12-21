@@ -102,8 +102,20 @@ in, rather than hard-coding a name from memory.
    Mistral uses — already calls `generate` and hands back the whole reply as
    one chunk. `AIRouter.stream` now carries tools too, so the one provider
    that does stream still does.
-3. Mail search, read and draft as actions. Read paths return quoted content
-   from step 1. Drafts are never sent without confirmation.
+3. ~~Mail search, read and draft~~ — **done.** `mail.search` passes Gmail's
+   own query language through rather than reinventing a worse one, capped
+   twice. `mail.read` returns the message through `quoteMail`, so a body
+   arrives fenced and anything instruction-shaped is flagged in the message
+   the user sees, not only in the data. `mail.draft` writes to the outbox and
+   sends nothing.
+
+   Writing it found a real mistake. `mail.draft` first declared
+   `GOOGLE_GMAIL_SEND`, which carries `alwaysConfirm`, and the runner takes
+   the stricter of the action's rule and the permission's — so every draft
+   asked the user to approve something that was not going to happen, which is
+   the click-through training this codebase warns about. The permission was
+   simply wrong: drafting reaches no Google API. It writes to Victor's own
+   outbox, and the gate that matters is on sending, which the outbox holds.
 4. Memory of routine and preference, on top of `MemoryManager`.
 5. Screen control, as above. Needs two feature flags on an existing crate
    and the user's go-ahead.

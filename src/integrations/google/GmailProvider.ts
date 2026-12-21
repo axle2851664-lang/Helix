@@ -145,6 +145,52 @@ export class GmailProvider {
   }
 
   /**
+   * Find messages, by Gmail's own query language.
+   *
+   * The query goes to Gmail verbatim, which is the right call: `from:dana
+   * after:2026/01/01 has:attachment` is a language the user may already
+   * know and that a model can write, and reimplementing a worse version of
+   * it here would only be able to express less.
+   *
+   * It is capped, and the cap is not negotiable by the caller beyond a
+   * ceiling. A search is the one mail call whose result size is chosen by
+   * whoever wrote the query, and "everything from last year" is a legitimate
+   * query with an illegitimate answer - fifty is enough to answer a question
+   * and few enough to put in front of a model.
+   *
+   * Returns headers only. Bodies come from `body`, one at a time, because a
+   * body is the part that carries whatever a stranger wrote.
+   */
+  async search(query: string, limit = 25): Promise<UnreadSummary> {
+    const status = this.status();
+    if (!status.connected) throw new Error(status.message ?? NOT_CONNECTED);
+
+    const trimmed = query.trim();
+    if (trimmed === '') throw new Error('A search needs something to search for.');
+
+    const capped = Math.max(1, Math.min(50, Math.trunc(limit)));
+    const response = (await this.#transport.request({
+      providerId: this.id,
+      path: `/gmail/v1/users/me/messages?q=${encodeURIComponent(trimmed)}&maxResults=${capped}`,
+      body: null,
+    })) as { messages?: unknown; resultSizeEstimate?: unknown };
+
+    const messages = Array.isArray(response.messages) ? response.messages : [];
+    const parsed = messages
+      .map((entry): GmailMessage | null => (isMessage(entry) ? toMessage(entry) : null))
+      .filter((message): message is GmailMessage => message !== null);
+
+    return {
+      total:
+        typeof response.resultSizeEstimate === 'number'
+          ? response.resultSizeEstimate
+          : parsed.length,
+      messages: parsed,
+      topSenders: countSenders(parsed),
+    };
+  }
+
+  /**
    * Mark messages read.
    *
    * Takes explicit ids rather than a query. "Mark them all as read" is a

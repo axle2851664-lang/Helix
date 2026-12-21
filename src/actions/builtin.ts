@@ -17,6 +17,7 @@ import {
 import type { ActionDefinition } from './action.js';
 import { docsActions } from './docs.js';
 import { googleActions } from './google.js';
+import type { OutboundManager } from '../outbound/OutboundManager.js';
 import { imageActions } from './images.js';
 import { phoneActions } from './phone.js';
 import { computerActions, type ComputerActionServices } from './computer.js';
@@ -79,7 +80,12 @@ export interface BuiltinActionServices {
   /** Absent in tests that do not exercise Google Docs. */
   docs?: DocsProvider;
   /** Absent in tests that do not exercise mail or calendar. */
-  google?: { gmail: GmailProvider; calendar: CalendarProvider };
+  google?: {
+    gmail: GmailProvider;
+    calendar: CalendarProvider;
+    /** The outbox. Without it `mail.draft` is not offered - see googleActions. */
+    outbound?: OutboundManager;
+  };
 }
 
 function changeSetting(settings: SettingsManager): ActionDefinition {

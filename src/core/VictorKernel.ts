@@ -628,7 +628,7 @@ export class VictorKernel {
             }
           : {}),
         docs,
-        google: { gmail: mail, calendar },
+        google: { gmail: mail, calendar, outbound },
       }),
     );
     const runner = new ActionRunner({
