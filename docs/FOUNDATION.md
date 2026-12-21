@@ -800,3 +800,40 @@ one `if` away from running.
 cannot run it. The dock window's contents are checked in a browser at
 `#dock`; the close-to-hide, the tray and the monitor placement are checked
 by the compiler and by reading.
+
+## PUTTING IT BACK IS A DIFFERENT PROBLEM FROM SETTING IT
+
+Anything Victor changes about the machine outside himself — a brightness, a
+volume, a power plan — splits into two problems, and the second one is bigger.
+
+Setting it is one call. Putting it back has four cases and they are not
+variations on each other:
+
+1. The reason ended. The film stopped.
+2. Victor is quitting. The ordinary case, and the one people notice.
+3. Victor already quit, badly. A crash, a kill, a power cut. There is no code
+   running at the moment it matters, so the only thing that can carry the
+   original forward is a record written to disk **before** the first change.
+4. The person turned the feature off while it was applied. "Off" cannot mean
+   "stop watching and leave the screen dim".
+
+The design that follows from this: one plan function that takes the current
+state and returns apply-or-restore, and four callers into it. Not four pieces
+of restore logic. `src/display/BrightnessKeeper.ts` is the worked example.
+
+Three further rules, each of which was a bug before it was a rule:
+
+**The baseline is captured on the transition out of idle, never again.** A
+second activity starting on top of the first must not re-record. Otherwise the
+brightness the feature itself applied becomes "what it was before", and the
+original is gone for good.
+
+**Store what you set, not only what it was.** Without that you cannot tell your
+own change from the person's. A value that no longer reads as what you wrote is
+theirs now; drop your claim on it rather than yanking it back.
+
+**The record is written before the change and deleted after the undo.** Both
+orderings matter. Record-then-change means a failed write leaves the screen
+alone. Undo-then-forget means a failed undo leaves the record for the next
+attempt. Getting either backwards loses a brightness, and both are tested by
+reversing them and watching the right test fail.

@@ -8,7 +8,7 @@ Nothing here has been installed, connected, enabled or paid for.
 
 ---
 
-## 1. Notice a video or a game, change the display settings, change them back
+## 1. Notice a video or a game, change the display settings, change them back — BUILT
 
 > "I want Victor to be able to realize when I'm watching a video or when I'm
 > playing a game, and I wanted to adjust the brightness... and when I get out
@@ -35,9 +35,51 @@ reapplied on exit, on Victor quitting, and on Victor starting up and finding
 a saved value it never restored. A brightness setter without that last case
 leaves a dark monitor behind after a crash.
 
-**Needed from you:** the actual preset. Brightness, and anything else. Until
-then the preset is a placeholder in settings with the restore machinery
-around it, which is the part worth building anyway.
+### What was built
+
+The restore machinery, in full, with the preset left empty.
+
+`src/display/brightness.ts` decides and is pure. `BrightnessMemory` keeps the
+baseline in the ordinary store so it survives a crash. `BrightnessKeeper`
+enforces the one invariant that matters: **the baseline reaches storage before
+any display is written to**, and if that write fails no brightness is changed
+at all. `ActivitySettle` holds three agreeing samples before dimming and five
+before accepting that a film has ended, so a ten-second pause does not bounce
+the screen. All of that is tested — 55 tests — and each rule was checked by
+breaking it on purpose and watching the right test fail.
+
+Four cases restore, through one code path: the activity ends, Victor quits,
+the feature is switched off, and Victor starts up and finds a baseline from a
+run that never finished.
+
+Two rules that are easy to get wrong and are tested in both directions:
+
+- A game starting during a film does **not** re-record the baseline. The
+  original is the brightness before the *first* change, not before the second.
+- A display whose brightness no longer reads as what Victor set is **left
+  alone**. Somebody moved it with the keyboard or the monitor's own buttons,
+  and Victor arguing with them is not a feature. This is why the record holds
+  both `before` and `applied`.
+
+`src-tauri/src/display.rs` is the hands: DDC/CI through Dxva2 for brightness,
+the Global System Media Transport Controls session list for "is something
+playing", and a foreground window covering its whole monitor for "a game".
+Media is checked first, so a film played full screen is a film.
+
+### What is not there, and what that costs
+
+**The laptop panel path is not written.** Only DDC/CI is. Most laptop panels
+ignore DDC/CI, so on such a machine Victor finds no display it can control and
+changes nothing. The settings panel has a "Check my displays" button that says
+exactly this, so it is one click to find out rather than a feature that
+silently never works. `WmiMonitorBrightnessMethods` over WMI is the follow-up.
+
+**None of the Windows calls have been run.** This container compiles the shell
+for Windows and cannot execute it. The Rust is compiler-checked and read back;
+the deciding half — where a brightness actually gets lost — is the tested half.
+
+**Needed from you:** the actual numbers. Both rows read "leave it alone" until
+you give one, and nothing is guessed on your behalf.
 
 ---
 

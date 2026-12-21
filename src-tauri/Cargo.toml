@@ -50,6 +50,17 @@ windows = { version = "0.58", features = [
   # Starting at login, which is one value under the per-user Run key. See
   # autostart.rs for why that is written here rather than with a plugin.
   "Win32_System_Registry",
+  # Brightness. Dxva2's monitor calls need a physical-monitor handle, which
+  # comes from an HMONITOR, which comes from enumerating the desktop. See
+  # display.rs.
+  "Win32_Devices_Display",
+  "Win32_Graphics_Gdi",
+  # Whether anything is playing. This is the same session list the volume
+  # overlay and the keyboard media keys use, so Victor agrees with Windows
+  # rather than guessing from window titles.
+  "Media_Control",
+  "Foundation",
+  "Foundation_Collections",
 ] }
 
 [features]

@@ -24,6 +24,7 @@
 
 mod computer;
 mod autostart;
+mod display;
 mod dock;
 mod credits;
 mod env_file;
@@ -203,6 +204,10 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            display::display_available,
+            display::display_levels,
+            display::display_write,
+            display::display_activity,
             dock::dock_show,
             dock::dock_hide,
             dock::dock_state,

@@ -4,6 +4,7 @@ import { AddDevicePanel } from '../relay/AddDevicePanel.js';
 import { PhoneListenerStatus } from '../relay/PhoneListenerStatus.js';
 import { RelayPanel } from '../relay/RelayPanel.js';
 import { KeysPanel } from '../settings/KeysPanel.js';
+import { BrightnessPanel } from '../settings/BrightnessPanel.js';
 import { StartupPanel } from '../settings/StartupPanel.js';
 import { PasscodePanel } from '../settings/PasscodePanel.js';
 import {
@@ -127,6 +128,7 @@ export function SettingsWorkspace() {
       */}
       <KeysPanel />
       <StartupPanel />
+      <BrightnessPanel />
       <PasscodePanel />
 
       {grouped.map(({ section, keys }) => (

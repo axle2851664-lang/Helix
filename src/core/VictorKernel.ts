@@ -35,6 +35,9 @@ import { NotepadManager } from '../notepad/NotepadManager.js';
 import { TimeKeeper } from '../time/TimeKeeper.js';
 import { Recall } from '../conversations/Recall.js';
 import { RoutineMemory } from '../routine/RoutineMemory.js';
+import { BrightnessKeeper } from '../display/BrightnessKeeper.js';
+import { BrightnessMemory } from '../display/BrightnessMemory.js';
+import { ShellDisplays } from '../platform/display.js';
 import { REAL_VAULT } from '../vault/config.js';
 import { Passcode } from '../security/passcode.js';
 import { newestMistralLarge, shouldRepin } from '../ai/pinLarge.js';
@@ -109,6 +112,16 @@ import { CameraManager } from '../camera/CameraManager.js';
  */
 const LOCAL_PROBE_INTERVAL_MS = 10_000;
 
+/**
+ * How often to ask what the person is doing.
+ *
+ * Two seconds, against the settling rules in `ActivitySettle`: three agreeing
+ * samples to dim, five to come back. So a film takes about six seconds to
+ * settle the brightness and a pause has ten seconds before Victor accepts it
+ * has ended - long enough to read a message without the screen flickering.
+ */
+const BRIGHTNESS_POLL_MS = 2_000;
+
 export interface KernelServices {
   readonly bus: EventBus;
   readonly logger: Logger;
@@ -145,6 +158,8 @@ export interface KernelServices {
   readonly voice: VoiceManager;
   readonly camera: CameraManager;
   readonly orchestrator: VictorOrchestrator;
+  /** The screen brightness while a film or a game is on. */
+  readonly brightness: BrightnessKeeper;
   /** The Google bridge, or null in a browser where no token can be held. */
   readonly google: TauriGoogleTransport | null;
   /** The mailbox. Present always; it reports for itself whether it can act. */
@@ -1093,6 +1108,59 @@ export class VictorKernel {
     // care either way, and the shell should not be held open by a timer.
     (diskWatch as unknown as { unref?: () => void }).unref?.();
 
+    /**
+     * The brightness, while a film or a game is on.
+     *
+     * Two things happen here and the order is the feature:
+     *
+     *   RECOVERY FIRST, AND UNCONDITIONALLY. `start` begins by looking for a
+     *   baseline left on disk by a previous run. One being there means a
+     *   screen was dimmed and never put back - Victor was killed, or the
+     *   machine lost power, mid-film. That is owed whether or not the feature
+     *   is still switched on, so the recovery is not behind the switch.
+     *
+     *   THEN WATCHING, ONLY IF ASKED. Off until the person turns it on, and
+     *   doing nothing at all until they have given brightness numbers. The
+     *   detection runs either way; with no numbers there is nothing to apply,
+     *   and Victor guessing a brightness on somebody's behalf is worse than
+     *   Victor doing nothing.
+     *
+     * The poll is slow on purpose. Asking Windows what is playing is cheap,
+     * but asking a monitor over DDC/CI is not - it is a round trip down the
+     * display cable - so the levels are only read when the activity has
+     * already settled, not on every tick.
+     */
+    const brightness = new BrightnessKeeper({
+      port: new ShellDisplays(),
+      memory: new BrightnessMemory({ store }),
+      onChange: (note) => logger.info(`Brightness: ${note}`),
+    });
+
+    void brightness.start().catch((error: unknown) => {
+      logger.debug('Brightness watch could not start.', error);
+    });
+
+    const brightnessWatch = setInterval(() => {
+      void brightness.tick().catch((error: unknown) => {
+        logger.debug('Brightness check failed.', error);
+      });
+    }, BRIGHTNESS_POLL_MS);
+    (brightnessWatch as unknown as { unref?: () => void }).unref?.();
+
+    /**
+     * Putting it back on the way out.
+     *
+     * The disk record covers the case where this never runs. This is the
+     * ordinary case, and it is the one that matters day to day: quitting
+     * Victor in the middle of a film should not leave the screen dim.
+     */
+    bus.on('victor:shutdown', () => {
+      clearInterval(brightnessWatch);
+      void brightness.stop().catch((error: unknown) => {
+        logger.debug('Brightness could not be put back on shutdown.', error);
+      });
+    });
+
     // Newly imported files are indexed in the background. Indexing failures
     // are recorded on the document, not thrown at the import, so a file that
     // cannot be read still imports successfully.
@@ -1113,6 +1181,7 @@ export class VictorKernel {
       store,
       settings,
       permissions,
+      brightness,
       images,
       imageResults,
       actions,
