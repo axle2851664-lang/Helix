@@ -341,7 +341,7 @@ correcting it against a real refusal is a small edit.
 
 ## Acting on this computer
 
-`src-tauri/src/computer.rs` and `src/actions/computer.ts`. Six actions, all
+`src-tauri/src/computer.rs` and `src/actions/computer.ts`. Nine actions, all
 behind `SYSTEM_ACTIONS` — high risk, always confirmed, with a second gate the
 operating system holds.
 
@@ -384,6 +384,64 @@ Reading is the half that matters — a clipboard holds whatever was last copied,
 routinely a password — so the text travels in `data` and never in the message,
 which is the field the action runner logs. The confirmation says so in those
 words rather than "read the clipboard", which sounds like nothing.
+
+### Window management
+
+Windows are addressed by handle, not by title. `computer.focusWindow` matches
+a title substring, which is right for "bring up my browser" and wrong for
+moving one: a hand dragging a window issues many calls a second, and
+re-matching a substring can land on a different window between one frame and
+the next. A handle names one window or no window.
+
+The handle crosses into the web view as a number, so it comes back as a number
+anyone could have written. It is never used without `IsWindow` first, and
+never if it belongs to Victor's own process — a gesture that could fling
+Victor off the screen would take the thing recognising the gesture with it.
+
+Geometry is clamped in the shell, not in the caller, and asymmetrically. A
+window may hang off the left, right or bottom edge keeping an 80px strip on
+screen, because dragging a window partly off an edge is ordinary. It may never
+start above the desktop, because a title bar past the top cannot be grabbed at
+all. It may not be shrunk below 120px, because a window dragged down to nothing
+cannot be grabbed again by hand or by mouse.
+
+Those same rules exist a second time, in TypeScript, in `src/windows/
+geometry.ts`, for Victor's own floating panels. Two copies is a cost taken
+deliberately: the desktop clamp must run in the shell because the shell must
+not trust geometry handed to it by the web view, and the panel clamp must run
+in the web view because panels never reach the shell. Sharing one would mean
+one of them trusting the other. They are written to the same numbers and
+pinned by a test in each place; if one drifts, one of the two suites goes red.
+
+### Outstanding: gestures do not reach desktop windows yet
+
+**This is the one piece of the window work that was deliberately left
+undone, and it is expected to stay undone for a while.** It is recorded here
+rather than anywhere else because nothing else survives between working
+sessions.
+
+What exists: the three shell commands above, their actions, and
+`GestureBridge`, which already moves and resizes Victor's *own* floating
+panels by pinch and by two-handed pinch (`src/spatial/GestureBridge.ts`, see
+`#trackPanel` and `#beginManipulation`).
+
+What is missing: nothing routes those same gestures to real desktop windows
+through `computer.listWindows` / `computer.placeWindow`. The shape it wants
+is the one the panels already have — a thing that can be asked where its
+windows are and told to put one somewhere — with a desktop implementation
+calling the action runner beside the existing panel one, so the bridge does
+not learn which kind of window it is holding.
+
+Two things to decide when it is picked up, neither of them settled:
+
+- **Rate.** A drag issues a call per camera frame. Every one going through
+  the action pipeline means a permission check and a log line per frame.
+  Throttling to something like 20/s, or acquiring permission once per grab
+  and streaming, are both defensible; neither is implemented.
+- **What a listing costs.** `EnumWindows` on every frame to find what is
+  under the hand would be wasteful. A listing taken when the grab starts, and
+  trusted for the length of that grab, is probably right — handles are
+  revalidated in the shell anyway, so a window closing mid-drag fails safely.
 
 **Verification.** The Win32 module is type-checked against
 `x86_64-pc-windows-gnu`, so it genuinely compiles for Windows — that is more
@@ -453,14 +511,25 @@ two years ago.
 2. Semantic search is absent; all matching is lexical.
 3. Mistral Large 4 is not yet pinned by a verified API id.
 4. Image generation does not exist and reports so.
-5. Windows control is **three named doors and no general one**: lock the
-   screen, open an application from a fixed table, show a folder inside the
-   roots Victor may read. There is no "run a command" action and there is not
-   going to be one — see below. Still absent: window management, keystroke
-   injection, clipboard access.
+5. Windows control is **named doors and no general one**: lock the screen,
+   open an application from a fixed table, show a folder inside the roots
+   Victor may read, read and write the clipboard, and manage windows — list
+   them, move and resize one, minimise, maximise or restore it. There is no
+   "run a command" action and there is not going to be one — see below.
+   Still absent: keystroke injection.
 6. The ElevenLabs transcription request has never been exercised against the
    live API, and nor has the credit-exhaustion refusal that drives key
    rotation — see above.
 7. The Tauri crate cannot be built in the authoring environment, so Rust
    changes are verified by standalone compilation of their pure parts, by
    review, and by the TypeScript suite — not by running the desktop app.
+8. Hand gestures move Victor's own floating panels but **not** real desktop
+   windows, although the shell commands for the latter exist. Left undone on
+   purpose and expected to stay that way for a while — see *Outstanding:
+   gestures do not reach desktop windows yet* above for what is missing and
+   the two decisions it is waiting on.
+9. Gesture recognition accuracy, false-activation frequency and latency have
+   never been measured against real hands. There is no camera in the
+   authoring environment, so every gesture is tested against synthetic
+   landmarks; the stability rules are verified, the recognition of an actual
+   hand is not.
