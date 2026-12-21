@@ -319,9 +319,31 @@ account is worth it for this.
 
 ---
 
+## SWIPE, AND WHAT IT WOULD SWITCH BETWEEN
+
+The gesture brief says "Swipe - Switch Displays". The swipe itself is built
+and recognised: it fires, reliably, left and right. What it does when it
+fires is say that there is nothing to switch to, because there is only one
+spatial stage, and a swipe that silently did nothing would be worse than
+one that says so.
+
+Two different things it could mean, and they are not close together in
+size:
+
+- **Another stage inside Victor.** A second and third spatial workspace you
+  swipe between, each with its own objects. Self-contained, a few days.
+- **Your actual monitors.** Throwing a window from one screen to the other.
+  That needs Victor to reach real desktop windows, which is the thing you
+  asked to leave for about a year.
+
+**Needed from you:** which of those you meant.
+
+---
+
 ## DONE SINCE THIS WAS WRITTEN
 
-Victor remembering your routine and your preferences, and the always-on dock
-above. Four left: the video and game brightness preset, live screen
-awareness with the password blanking, messages and calls, and following you
-between devices.
+Victor remembering your routine and your preferences, the always-on dock,
+the video and game brightness preset with the restore, and live screen
+awareness with the password blanking - built and switched off, waiting for
+you to turn it on. Two left: messages and calls, and following you between
+devices. Plus the swipe question above.
