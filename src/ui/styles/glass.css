@@ -21,9 +21,11 @@
 
     SPECULAR HIGHLIGHT. A soft bright spot that follows the pointer across
     the surface, because a fixed highlight is a painted-on gradient and reads
-    as one as soon as anything moves. Driven by --vg-x / --vg-y, which the
-    `useGlassPointer` hook writes from pointermove; with no pointer over the
-    panel it fades out entirely rather than parking in a corner.
+    as one as soon as anything moves. `.vg` reads --vg-x / --vg-y, which are
+    per-element and only ever set by something hovering that one panel; the
+    rest of the application reads --vg-px / --vg-py, which `useAmbientLight`
+    writes once for the whole viewport. See THE LIGHT IN THE ROOM below for
+    why the second exists.
 
     DEPTH. Three elevations, each with more blur, a brighter edge and a
     deeper shadow, so stacked surfaces separate instead of merging into one
@@ -51,9 +53,36 @@
   --vg-rim-2: rgba(255, 255, 255, 0.12);
   --vg-rim-3: rgba(255, 255, 255, 0.16);
 
-  /* Thickness: light on the top inner edge, the slab's own shade below. */
-  --vg-bevel-top: rgba(255, 255, 255, 0.14);
-  --vg-bevel-bottom: rgba(0, 0, 0, 0.5);
+  /*
+    Thickness.
+
+    A pane of glass does not have one lit line on it. Light enters the top
+    face and lights that edge brightly; it travels down through the slab and
+    pools faintly inside it; it leaves the bottom face, which goes dark
+    against whatever is behind. So the edge is four things, not one:
+
+      --vg-bevel-top     the lit entry face, the brightest thing on a panel
+      --vg-bevel-bottom  the exit face, darker than the surface itself
+      --vg-rim-inner     a continuous hairline all the way round, so the
+                         left and right edges exist at all - with only a top
+                         and a bottom line, a panel reads as two rules with
+                         a fill between them
+      --vg-inner-glow    light pooled under the top face, falling off within
+                         about a third of the panel's height
+
+    `--vg-edge` composes the four, because every surface in this stylesheet
+    wants the same edge and nine copies of the same four shadows is how they
+    drift apart.
+  */
+  --vg-bevel-top: rgba(255, 255, 255, 0.24);
+  --vg-bevel-bottom: rgba(0, 0, 0, 0.55);
+  --vg-rim-inner: rgba(255, 255, 255, 0.05);
+  --vg-inner-glow: rgba(255, 238, 240, 0.1);
+  --vg-edge:
+    inset 0 1px 0 0 var(--vg-bevel-top),
+    inset 0 -1px 0 0 var(--vg-bevel-bottom),
+    inset 0 0 0 1px var(--vg-rim-inner),
+    inset 0 16px 30px -18px var(--vg-inner-glow);
 
   /*
     The specular spot. White with a crimson core, because the room this glass
@@ -95,10 +124,7 @@
   border-radius: var(--victor-radius);
   background: var(--vg-fill-2);
   border: 1px solid var(--vg-rim-2);
-  box-shadow:
-    inset 0 1px 0 0 var(--vg-bevel-top),
-    inset 0 -1px 0 0 var(--vg-bevel-bottom),
-    var(--victor-shadow);
+  box-shadow: var(--vg-edge), var(--victor-shadow);
   transition:
     background var(--vg-fast) var(--vg-ease),
     border-color var(--vg-fast) var(--vg-ease),
@@ -141,10 +167,7 @@
   }
   .vg--3 {
     backdrop-filter: blur(var(--vg-blur-3)) saturate(1.35) brightness(1.08);
-    box-shadow:
-      inset 0 1px 0 0 var(--vg-bevel-top),
-      inset 0 -1px 0 0 var(--vg-bevel-bottom),
-      var(--victor-shadow-lift);
+    box-shadow: var(--vg-edge), var(--victor-shadow-lift);
   }
 }
 
@@ -163,10 +186,7 @@
 .vg--live:hover,
 .vg--live:focus-visible {
   border-color: var(--victor-accent-line);
-  box-shadow:
-    inset 0 1px 0 0 var(--vg-bevel-top),
-    inset 0 -1px 0 0 var(--vg-bevel-bottom),
-    var(--victor-shadow-lift);
+  box-shadow: var(--vg-edge), var(--victor-shadow-lift);
 }
 
 .vg--live:active {
@@ -348,10 +368,7 @@
   border: 1px solid var(--vg-rim-3);
   border-radius: 18px;
   background: var(--vg-fill-3);
-  box-shadow:
-    inset 0 1px 0 0 var(--vg-bevel-top),
-    inset 0 -1px 0 0 var(--vg-bevel-bottom),
-    var(--victor-shadow-lift);
+  box-shadow: var(--vg-edge), var(--victor-shadow-lift);
   overflow: hidden;
   animation: vg-nav-in var(--vg-slow) var(--vg-ease) both;
 }
@@ -515,10 +532,7 @@
 .hx-objmenu {
   background: rgba(22, 20, 24, 0.5);
   border: 1px solid var(--vg-rim-3);
-  box-shadow:
-    inset 0 1px 0 0 var(--vg-bevel-top),
-    inset 0 -1px 0 0 var(--vg-bevel-bottom),
-    0 12px 34px rgba(0, 0, 0, 0.6);
+  box-shadow: var(--vg-edge), 0 12px 34px rgba(0, 0, 0, 0.6);
 }
 
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
@@ -630,6 +644,36 @@
   --vg-py: -10%;
   --vg-sheen: rgba(255, 255, 255, 0.1);
   --vg-sheen-warm: rgba(232, 36, 60, 0.07);
+
+  /*
+    The hot core.
+
+    One wide soft gradient reads as a tint, not as a light - the eye needs
+    something with a hard enough falloff to be a source. So the light is two
+    layers: a small bright core and the wide wash it sits in. Both are
+    anchored to the same point, both to the viewport, so a surface passing
+    under the core catches a real highlight and the surfaces around it stay
+    in the wash.
+  */
+  --vg-core: rgba(255, 255, 255, 0.17);
+
+  /*
+    The whole light, composed once. Every surface that is not blurred reads
+    this; writing the two gradients out per selector group is how the two
+    groups ended up able to disagree.
+  */
+  --vg-light:
+    radial-gradient(
+      240px 170px at var(--vg-px) var(--vg-py),
+      var(--vg-core),
+      transparent 66%
+    ),
+    radial-gradient(
+      760px 520px at var(--vg-px) var(--vg-py),
+      var(--vg-sheen),
+      var(--vg-sheen-warm) 42%,
+      transparent 70%
+    );
 }
 
 /*
@@ -638,10 +682,22 @@
   seen *through* glass, not in their own right.
 */
 .hx-app {
+  /* The centred dock is absolute within this, so it needs to be the
+     containing block. Without it the dock would position against the
+     viewport and ignore the shell's own bounds. */
+  position: relative;
+  /*
+    Blurring black returns black, so the amount of glass a surface can show
+    is set here, not on the surface. These are wide, weak and slow-changing:
+    they exist to be seen through a panel, and anything sharp enough to
+    recognise through one would read as a picture behind a window.
+  */
   background:
     radial-gradient(1200px 700px at 22% -10%, var(--victor-accent-soft), transparent 60%),
-    radial-gradient(900px 900px at 92% 46%, rgba(200, 16, 46, 0.1), transparent 62%),
-    radial-gradient(1000px 620px at 8% 108%, rgba(84, 96, 140, 0.07), transparent 66%),
+    radial-gradient(900px 900px at 92% 46%, rgba(200, 16, 46, 0.16), transparent 62%),
+    radial-gradient(1000px 620px at 8% 108%, rgba(84, 96, 140, 0.11), transparent 66%),
+    radial-gradient(760px 760px at 68% 88%, rgba(232, 36, 60, 0.07), transparent 64%),
+    radial-gradient(620px 520px at 4% 34%, rgba(255, 255, 255, 0.035), transparent 66%),
     var(--hx-bg);
 }
 
@@ -659,22 +715,19 @@
 .hx-float,
 .hx-objmenu,
 .hx-app .hx-sidebar {
-  background-attachment: fixed, scroll;
-  background-image:
-    radial-gradient(
-      760px 520px at var(--vg-px) var(--vg-py),
-      var(--vg-sheen),
-      var(--vg-sheen-warm) 42%,
-      transparent 70%
-    ),
-    none;
+  background-attachment: fixed, fixed, scroll;
+  background-image: var(--vg-light), none;
 }
 
 /* The top bar: a lid over the workspace, so it does blur. */
 .hx-topbar {
   background-color: rgba(18, 16, 19, 0.42);
   border-bottom: 1px solid var(--vg-rim-1);
-  box-shadow: inset 0 1px 0 0 var(--vg-bevel-top);
+  /* No bottom bevel: the bar's bottom edge is the border, and a dark line
+     under a dark line reads as a seam rather than as thickness. */
+  box-shadow:
+    inset 0 1px 0 0 var(--vg-bevel-top),
+    inset 0 20px 34px -22px var(--vg-inner-glow);
 }
 
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
@@ -688,20 +741,14 @@
 .hx-card {
   background-color: rgba(22, 20, 24, 0.44);
   border-color: var(--vg-rim-1);
-  box-shadow:
-    inset 0 1px 0 0 var(--vg-bevel-top),
-    inset 0 -1px 0 0 var(--vg-bevel-bottom),
-    0 10px 26px rgba(0, 0, 0, 0.34);
+  box-shadow: var(--vg-edge), 0 10px 26px rgba(0, 0, 0, 0.34);
 }
 
 /* The composer: the one surface the user is always looking at. */
 .hx-composer {
   background-color: rgba(20, 18, 22, 0.46);
   border-color: var(--vg-rim-2);
-  box-shadow:
-    inset 0 1px 0 0 var(--vg-bevel-top),
-    inset 0 -1px 0 0 var(--vg-bevel-bottom),
-    0 14px 34px rgba(0, 0, 0, 0.42);
+  box-shadow: var(--vg-edge), 0 14px 34px rgba(0, 0, 0, 0.42);
   transition:
     border-color var(--vg-fast) var(--vg-ease),
     box-shadow var(--vg-fast) var(--vg-ease);
@@ -717,8 +764,7 @@
 .hx-composer:focus-within {
   border-color: rgba(232, 36, 60, 0.42);
   box-shadow:
-    inset 0 1px 0 0 var(--vg-bevel-top),
-    inset 0 -1px 0 0 var(--vg-bevel-bottom),
+    var(--vg-edge),
     0 0 0 1px rgba(232, 36, 60, 0.16),
     0 16px 40px rgba(0, 0, 0, 0.46);
 }
@@ -730,7 +776,10 @@
 .hx-stage {
   background-color: rgba(0, 0, 0, 0.38);
   border-color: var(--vg-rim-1);
-  box-shadow: inset 0 1px 0 0 var(--vg-bevel-top);
+  box-shadow:
+    inset 0 1px 0 0 var(--vg-bevel-top),
+    inset 0 0 0 1px var(--vg-rim-inner),
+    inset 0 0 60px -20px rgba(0, 0, 0, 0.8);
 }
 
 /*
@@ -742,7 +791,13 @@
 .victor-btn {
   background-color: rgba(26, 24, 28, 0.44);
   border-color: var(--vg-rim-1);
-  box-shadow: inset 0 1px 0 0 var(--vg-bevel-top);
+  /* A button is a thin slab: the glow is shorter and the exit face is there,
+     which is what keeps a 32px-high control from reading as a flat chip. */
+  box-shadow:
+    inset 0 1px 0 0 var(--vg-bevel-top),
+    inset 0 -1px 0 0 var(--vg-bevel-bottom),
+    inset 0 0 0 1px var(--vg-rim-inner),
+    inset 0 8px 14px -10px var(--vg-inner-glow);
   transition:
     background-color var(--vg-fast) var(--vg-ease),
     border-color var(--vg-fast) var(--vg-ease),
@@ -808,15 +863,8 @@
 .hx-select,
 .hx-iconbtn,
 .hx-topbtn {
-  background-attachment: fixed, scroll;
-  background-image:
-    radial-gradient(
-      760px 520px at var(--vg-px) var(--vg-py),
-      var(--vg-sheen),
-      var(--vg-sheen-warm) 42%,
-      transparent 70%
-    ),
-    none;
+  background-attachment: fixed, fixed, scroll;
+  background-image: var(--vg-light), none;
 }
 
 .hx-panel,
@@ -825,10 +873,7 @@
 .victor-notice {
   background-color: rgba(22, 20, 24, 0.42);
   border-color: var(--vg-rim-1);
-  box-shadow:
-    inset 0 1px 0 0 var(--vg-bevel-top),
-    inset 0 -1px 0 0 var(--vg-bevel-bottom),
-    0 8px 22px rgba(0, 0, 0, 0.3);
+  box-shadow: var(--vg-edge), 0 8px 22px rgba(0, 0, 0, 0.3);
 }
 
 .hx-input,
@@ -866,6 +911,42 @@
   .hx-input,
   .victor-keys__input,
   .hx-select {
+    transition: none;
+  }
+}
+
+/*
+  The sphere in the middle.
+
+  `.hx-dock` is written before the main column for keyboard order and placed
+  after it with `order`; centring it means taking it out of that row
+  entirely and laying it over the workspace, which is empty whenever this
+  applies. `pointer-events` stays on the sphere alone, so the composer
+  underneath is still reachable - the sphere is the thing in the middle of
+  the screen, not a sheet over it.
+*/
+.hx-dock {
+  transition:
+    transform var(--vg-slow) var(--vg-ease),
+    opacity var(--vg-slow) var(--vg-ease);
+}
+
+.hx-dock--centre {
+  position: absolute;
+  inset: 0;
+  order: 0;
+  padding: 0;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.hx-dock--centre > * {
+  pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hx-dock {
     transition: none;
   }
 }

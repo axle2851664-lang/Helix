@@ -173,6 +173,19 @@ export interface StateMotion {
  * Written out because the seven states have to be told apart at a glance, and
  * a table is the only way to see that they actually differ.
  */
+/**
+ * How much a voice speeds the field up and brightens it.
+ *
+ * Applied on top of the state's own figures rather than replacing them, so
+ * a state that is already fast stays faster than one that is not.
+ */
+const VOICE_SPIN = 1.8;
+const VOICE_CHURN = 1.1;
+const VOICE_GLOW = 0.95;
+
+/** How strongly the surface points show over the solid body. */
+const GRAIN = 0.45;
+
 export const MOTION: Readonly<Record<CoreState, StateMotion>> = {
   // Banked. The screen at rest should look like a system idling, not one
   // working: sparse, slow, warm rather than bright.
@@ -568,11 +581,23 @@ export function Core({
         phase === 'listening' || phase === 'speaking' ? Math.min(1, Math.max(0, measured)) : 0;
       swell += (target - swell) * (target > swell ? 0.4 : 0.08);
 
-      // Integrated rather than derived from the clock, so a change of speed
-      // never makes the field jump to a new arrangement.
+      /**
+       * Voice drives the speed, and `swell` is already the right curve.
+       *
+       * It is non-zero only while listening or speaking - that is, only while
+       * the user is talking or Victor is - and it rises in about two frames
+       * and falls over ten. So the orbits quicken the moment a voice starts
+       * and ease back down afterwards rather than stopping dead, which is
+       * what was asked for, without a second easing of its own to keep in
+       * step with this one.
+       *
+       * Integrated rather than derived from the clock, so a change of speed
+       * never makes the field jump to a new arrangement.
+       */
+      const voice = swell;
       if (!still) {
-        clock += elapsed * motion.churn;
-        spun += (elapsed / TURN_MS) * Math.PI * 2 * motion.spin;
+        clock += elapsed * motion.churn * (1 + voice * VOICE_CHURN);
+        spun += (elapsed / TURN_MS) * Math.PI * 2 * motion.spin * (1 + voice * VOICE_SPIN);
       }
       const turn = still ? 0.6 : spun;
       const tilt = -0.28;
@@ -583,9 +608,12 @@ export function Core({
         motion.pulse === null || still
           ? 0
           : (Math.sin((now / motion.pulse) * Math.PI * 2) + 1) / 2;
+      // Brighter while anyone is talking. The ceiling is raised with it:
+      // capping at the old 1.4 would have made the extra light arrive only
+      // for the quietest states, which reads as the loud ones being broken.
       const energy = Math.min(
-        1.4,
-        motion.aura * (1 - motion.depth / 2 + beat * motion.depth) + swell * 0.55,
+        1.9,
+        motion.aura * (1 - motion.depth / 2 + beat * motion.depth) + voice * VOICE_GLOW,
       );
 
       const { radius, field, aura } = coreGeometry(size, swell);
@@ -761,7 +789,86 @@ export function Core({
         }
       }
 
+      /**
+       * The V.
+       *
+       * Drawn upright and not rotated with the field: it is a mark of whose
+       * sphere this is, and a mark that tumbles is an animation. It sits
+       * slightly above centre because the glyph's visual weight is in its
+       * upper arms, and centring it by its bounding box leaves it looking
+       * low.
+       */
+      function paintMark(): void {
+        const half = radius * 0.34;
+        const top = centre - radius * 0.3;
+        const bottom = centre + radius * 0.34;
+
+        context.beginPath();
+        context.moveTo(centre - half, top);
+        context.lineTo(centre, bottom);
+        context.lineTo(centre + half, top);
+
+        context.lineWidth = Math.max(1.5, radius * 0.12);
+        context.lineCap = 'round';
+        context.lineJoin = 'round';
+        context.strokeStyle = rgba([255, 255, 255], Math.min(1, 0.82 + energy * 0.18));
+        context.stroke();
+      }
+
       function paintSphere(): void {
+        /**
+         * The body, drawn solid before the points that sit on it.
+         *
+         * The sphere used to be the point cloud and nothing else, so the
+         * background showed through the gaps between points and it read as
+         * a cloud of sparks rather than an object. This is an opaque disc
+         * under them: dark material with the crimson lit from inside, which
+         * is the palette's rule that the accent lives in light rather than
+         * fill - the body is near-black at its edge and the glow is what is
+         * red.
+         *
+         * `source-over` for this one draw, because everything else in the
+         * field composites with `lighter` and an additive black is nothing
+         * at all. The composite mode is put back immediately: the points
+         * below, and the whole front half after them, rely on it.
+         */
+        context.globalCompositeOperation = 'source-over';
+        context.globalAlpha = 1;
+
+        const lift = Math.min(1, 0.55 + energy * 0.45);
+        const body = context.createRadialGradient(
+          // Offset up and left, so the light has a direction and the sphere
+          // reads as round rather than as a flat ringed disc.
+          centre - radius * 0.26,
+          centre - radius * 0.3,
+          radius * 0.04,
+          centre,
+          centre,
+          radius,
+        );
+        body.addColorStop(0, rgba([255, 214, 212], 1));
+        body.addColorStop(0.16, rgba([Math.round(236 * lift), Math.round(58 * lift), Math.round(78 * lift)], 1));
+        body.addColorStop(0.52, rgba([Math.round(126 * lift), Math.round(14 * lift), Math.round(30 * lift)], 1));
+        body.addColorStop(0.84, rgba([Math.round(44 * lift), 8, 14], 1));
+        body.addColorStop(1, rgba([14, 5, 8], 1));
+
+        context.beginPath();
+        context.arc(centre, centre, radius, 0, Math.PI * 2);
+        context.fillStyle = body;
+        context.fill();
+
+        // A thin lit rim, so the body has an edge against the field rather
+        // than fading into it.
+        context.beginPath();
+        context.arc(centre, centre, radius, 0, Math.PI * 2);
+        context.lineWidth = Math.max(1, radius * 0.012);
+        context.strokeStyle = rgba([255, 150, 160], Math.min(0.5, 0.2 + energy * 0.22));
+        context.stroke();
+
+        paintMark();
+
+        context.globalCompositeOperation = 'lighter';
+
         for (const point of points) {
           // Rotate about the vertical axis, then tilt the pole towards us.
           const x = point.x * Math.cos(turn) - point.z * Math.sin(turn);
@@ -778,10 +885,28 @@ export function Core({
            */
           const lit = motion.lit;
 
-          // Points on the far side stay, faintly. A sphere with a hollow back
-          // reads as a bowl.
+          /**
+           * The far side is not drawn.
+           *
+           * It used to be, faintly, and the comment here said a sphere with
+           * a hollow back reads as a bowl. That was true when these points
+           * *were* the sphere. There is solid material under them now, and
+           * a point from the back hemisphere painted over that material is
+           * not a bowl - it is the body being see-through, which is the one
+           * thing the body must not be. The back of a solid ball is behind
+           * the ball.
+           */
+          if (depth < 0) continue;
           const facing = (depth + 1) / 2;
-          const alpha = lit * point.grain * (0.16 + facing * 1.05) * (facing < 0.5 ? 0.4 : 1);
+          /**
+           * Surface grain, not the body.
+           *
+           * These points used to *be* the sphere, so they carried it alone
+           * and had to be strong. Now there is solid material under them and
+           * the same strength reads as a mesh laid over a ball. Halved: they
+           * are the texture on the surface, and the body is what you see.
+           */
+          const alpha = lit * point.grain * (0.16 + facing * 1.05) * GRAIN;
           if (alpha < 0.02) continue;
 
           // Hottest at the surface: the core is where the energy comes from.

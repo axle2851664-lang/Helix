@@ -598,3 +598,62 @@ two years ago.
    authoring environment, so every gesture is tested against synthetic
    landmarks; the stability rules are verified, the recognition of an actual
    hand is not.
+
+---
+
+## THE SPHERE, AND TWO RULES THAT NO LONGER HOLD
+
+The original brief said two things about the sphere that later instructions
+reversed. They are written down here because a rule that was dropped on
+purpose looks exactly like a rule that was forgotten, and the next person to
+read the brief will otherwise "fix" this back.
+
+**"Keep VICTOR's sphere permanently positioned on the side."** Superseded.
+The sphere is now centred and large on the home screen, and moves to the side
+only when the conversation has started, when the window loses focus, or when
+any workspace other than home is open. The word that mattered in the original
+rule was *permanent* - the sphere had been a feature of one screen, and
+lifting it into the shell was the fix. It is still in the shell; it is no
+longer always in the same place. `sphereAside` in `App.tsx` is the whole of
+the condition, and `coreSizeFor` in `CoreDock.tsx` the whole of the size
+difference.
+
+**"No rings. No text underneath."** Half superseded. There is still no text
+underneath. The orbital strands now change speed with the voice - faster
+while either party is talking, easing back over about ten frames afterwards -
+and the sphere brightens with them. The mark on the sphere is a V, drawn on
+the body itself rather than set beneath it, so the "no text underneath" half
+stands. What the original rule was guarding against was decoration that says
+nothing; strands that track who is speaking are a readout of state, which is
+the opposite.
+
+## THE BODY IS NOT A MESH
+
+The sphere was once nothing but a point cloud, and the points on its far side
+were drawn faintly so it would not read as a bowl. It has a solid shaded body
+now, and that comment outlived the thing it described: a far-side point
+painted over solid material is not depth, it is the body being transparent.
+The back hemisphere is culled (`if (depth < 0) continue;` in `Core.tsx`), the
+grain is scaled to 45% because at full strength it read as a golf ball, and
+the orbital arcs and spirals were already split front/back around the body.
+
+## THE LIGHT IN THE ROOM, AND THE EDGE OF THE SLAB
+
+Two things carry the glass, and both are easy to get subtly wrong.
+
+The light is *one* light. `useAmbientLight` writes the pointer's viewport
+position to `--vg-px` / `--vg-py` on the document element, and every surface
+draws the same two gradients anchored with `background-attachment: fixed`. A
+surface passing under the light catches it; the surfaces around it stay in
+the wash. Give each panel its own pointer-relative highlight and every panel
+gets its own private sun, which is the single fastest way to make glass look
+like plastic. There are two layers and not one because a single wide gradient
+reads as a tint: the eye needs a core with a hard enough falloff to accept it
+as a source.
+
+The edge is four shadows, composed once as `--vg-edge`: the lit top face, the
+dark exit face at the bottom, a continuous hairline all the way round, and
+light pooled under the top face falling off within about a third of the
+panel's height. The hairline is the one that is easy to leave out and the one
+that is most missed - with only a top and a bottom line, a panel reads as two
+rules with a fill between them rather than as an object with sides.

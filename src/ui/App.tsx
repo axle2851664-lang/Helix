@@ -212,6 +212,63 @@ function VictorWorkspaceShell() {
     return conversation.id;
   }, [conversationId, conversations]);
 
+  /**
+   * Where the sphere belongs: the middle of the screen, or the side.
+   *
+   * The rule the user gave is that it sits on the side only while the chat
+   * is up or while they are away from Victor, and is centred and larger
+   * otherwise. So two things push it aside, and both are observed rather
+   * than guessed at:
+   *
+   * - **The chat is up** when the open conversation has anything in it. An
+   *   empty home screen is the resting state, and that is where the sphere
+   *   is the thing you are looking at; the moment there is a transcript, the
+   *   transcript is.
+   * - **Away from Victor** is the window losing focus. The sphere stepping
+   *   aside then leaves it reading as a presence waiting rather than one
+   *   addressing you.
+   *
+   * This supersedes the earlier instruction that the sphere stay on the side
+   * permanently. Keeping the dock in the shell is what makes either position
+   * possible: it is one element that moves, not two that have to agree.
+   */
+  const [chatting, setChatting] = useState(false);
+  const [away, setAway] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    const read = async () => {
+      if (!conversationId) {
+        if (!cancelled) setChatting(false);
+        return;
+      }
+      const open = await conversations.get(conversationId);
+      if (!cancelled) setChatting((open?.messages.length ?? 0) > 0);
+    };
+    void read();
+    const stop = conversations.subscribe(() => void read());
+    return () => {
+      cancelled = true;
+      stop();
+    };
+  }, [conversationId, conversations]);
+
+  useEffect(() => {
+    const focused = () => setAway(false);
+    const blurred = () => setAway(true);
+    window.addEventListener('focus', focused);
+    window.addEventListener('blur', blurred);
+    return () => {
+      window.removeEventListener('focus', focused);
+      window.removeEventListener('blur', blurred);
+    };
+  }, []);
+
+  // Away from the home screen the sphere is always aside: another workspace
+  // is a thing the user came to look at, and a sphere in the middle of it
+  // would be in the way.
+  const sphereAside = chatting || away || workspace !== 'home';
+
   const navigate = useCallback(
     (next: WorkspaceId) => {
       setWorkspace((previous) => {
@@ -360,7 +417,7 @@ function VictorWorkspaceShell() {
         permanent sphere means. It was inside the home workspace before, which
         made it a feature of one screen.
       */}
-      <CoreDock turn={turn} />
+      <CoreDock turn={turn} aside={sphereAside} />
 
       <div className="hx-main">
         <TopBar

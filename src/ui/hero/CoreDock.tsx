@@ -42,11 +42,17 @@ const WORD_DECAY_MS = 90;
  * the window rather than fixed, because at 560 on a laptop it collided with
  * the composer and on a phone it simply did not fit.
  */
-function coreSizeFor(width: number, height: number): number {
-  return Math.round(Math.max(240, Math.min(420, width * 0.3, height * 0.58)));
+function coreSizeFor(width: number, height: number, aside: boolean): number {
+  // Centred, it is the thing on the screen and takes the room for it. Aside,
+  // it has to share the width with the workspace, which is the figure this
+  // started as.
+  const share = aside ? 0.3 : 0.52;
+  const tall = aside ? 0.58 : 0.82;
+  const ceiling = aside ? 420 : 680;
+  return Math.round(Math.max(240, Math.min(ceiling, width * share, height * tall)));
 }
 
-export function CoreDock({ turn }: { turn: Turn }) {
+export function CoreDock({ turn, aside = true }: { turn: Turn; aside?: boolean }) {
   const { activity, voice, bus } = useVictor();
   const config = useSettings(['reduceMotion']);
 
@@ -71,14 +77,14 @@ export function CoreDock({ turn }: { turn: Turn }) {
   );
 
   const [coreSize, setCoreSize] = useState(() =>
-    typeof window === 'undefined' ? 480 : coreSizeFor(window.innerWidth, window.innerHeight),
+    typeof window === 'undefined' ? 480 : coreSizeFor(window.innerWidth, window.innerHeight, aside),
   );
   useEffect(() => {
     let timer = 0;
     const onResize = () => {
       window.clearTimeout(timer);
       timer = window.setTimeout(
-        () => setCoreSize(coreSizeFor(window.innerWidth, window.innerHeight)),
+        () => setCoreSize(coreSizeFor(window.innerWidth, window.innerHeight, aside)),
         160,
       );
     };
@@ -87,7 +93,15 @@ export function CoreDock({ turn }: { turn: Turn }) {
       window.clearTimeout(timer);
       window.removeEventListener('resize', onResize);
     };
-  }, []);
+    // `aside` is a dependency because the size depends on it: without it the
+    // sphere would keep the size it had when it last moved, and only take
+    // the right one after the window happened to be resized.
+  }, [aside]);
+
+  // Immediately on a move, rather than waiting for a resize that may not come.
+  useEffect(() => {
+    setCoreSize(coreSizeFor(window.innerWidth, window.innerHeight, aside));
+  }, [aside]);
 
   const [level, setLevel] = useState(0);
   const speakingLevel = useRef(0);
@@ -256,7 +270,7 @@ export function CoreDock({ turn }: { turn: Turn }) {
   });
 
   return (
-    <div className="hx-dock">
+    <div className={`hx-dock${aside ? '' : ' hx-dock--centre'}`}>
       <Core
         state={coreState}
         level={level}
