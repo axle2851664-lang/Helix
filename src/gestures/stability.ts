@@ -5,6 +5,9 @@ import {
   readFist,
   readOpenPalm,
   readPalmForward,
+  readTwoFinger,
+  twoFingerAngle,
+  angleDelta,
   readPinch,
   readPoint,
   readTwoHandPinch,
@@ -98,6 +101,25 @@ const COMMITTING: ReadonlySet<GestureName> = new Set([
   'fist',
 ]);
 
+/**
+ * Gestures that are an instant rather than a pose.
+ *
+ * The consecutive-frames rule exists to reject a shape that was only seen
+ * once - a hand passing through a posture on its way somewhere else. A double
+ * pinch is not a posture: it is true for exactly the one frame on which the
+ * second pinch closes, and it got there by requiring two separate pinches
+ * with a release between them inside a window. That history is stronger
+ * evidence than any number of consecutive frames, and a hand sitting still
+ * cannot produce it.
+ *
+ * Without this exemption a double pinch can never fire at all, because
+ * `#framesNeeded` has a floor of two and the reading is true for one. It had
+ * been taken out of COMMITTING for exactly this reason and the frames rule
+ * was missed, so the bridge had a handler for an event that never arrived.
+ * The test below it fires now; there was no test before, which is why.
+ */
+const INSTANT: ReadonlySet<GestureName> = new Set<GestureName>(['double-pinch']);
+
 export interface GestureEvent {
   name: GestureName;
   at: number;
@@ -110,6 +132,21 @@ export interface GestureEvent {
   /** Live separation and angle, for two-handed manipulation. */
   separation?: number;
   angle?: number;
+  /**
+   * How far the hand has turned since the last frame, in radians, for
+   * 'rotate' only.
+   *
+   * A delta rather than an absolute bearing, because what an object needs is
+   * "turn by this much from where you are". An absolute angle would make the
+   * object snap to match the wrist the instant the grip was recognised,
+   * which is not what rotating something feels like.
+   */
+  delta?: number;
+  /**
+   * For 'pinch-hold' only: this is the second pinch of a double pinch, still
+   * held. It asks to be told about the thing rather than to hold it.
+   */
+  explains?: boolean;
 }
 
 interface Candidate {
@@ -144,6 +181,17 @@ export class GestureStability {
   /** While paused, shapes are still read but nothing is emitted. */
   #paused = false;
   /** Where an extended index finger last pointed, for `heldPoint`. */
+  /**
+   * Which pinch was the second half of a double pinch.
+   *
+   * Held as the start time of that pinch rather than as a flag with a
+   * window, because the question is exactly "is the pinch being held now the
+   * same one that completed the double pinch?" - and the pinch's own start
+   * time answers that without a timeout to tune or a race to lose.
+   */
+  #doublePinchStart: number | null = null;
+  /** The last two-finger bearing, so a turn can be measured against it. */
+  #turning: number | null = null;
   #pointing: { point: Point2D; hand: Handedness; confidence: number } | null = null;
 
   constructor(tuning: Partial<GestureTuning> = {}) {
@@ -166,6 +214,7 @@ export class GestureStability {
     this.#trail = [];
     this.#pinching = false;
     this.#pinchStartedAt = null;
+    this.#doublePinchStart = null;
     this.#lastPinchEndedAt = null;
     this.#lastAngle = null;
     this.#pointing = null;
@@ -230,6 +279,7 @@ export class GestureStability {
     } else {
       this.#trail = [];
       this.#pointing = null;
+      this.#turning = null;
     }
 
     /* ---- the shapes, this frame ---- */
@@ -245,6 +295,25 @@ export class GestureStability {
         ? { point: target, hand: primary.handedness, confidence: point.confidence }
         : null;
       readings.set('palm-forward', readPalmForward(primary));
+
+      /*
+        Rotation is the one shape whose value is a change, not a posture, so
+        the bearing is remembered here rather than reported as a reading.
+        `heldRotate` turns two bearings into a turn; this only keeps the
+        second one.
+
+        Dropped the moment the grip is not seen, so letting go and making the
+        shape again somewhere else does not spin the object by the angle
+        between the two places the hand happened to be.
+      */
+      const twoFinger = readTwoFinger(primary);
+      readings.set('rotate', twoFinger);
+      if (twoFinger.present) {
+        const bearing = twoFingerAngle(primary);
+        if (bearing !== null && this.#turning === null) this.#turning = bearing;
+      } else {
+        this.#turning = null;
+      }
     }
 
     const two = readTwoHandPinch(close, wasPinching);
@@ -271,7 +340,7 @@ export class GestureStability {
         : { frames: 1, since: now, confidence: reading.confidence };
       this.#candidates.set(name, candidate);
 
-      if (candidate.frames < this.#framesNeeded()) continue;
+      if (!INSTANT.has(name) && candidate.frames < this.#framesNeeded()) continue;
       if (COMMITTING.has(name) && now - candidate.since < this.#holdNeeded()) continue;
       if (!this.#ready(name, now)) continue;
       if (this.#paused && name !== 'fist') continue;
@@ -289,12 +358,23 @@ export class GestureStability {
 
     for (const event of events) {
       if (event.name === 'fist') this.#paused = !this.#paused;
+      // Remember which pinch this was, so holding it can mean something
+      // different from holding any other pinch.
+      if (event.name === 'double-pinch') this.#doublePinchStart = this.#pinchStartedAt;
     }
 
     return events;
   }
 
-  /** Pinch held beyond the hold time, reported every frame while it lasts. */
+  /**
+   * Pinch held beyond the hold time, reported every frame while it lasts.
+   *
+   * `explains` marks the one case that means something other than "keep
+   * hold of this": a double pinch whose second pinch was never released.
+   * Two quick pinches magnify; two quick pinches where you keep holding the
+   * second asks to be told about the thing. Distinguishing them needs no
+   * extra gesture and no timeout - it is the same pinch, still down.
+   */
   heldPinch(now: number): GestureEvent | null {
     if (!this.#pinching || this.#pinchStartedAt === null) return null;
     if (now - this.#pinchStartedAt < this.#holdNeeded()) return null;
@@ -305,6 +385,7 @@ export class GestureStability {
       confidence: 1,
       hand: 'unknown',
       point: null,
+      explains: this.#pinchStartedAt === this.#doublePinchStart,
     };
   }
 
@@ -327,6 +408,42 @@ export class GestureStability {
       confidence: pointing.confidence,
       hand: pointing.hand,
       point: pointing.point,
+    };
+  }
+
+  /**
+   * How far the two fingers have turned since the last frame.
+   *
+   * Reported every frame while the grip lasts, like a held pinch and a held
+   * point, because turning something is continuous - an object has to follow
+   * the wrist rather than jump once when the shape is first seen.
+   *
+   * Gated on the same confirmation the one-off events need, so two fingers
+   * that happen to line up for a single frame turn nothing. Returns null
+   * when there is no turn to report, including the first confirmed frame:
+   * there is nothing to measure a bearing against yet, and reporting zero
+   * would be indistinguishable from a hand holding perfectly still.
+   */
+  heldRotate(now: number, hand: TrackedHand | null): GestureEvent | null {
+    if (this.#paused || hand === null) return null;
+    const candidate = this.#candidates.get('rotate');
+    if (!candidate || candidate.frames < this.#framesNeeded()) return null;
+
+    const bearing = twoFingerAngle(hand);
+    if (bearing === null) return null;
+    const from = this.#turning;
+    this.#turning = bearing;
+    if (from === null) return null;
+
+    const delta = angleDelta(from, bearing);
+    if (delta === 0) return null;
+    return {
+      name: 'rotate',
+      at: now,
+      confidence: candidate.confidence,
+      hand: hand.handedness,
+      point: { ...hand.palm },
+      delta,
     };
   }
 

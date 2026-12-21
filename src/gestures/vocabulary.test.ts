@@ -7,7 +7,10 @@ import {
   readPalmForward,
   readPinch,
   readPoint,
+  readTwoFinger,
   readTwoHandPinch,
+  twoFingerAngle,
+  angleDelta,
 } from './vocabulary.js';
 import type { Handedness, TrackedHand } from './types.js';
 
@@ -175,6 +178,7 @@ describe('the shapes are mutually exclusive', () => {
     ['an open palm', { pinchGap: 1.2 }],
     ['a fist', { fingers: [false, false, false, false], pinchGap: 0.3 }],
     ['pointing', { fingers: [true, false, false, false], pinchGap: 0.9 }],
+    ['a two-finger grip', { fingers: [true, true, false, false], pinchGap: 0.9 }],
   ];
 
   it.each(cases)('%s is read as exactly one shape', (_name, shape) => {
@@ -184,8 +188,92 @@ describe('the shapes are mutually exclusive', () => {
       readOpenPalm(h).present && 'open-palm',
       readFist(h).present && 'fist',
       readPoint(h).present && 'point',
+      readTwoFinger(h).present && 'two-finger',
     ].filter(Boolean);
 
     expect(matched).toHaveLength(1);
+  });
+});
+
+describe('two fingers, for rotation', () => {
+  const grip = (over: SyntheticHand = {}) =>
+    hand({ fingers: [true, true, false, false], ...over });
+
+  it('reads index and middle out, the other two curled', () => {
+    const reading = readTwoFinger(grip());
+    expect(reading.present).toBe(true);
+    expect(reading.confidence).toBeGreaterThan(0);
+  });
+
+  it('does not read a single pointing finger as two', () => {
+    expect(readTwoFinger(hand({ fingers: [true, false, false, false] })).present).toBe(false);
+  });
+
+  it('does not read an open hand as two', () => {
+    expect(readTwoFinger(hand({ fingers: [true, true, true, true] })).present).toBe(false);
+  });
+
+  it('does not read a fist as two', () => {
+    expect(readTwoFinger(hand({ fingers: [false, false, false, false] })).present).toBe(false);
+  });
+
+  /**
+   * The one that matters. A peace sign is the same four fingers in the same
+   * states, and without a gap test every V at the camera turns whatever is
+   * selected.
+   */
+  it('does not read a splayed V sign as a rotation grip', () => {
+    expect(readTwoFinger(grip({ spread: 3 })).present).toBe(false);
+  });
+
+  it('is scale invariant', () => {
+    const near = readTwoFinger(grip({ span: 0.25 }));
+    const far = readTwoFinger(grip({ span: 0.06 }));
+    expect(near.present).toBe(true);
+    expect(far.present).toBe(true);
+    expect(near.confidence).toBeCloseTo(far.confidence, 5);
+  });
+
+  it('still reads the grip once the hand has been turned', () => {
+    expect(readTwoFinger(grip({ rotate: 0.8 })).present).toBe(true);
+    expect(readTwoFinger(grip({ rotate: -2.0 })).present).toBe(true);
+  });
+});
+
+describe('two-finger angle', () => {
+  const grip = (over: SyntheticHand = {}) =>
+    hand({ fingers: [true, true, false, false], ...over });
+
+  it('turns by the same amount the hand turned', () => {
+    const before = twoFingerAngle(grip());
+    const after = twoFingerAngle(grip({ rotate: 0.5 }));
+    expect(before).not.toBeNull();
+    expect(after).not.toBeNull();
+    expect(angleDelta(before as number, after as number)).toBeCloseTo(0.5, 4);
+  });
+
+  it('does not move when the hand only moves across the view', () => {
+    const here = twoFingerAngle(grip({ centre: { x: 0.3, y: 0.4 } }));
+    const there = twoFingerAngle(grip({ centre: { x: 0.8, y: 0.6 } }));
+    expect(angleDelta(here as number, there as number)).toBeCloseTo(0, 6);
+  });
+
+  it('does not move when the hand only comes closer', () => {
+    const near = twoFingerAngle(grip({ span: 0.3 }));
+    const far = twoFingerAngle(grip({ span: 0.05 }));
+    expect(angleDelta(near as number, far as number)).toBeCloseTo(0, 6);
+  });
+});
+
+describe('angleDelta', () => {
+  it('takes the short way round past the half turn', () => {
+    // A wrist passing through vertical crosses this. Subtracting raw angles
+    // here gives almost a full turn the wrong way.
+    expect(angleDelta(Math.PI - 0.1, -Math.PI + 0.1)).toBeCloseTo(0.2, 6);
+    expect(angleDelta(-Math.PI + 0.1, Math.PI - 0.1)).toBeCloseTo(-0.2, 6);
+  });
+
+  it('is plain subtraction well inside the range', () => {
+    expect(angleDelta(0.2, 0.5)).toBeCloseTo(0.3, 6);
   });
 });

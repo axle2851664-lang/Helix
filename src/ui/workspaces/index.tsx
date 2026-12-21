@@ -97,7 +97,7 @@ export function WorkspaceView({
     case 'gesture-control':
       return <CameraWorkspace />;
     case 'spatial':
-      return <SpatialWorkspace panelLayout={panelLayout} />;
+      return <SpatialWorkspace panelLayout={panelLayout} turn={turn} />;
     case 'models':
       return <ModelsWorkspace />;
     case 'graph':

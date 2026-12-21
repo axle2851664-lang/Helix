@@ -40,6 +40,30 @@ export interface SyntheticHand {
    * the hand people actually make.
    */
   pinching?: boolean;
+  /**
+   * How far apart the fingertips splay sideways, as a multiple of the normal
+   * spacing. 1 is fingers together; 2 is a V sign.
+   *
+   * Exists because a peace sign and a two-finger rotation grip are the same
+   * four fingers in the same states, and the only thing separating them is
+   * the gap between the two tips. A test cannot argue about that threshold
+   * without being able to draw both.
+   *
+   * It moves the index and middle tips apart and nothing else. An earlier
+   * version scaled every fingertip's sideways offset, which swung the curled
+   * pinky out far enough to read as extended - so a test meant to check the
+   * gap between two fingers was actually rejecting the hand for having a
+   * fifth finger out, and passed with the gap rule deleted.
+   */
+  spread?: number;
+  /**
+   * Turn the whole hand about its centre, in radians.
+   *
+   * Rotation is the one gesture whose reading is meaningless from a single
+   * posture - it is a change between two - so the builder has to be able to
+   * produce the same hand at two angles.
+   */
+  rotate?: number;
 }
 
 export function makeHand(options: SyntheticHand = {}): Point3D[] {
@@ -75,6 +99,8 @@ export function makeHand(options: SyntheticHand = {}): Point3D[] {
     [LANDMARK.PINKY_TIP, LANDMARK.PINKY_PIP, half],
   ] as const;
 
+  const spread = options.spread ?? 1;
+
   joints.forEach(([tip, pip, offsetX], index) => {
     const extended = fingers[index] ?? true;
     // Extended: the tip reaches well past the middle joint. Curled: the tip
@@ -87,14 +113,35 @@ export function makeHand(options: SyntheticHand = {}): Point3D[] {
     const tipY =
       centre.y -
       (pinchingIndex ? span * 0.55 : extended ? span * 0.95 : span * 0.15);
+    // Index and middle part symmetrically; the curled two do not move.
+    const sideways =
+      index === 0 ? -(spread - 1) * span * 0.2 : index === 1 ? (spread - 1) * span * 0.2 : 0;
     set(pip, centre.x + offsetX, pipY);
-    set(tip, centre.x + offsetX, tipY);
+    set(tip, centre.x + offsetX + sideways, tipY);
   });
 
   // The thumb sits off the index side, its tip `gap` from the index tip.
   const indexTip = points[LANDMARK.INDEX_TIP] as Point3D;
   set(LANDMARK.THUMB_MCP, centre.x - half * 1.2, centre.y + span * 0.3);
   set(LANDMARK.THUMB_TIP, indexTip.x - gap, indexTip.y);
+
+  // Turned last, so every point above could be written in the hand's own
+  // upright frame and the rotation is one transform rather than twenty-one.
+  const turn = options.rotate ?? 0;
+  if (turn !== 0) {
+    const cos = Math.cos(turn);
+    const sin = Math.sin(turn);
+    for (let i = 0; i < points.length; i += 1) {
+      const point = points[i] as Point3D;
+      const dx = point.x - centre.x;
+      const dy = point.y - centre.y;
+      points[i] = {
+        x: centre.x + dx * cos - dy * sin,
+        y: centre.y + dx * sin + dy * cos,
+        z: point.z,
+      };
+    }
+  }
 
   return points;
 }

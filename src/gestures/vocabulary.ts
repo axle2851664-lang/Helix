@@ -238,6 +238,99 @@ export function pointTarget(hand: TrackedHand): Point2D | null {
 }
 
 /* ------------------------------------------------------------------ */
+/* 7. Two fingers, for rotation                                        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Index and middle extended together, the other two curled: the shape you
+ * make to turn something.
+ *
+ * WHY THIS IS NOT "POINT WITH TWO FINGERS". A point is one finger out of
+ * four; this is two out of four, and the two have to be the *adjacent* two.
+ * Index and pinky extended is a different shape entirely and must not rotate
+ * anything.
+ *
+ * WHAT CARRIES THE ROTATION. Not the fingers moving in a circle - that is
+ * what it looks like from outside, but what the landmarks actually show is
+ * the whole pair swinging about the knuckles. So the angle is measured from
+ * the index knuckle to the midpoint of the two tips: a line that lies along
+ * the fingers and turns with the wrist. Measuring a single fingertip against
+ * the palm centre would also turn, but it wobbles with every small flex of
+ * that one finger, and a rotation that jitters while the hand is still is
+ * worse than none.
+ *
+ * It deliberately shares no code with `readPoint`. The two shapes are
+ * neighbours and the exclusivity test checks they never both read true, which
+ * only means anything while they are judged independently.
+ */
+export function readTwoFinger(hand: TrackedHand): Reading {
+  const index = fingerExtended(hand.landmarks, LANDMARK.INDEX_TIP, LANDMARK.INDEX_PIP);
+  const middle = fingerExtended(hand.landmarks, LANDMARK.MIDDLE_TIP, LANDMARK.MIDDLE_PIP);
+  if (!index || !middle) return NO;
+
+  const ring = fingerExtended(hand.landmarks, LANDMARK.RING_TIP, LANDMARK.RING_PIP);
+  const pinky = fingerExtended(hand.landmarks, LANDMARK.PINKY_TIP, LANDMARK.PINKY_PIP);
+  if (ring || pinky) return NO;
+
+  const span = handSpan(hand.landmarks);
+  const indexTip = hand.landmarks[LANDMARK.INDEX_TIP];
+  const middleTip = hand.landmarks[LANDMARK.MIDDLE_TIP];
+  const wrist = hand.landmarks[LANDMARK.WRIST];
+  if (!indexTip || !middleTip || !wrist || span <= 0) return NO;
+
+  /*
+    The two fingers have to be together, not splayed.
+
+    A peace sign and a rotation grip are the same four-finger pattern, and
+    the thing that separates them is the gap between the two tips. Left in,
+    every V-sign at the camera would turn whatever was selected.
+  */
+  const gap = distance(indexTip, middleTip) / span;
+  if (gap > 0.55) return NO;
+
+  // Both fingers genuinely out, measured the same way `readPoint` measures
+  // its one, so a barely-straightened pair is a weak reading rather than a
+  // confident one.
+  const reach = (distance(indexTip, wrist) + distance(middleTip, wrist)) / (2 * span);
+  return { present: true, confidence: margin(reach, 1.4, 0.6, false) };
+}
+
+/**
+ * The angle the two fingers lie along, in radians, or null.
+ *
+ * From the index knuckle to the midpoint of the tips - see above for why not
+ * from the palm, and not from one tip.
+ *
+ * The value is an absolute bearing, not a delta. Turning it into "how far has
+ * this rotated" needs a previous frame to compare against, and that is the
+ * stability layer's business: anything stateful here would make this file
+ * untestable against a single synthetic hand.
+ */
+export function twoFingerAngle(hand: TrackedHand): number | null {
+  const knuckle = hand.landmarks[LANDMARK.INDEX_MCP];
+  const indexTip = hand.landmarks[LANDMARK.INDEX_TIP];
+  const middleTip = hand.landmarks[LANDMARK.MIDDLE_TIP];
+  if (!knuckle || !indexTip || !middleTip) return null;
+  const tip = midpoint(indexTip, middleTip);
+  return Math.atan2(tip.y - knuckle.y, tip.x - knuckle.x);
+}
+
+/**
+ * The smaller way round between two bearings, in radians.
+ *
+ * Wrists cross the discontinuity at pi all the time - a hand turning through
+ * vertical does it - and subtracting the raw angles there gives very nearly a
+ * full turn in the wrong direction. An object that spins 350 degrees because
+ * a wrist moved two is the bug this exists to prevent.
+ */
+export function angleDelta(from: number, to: number): number {
+  let delta = to - from;
+  while (delta > Math.PI) delta -= 2 * Math.PI;
+  while (delta < -Math.PI) delta += 2 * Math.PI;
+  return delta;
+}
+
+/* ------------------------------------------------------------------ */
 /* 10. Palm facing the camera                                          */
 /* ------------------------------------------------------------------ */
 

@@ -37,6 +37,12 @@ export interface ActionMenuState {
   /** Normalised position to anchor the menu. */
   x: number;
   y: number;
+  /**
+   * How the menu was opened. A menu raised by a palm belongs to the hand and
+   * goes away when the hand does; one raised by a right-click belongs to the
+   * mouse and stays, because there may be no hand in view at all.
+   */
+  source: 'palm' | 'pointer';
 }
 
 export interface ControllerState {
@@ -51,6 +57,17 @@ export interface ControllerState {
 
 /** How long an open palm must rest over an object before the menu appears. */
 export const PALM_DWELL_MS = 700;
+
+/**
+ * How long the hand must be gone before a palm-raised menu is put away.
+ *
+ * Trackers drop a hand for a frame or two all the time - a turn of the wrist,
+ * a hand crossing the edge of the frame - and closing the menu on the first
+ * empty frame would make it flicker shut while the user is still deciding.
+ * This is the same reasoning as the frame counts elsewhere: one frame of
+ * evidence is not evidence.
+ */
+export const PALM_MENU_GRACE_MS = 450;
 
 export interface GestureControllerOptions {
   scene: SpatialScene;
@@ -75,6 +92,8 @@ export class GestureController {
   #dwellStartedAt: number | null = null;
   #dwellObjectId: string | null = null;
   #dwellProgress = 0;
+  /** When the hand was last seen, for the grace period above. */
+  #handLastSeenAt: number | null = null;
 
   constructor(options: GestureControllerOptions) {
     this.#scene = options.scene;
@@ -125,6 +144,9 @@ export class GestureController {
     const previousMode = this.#mode;
     const previousMenu = this.#menu;
     const previousDwell = this.#dwellProgress;
+    // Recorded before anything else, because the branches below return early
+    // and a timestamp only written on some paths is no timestamp at all.
+    if (frame.hands.length > 0) this.#handLastSeenAt = frame.timestamp;
 
     // --- pinch and drag ---
     if (frame.pinch.active && frame.pinch.position) {
@@ -167,7 +189,12 @@ export class GestureController {
     // --- open palm dwell reveals actions ---
     if (frame.openHand && frame.hands.length > 0) {
       const palm = this.#toScreen(frame.hands[0]?.palm ?? { x: 0.5, y: 0.5 });
-      const hit = this.#scene.hitTest(palm);
+      // "Near the hand or selected object": a palm held over an object asks
+      // about that object, and a palm held over nothing asks about whatever is
+      // already selected. Without the second case an open palm over empty
+      // space does nothing at all, which is the whole gesture failing to the
+      // user even though a target was chosen a moment earlier.
+      const hit = this.#scene.hitTest(palm) ?? this.#scene.selected;
 
       if (hit) {
         if (this.#dwellObjectId !== hit.id) {
@@ -179,7 +206,9 @@ export class GestureController {
         this.#dwellProgress = Math.min(1, elapsed / this.#dwellMs);
 
         if (this.#dwellProgress >= 1) {
-          this.#menu = { objectId: hit.id, x: hit.x, y: hit.y };
+          // Anchored where the hand is, so the menu comes to the palm rather
+          // than the user having to go and find it.
+          this.#menu = { objectId: hit.id, x: palm.x, y: palm.y, source: 'palm' };
           this.#mode = 'menu';
           this.#scene.select(hit.id);
         }
@@ -189,8 +218,18 @@ export class GestureController {
       }
     }
 
-    // No qualifying gesture. An open menu stays until dismissed or acted on,
-    // so the user can lower their hand and choose with the mouse.
+    // Lowering the hand puts a palm-raised menu away, which is how the
+    // gesture was asked for. A pointing hand is not a lowered one, so the
+    // menu survives long enough to aim at an item; a fist is handled further
+    // up, where pausing resets everything.
+    const goneFor = frame.timestamp - (this.#handLastSeenAt ?? frame.timestamp);
+    if (this.#menu?.source === 'palm' && frame.hands.length === 0 && goneFor >= PALM_MENU_GRACE_MS) {
+      this.#menu = null;
+      if (this.#mode === 'menu') this.#mode = 'idle';
+    }
+
+    // Otherwise an open menu stays until dismissed or acted on, so a menu
+    // raised with the mouse can be answered with the mouse.
     this.#resetDwell();
     if (this.#mode === 'dragging') this.#mode = this.#menu ? 'menu' : 'idle';
     if (this.#mode !== previousMode || this.#dwellProgress !== previousDwell) this.#notify();
@@ -214,7 +253,7 @@ export class GestureController {
     const object = this.#scene.get(objectId);
     if (!object) return false;
 
-    this.#menu = { objectId, x: object.x, y: object.y };
+    this.#menu = { objectId, x: object.x, y: object.y, source: 'pointer' };
     this.#mode = 'menu';
     this.#draggingId = null;
     this.#resetDwell();
@@ -236,6 +275,7 @@ export class GestureController {
     this.#menu = null;
     this.#mode = 'idle';
     this.#wasPinching = false;
+    this.#handLastSeenAt = null;
     this.#resetDwell();
     this.#notify();
   }

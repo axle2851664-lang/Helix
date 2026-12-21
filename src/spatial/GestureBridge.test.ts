@@ -88,7 +88,12 @@ describe('GestureBridge', () => {
   };
   let handlers: Pick<
     Spied,
-    'onSwitchWorkspace' | 'onMagnify' | 'onOpenInterface' | 'onHighlight' | 'onPausedChange'
+    | 'onSwitchWorkspace'
+    | 'onMagnify'
+    | 'onExplain'
+    | 'onOpenInterface'
+    | 'onHighlight'
+    | 'onPausedChange'
   >;
 
   beforeEach(() => {
@@ -97,12 +102,156 @@ describe('GestureBridge', () => {
     handlers = {
       onSwitchWorkspace: vi.fn<Required<GestureBridgeHandlers>['onSwitchWorkspace']>(),
       onMagnify: vi.fn<Required<GestureBridgeHandlers>['onMagnify']>(),
+      onExplain: vi.fn<Required<GestureBridgeHandlers>['onExplain']>(),
       onOpenInterface: vi.fn<Required<GestureBridgeHandlers>['onOpenInterface']>(),
       onHighlight: vi.fn<Required<GestureBridgeHandlers>['onHighlight']>(),
       onPausedChange: vi.fn<Required<GestureBridgeHandlers>['onPausedChange']>(),
     };
     bridge = new GestureBridge({ scene, controller, handlers });
     wasPinching = false;
+  });
+
+  describe('double pinch, and holding the second', () => {
+    const OPEN: SyntheticHand = { pinchGap: 1.2 };
+
+    /** Pinch, let go, pinch again inside the window. */
+    const doublePinch = (second: number) => [
+      ...repeat(PINCH, 2),
+      ...repeat(OPEN, 2),
+      ...repeat(PINCH, second),
+    ];
+
+    it('magnifies on a double pinch, and asks nothing', () => {
+      scene.add({ label: 'Chart', x: 0.5, y: 0.5, scale: 1, rotation: 0 });
+      run(bridge, doublePinch(2));
+      expect(handlers.onMagnify).toHaveBeenCalledTimes(1);
+      expect(handlers.onExplain).not.toHaveBeenCalled();
+    });
+
+    it('asks to be told about it when the second pinch is held', () => {
+      const object = scene.add({ label: 'Chart', x: 0.5, y: 0.5, scale: 1, rotation: 0 });
+      scene.select(object.id);
+      run(bridge, doublePinch(40));
+      expect(handlers.onExplain).toHaveBeenCalledWith(object.id);
+    });
+
+    it('asks once per hold, not once per frame', () => {
+      scene.add({ label: 'Chart', x: 0.5, y: 0.5, scale: 1, rotation: 0 });
+      run(bridge, doublePinch(60));
+      expect(handlers.onExplain).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks again when the hold is released and repeated', () => {
+      scene.add({ label: 'Chart', x: 0.5, y: 0.5, scale: 1, rotation: 0 });
+      run(bridge, doublePinch(40));
+      run(bridge, repeat(OPEN, 4), 4000);
+      run(bridge, doublePinch(40), 5000);
+      expect(handlers.onExplain).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not ask when an ordinary pinch is held', () => {
+      // The sustained grab. Same shape, same duration, different history -
+      // and the difference has to survive, or every drag asks a question.
+      scene.add({ label: 'Chart', x: 0.5, y: 0.5, scale: 1, rotation: 0 });
+      run(bridge, repeat(PINCH, 60));
+      expect(handlers.onExplain).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('two-finger rotation', () => {
+    const GRIP: SyntheticHand = { fingers: [true, true, false, false], pinchGap: 1.1 };
+
+    /** The grip, turned by `turn`, held for `n` frames. */
+    const turning = (turns: number[]) => turns.map((rotate) => ({ ...GRIP, rotate }));
+
+    it('turns the selected object as the wrist turns', () => {
+      const object = scene.add({ label: 'Model', x: 0.5, y: 0.5, scale: 1, rotation: 0 });
+      scene.select(object.id);
+      // Held still first, so the grip is confirmed and a bearing recorded.
+      run(bridge, turning([0, 0, 0, 0, 0.3]));
+      const after = scene.get(object.id)?.rotation ?? 0;
+      expect(Math.abs(after)).toBeGreaterThan(0.2);
+    });
+
+    it('turns the other way when the wrist does', () => {
+      const object = scene.add({ label: 'Model', x: 0.5, y: 0.5, scale: 1, rotation: 0 });
+      scene.select(object.id);
+      run(bridge, turning([0, 0, 0, 0, 0.3]));
+      const clockwise = scene.get(object.id)?.rotation ?? 0;
+
+      scene.setRotation(object.id, 0);
+      wasPinching = false;
+      run(bridge, turning([0, 0, 0, 0, -0.3]), 5000);
+      const other = scene.get(object.id)?.rotation ?? 0;
+      expect(Math.sign(other)).toBe(-Math.sign(clockwise));
+    });
+
+    it('turns nothing when no object is selected', () => {
+      const object = scene.add({ label: 'Model', x: 0.5, y: 0.5, scale: 1, rotation: 0 });
+      run(bridge, turning([0, 0, 0, 0, 0.3]));
+      expect(scene.get(object.id)?.rotation).toBe(0);
+    });
+
+    it('does not turn on a single frame of the shape', () => {
+      const object = scene.add({ label: 'Model', x: 0.5, y: 0.5, scale: 1, rotation: 0 });
+      scene.select(object.id);
+      run(bridge, [{ ...GRIP, rotate: 0 }, { ...GRIP, rotate: 0.4 }]);
+      expect(scene.get(object.id)?.rotation).toBe(0);
+    });
+
+    it('does not turn when a pointing finger moves across the view', () => {
+      // One finger is not two. The neighbouring shape must not rotate things.
+      const object = scene.add({ label: 'Model', x: 0.5, y: 0.5, scale: 1, rotation: 0 });
+      scene.select(object.id);
+      run(bridge, [
+        { ...POINT, rotate: 0 },
+        { ...POINT, rotate: 0 },
+        { ...POINT, rotate: 0 },
+        { ...POINT, rotate: 0 },
+        { ...POINT, rotate: 0.5 },
+      ]);
+      expect(scene.get(object.id)?.rotation).toBe(0);
+    });
+
+    it('forgets the bearing when the hand leaves, so returning does not spin it', () => {
+      const object = scene.add({ label: 'Model', x: 0.5, y: 0.5, scale: 1, rotation: 0 });
+      scene.select(object.id);
+      run(bridge, turning([0, 0, 0, 0]));
+      run(bridge, repeat(null, 4), 3000);
+      // Back, at a very different wrist angle. Without forgetting, the whole
+      // difference would be applied in one frame.
+      run(bridge, turning([1.2, 1.2, 1.2, 1.2]), 6000);
+      expect(Math.abs(scene.get(object.id)?.rotation ?? 0)).toBeLessThan(0.05);
+    });
+
+    it('forgets the bearing when the grip is dropped, hand still in view', () => {
+      /*
+        Distinct from the hand leaving, and a different line of code. Here
+        the hand never goes away - it stops making the shape, turns while
+        pointing, and makes the shape again. Without forgetting, the whole
+        angle it turned through while pointing lands on the object in one
+        frame the moment the grip is recognised again.
+      */
+      const object = scene.add({ label: 'Model', x: 0.5, y: 0.5, scale: 1, rotation: 0 });
+      scene.select(object.id);
+      run(bridge, turning([0, 0, 0, 0]));
+      run(bridge, [
+        { ...POINT, rotate: 0.4 },
+        { ...POINT, rotate: 0.8 },
+        { ...POINT, rotate: 1.2 },
+      ], 3000);
+      run(bridge, turning([1.2, 1.2, 1.2, 1.2]), 4000);
+      expect(Math.abs(scene.get(object.id)?.rotation ?? 0)).toBeLessThan(0.05);
+    });
+
+    it('does nothing while gestures are paused', () => {
+      const object = scene.add({ label: 'Model', x: 0.5, y: 0.5, scale: 1, rotation: 0 });
+      scene.select(object.id);
+      run(bridge, repeat(FIST, 30));
+      expect(bridge.paused).toBe(true);
+      run(bridge, turning([0, 0, 0, 0, 0.5]), 5000);
+      expect(scene.get(object.id)?.rotation).toBe(0);
+    });
   });
 
   describe('pointing', () => {

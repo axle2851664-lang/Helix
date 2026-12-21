@@ -65,14 +65,23 @@ describe('confirmation over consecutive frames', () => {
    * on its way elsewhere, and every one of those frames is a correct
    * classification and a wrong command.
    */
-  it('does not fire for a shape that appears and vanishes', () => {
+  /**
+   * Two short pinches with a gap between them is, by definition, a double
+   * pinch, so that one fires - and must, or gesture 3 does not exist. What
+   * this test is really about is the pose: neither pinch was held long
+   * enough to be a pinch, and the second does not get to borrow the first's
+   * frames. When double-pinch was unfireable this read `toEqual([])`, which
+   * hid the defect rather than describing the rule.
+   */
+  it('does not fire a held shape that appears and vanishes', () => {
     const engine = new GestureStability();
     const fired = [
       ...hold(engine, PINCH, 2, 1000),
       ...hold(engine, null, 2, 1100),
       ...hold(engine, PINCH, 2, 1200),
     ];
-    expect(fired).toEqual([]);
+    expect(fired.filter((e) => e.name === 'pinch')).toEqual([]);
+    expect(fired.map((e) => e.name)).toEqual(['double-pinch']);
   });
 
   /** Consecutive means consecutive: a gap resets the run, it does not pause it. */

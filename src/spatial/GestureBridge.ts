@@ -46,6 +46,15 @@ export interface GestureBridgeHandlers {
   onSwitchWorkspace?: (direction: 'left' | 'right') => void;
   /** A double pinch asks to magnify, or to be told more about, an object. */
   onMagnify?: (objectId: string | null) => void;
+  /**
+   * A double pinch whose second pinch is still held: tell me about this.
+   *
+   * Separate from `onMagnify` because they are different requests. Magnify
+   * is "show me this bigger", which Victor can do on its own; explain is
+   * "say something about this", which costs a model call. Collapsing them
+   * would mean every magnify asked a model a question nobody wanted.
+   */
+  onExplain?: (objectId: string | null) => void;
   /** A palm facing the camera asks for Victor's main interface. */
   onOpenInterface?: () => void;
   /** Pointing highlights an object without selecting it. */
@@ -105,6 +114,8 @@ export class GestureBridge {
   #heldPanel: { name: string; dx: number; dy: number; width: number } | null = null;
   #highlighted: string | null = null;
   #paused = false;
+  /** Whether the current held second pinch has already asked its question. */
+  #explained = false;
 
   constructor(options: GestureBridgeOptions) {
     this.#scene = options.scene;
@@ -161,6 +172,8 @@ export class GestureBridge {
     if (paused) return events;
 
     this.#trackManipulation(frame);
+    this.#trackExplain(frame);
+    this.#trackRotation(frame);
     this.#trackPointer(frame);
     if (this.#trackPanel(frame)) return events;
 
@@ -335,6 +348,57 @@ export class GestureBridge {
    * selection that followed it would mean the next gesture acted on whatever
    * the finger last crossed. The highlight is a hint; a pinch is what commits.
    */
+  /**
+   * Two fingers turning the selected object.
+   *
+   * Only ever the *selected* object. A rotation grip carries no position the
+   * way a pinch does - the hand turns where it is - so there is nothing to
+   * hit-test against, and guessing at whatever happens to be under the palm
+   * would turn things the person never chose. Point at it, or pinch it, and
+   * then turn it.
+   *
+   * Skipped while two hands are manipulating, because that path already
+   * rotates from the angle between the hands and two sources of rotation on
+   * one object fight each other.
+   */
+  #trackRotation(frame: GestureFrame): void {
+    if (this.#manipulation) return;
+    const hand = frame.hands[0] ?? null;
+    const turn = this.#stability.heldRotate(frame.timestamp, hand);
+    if (!turn || turn.delta === undefined) return;
+
+    const selected = this.#scene.selected;
+    if (!selected) return;
+
+    // Mirrored preview means a clockwise wrist reads as anticlockwise in
+    // the landmarks, the same reversal the swipe handler makes.
+    const delta = this.#mirrored ? -turn.delta : turn.delta;
+    this.#scene.setRotation(selected.id, selected.rotation + delta);
+    this.#handlers.onGesture?.(turn);
+  }
+
+  /**
+   * The second pinch of a double pinch, held.
+   *
+   * Fires once per hold, on the edge, because the held pinch is reported
+   * every frame and asking a model the same question sixty times a second
+   * is not a feature. `#explained` is cleared when the hold ends, so doing
+   * it again asks again.
+   */
+  #trackExplain(frame: GestureFrame): void {
+    const held = this.#stability.heldPinch(frame.timestamp);
+    if (!held?.explains) {
+      this.#explained = false;
+      return;
+    }
+    if (this.#explained) return;
+    this.#explained = true;
+
+    const point = frame.pinch.position;
+    const target = point ? this.#scene.hitTest(this.#toScreen(point)) : null;
+    this.#handlers.onExplain?.(target?.id ?? this.#scene.selectedId);
+  }
+
   #trackPointer(frame: GestureFrame): void {
     const pointing = this.#stability.heldPoint(frame.timestamp);
     if (!pointing?.point) {

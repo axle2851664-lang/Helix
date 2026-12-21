@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { GestureController, PALM_DWELL_MS } from './GestureController.js';
+import { GestureController, PALM_DWELL_MS, PALM_MENU_GRACE_MS } from './GestureController.js';
 import { SpatialScene } from './SpatialScene.js';
 import { EventBus } from '../core/EventBus.js';
 import type { GestureFrame, Point2D } from '../gestures/types.js';
@@ -208,13 +208,87 @@ describe('GestureController: open palm reveals actions', () => {
     expect(controller.state.mode).toBe('idle');
   });
 
-  // The menu must survive the hand lowering, so it can be used with the mouse.
-  it('keeps the menu open after the hand leaves', () => {
+  /**
+   * "Lower or close your hand to dismiss the menu." This used to assert the
+   * opposite - that the menu survived, so it could be finished with the
+   * mouse - which was my own convenience rather than the behaviour asked
+   * for. A menu the palm raised is the palm's, and it goes when the hand
+   * does. A fist takes it away too, by way of the pause that resets
+   * everything.
+   */
+  it('puts a palm-raised menu away when the hand is lowered', () => {
     controller.update(palmFrame({ x: 0.5, y: 0.5 }, 0));
     controller.update(palmFrame({ x: 0.5, y: 0.5 }, PALM_DWELL_MS));
+    expect(controller.state.menu?.objectId).toBe(objectId);
 
-    const state = controller.update(emptyFrame(PALM_DWELL_MS + 200));
+    // One missing frame is a tracker hiccup, not a lowered hand.
+    const blink = controller.update(emptyFrame(PALM_DWELL_MS + 30));
+    expect(blink.menu?.objectId).toBe(objectId);
+
+    const state = controller.update(emptyFrame(PALM_DWELL_MS + PALM_MENU_GRACE_MS + 10));
+    expect(state.menu).toBeNull();
+    expect(state.mode).toBe('idle');
+  });
+
+  /**
+   * The mouse has no hand to lower, so the same rule would close a
+   * right-click menu on the very next frame and make it unusable.
+   */
+  it('keeps a mouse-raised menu open with no hand in view', () => {
+    controller.openMenuFor(objectId);
+
+    const state = controller.update(emptyFrame(50_000));
     expect(state.menu?.objectId).toBe(objectId);
+    expect(state.mode).toBe('menu');
+  });
+
+  /**
+   * The menu comes to the hand. Anchoring it at the object instead puts it
+   * wherever the object happens to be, which for an object at the edge of
+   * the stage is nowhere near the palm that asked for it.
+   */
+  it('anchors the menu at the palm, not at the object', () => {
+    const scene = new SpatialScene();
+    const id = scene.add({ label: 'Far', x: 0.2, y: 0.2, scale: 1, rotation: 0 }).id;
+    const own = new GestureController({ scene });
+
+    own.update(palmFrame({ x: 0.22, y: 0.23 }, 0));
+    const state = own.update(palmFrame({ x: 0.22, y: 0.23 }, PALM_DWELL_MS));
+
+    expect(state.menu?.objectId).toBe(id);
+    expect(state.menu?.x).toBeCloseTo(0.22, 5);
+    expect(state.menu?.y).toBeCloseTo(0.23, 5);
+  });
+
+  /**
+   * A palm over empty space is not a palm over nothing if something is
+   * already selected: the spec puts the menu "near the hand or selected
+   * object". Before this, an open palm anywhere but directly over an object
+   * did nothing whatsoever.
+   */
+  it('opens the menu for the selected object when the palm is over nothing', () => {
+    const scene = new SpatialScene();
+    const id = scene.add({ label: 'A', x: 0.2, y: 0.2, scale: 1, rotation: 0 }).id;
+    scene.select(id);
+    const own = new GestureController({ scene });
+
+    own.update(palmFrame({ x: 0.85, y: 0.85 }, 0));
+    const state = own.update(palmFrame({ x: 0.85, y: 0.85 }, PALM_DWELL_MS));
+
+    expect(state.menu?.objectId).toBe(id);
+    expect(state.menu?.x).toBeCloseTo(0.85, 5);
+  });
+
+  /** With nothing selected there is nothing to ask about, so nothing opens. */
+  it('opens nothing for a palm over empty space with no selection', () => {
+    const scene = new SpatialScene();
+    scene.add({ label: 'A', x: 0.2, y: 0.2, scale: 1, rotation: 0 });
+    const own = new GestureController({ scene });
+
+    own.update(palmFrame({ x: 0.85, y: 0.85 }, 0));
+    const state = own.update(palmFrame({ x: 0.85, y: 0.85 }, PALM_DWELL_MS));
+
+    expect(state.menu).toBeNull();
   });
 
   it('starting a drag dismisses an open menu', () => {
@@ -295,7 +369,7 @@ describe('GestureController: mouse fallback parity', () => {
     controller.openMenuFor(id);
     // Same state a dwell produces, so the two inputs reach the same actions.
     expect(controller.state.mode).toBe('menu');
-    expect(controller.state.menu).toEqual({ objectId: id, x: 0.4, y: 0.4 });
+    expect(controller.state.menu).toEqual({ objectId: id, x: 0.4, y: 0.4, source: 'pointer' });
   });
 
   it('refuses to open a menu for an object that does not exist', () => {

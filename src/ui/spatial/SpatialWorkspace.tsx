@@ -6,6 +6,7 @@ import { SpatialScene } from '../../spatial/SpatialScene.js';
 import { GestureController } from '../../spatial/GestureController.js';
 import { GestureBridge } from '../../spatial/GestureBridge.js';
 import type { PanelLayout } from '../../windows/PanelLayout.js';
+import type { Turn } from '../chat/useTurn.js';
 import type { GestureEvent } from '../../gestures/stability.js';
 import { describeHand, type HandReport } from '../../gestures/diagnostics.js';
 import { MediaPipeGestureProvider } from '../../gestures/MediaPipeGestureProvider.js';
@@ -39,7 +40,13 @@ const GESTURE_LABELS: Record<GestureEvent['name'], string> = {
   'palm-forward': 'Palm to camera',
 };
 
-export function SpatialWorkspace({ panelLayout }: { panelLayout?: PanelLayout }) {
+export function SpatialWorkspace({
+  panelLayout,
+  turn,
+}: {
+  panelLayout?: PanelLayout;
+  turn: Turn;
+}) {
   const { camera, projects, logger, bus, actions, runner, imageResults } = useVictor();
 
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -97,6 +104,14 @@ export function SpatialWorkspace({ panelLayout }: { panelLayout?: PanelLayout })
     if (camera.stream) void video.play().catch(() => undefined);
   }, [cameraState.live, camera]);
 
+  /**
+   * Held in a ref for the same reason the handlers are: the bridge is built
+   * once, and rebuilding it to pick up a new function identity would throw
+   * away the gesture state partway through a gesture.
+   */
+  const askRef = useRef(turn.send);
+  askRef.current = turn.send;
+
   const say = useCallback((message: string) => {
     setNotice(message);
     window.setTimeout(() => setNotice(null), 7000);
@@ -134,6 +149,21 @@ export function SpatialWorkspace({ panelLayout }: { panelLayout?: PanelLayout })
             if (!objectId) return;
             const object = scene.get(objectId);
             if (object) scene.setScale(objectId, object.scale * 1.4);
+          },
+          onExplain: (objectId) => {
+            // Gesture 3's second half. The first pinch magnifies; holding the
+            // second asks Victor about what is under the hand. It goes down
+            // the same path as typing the question, so the answer is a real
+            // answer from the real model and lands in the real conversation -
+            // spoken aloud, because the user is looking at the stage and not
+            // at the transcript.
+            const object = objectId ? scene.get(objectId) : null;
+            if (!object) {
+              say('Nothing is selected to explain.');
+              return;
+            }
+            say(`Asking Victor about ${object.label}.`);
+            void askRef.current(`Tell me about ${object.label}.`, { speak: true });
           },
           onOpenInterface: () => {
             // Through the same channel Victor's own replies use, so there is
