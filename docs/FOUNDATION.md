@@ -657,3 +657,46 @@ light pooled under the top face falling off within about a third of the
 panel's height. The hairline is the one that is easy to leave out and the one
 that is most missed - with only a top and a bottom line, a panel reads as two
 rules with a fill between them rather than as an object with sides.
+
+## FOUR RAILS, NOT A HAZE OF SCRATCHES
+
+What surrounded the sphere was thirty-four short arcs and eighteen outward
+spirals at random inclinations. At a glance that reads as scratches on the
+lens: there is no structure in it, nothing travels along it, and four random
+inclinations put two rails nearly parallel about half the time, which turns
+two rails into one thick one. It is four tracks now, inclinations spread
+evenly and then nudged, each carrying three beads. `Core.test.ts` asserts the
+spread by comparing the orbits' poles, because "spread evenly then nudge" is
+the kind of line someone simplifies back to `random() * Math.PI`.
+
+A bead's angle is a base speed plus a slow sine, and the sine is added to the
+**angle**, never to the speed. Position is speed multiplied by a clock that
+has already run, so changing a speed teleports the bead; adding to the angle
+is continuous whatever the numbers do. The same reasoning is why the voice
+speeds the beads up through `clock`, which is integrated per frame, rather
+than by scaling each bead's `speed`.
+
+The first test written for that measured the gap between two beads at two
+times and **passed with the wobble deleted** - two beads at different constant
+speeds drift apart on their own. It measures the instantaneous rate now, which
+is the property that actually separates a wobble from a clock mechanism.
+
+## MATTE IS NOT THE ABSENCE OF SHADING
+
+The sphere's body had a near-white stop at a four percent inner radius. That
+is a specular highlight, and a tight bright desaturated spot is how you draw
+wet plastic - which is why the result looked like every rendered AI orb there
+has ever been. Two things fix it, and they pull in opposite directions:
+
+Spread the light. The inner radius is a fifth of the sphere, so the lit area
+has no point you can put a finger on, which is what a rough surface does with
+a light.
+
+Keep the falloff steep. The first attempt at matte spread the light over most
+of the disc, and the sphere went flat: a ball needs a terminator, a visible
+place where the lit side gives way to the dark one. A gradient still bright at
+60% of the radius does not have one.
+
+Every stop is the same red, including the rim and the V. A surface whose
+highlight is whiter than its body has a reflection on it, and a reflection is
+the glossiest thing there is.

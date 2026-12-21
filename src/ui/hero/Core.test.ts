@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { ARCS, FIELD_REACH, MOTION, PARTICLES, SPIRALS, coreGeometry, fire } from './Core.js';
+import {
+  BEADS_PER_TRACK,
+  FIELD_REACH,
+  MOTION,
+  PARTICLES,
+  TRACKS,
+  coreGeometry,
+  fire,
+  makeBeads,
+  makeTracks,
+  seeded,
+} from './Core.js';
 import type { CoreState } from './Core.js';
 
 const STATES: CoreState[] = [
@@ -235,9 +246,95 @@ describe('the field around the core', () => {
     expect(PARTICLES).toBeGreaterThanOrEqual(600);
   });
 
-  it('carries arcs and spirals as well as particles', () => {
-    expect(ARCS).toBeGreaterThan(20);
-    expect(SPIRALS).toBeGreaterThan(8);
+  /**
+   * Four, because the user asked for four, and because four is the most the
+   * eye holds at once. The scattered arcs and spirals this replaced read as
+   * a haze of scratches rather than as rails anything could travel on.
+   */
+  it('carries four orbit tracks, each with beads on it', () => {
+    expect(TRACKS).toBe(4);
+    expect(BEADS_PER_TRACK).toBeGreaterThan(1);
+
+    const tracks = makeTracks(TRACKS, seeded(0x9e3779b9));
+    const beads = makeBeads(tracks, seeded(0x1234567));
+
+    expect(tracks).toHaveLength(4);
+    expect(beads).toHaveLength(4 * BEADS_PER_TRACK);
+    // Every track carries beads, and no bead points at a track that is not
+    // there - an off-by-one here would silently empty one rail.
+    for (let t = 0; t < TRACKS; t += 1) {
+      expect(beads.filter((b) => b.track === t)).toHaveLength(BEADS_PER_TRACK);
+    }
+  });
+
+  /**
+   * Two rails at nearly the same inclination read as one thick rail, which
+   * is why the inclinations are spread evenly and then nudged rather than
+   * drawn at random. This is the assertion that stops someone "simplifying"
+   * that back to `random() * Math.PI`.
+   */
+  it('spreads the tracks so no two read as one', () => {
+    const tracks = makeTracks(TRACKS, seeded(0x9e3779b9));
+
+    // The pole of each orbit: the axis it turns about. Two tracks are
+    // parallel exactly when their poles point the same way.
+    const poles = tracks.map((t) => [
+      t.uy * t.vz - t.uz * t.vy,
+      t.uz * t.vx - t.ux * t.vz,
+      t.ux * t.vy - t.uy * t.vx,
+    ]);
+
+    for (let i = 0; i < poles.length; i += 1) {
+      for (let j = i + 1; j < poles.length; j += 1) {
+        const a = poles[i]!;
+        const b = poles[j]!;
+        const dot = Math.abs(a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!);
+        // cos 20 degrees. Closer than that and they overlap on screen.
+        expect(dot, `tracks ${i} and ${j}`).toBeLessThan(0.94);
+      }
+    }
+  });
+
+  /**
+   * A bead's angle is base speed plus a wobble, and the wobble has to be a
+   * function of the clock rather than a change to the speed: position is
+   * speed times a clock that has already run, so changing the speed jumps
+   * the bead. Checked by stepping a clock and watching for a discontinuity.
+   */
+  it('moves its beads continuously, and not at a constant rate', () => {
+    const tracks = makeTracks(TRACKS, seeded(0x9e3779b9));
+    const beads = makeBeads(tracks, seeded(0x1234567));
+    const bead = beads[0]!;
+
+    const at = (clock: number) =>
+      bead.phase +
+      clock * bead.speed +
+      bead.wobble * Math.sin(bead.wobblePhase + clock * bead.wobbleRate);
+
+    let previous = at(0);
+    for (let clock = 40; clock <= 400_000; clock += 40) {
+      const now = at(clock);
+      // One frame at 24fps is about 42ms of clock; a bead must never cover
+      // more than a small fraction of a turn in one.
+      expect(Math.abs(now - previous), `clock=${clock}`).toBeLessThan(0.1);
+      previous = now;
+    }
+
+    /*
+      And a bead does not travel at a constant rate.
+
+      This is the assertion for "they should randomize ... speed up and slow
+      down". An earlier version of it compared the gap between two beads at
+      two times, which passed with the wobble deleted: two beads at different
+      constant speeds drift apart on their own. Rate is the property that
+      actually distinguishes a wobble from a clock mechanism, so rate is what
+      is measured.
+    */
+    const rate = (clock: number) => (at(clock + 40) - at(clock)) / 40;
+    const rates = [0, 50_000, 100_000, 150_000, 200_000].map(rate);
+    const fastest = Math.max(...rates);
+    const slowest = Math.min(...rates);
+    expect(fastest - slowest).toBeGreaterThan(Math.abs(bead.speed) * 0.2);
   });
 
   /**

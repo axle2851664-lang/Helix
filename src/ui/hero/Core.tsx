@@ -72,17 +72,6 @@ const POINTS = 900;
  */
 export const PARTICLES = 900;
 
-/** Wispy arcs cutting across the shell. */
-export const ARCS = 34;
-
-/** Segments per arc. Enough that a great-circle chord reads as a curve. */
-const ARC_SEGMENTS = 9;
-
-/** Thin lines spiralling out of the surface. */
-export const SPIRALS = 18;
-
-const SPIRAL_STEPS = 44;
-
 /** Twenty-four is smooth for this and 60% of the work of forty. */
 const FRAME_MS = 1000 / 24;
 
@@ -245,9 +234,19 @@ export function fire(t: number, heat: number): [number, number, number] {
   const held = Math.min(1, Math.max(0, t));
   // Three stops, interpolated. More would not be visible at this size.
   const stops: Array<[number, number, number]> = [
-    // The hot centre. Not pure white: a white core on a black field reads as a
-    // hole punched in the screen rather than as something burning.
-    [255, 214, 222],
+    /*
+      The hot centre.
+
+      It was [255, 214, 222] - a near-white pink - on the reasoning that a
+      pure white core reads as a hole punched in the screen. True, but the
+      fix overshot: at that value the brightest part of the sphere was
+      barely red at all, and a red object with a white-hot centre is the
+      look of every rendered AI orb there has ever been. This is a light
+      red. Red still leads by a wide margin, so the whole ramp is one hue
+      from the centre to the rim, and the sphere reads as lit rather than
+      as glossy.
+    */
+    [240, 118, 130],
     // #c8102e, the accent.
     [200, 16, 46],
     // Dark red at the rim, close enough to the background that the field
@@ -291,7 +290,7 @@ const rgba = (c: [number, number, number], alpha: number): string =>
  * A core that rearranged itself each time the screen was opened would read as
  * a redraw rather than as the same object still running.
  */
-function seeded(seed: number): () => number {
+export function seeded(seed: number): () => number {
   let state = seed >>> 0;
   return () => {
     state = (state * 1_664_525 + 1_013_904_223) >>> 0;
@@ -368,60 +367,106 @@ function makeParticles(count: number, random: () => number): Particle[] {
   return out;
 }
 
-interface Arc extends Orbit {
+/**
+ * An orbit track: one of the four stripes drawn around the sphere.
+ *
+ * WHAT THIS REPLACED. There were thirty-four short arcs and eighteen outward
+ * spirals here, scattered over random inclinations. At a glance they read as
+ * a haze of scratches rather than as structure, and nothing travelled along
+ * them - they were lines that drifted. Four tracks is few enough that the eye
+ * can hold all four at once, which is the difference between a diagram of a
+ * system and a texture.
+ *
+ * A track is a full circle, not an arc: it closes, because a bead has to have
+ * somewhere to go round. The drift is tiny on purpose - the rails are the
+ * stable thing in the picture and the beads are what moves.
+ */
+export interface Track extends Orbit {
   radius: number;
-  speed: number;
-  phase: number;
-  /** How much of the circle this arc covers, in radians. */
-  span: number;
   width: number;
   alpha: number;
+  /** How fast the rail itself precesses. Near zero. */
+  drift: number;
 }
 
-function makeArcs(count: number, random: () => number): Arc[] {
-  const out: Arc[] = [];
+/** Four. Any more and they stop reading as separate tracks. */
+export const TRACKS = 4;
+
+/** Segments per track. A circle at this size needs about this many. */
+const TRACK_SEGMENTS = 72;
+
+export function makeTracks(count: number, random: () => number): Track[] {
+  const out: Track[] = [];
 
   for (let i = 0; i < count; i += 1) {
-    const radius = 1.02 + Math.cbrt(random()) * (FIELD_REACH - 1.1);
+    /**
+     * Inclinations spread evenly and then nudged, rather than drawn at
+     * random. Four random inclinations land two of them nearly parallel
+     * about half the time, and two parallel rails read as one thick one.
+     */
+    const inclination = (Math.PI * (i + 0.5)) / count + (random() - 0.5) * 0.3;
+    const node = (Math.PI * 2 * i) / count + (random() - 0.5) * 0.5;
+
     out.push({
-      ...orbit(Math.acos(2 * random() - 1), random() * Math.PI * 2),
-      radius,
-      speed: ((0.00016 + random() * 0.00022) / Math.pow(radius, 1.2)) * (random() < 0.5 ? -1 : 1),
-      phase: random() * Math.PI * 2,
-      // Short. A long arc closes into a visible ring, and a ring is the thing
-      // this screen spent a commit removing.
-      span: 0.3 + random() * 0.85,
-      width: 0.5 + random() * 0.7,
-      alpha: 0.22 + random() * 0.4,
+      ...orbit(inclination, node),
+      radius: 1.28 + (i / Math.max(1, count - 1)) * 0.62 + (random() - 0.5) * 0.1,
+      width: 0.8 + random() * 0.4,
+      alpha: 0.3 + random() * 0.18,
+      drift: (0.000012 + random() * 0.00002) * (random() < 0.5 ? -1 : 1),
     });
   }
 
   return out;
 }
 
-interface Spiral extends Orbit {
-  /** Where it leaves the surface and where it ends. */
-  from: number;
-  to: number;
-  turns: number;
-  speed: number;
+/**
+ * A small sphere travelling along one of the tracks.
+ *
+ * ON "THEY SHOULD RANDOMIZE". Each bead has its own base speed, and on top of
+ * that a slow sine that adds and subtracts from its angle. The sine is what
+ * makes the group look unscripted: with constant speeds, beads that start
+ * evenly spaced stay evenly spaced forever and the whole thing reads as a
+ * clock mechanism.
+ *
+ * The wobble is added to the *angle* rather than to the speed. Changing a
+ * speed that a position is computed from teleports the bead, because position
+ * is speed multiplied by a clock that has already run; adding to the angle is
+ * continuous whatever the numbers do. The same reasoning is why the voice
+ * speeds these up through `clock` - which is integrated per frame - rather
+ * than by scaling `speed` here.
+ */
+export interface Bead {
+  track: number;
   phase: number;
+  speed: number;
+  size: number;
   alpha: number;
+  wobble: number;
+  wobbleRate: number;
+  wobblePhase: number;
 }
 
-function makeSpirals(count: number, random: () => number): Spiral[] {
-  const out: Spiral[] = [];
+/** Beads per track. Few enough to follow one with your eye. */
+export const BEADS_PER_TRACK = 3;
 
-  for (let i = 0; i < count; i += 1) {
-    out.push({
-      ...orbit(Math.acos(2 * random() - 1), random() * Math.PI * 2),
-      from: 1.0 + random() * 0.15,
-      to: 1.5 + random() * (FIELD_REACH - 1.5),
-      turns: 0.5 + random() * 1.1,
-      speed: (0.00012 + random() * 0.0002) * (random() < 0.5 ? -1 : 1),
-      phase: random() * Math.PI * 2,
-      alpha: 0.14 + random() * 0.24,
-    });
+export function makeBeads(tracks: Track[], random: () => number): Bead[] {
+  const out: Bead[] = [];
+
+  for (let t = 0; t < tracks.length; t += 1) {
+    for (let b = 0; b < BEADS_PER_TRACK; b += 1) {
+      out.push({
+        track: t,
+        // Spread round the rail, then nudged, for the same reason the
+        // inclinations are: perfectly even spacing reads as a mechanism.
+        phase: (Math.PI * 2 * b) / BEADS_PER_TRACK + random() * 0.9,
+        speed: (0.00026 + random() * 0.00034) * (random() < 0.5 ? -1 : 1),
+        size: 1.6 + random() * 1.5,
+        alpha: 0.55 + random() * 0.4,
+        wobble: 0.25 + random() * 0.55,
+        wobbleRate: 0.00008 + random() * 0.00016,
+        wobblePhase: random() * Math.PI * 2,
+      });
+    }
   }
 
   return out;
@@ -535,8 +580,8 @@ export function Core({
     const random = seeded(0x9e3779b9);
     const points = lattice(POINTS);
     const particles = makeParticles(PARTICLES, random);
-    const arcs = makeArcs(ARCS, random);
-    const spirals = makeSpirals(SPIRALS, random);
+    const tracks = makeTracks(TRACKS, random);
+    const beads = makeBeads(tracks, random);
 
     // Two glows rather than one. The wide halo is the field bleeding into the
     // dark; the tight one sits on the sphere and is what makes the core read
@@ -683,13 +728,13 @@ export function Core({
 
       /* ---- back half, then the sphere, then the front half ---- */
       paintParticles(false);
-      paintSpirals(false);
-      paintArcs(false);
+      paintTracks(false);
+      paintBeads(false);
 
       paintSphere();
 
-      paintSpirals(true);
-      paintArcs(true);
+      paintTracks(true);
+      paintBeads(true);
       paintParticles(true);
 
       context.globalAlpha = 1;
@@ -723,69 +768,121 @@ export function Core({
         }
       }
 
-      function paintArcs(front: boolean): void {
-        for (const arc of arcs) {
-          const start = arc.phase + clock * arc.speed;
-          const mid = start + arc.span / 2;
-          const midDepth =
-            ((arc.uy * Math.cos(mid) + arc.vy * Math.sin(mid)) * stl +
-              (arc.uz * Math.cos(mid) + arc.vz * Math.sin(mid)) * ct);
-          if (front !== midDepth >= 0) continue;
+      /**
+       * A point on a track, in scene coordinates.
+       *
+       * Returned as a tuple rather than an object because this runs
+       * 72 times per track per frame plus once per bead, and an allocation
+       * in that loop is the one thing a 24fps budget on a machine with no
+       * GPU cannot absorb.
+       */
+      function onTrack(
+        t: Track,
+        angle: number,
+        r: number,
+      ): [x: number, y: number, depth: number] {
+        const ca = Math.cos(angle);
+        const sn = Math.sin(angle);
+        const yRaw = (t.uy * ca + t.vy * sn) * r;
+        const zRaw = (t.uz * ca + t.vz * sn) * r;
+        return [
+          centre + (t.ux * ca + t.vx * sn) * r,
+          centre + yRaw * ct - zRaw * stl,
+          yRaw * stl + zRaw * ct,
+        ];
+      }
 
-          const r = arc.radius * field;
-          const shade = fire((arc.radius - 1.02) / (FIELD_REACH - 1.02), motion.heat);
+      /**
+       * The four stripes.
+       *
+       * Drawn segment by segment rather than as one closed path, because
+       * half of each track is behind the sphere. A single stroked ellipse
+       * would be drawn either entirely in front of the body or entirely
+       * behind it, and a rail that crosses over its own planet is the exact
+       * cue that says "this is a flat decal".
+       */
+      function paintTracks(front: boolean): void {
+        for (const t of tracks) {
+          const r = t.radius * field;
+          const spin = clock * t.drift;
+          const shade = fire(0.42, motion.heat);
 
-          context.beginPath();
-          for (let s = 0; s <= ARC_SEGMENTS; s += 1) {
-            const a = start + (arc.span * s) / ARC_SEGMENTS;
-            const ca = Math.cos(a);
-            const sn = Math.sin(a);
-            const yRaw = (arc.uy * ca + arc.vy * sn) * r;
-            const zRaw = (arc.uz * ca + arc.vz * sn) * r;
-            const px = centre + (arc.ux * ca + arc.vx * sn) * r;
-            const py = centre + yRaw * ct - zRaw * stl;
-            if (s === 0) context.moveTo(px, py);
-            else context.lineTo(px, py);
+          context.lineWidth = t.width;
+          context.strokeStyle = rgba(shade, 1);
+
+          let drawing = false;
+          for (let i = 0; i <= TRACK_SEGMENTS; i += 1) {
+            const angle = spin + (Math.PI * 2 * i) / TRACK_SEGMENTS;
+            const [px, py, depth] = onTrack(t, angle, r);
+
+            if (front !== depth >= 0) {
+              // This segment belongs to the other pass: close what is open
+              // and wait for the rail to come back round.
+              if (drawing) {
+                context.stroke();
+                drawing = false;
+              }
+              continue;
+            }
+
+            if (!drawing) {
+              context.beginPath();
+              context.moveTo(px, py);
+              drawing = true;
+            } else {
+              context.lineTo(px, py);
+            }
+
+            // Fading with depth inside a single stroke is not possible, so
+            // the alpha is set per pass: the half behind the sphere is
+            // dimmer, which is the whole of the depth cue a rail needs.
+            context.globalAlpha = Math.min(
+              1,
+              t.alpha * (front ? 1 : 0.4) * (0.5 + energy * 0.6),
+            );
           }
 
-          const facing = (midDepth / (FIELD_REACH * field) + 1) / 2;
-          context.globalAlpha = Math.min(1, arc.alpha * (0.15 + facing * 0.95) * energy * 1.15);
-          context.strokeStyle = rgba(shade, 1);
-          context.lineWidth = arc.width;
-          context.stroke();
+          if (drawing) context.stroke();
         }
       }
 
-      function paintSpirals(front: boolean): void {
-        for (const spiral of spirals) {
-          const start = spiral.phase + clock * spiral.speed;
-          const midDepth =
-            ((spiral.uy * Math.cos(start) + spiral.vy * Math.sin(start)) * stl +
-              (spiral.uz * Math.cos(start) + spiral.vz * Math.sin(start)) * ct);
-          if (front !== midDepth >= 0) continue;
+      /**
+       * The beads.
+       *
+       * Drawn as discs rather than sprites: there are twelve of them, and a
+       * blitted sprite only pays for itself in the hundreds. Each gets a
+       * faint halo at the same colour, which is what makes a two-pixel dot
+       * read as a small sphere rather than as a pixel.
+       */
+      function paintBeads(front: boolean): void {
+        for (const bead of beads) {
+          const t = tracks[bead.track];
+          if (t === undefined) continue;
 
-          const shade = fire(0.55, motion.heat);
+          const angle =
+            bead.phase +
+            clock * bead.speed +
+            bead.wobble * Math.sin(bead.wobblePhase + clock * bead.wobbleRate);
+          const [px, py, depth] = onTrack(t, angle, t.radius * field);
+          if (front !== depth >= 0) continue;
+
+          const facing = (depth / (FIELD_REACH * field) + 1) / 2;
+          const shade = fire(0.22, motion.heat);
+          const size = bead.size * (0.75 + facing * 0.6);
+
+          context.globalAlpha = Math.min(
+            1,
+            bead.alpha * (0.3 + facing * 0.9) * (0.55 + energy * 0.6),
+          );
+          context.fillStyle = rgba(shade, 1);
           context.beginPath();
-          for (let s = 0; s <= SPIRAL_STEPS; s += 1) {
-            const t = s / SPIRAL_STEPS;
-            // Radius grows while the angle advances: a line leaving the
-            // surface rather than a circle around it.
-            const r = (spiral.from + (spiral.to - spiral.from) * t) * field;
-            const a = start + spiral.turns * Math.PI * 2 * t;
-            const ca = Math.cos(a);
-            const sn = Math.sin(a);
-            const yRaw = (spiral.uy * ca + spiral.vy * sn) * r;
-            const zRaw = (spiral.uz * ca + spiral.vz * sn) * r;
-            const px = centre + (spiral.ux * ca + spiral.vx * sn) * r;
-            const py = centre + yRaw * ct - zRaw * stl;
-            if (s === 0) context.moveTo(px, py);
-            else context.lineTo(px, py);
-          }
+          context.arc(px, py, size, 0, Math.PI * 2);
+          context.fill();
 
-          context.globalAlpha = Math.min(1, spiral.alpha * energy * 1.05);
-          context.strokeStyle = rgba(shade, 1);
-          context.lineWidth = 0.7;
-          context.stroke();
+          context.globalAlpha = Math.min(1, bead.alpha * 0.22 * (0.4 + energy * 0.7));
+          context.beginPath();
+          context.arc(px, py, size * 2.6, 0, Math.PI * 2);
+          context.fill();
         }
       }
 
@@ -811,7 +908,12 @@ export function Core({
         context.lineWidth = Math.max(1.5, radius * 0.12);
         context.lineCap = 'round';
         context.lineJoin = 'round';
-        context.strokeStyle = rgba([255, 255, 255], Math.min(1, 0.82 + energy * 0.18));
+        /*
+          Not pure white. It reads as white at a glance, which is what a mark
+          on a crimson body has to do, but it carries the same hue as
+          everything else so the sphere is one colour all the way through.
+        */
+        context.strokeStyle = rgba([255, 228, 232], Math.min(1, 0.84 + energy * 0.16));
         context.stroke();
       }
 
@@ -835,22 +937,53 @@ export function Core({
         context.globalCompositeOperation = 'source-over';
         context.globalAlpha = 1;
 
-        const lift = Math.min(1, 0.55 + energy * 0.45);
+        /**
+         * MATTE, NOT GLOSSY.
+         *
+         * The first version of this body started the gradient at a four
+         * percent inner radius with a near-white stop, which is a specular
+         * highlight: a tight, bright, desaturated spot is exactly how you
+         * draw wet plastic. Two changes make it matte.
+         *
+         * The inner radius is now a third of the sphere, so the lit region
+         * is a broad soft area with no point you can put your finger on.
+         * That is what a rough surface does with a light - it scatters it
+         * over the whole facing side instead of bouncing it back from one
+         * spot.
+         *
+         * And every stop is the same red. The lightest is a light red, not
+         * a white; the falloff is in value, not in hue. A surface whose
+         * highlight is whiter than its body is a surface with a reflection
+         * on it, and a reflection is the glossiest thing there is.
+         */
+        const lift = Math.min(1, 0.6 + energy * 0.4);
         const body = context.createRadialGradient(
           // Offset up and left, so the light has a direction and the sphere
           // reads as round rather than as a flat ringed disc.
+          centre - radius * 0.24,
           centre - radius * 0.26,
-          centre - radius * 0.3,
-          radius * 0.04,
+          radius * 0.2,
           centre,
           centre,
-          radius,
+          radius * 1.06,
         );
-        body.addColorStop(0, rgba([255, 214, 212], 1));
-        body.addColorStop(0.16, rgba([Math.round(236 * lift), Math.round(58 * lift), Math.round(78 * lift)], 1));
-        body.addColorStop(0.52, rgba([Math.round(126 * lift), Math.round(14 * lift), Math.round(30 * lift)], 1));
-        body.addColorStop(0.84, rgba([Math.round(44 * lift), 8, 14], 1));
-        body.addColorStop(1, rgba([14, 5, 8], 1));
+        const tone = (r: number, g: number, bl: number): string =>
+          rgba([Math.round(r * lift), Math.round(g * lift), Math.round(bl * lift)], 1);
+
+        /*
+          The falloff is steeper than a first pass at it had. Spreading the
+          light over most of the disc made the sphere matte and also made it
+          flat: a ball needs a terminator - a visible place where the lit
+          side gives way to the dark one - and a gradient that is still
+          bright at 60% of the radius does not have one. Matte is about the
+          absence of a hotspot, not the absence of shading.
+        */
+        body.addColorStop(0, tone(224, 78, 94));
+        body.addColorStop(0.26, tone(196, 46, 66));
+        body.addColorStop(0.5, tone(142, 24, 44));
+        body.addColorStop(0.72, tone(80, 14, 26));
+        body.addColorStop(0.9, tone(34, 9, 16));
+        body.addColorStop(1, rgba([14, 6, 10], 1));
 
         context.beginPath();
         context.arc(centre, centre, radius, 0, Math.PI * 2);
@@ -862,7 +995,9 @@ export function Core({
         context.beginPath();
         context.arc(centre, centre, radius, 0, Math.PI * 2);
         context.lineWidth = Math.max(1, radius * 0.012);
-        context.strokeStyle = rgba([255, 150, 160], Math.min(0.5, 0.2 + energy * 0.22));
+        // Dimmer and redder than it was. A bright rim is a reflection of a
+        // light source, which is the other half of what reads as gloss.
+        context.strokeStyle = rgba([226, 92, 106], Math.min(0.34, 0.14 + energy * 0.16));
         context.stroke();
 
         paintMark();
