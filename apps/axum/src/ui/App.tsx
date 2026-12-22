@@ -10,6 +10,9 @@ import type { StartupState } from '../startup.js';
 import { createBrowserHost } from '../browser/effects.js';
 import { requestPersistence } from '../browser/storage.js';
 import { watchForIdle } from './idle.js';
+import { BROWSER_CLOSING, browserExit, itemsToHandOff } from '../browser/exit.js';
+import { ExitSequence } from '../exit.js';
+import type { ExitReport } from '../exit.js';
 
 const APP_VERSION = '0.1.0';
 
@@ -47,11 +50,40 @@ export function App(): React.ReactElement {
   );
   const startup = useMemo(() => new AxumStartup(host.effects), [host]);
 
+  const [exiting, setExiting] = useState(false);
+  const [report, setReport] = useState<ExitReport | null>(null);
+
   const lock = useCallback(() => {
     setState(null);
     setPassphrase('');
     setGeneration((previous) => previous + 1);
   }, []);
+
+  /**
+   * Exit: hand what has accumulated to Helix, clear what Helix confirms, lock.
+   *
+   * No confirmation in front of it, and that is a property rather than a
+   * shortcut: an item is deleted only once Helix has acknowledged having it, so
+   * at no point is anything in neither place. A button that cannot destroy
+   * anything does not need a dialogue, and one press is what was asked for.
+   *
+   * The report stays on screen after the lock, because the one thing a person
+   * needs after pressing Exit is to be told what actually happened — above all
+   * when the answer is "nothing was handed over".
+   */
+  const handleExit = useCallback(async () => {
+    const journal = host.journal();
+    if (journal === null) return;
+
+    setExiting(true);
+    try {
+      const sequence = new ExitSequence(browserExit({ journal }), { closing: BROWSER_CLOSING });
+      setReport(await sequence.run(await itemsToHandOff(journal)));
+    } finally {
+      setExiting(false);
+      lock();
+    }
+  }, [host, lock]);
 
   /**
    * Lock after a spell of inactivity, but only while actually unlocked.
@@ -208,12 +240,29 @@ export function App(): React.ReactElement {
         </button>
       ) : null}
 
+      {report !== null ? (
+        <section className="report">
+          <h2>Exit</h2>
+          {report.lines.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+          <button type="button" onClick={() => setReport(null)}>
+            Dismiss
+          </button>
+        </section>
+      ) : null}
+
       {startup.running ? (
         <>
           <Running journal={host.journal()} />
-          <button type="button" className="lock" onClick={lock}>
-            Lock
-          </button>
+          <div className="runtime-controls">
+            <button type="button" onClick={lock}>
+              Lock
+            </button>
+            <button type="button" onClick={() => void handleExit()} disabled={exiting}>
+              {exiting ? 'Exiting' : 'Exit'}
+            </button>
+          </div>
         </>
       ) : null}
     </main>

@@ -169,7 +169,14 @@ export class Journal {
   }
 
   /**
-   * Delete every conversation. This is what Exit calls.
+   * Delete every conversation.
+   *
+   * This is what the "Forget all" button calls, and deliberately **not** what
+   * Exit calls. Exit deletes one item at a time, and only those Helix has
+   * acknowledged receiving; wiping wholesale in the middle of a handoff would
+   * take the unacknowledged ones with it, which is precisely the data loss the
+   * handoff ledger exists to prevent. An earlier comment here said Exit called
+   * this, and it was wrong.
    *
    * Nothing in the profile is touched — not preferences, not the persona, not
    * either key. That is the distinction this whole module exists to keep.

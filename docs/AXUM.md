@@ -1684,6 +1684,68 @@ One honest note for the brief's "do not interfere with the operating system":
 this locks AXUM, not the computer. It does not and will not lock the machine,
 hold the screen, or wait for the drive to be removed.
 
+### 6.6n Exit
+
+One press, as asked. Measured in a browser at **90 ms**, against a ten-second
+budget.
+
+```
+report says :
+  There is no connection to Helix yet, so nothing has been handed over
+  and nothing has been cleared.
+  2 items still in this browser, because Helix has not confirmed having
+  them. Nothing has been lost.
+  Signed out, and AXUM is locked.
+mentions a drive : false      locked now : true
+files still stored : 3   (kept, because Helix never confirmed)
+```
+
+**Exit cannot lose data, and that is a property rather than a hope.** An item is
+deleted only once Helix has acknowledged receiving it, so at every moment each
+item is either safe at Helix or still here — never neither. That is also why
+Exit asks for no confirmation: a button that cannot destroy anything does not
+need a dialogue in front of it, and one press is what was asked for.
+
+**Exit never waits on Helix.** The handoff is the only slow part — deleting a
+few megabytes is instant, reaching another machine is not, and a network that
+is going to hang will hang for as long as you let it. So the handoff gets a
+deadline derived from the budget, and when it passes the sequence carries on
+having deleted nothing.
+
+**There is no transport yet**, and the report says so rather than implying
+Helix declined. `@hx/link` is the protocol — envelopes, signatures, scopes,
+replay memory — not the wire. Nothing has yet carried a signed envelope to
+Helix and had it acknowledged, so Exit currently hands over nothing, clears
+nothing, and states that plainly.
+
+#### Four defects, all in the composition
+
+Every part of Exit already existed. The composition is where all four problems
+were, which is now the fourth time on this project that every function has been
+correct and the arrangement of them wrong.
+
+1. **`acknowledge` refuses anything not first marked sent** — a receipt for a
+   message that never left is a bug or a forgery either way. The first version
+   never marked anything sent, so every acknowledgement was refused and Exit
+   would have cleared nothing for ever, looking exactly like "Helix is not
+   connected". The fix was not to add a blanket `markSent`, which would have
+   gutted the guard by taking the transport's word on both halves at once; the
+   transport now reports what left and what was acknowledged as two separate
+   facts, so the ledger can catch a receipt for something unsent.
+2. **A failed delete threw out of the whole sequence**, costing the user the
+   host cleanup, the flush, and being told whether the drive was safe to pull.
+   The delete failing is a nuisance; not knowing whether to pull the drive is
+   what corrupts a profile.
+3. **`Journal.wipe()` is not what Exit calls**, though a comment said it was.
+   Wiping wholesale mid-handoff would take the unacknowledged conversations
+   with it — precisely the loss the ledger exists to prevent. Exit deletes one
+   acknowledged item at a time; `wipe()` belongs to the "Forget all" button.
+4. **The browser build would have told people to remove a drive.** The closing
+   words are now a required parameter, and a first attempt that covered only
+   the final line still left "cleared from the drive" three lines further up —
+   caught by asking whether the browser's whole report mentioned a drive
+   anywhere.
+
 ### Still to come in AXUM core
 
 The settings schema, the event catalogue, and the interface itself.

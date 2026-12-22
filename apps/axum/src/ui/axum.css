@@ -81,3 +81,7 @@ select { font: inherit; padding: 0.5rem; border-radius: 8px; border: 1px solid v
 .saved select { flex: 1; min-width: 0; }
 
 .lock { align-self: flex-start; }
+
+.report { border: 1px solid currentColor; border-radius: 4px; padding: 0.75rem 1rem; margin-bottom: 1rem; }
+.report h2 { margin: 0 0 0.5rem; font-size: 1rem; }
+.report p { margin: 0 0 0.4rem; }
