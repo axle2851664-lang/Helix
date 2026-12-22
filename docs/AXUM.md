@@ -1290,6 +1290,90 @@ deletion is a Tauri command, and keeping the two apart is what lets every
 decision above be tested without a filesystem to ruin. Phase 3 work.
 
 
+## 6.6g Sending it home before deleting it, and the one approval that is missing
+
+Two things came together on the call. The observation: log files take up room
+on a drive that also has to hold models. The instruction: *share all its data
+into Victor immediately, and delete all data of itself.*
+
+### Built, with the rule the request did not state
+
+`packages/portable/src/handoff.ts`, 16 tests. **Nothing is deleted until its
+arrival has been acknowledged.**
+
+That rule is not in the request because nobody thinks to put it there, and
+leaving it out is how the feature destroys data. Send-then-delete is one
+network failure away from losing everything, and the failure is the *normal*
+case for a travelling drive: a borrowed computer with no route home, or the
+home machine switched off.
+
+So `sent` and `acknowledged` are separate states and only the second permits
+deletion — collapsing them is exactly the fabricated transfer the brief
+forbids. There is no method that takes the sender's word for arrival. A
+receipt for something never sent is ignored, being a bug or a forgery and in
+neither case a reason to delete someone's only copy. A failed item is not
+rescued by a late receipt; it is sent again.
+
+`wipeable()` is the function that would have to be wrong for data to be lost.
+It is three lines, and a test enumerates all four states and asserts that
+exactly one of them permits deletion, so adding a fifth cannot quietly make it
+deletable.
+
+**What the user is told** is never "synced" when it is not. Three sentences for
+three situations: everything home and clearing; *N* of *M* sent with the rest
+staying; or unreachable, nothing cleared, everything stays and goes next time.
+A person who reads the third and unplugs has lost nothing.
+
+### Where "all data of itself" stops
+
+Short of the profile: preferences, persona, and the link key. Wiping those
+would reset AXUM to a stranger on every use, which is not what anyone means by
+clearing out logs. The distinction is **accumulated** data — logs, history,
+notes, unbounded, and what the request is actually about — against the
+**profile**, which is small, bounded and what makes it itself.
+
+A cap backs this up at 256 MB, which is 2.4% of the drive's 10.3 GB use. The
+user's observation was that logs eat room; a cap turns that from something to
+remember into something that cannot happen.
+
+This reading should be confirmed rather than assumed. If they did mean *all*
+of it, including preferences and persona, that is buildable — it simply means
+AXUM starts fresh on every use, and they should choose that knowingly.
+
+### Tailscale: described, not built, and why
+
+The mechanism question this raises is real: reaching the home machine from a
+borrowed computer needs a network path, and the proposal on the call was
+Tailscale with an embedded connection, so nothing is installed on the host.
+
+**It is a good fit and it is not built, because the approval for it did not
+reach here in a form I can rely on.** The agreement was a bare "Yes, please"
+with nothing recording what it answered, so what it approved cannot be
+established from this side. That is a deliberately boring reason and it is the
+right one: the thing being approved is a persistent private-network identity
+on a device that travels.
+
+What it would need from them, so the decision can be made properly:
+
+- **A Tailscale account**, and the home machine already on it. The other
+  half's plan reportedly assumes Tailscale on the PC and phone, so this may
+  already be in hand.
+- **How the drive authenticates.** This is the part worth thinking about
+  before agreeing. A drive carrying a node key is a drive that can reach the
+  home network, so the key has to sit inside the encrypted profile and be
+  unavailable until the password has been entered — otherwise the drive is a
+  network credential that anyone who finds it can use.
+- **What happens when it is lost.** The answer has to be that one device is
+  removed from the network and the key stops working, from any machine, within
+  minutes. If that is not the answer, the feature should not ship.
+- **Ephemeral rather than permanent nodes**, so a drive used once on a
+  borrowed computer does not leave a node sitting in the network list forever.
+
+Nothing above is a reason not to do it. They are the questions to settle first,
+and the handoff built above works over any transport, so this decision does not
+block it.
+
+
 ## 7. Limitations and unresolved choices
 
 **Settled since this document was written:**

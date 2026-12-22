@@ -83,6 +83,7 @@ packages/
 ├── portable/                   @hx/portable — depends on nothing
 │   └── src/
 │       ├── residue.ts       ✅ what was left on a host, and what may be removed
+│       ├── handoff.ts       ✅ send home, then delete — never the other order
 │       └── index.ts         ✅ the package boundary
 ├── modelfit/                   @hx/modelfit — depends on platform
 │   └── src/

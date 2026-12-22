@@ -14,3 +14,11 @@ export {
   safeToRemove,
   UNREMOVABLE_REASON,
 } from './residue.js';
+
+export type { HandoffState, HandoffItem, HandoffSummary } from './handoff.js';
+export {
+  HandoffLedger,
+  PROFILE_KEEPS,
+  ACCUMULATION_CAP_BYTES,
+  overAccumulationCap,
+} from './handoff.js';
