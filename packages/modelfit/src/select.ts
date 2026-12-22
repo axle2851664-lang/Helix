@@ -1,7 +1,7 @@
 import type { HardwareProfile } from '@hx/platform';
 
-import type { CatalogueEntry, DriveCatalogue } from './catalogue.js';
-import { footprintOf } from './catalogue.js';
+import type { BuildEntry, CatalogueEntry, DriveCatalogue } from './catalogue.js';
+import { buildFor, footprintOf } from './catalogue.js';
 import type { FitAssessment, FitVerdict } from './resources.js';
 import { assessFit } from './resources.js';
 
@@ -126,5 +126,57 @@ export function selectModel(catalogue: DriveCatalogue, hardware: HardwareProfile
     message: anyMomentary
       ? `Nothing on this drive will start right now. The smallest model needs about ${needed === null || needed === undefined ? 'more memory than is free' : gigabytes(needed)}, and this machine has the memory but is using it. Closing a few things should be enough.`
       : `This machine does not have the memory for any model on this drive; the smallest needs about ${needed === null || needed === undefined ? 'more than is available' : gigabytes(needed)}. It can still reach a model over the network when there is a connection.`,
+  };
+}
+
+/**
+ * What this machine actually gets: a build, a model, and one honest sentence.
+ *
+ * `buildFor` and `selectModel` answer independently, and asking them separately
+ * produced a wrong answer the first time this was tabulated: a phone was
+ * reported as getting the smaller model while getting no build at all. Both
+ * halves were right and the pair was a promise the drive cannot keep — there is
+ * nothing on it to run a model *with* on that device.
+ *
+ * So the two are composed here, and the composition is the part that gets used.
+ * A caller that wants only one half can still have it; a caller that wants to
+ * tell a person what will happen should use this, because what will happen
+ * depends on both.
+ */
+export interface HostPlan {
+  readonly build: BuildEntry | null;
+  /** Null when no model will run, *or* when there is nothing here to run it. */
+  readonly model: CatalogueEntry | null;
+  readonly fit: FitAssessment | null;
+  readonly message: string;
+}
+
+export function planForHost(catalogue: DriveCatalogue, hardware: HardwareProfile): HostPlan {
+  const build = buildFor(catalogue, hardware);
+
+  if (build === null) {
+    /**
+     * No build means no local model, whatever the memory says. A phone has
+     * plenty of memory by the arithmetic and cannot execute anything from a
+     * drive; saying "the 3B, tight" there would be true about the memory and
+     * false about everything else.
+     */
+    return {
+      build: null,
+      model: null,
+      fit: null,
+      message:
+        hardware.operatingSystem === 'ios' || hardware.operatingSystem === 'android'
+          ? 'This drive cannot run anything on a phone or tablet — the operating system will not execute a program from it. Open the web version instead.'
+          : 'This drive has no build for this machine, so nothing on it will start here. The web version will still work.',
+    };
+  }
+
+  const choice = selectModel(catalogue, hardware);
+  return {
+    build,
+    model: choice.entry,
+    fit: choice.fit,
+    message: choice.message,
   };
 }

@@ -25,5 +25,5 @@ export { footprintOf, catalogueBytes, buildFor } from './catalogue.js';
 export type { DriveBudget, BudgetVerdict, BudgetAssessment } from './budget.js';
 export { assessBudget } from './budget.js';
 
-export type { ModelChoice } from './select.js';
-export { selectModel } from './select.js';
+export type { ModelChoice, HostPlan } from './select.js';
+export { selectModel, planForHost } from './select.js';

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildFor, catalogueBytes, selectModel } from '@hx/modelfit';
+import { buildFor, catalogueBytes, planForHost, selectModel } from '@hx/modelfit';
 import type { DriveCatalogue } from '@hx/modelfit';
 
 const GB = 1024 ** 3;
@@ -217,5 +217,54 @@ describe('choosing a build for the machine in front of us', () => {
     expect(
       buildFor(DRIVE, { operatingSystem: 'macos', cpuArchitecture: 'arm64' })?.caveat,
     ).toContain('unsigned');
+  });
+});
+
+describe('what a machine actually gets, build and model together', () => {
+  /**
+   * The bug this function exists for, caught while tabulating rather than in
+   * use: asked separately, a phone was reported as getting the smaller model —
+   * true about its memory — while getting no build at all. The pair was a
+   * promise the drive cannot keep.
+   */
+  it('offers a phone and a tablet nothing, and says why rather than naming a model', () => {
+    for (const os of ['ios', 'android'] as const) {
+      const plan = planForHost(DRIVE, { ...machine(8, null), operatingSystem: os, cpuArchitecture: 'arm64' });
+      expect(plan.build).toBeNull();
+      expect(plan.model).toBeNull();
+      expect(plan.message).toContain('phone or tablet');
+      expect(plan.message).toContain('web version');
+    }
+  });
+
+  /**
+   * Same for a machine whose architecture has no build — an ARM Windows laptop
+   * has ample memory for the larger model and nothing to run it with.
+   */
+  it('offers an unsupported architecture nothing, however much memory it has', () => {
+    const plan = planForHost(DRIVE, {
+      ...machine(32, 24),
+      operatingSystem: 'windows',
+      cpuArchitecture: 'arm64',
+    });
+    expect(plan.build).toBeNull();
+    expect(plan.model).toBeNull();
+    expect(plan.message).toContain('no build for this machine');
+  });
+
+  it('gives a supported machine both halves, agreeing with each asked alone', () => {
+    const host = machine(32, 24);
+    const plan = planForHost(DRIVE, host);
+    expect(plan.build?.path).toBe('bin/windows-x64');
+    expect(plan.model?.id).toBe('large');
+    expect(plan.model).toEqual(selectModel(DRIVE, host).entry);
+    expect(plan.build).toEqual(buildFor(DRIVE, host));
+  });
+
+  it('reports a build with no runnable model as exactly that', () => {
+    const plan = planForHost(DRIVE, machine(4, 2));
+    expect(plan.build?.path).toBe('bin/windows-x64');
+    expect(plan.model).toBeNull();
+    expect(plan.message).toContain('does not have the memory');
   });
 });

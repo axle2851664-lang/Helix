@@ -1134,6 +1134,77 @@ arithmetic. Two independent filters fail together far less often than either
 fails alone, and the cost is one comparison per note.
 
 
+## 6.6e The table: which model, which build, which device
+
+Asked for directly. Every figure below is **printed by the shipped code**, not
+computed by hand — `assessFit`, `buildFor` and `planForHost` were run over each
+machine and the output transcribed. The thresholds were found by searching for
+the crossover rather than derived from the constants, because arithmetic done
+by hand about this has been wrong twice in this project already.
+
+### The models
+
+| Model | On disk | Needed while running | Minimum machine | Starts when free memory is | Comfortable when free memory is |
+|---|---|---|---|---|---|
+| `llama3.1:8b` (4-bit) | 4.9 GB | 6.13 GB | 10.7 GB total | ≥ 6.1 GB | ≥ 8.8 GB |
+| `llama3.2:3b` (4-bit) | 2.0 GB | 2.50 GB | 7.0 GB total | ≥ 2.5 GB | ≥ 3.6 GB |
+
+"Needed while running" is the file plus 25% for context, activations and the
+runtime. "Minimum machine" is total memory below which the model is refused
+permanently, no matter what is closed — the machine keeps about 4.5 GB for
+itself whatever the user does, measured rather than assumed.
+
+The exact tags are still provisional pending the one on the existing machine;
+see the open question at the end of 6.6a.
+
+### What each kind of device gets
+
+| Device | Build | Model | Verdict |
+|---|---|---|---|
+| Windows x64, 32 GB (24 free) | `windows-x64` | `llama3.1:8b` | comfortable |
+| Windows x64, 16 GB (7 free) | `windows-x64` | `llama3.1:8b` | tight |
+| Windows x64, 16 GB (5 free) | `windows-x64` | `llama3.2:3b` | comfortable |
+| Windows x64, 8 GB (3 free) | `windows-x64` | `llama3.2:3b` | tight |
+| Windows x64, 4 GB (2 free) | `windows-x64` | none | will not fit |
+| **Windows ARM / Snapdragon** | **none** | **none** | **no build yet** |
+| Mac Apple Silicon, 16 GB (9 free) | `macos-universal` | `llama3.1:8b` | comfortable |
+| Mac Apple Silicon, 8 GB (3 free) | `macos-universal` | `llama3.2:3b` | tight |
+| Mac Intel, 16 GB (7 free) | `macos-universal` | `llama3.1:8b` | tight |
+| Mac, architecture unreadable | `macos-universal` | `llama3.1:8b` | tight |
+| Linux x64, 32 GB (20 free) | `linux-x64` | `llama3.1:8b` | comfortable |
+| iPad / iPhone | none | none | the OS will not run it |
+| Android phone | none | none | the OS will not run it |
+
+### Two things the table exposed
+
+**Windows on ARM has no build.** Snapdragon laptops get nothing. `buildFor`
+refuses to hand them the x64 binary, which is the right refusal — emulated, it
+would run at a fraction of the speed with nothing on screen explaining why —
+but the honest status is that this device class is unserved. Adding a fourth
+build is the fix and it costs drive space; the budget has room (9.7 GB spare).
+
+**A phone was being promised a model it could never run.** Asked separately,
+`buildFor` returned null for iOS while `selectModel` returned the 3B as
+"tight" — true about the memory, false about everything else, because there is
+nothing on the drive that iOS will execute. Both halves were right and the pair
+was a promise the drive cannot keep.
+
+Fixed by composing them: `planForHost` returns a build and a model together,
+and when there is no build there is no model, whatever the arithmetic says.
+This is the bug that tabulating found and ordinary use would have shipped — the
+two functions were each correct and the composition was not, which is the kind
+of defect that no test of either one catches.
+
+### The drive, totalled
+
+| | |
+|---|---|
+| Model weights, carried once for all three systems | 6.9 GB |
+| Three builds with their runtimes | 3.4 GB |
+| **Total** | **10.3 GB** |
+| **Spare against the 20 GB budget** | **9.7 GB** |
+
+
 ## 7. Limitations and unresolved choices
 
 **Settled since this document was written:**
