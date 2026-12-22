@@ -20,7 +20,8 @@
       "@hx/modelfit": ["packages/modelfit/src/index.ts"],
       "@hx/portable": ["packages/portable/src/index.ts"],
       "@hx/persona": ["packages/persona/src/index.ts"],
-      "@hx/axum-persona": ["packages/axum-persona/src/index.ts"]
+      "@hx/axum-persona": ["packages/axum-persona/src/index.ts"],
+      "@hx/axum-app": ["apps/axum/src/index.ts"]
     }
   },
   "references": [
@@ -33,7 +34,8 @@
     { "path": "./packages/modelfit" },
     { "path": "./packages/portable" },
     { "path": "./packages/persona" },
-    { "path": "./packages/axum-persona" }
+    { "path": "./packages/axum-persona" },
+    { "path": "./apps/axum" }
   ],
   "include": ["src"]
 }

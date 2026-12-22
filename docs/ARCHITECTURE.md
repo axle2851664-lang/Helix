@@ -80,6 +80,13 @@ packages/
 │       ├── validate.ts      ✅ coercion and repair; the schema is an argument
 │       ├── SettingsManager.ts ✅ generic over the schema; each app binds its own
 │       └── index.ts         ✅ the package boundary
+apps/
+└── axum/                       @hx/axum-app — AXUM's own wiring
+    └── src/
+        ├── startup.ts       ✅ the seven steps, as six: see the README on why
+        └── index.ts         ✅ the app boundary
+
+packages/
 ├── persona/                    @hx/persona — depends on nothing
 │   └── src/
 │       ├── register.ts      ✅ the register repair, vocabulary as a parameter

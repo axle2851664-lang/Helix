@@ -11,6 +11,7 @@
     { "path": "./packages/portable" },
     { "path": "./packages/persona" },
     { "path": "./packages/axum-persona" },
+    { "path": "./apps/axum" },
     { "path": "./tsconfig.app.json" },
     { "path": "./tsconfig.node.json" }
   ]

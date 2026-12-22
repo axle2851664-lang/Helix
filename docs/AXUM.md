@@ -1464,11 +1464,45 @@ An application-owned package may also name the *other* application, and that is
 deliberate: AXUM's prompt cannot tell it that it is not a replacement for Helix
 without naming Helix.
 
+### The startup, and the step that was removed
+
+`apps/axum/` now carries the seven-step sequence — as six stages, and the
+missing one is the finding.
+
+**`authenticate` is absent on purpose.** A passphrase checked against a stored
+hash is a *gate*, and anyone holding the drive walks round a gate by reading the
+files directly. The only version that means anything is one where the passphrase
+is the input to the key derivation and the proof of a correct passphrase is that
+the profile decrypts at all. So no stage compares a passphrase to anything,
+because nothing is stored to compare it to.
+
+The consequence is stated rather than hidden: a wrong passphrase and a damaged
+profile arrive as the same failure, `profile-undecryptable`, and AXUM says the
+two look identical from where it stands. They do.
+
+Two further properties were made structural rather than left to the screens:
+
+- **A status may not claim more than the sequence has reached.** Before the
+  profile loads AXUM knows its name and version and nothing about the person.
+  `describe()` derives that from the stage reached, so a screen cannot overstate
+  it. `open()` is split from `unlock()` so the unlock screen can still carry
+  AXUM's name — the drive config is non-secret precisely so the only honest
+  unlock screen is not a blank one.
+- **A machine with no engine still starts.** A borrowed machine with no build for
+  its architecture, or too little memory for the smallest model, is not a failed
+  start: AXUM holds the profile, writes notes and syncs when it gets home. It
+  reports no local engine using the sentence `planForHost` already composes.
+  Treating it as a failure would refuse exactly the machines the drive exists
+  for.
+
+Failures are sentences rather than codes, and a test asserts that none of them
+contains "error", "unknown" or "failed". A wrong passphrase leaves the drive open
+rather than shut, so a mistype returns to the unlock screen and not to drive
+detection.
+
 ### Still to come in AXUM core
 
-The kernel wiring under `apps/axum/` — the seven-step startup, the event
-catalogue, the settings schema. The persona is the spine it hangs on and had to
-exist first.
+The settings schema, the event catalogue, and the interface itself.
 
 
 ## 7. Limitations and unresolved choices
