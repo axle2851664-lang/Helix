@@ -4,7 +4,7 @@ import { useHelix } from '../HelixProvider.js';
 import { formatBytes } from '../../projects/validation.js';
 import type { IndexedDocument, KnowledgeHit } from '../../knowledge/KnowledgeIndex.js';
 import type { ProjectAsset } from '../../projects/types.js';
-import { scanForInjection, type InjectionFinding } from '../../guardrails/untrusted.js';
+import { scanForInjection, type InjectionFinding } from '@hx/guardrails';
 
 /**
  * Indexed files and knowledge search (spec 12, 6D).

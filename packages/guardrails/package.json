@@ -1,0 +1,12 @@
+{
+  "name": "@hx/guardrails",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Standing-rule descriptors and the untrusted-text scanner, shared by Helix and AXUM",
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "types": "./src/index.ts"
+}

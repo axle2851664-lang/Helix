@@ -1,4 +1,4 @@
-import { scanForInjection, type InjectionFinding } from '../guardrails/untrusted.js';
+import { scanForInjection, type InjectionFinding } from '@hx/guardrails';
 import type { SearchOutcome, SearchResult, WebSearchProvider } from './types.js';
 
 /**

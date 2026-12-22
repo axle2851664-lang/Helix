@@ -1,46 +1,25 @@
+import {
+  guardrail as findIn,
+  tallyEnforcement as tally,
+  weakenedByShell as weakened,
+  type Guardrail,
+  type GuardrailTally,
+} from '@hx/guardrails';
+
+export type { Enforcement, Guardrail, GuardrailTally } from '@hx/guardrails';
+
 /**
- * The standing rules, as data.
+ * Helix's standing rules, as data.
  *
- * These are the instructions Helix operates under. Writing them into a file
- * that the application itself renders is the point: a rule that lives only in
- * a conversation is a rule nobody can check, and a rule nobody can check is
- * indistinguishable from a rule that was quietly dropped.
+ * The shape and the arithmetic are in `@hx/guardrails`; what is here is the
+ * list, which is Helix's own. Several of these name Helix features that AXUM
+ * will not have - outbound messages, the relay, spending - and AXUM will
+ * declare its own list against the same descriptor.
  *
- * The honesty that matters here is in `enforcement`. A rule can be:
- *
- * - `code`     - something actively refuses the violation, and a test proves it.
- * - `structure`- the violation is not expressible in this build. There is no
- *                network reach, no filesystem, no billing path. Nothing has to
- *                hold the line because the line cannot be crossed.
- * - `promise`  - nothing stops it. It is a rule that is followed, and a thing
- *                still to build.
- *
- * Marking everything `code` would be exactly the failure these rules exist to
- * prevent, so a `promise` stays a `promise` on screen until the code lands.
- * Several entries below say plainly that they become promises the moment the
- * desktop shell removes the wall currently doing the work.
+ * The honesty that matters is in `enforcement`. Marking everything `code`
+ * would be exactly the failure these rules exist to prevent, so a `promise`
+ * stays a `promise` on screen until the code lands.
  */
-
-export type Enforcement = 'code' | 'structure' | 'promise';
-
-export interface Guardrail {
-  id: string;
-  /** Short name, for the checklist. */
-  title: string;
-  /** The rule itself, in the user's own terms. */
-  rule: string;
-  /** Why it exists. The cost of breaking it. */
-  why: string;
-  enforcement: Enforcement;
-  /** What actually holds the line. A file, a mechanism, or an admission. */
-  evidence: string;
-  /**
-   * What would weaken this, and when. Present wherever today's enforcement is
-   * an accident of the build rather than a decision that survives the shell.
-   */
-  atRisk?: string;
-}
-
 export const GUARDRAILS: readonly Guardrail[] = [
   {
     id: 'confirm-before-sending',
@@ -160,30 +139,13 @@ export const GUARDRAILS: readonly Guardrail[] = [
 ];
 
 export function guardrail(id: string): Guardrail | undefined {
-  return GUARDRAILS.find((rule) => rule.id === id);
+  return findIn(GUARDRAILS, id);
 }
 
-export interface GuardrailTally {
-  code: number;
-  structure: number;
-  promise: number;
-}
-
-/**
- * Count by enforcement.
- *
- * Deliberately not reduced to a single score. "Nine of eleven" invites the
- * reading that the project is nine-elevenths safe, when the two that matter
- * most may be the ones held up by nothing but a missing feature.
- */
 export function tallyEnforcement(rules: readonly Guardrail[] = GUARDRAILS): GuardrailTally {
-  return rules.reduce<GuardrailTally>(
-    (tally, rule) => ({ ...tally, [rule.enforcement]: tally[rule.enforcement] + 1 }),
-    { code: 0, structure: 0, promise: 0 },
-  );
+  return tally(rules);
 }
 
-/** Rules whose current enforcement does not survive the desktop shell. */
 export function weakenedByShell(rules: readonly Guardrail[] = GUARDRAILS): Guardrail[] {
-  return rules.filter((rule) => rule.atRisk !== undefined);
+  return weakened(rules);
 }

@@ -29,6 +29,9 @@ export default defineConfig({
       '@hx/settings': fileURLToPath(
         new URL('./packages/settings/src/index.ts', import.meta.url),
       ),
+      '@hx/guardrails': fileURLToPath(
+        new URL('./packages/guardrails/src/index.ts', import.meta.url),
+      ),
       '@core': fileURLToPath(new URL('./src/core', import.meta.url)),
       '@ui': fileURLToPath(new URL('./src/ui', import.meta.url)),
       '@types': fileURLToPath(new URL('./src/types', import.meta.url)),

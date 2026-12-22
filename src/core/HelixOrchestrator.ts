@@ -32,7 +32,7 @@ import {
   sendingRequirement,
 } from '../tools/requirements.js';
 import type { OutboundKind } from '../outbound/outbound.js';
-import { scanForInjection } from '../guardrails/untrusted.js';
+import { scanForInjection } from '@hx/guardrails';
 import type { WebResearch } from '../web/WebResearch.js';
 import { asEvidence } from '../web/WebResearch.js';
 import { researchCard } from '../tools/researchCard.js';

@@ -1,4 +1,4 @@
-import { scanForInjection, type InjectionFinding } from '../guardrails/untrusted.js';
+import { scanForInjection, type InjectionFinding } from '@hx/guardrails';
 
 /**
  * Turning an email into an instruction, and refusing to most of the time.

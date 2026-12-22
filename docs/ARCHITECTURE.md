@@ -74,11 +74,16 @@ packages/
 │       ├── BrowserPlatform.ts ✅ what a browser can do, and refusals for the rest
 │       ├── TauriPlatform.ts   ✅ real volume and memory figures from the shell
 │       └── index.ts           ✅ the package boundary
-└── settings/                   @hx/settings — the machinery, not the settings
+├── settings/                   @hx/settings — the machinery, not the settings
+│   └── src/
+│       ├── fields.ts        ✅ field descriptors, generic over the section vocabulary
+│       ├── validate.ts      ✅ coercion and repair; the schema is an argument
+│       ├── SettingsManager.ts ✅ generic over the schema; each app binds its own
+│       └── index.ts         ✅ the package boundary
+└── guardrails/                 @hx/guardrails — depends on nothing
     └── src/
-        ├── fields.ts        ✅ field descriptors, generic over the section vocabulary
-        ├── validate.ts      ✅ coercion and repair; the schema is an argument
-        ├── SettingsManager.ts ✅ generic over the schema; each app binds its own
+        ├── rules.ts         ✅ the Guardrail descriptor and the tally; not the rules
+        ├── untrusted.ts     ✅ the injection scanner — flags, never blocks
         └── index.ts         ✅ the package boundary
 
 src/
@@ -124,6 +129,8 @@ src/
 │   └── selectVoice.ts       ✅ British voice preference
 ├── persona/
 │   └── voice.ts             ✅ the Helix character, in one place
+├── guardrails/
+│   └── rules.ts             ✅ Helix's own standing rules (the descriptor is in @hx/guardrails)
 ├── vault/
 │   ├── VaultGraph.ts        ✅ notes and wikilink edges
 │   ├── layout.ts            ✅ force layout, spatial grid

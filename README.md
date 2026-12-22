@@ -111,3 +111,4 @@ npm run verify
 - [packages/storage/README.md](packages/storage/README.md) — `@hx/storage`, portable paths, key-value stores and the room-left arithmetic
 - [packages/platform/README.md](packages/platform/README.md) — `@hx/platform`, the host boundary and what it will and will not claim
 - [packages/settings/README.md](packages/settings/README.md) — `@hx/settings`, field descriptors and a schema-generic manager
+- [packages/guardrails/README.md](packages/guardrails/README.md) — `@hx/guardrails`, the standing-rule descriptor and the untrusted-text scanner

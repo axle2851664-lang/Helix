@@ -5,6 +5,7 @@
     { "path": "./packages/storage" },
     { "path": "./packages/platform" },
     { "path": "./packages/settings" },
+    { "path": "./packages/guardrails" },
     { "path": "./tsconfig.app.json" },
     { "path": "./tsconfig.node.json" }
   ]

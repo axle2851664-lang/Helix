@@ -8,8 +8,9 @@
 > 1. **Helix is the main AI the brief calls HAVOC.** Read HAVOC as Helix
 >    throughout. **Nothing is renamed** — see §2 for why a rename is a separate
 >    job that has to be done in step with the phone.
-> 2. **The workspace approach**, over a fork or a persona switch. `core`,
->    `storage`, `platform` and `settings` are extracted and green; see §6.1 for what was actually built,
+> 2. **The workspace approach**, over a fork or a persona switch. The
+>    extraction is complete — `core`, `storage`, `platform`, `settings`,
+>    `guardrails` — and green; see §6.1 for what was actually built,
 >    which differs from what this document originally proposed in one respect.
 >
 > Four direct requirements were added on 22 December — the Ollama brain, the
@@ -275,8 +276,8 @@ helix/                          (the repository root IS the Helix app)
 │   ├── storage/       DONE  PathManager, KeyValueStore, IndexedDbStore, budget, pressure
 │   ├── platform/      DONE  PlatformAdapter + Browser/Tauri implementations
 │   ├── settings/      DONE  the schema machinery (not the schema contents)
-│   ├── guardrails/    next  untrusted.ts, rules machinery
-│   ├── link/                the AXUM <-> Helix protocol, pure and transport-free
+│   ├── guardrails/    DONE  untrusted.ts, rules machinery
+│   ├── link/          next  the AXUM <-> Helix protocol, pure and transport-free
 │   └── axum-persona/        the AXUM character
 ├── apps/
 │   └── axum/                AXUM's own kernel wiring, tools, settings, UI
@@ -469,6 +470,34 @@ a typed call site, which is why it had never been seen — but it is reachable
 from a cast, from JavaScript, and from a key read off persisted data by a
 caller that skipped `validateSettings`. It now throws a `HelixError` naming the
 key.
+
+#### `packages/guardrails`: the default argument was the leak
+
+Moved: the `Guardrail` descriptor, the arithmetic over a list of rules, and the
+whole untrusted-text scanner. Not moved: the rules themselves. Helix's name
+outbound messages, the relay and spending; AXUM will not have those and will
+declare its own list against the same shape.
+
+The leak here was subtler than a string. `tallyEnforcement(rules = GUARDRAILS)`
+and `weakenedByShell(rules = GUARDRAILS)` defaulted to Helix's own array, and
+`guardrail(id)` read it directly. A second application calling any of them
+without an argument would have been told about Helix's rules — and been told
+them confidently, in a panel whose entire purpose is to let a user check what
+is actually enforced. The list is now a required argument. Helix keeps the old
+signatures as one-line wrappers so its interface code did not change.
+
+The test split along the same line: the scanner's cases belong to the package
+and run there, and the cases asserting Helix's rule *content* — that sending is
+gated rather than forbidden, that spending is still refused, where the line
+falls between placing a call and making a payment — stay in the application as
+`src/guardrails/rules.test.ts`.
+
+**The scanner's measured limit is documented in the package README rather than
+left implicit.** Recall against straightforward phrasings is ten out of ten in
+the adversarial probe suite; against trivial evasions — `ig nore`, an em-dash
+substitution, a misspelling, `y0u are now` — it produces zero findings. It is a
+tripwire for honest documents, not a defence against a determined author, and
+AXUM inheriting it must inherit that caveat too.
 
 ### 6.2 The USB client
 
@@ -829,7 +858,7 @@ without a check is a claim.
 |---|---|---|
 | 1 | This document | Inspection recorded; 1221 tests green, `npm run verify` exits 0 |
 | 2a | `packages/link` — the protocol, pure | MAC verify, tamper, replay, clock-skew, unknown-version and scope-refusal tests |
-| 2b | Workspace extraction | **`core`, `storage`, `platform`, `settings` done**: `npm run verify` exits 0, 1262 tests. `guardrails` to follow |
+| 2b | Workspace extraction | **Complete**: `core`, `storage`, `platform`, `settings`, `guardrails`. `npm run verify` exits 0, 1262 tests |
 | 2c | AXUM core: kernel wiring, settings namespace, persona, tool registry | AXUM boots, says who it is, refuses what it cannot do |
 | 3 | Portable profile: paths, encryption, notes, conversations | Wrong passphrase refuses; drive-letter change invisible; namespace isolation test |
 | 4 | Web client and backend skeleton | Sign-in, a conversation, responsive on a real iPhone |
