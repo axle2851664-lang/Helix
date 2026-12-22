@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useVictor, useSettings } from '../VictorProvider.js';
 import { AddDevicePanel } from '../relay/AddDevicePanel.js';
 import { PhoneListenerStatus } from '../relay/PhoneListenerStatus.js';
+import { LinkPanel } from '../settings/LinkPanel.js';
 import { RelayPanel } from '../relay/RelayPanel.js';
 import { KeysPanel } from '../settings/KeysPanel.js';
 import { BrightnessPanel } from '../settings/BrightnessPanel.js';
@@ -180,6 +181,7 @@ export function SettingsWorkspace() {
             <>
               <AddDevicePanel />
               <PhoneListenerStatus />
+              <LinkPanelForPhone />
 
               <details className="victor-settings__other">
                 <summary>Another way in: commands by email</summary>
@@ -293,4 +295,16 @@ function SettingRow({ settingKey, field, value, busy, onChange }: SettingRowProp
       </div>
     </div>
   );
+}
+
+/**
+ * The private-network panel, told which port Victor is listening on.
+ *
+ * Read from settings rather than fixed here: the phone listener's port
+ * is configurable, and a helper forwarding to a port nobody is on would
+ * fail in a way that looks like the network being broken.
+ */
+function LinkPanelForPhone() {
+  const { phoneListenerPort } = useSettings(['phoneListenerPort']);
+  return <LinkPanel localPort={phoneListenerPort} />;
 }

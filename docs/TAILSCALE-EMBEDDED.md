@@ -108,7 +108,42 @@ machine on the network. Everything downstream of that stays as it is.
 
 ---
 
-## WHAT IS NEEDED BEFORE THIS CAN BE BUILT
+## WHAT WAS THEN BUILT
 
-A Tailscale account, and which sign-in to use. Nothing will connect
-without one, so the helper would be written and untestable until then.
+The helper exists: `sidecar/victor-link/main.go`, cross-compiled to a
+33 MB `victor-link.exe` and run here to watch its states.
+
+It turned out not to need the account to be *written*, only to be
+finished. Interactive sign-in stores no secret and needs no decision in
+advance, so it is the only mode implemented: there is no code anywhere
+in this that reads, stores or passes an auth key. If an unattended key
+is ever wanted, that is an addition, not a setting that was left off.
+
+**The helper does the peer check now, and it is a stronger one.**
+`listen.rs` refuses any peer outside `100.64.0.0/10`, which is what
+keeps it unreachable from a coffee-shop network. Forwarded through the
+helper, every remote peer would arrive from `127.0.0.1` and sail past
+that check - so the helper asks Tailscale who the peer actually is and
+refuses anyone outside your own tailnet, including a node shared in from
+someone else's account. It refuses when it cannot tell, which is the one
+case where failing open would turn the guard into decoration.
+
+This does mean anything already on the machine can reach the loopback
+port and needs only the shared key. That was true before the helper too
+- `listen.rs` has always allowed this machine - so it is not a
+regression, but it is the reason the key still carries real weight.
+
+Victor stops the helper when he quits, and only then: closing the window
+to the dock leaves Victor running, so his link stays up too.
+
+## WHAT IS STILL UNPROVEN
+
+**It has never reached a real tailnet.** This shell cannot reach
+`controlplane.tailscale.com`, so what was verified is that the program
+builds for Windows, starts, reports its states as readable JSON, and
+says plainly when it cannot reach Tailscale - a gap found by running it:
+it sat silent on "starting" for as long as it was left, which on a PC
+behind a firewall would tell the person nothing at all.
+
+What remains for the first real run: a Tailscale account, approving the
+machine once, and confirming the phone can reach Victor through it.

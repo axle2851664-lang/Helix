@@ -67,3 +67,5 @@ npm-debug.log*
 # Tauri build output
 /src-tauri/target/
 /src-tauri/gen/
+src-tauri/victor-link.exe
+src-tauri/victor-link

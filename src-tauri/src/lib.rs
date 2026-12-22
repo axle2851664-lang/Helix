@@ -33,6 +33,7 @@ mod keys;
 mod google;
 mod web;
 mod inference;
+mod link;
 mod listen;
 mod tailscale;
 mod voice;
@@ -279,6 +280,9 @@ pub fn run() {
             voice::elevenlabs_voices,
             voice::elevenlabs_transcribe,
             voice::elevenlabs_speak,
+            link::link_start,
+            link::link_status,
+            link::link_stop,
             tailscale::tailscale_address
         ])
         .build(tauri::generate_context!())
@@ -297,7 +301,19 @@ pub fn run() {
             if let tauri::RunEvent::ExitRequested { api, code, .. } = event {
                 if code.is_none() {
                     api.prevent_exit();
+                    return;
                 }
+
+                /*
+                   A real quit. Take the tailnet helper down with us.
+
+                   Only on the branch that actually exits: the branch above
+                   is the window closing to the dock, where Victor keeps
+                   running and so should his link. A node left on your
+                   private network that nothing on screen accounts for is
+                   the thing this prevents.
+                */
+                link::shutdown();
             }
         });
 }
