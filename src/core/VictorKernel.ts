@@ -35,6 +35,7 @@ import { NotepadManager } from '../notepad/NotepadManager.js';
 import { TimeKeeper } from '../time/TimeKeeper.js';
 import { Recall } from '../conversations/Recall.js';
 import { RoutineMemory } from '../routine/RoutineMemory.js';
+import { rememberHabits } from '../routine/remember.js';
 import { BrightnessKeeper } from '../display/BrightnessKeeper.js';
 import { BrightnessMemory } from '../display/BrightnessMemory.js';
 import { ShellDisplays } from '../platform/display.js';
@@ -340,6 +341,7 @@ export class VictorKernel {
     const conversations = new ConversationStore({ store, settings, logger, bus });
     const projects = new ProjectManager({ store, logger, paths, bus });
     const memory = new MemoryManager({ store, settings, logger, bus });
+
     const notepad = new NotepadManager({ store, logger, bus });
     /**
      * Timers, alarms and stopwatches, kept against the system clock.
@@ -713,6 +715,25 @@ export class VictorKernel {
      * cannot touch it.
      */
     const routine = new RoutineMemory({ store });
+
+    /*
+      Move what Victor has noticed somewhere the person can see it.
+
+      The habits were always found; they lived only in RoutineMemory's own
+      store and coloured a brief, which means Victor held beliefs about
+      someone that they could not read, correct or delete. Writing them into
+      long-term memory as observed records is what makes that auditable.
+
+      Run at startup rather than on a timer. A habit that has held for a
+      week will still be there at the next launch, and a background job
+      writing claims about somebody while they are mid-sentence is not worth
+      the few hours it would save.
+    */
+    void rememberHabits({ routine, memory, store, logger }).catch((error: unknown) => {
+      logger.warn('Could not write down what Victor has noticed.', {
+        reason: error instanceof Error ? error.message : String(error),
+      });
+    });
 
     /**
      * Victor acting rather than only answering.
