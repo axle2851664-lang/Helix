@@ -4,6 +4,8 @@ import { AXUM_SYSTEM_PROMPT, axumRegister } from '@hx/axum-persona';
 
 import { Conversation } from './Conversation.js';
 import type { Journal } from '../browser/journal.js';
+import { NotesPanel } from './Notes.js';
+import type { Notes } from '../browser/notes.js';
 
 import { AxumStartup } from '../startup.js';
 import type { StartupState } from '../startup.js';
@@ -73,12 +75,15 @@ export function App(): React.ReactElement {
    */
   const handleExit = useCallback(async () => {
     const journal = host.journal();
-    if (journal === null) return;
+    const notes = host.notes();
+    if (journal === null || notes === null) return;
 
     setExiting(true);
     try {
-      const sequence = new ExitSequence(browserExit({ journal }), { closing: BROWSER_CLOSING });
-      setReport(await sequence.run(await itemsToHandOff(journal)));
+      const sequence = new ExitSequence(browserExit({ journal, notes }), {
+        closing: BROWSER_CLOSING,
+      });
+      setReport(await sequence.run(await itemsToHandOff({ journal, notes })));
     } finally {
       setExiting(false);
       lock();
@@ -254,7 +259,7 @@ export function App(): React.ReactElement {
 
       {startup.running ? (
         <>
-          <Running journal={host.journal()} />
+          <Running journal={host.journal()} notes={host.notes()} />
           <div className="runtime-controls">
             <button type="button" onClick={lock}>
               Lock
@@ -276,7 +281,13 @@ export function App(): React.ReactElement {
  * having one: a fixed string could not be got wrong, but the moment a model
  * writes this sentence it can be, and the check is the same either way.
  */
-function Running({ journal }: { journal: Journal | null }): React.ReactElement {
+function Running({
+  journal,
+  notes,
+}: {
+  journal: Journal | null;
+  notes: Notes | null;
+}): React.ReactElement {
   const greeting = axumRegister.repair('Profile open. Everything is local to this machine.');
 
   return (
@@ -296,6 +307,7 @@ function Running({ journal }: { journal: Journal | null }): React.ReactElement {
         <pre>{AXUM_SYSTEM_PROMPT}</pre>
       </details>
       <Conversation journal={journal} />
+      <NotesPanel notes={notes} />
     </section>
   );
 }

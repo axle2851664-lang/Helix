@@ -12,6 +12,7 @@
     "@hx/persona": "*",
     "@hx/platform": "*",
     "@hx/portable": "*",
+    "@hx/link": "*",
     "@hx/ollama": "*"
   }
 }

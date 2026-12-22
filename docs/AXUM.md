@@ -1794,6 +1794,69 @@ Helix's own appearance is untouched — `git diff -- src/` is empty. AXUM's
 stylesheet has always been its own file, which is why this was a one-file
 change.
 
+### 6.6p Notes
+
+The one feature that is fully itself with nothing connected: a note needs no
+model, no network and no Helix. Verified in a browser — write, list, edit,
+reload, hand to Exit.
+
+```
+notes listed    : Roof before March. / Ferry leaves 06:40 from the north quay.
+previews        : Ask about the winter timetable.
+files           : 2 notes + index      prefixed ids : true
+plaintext leak  : false
+after an edit   : 2 notes, same ids: true
+after reload    : both still there
+```
+
+**Notes are written in the format the other side already defines.** A note is
+a `SharedNote` from `@hx/link` plus the two things only this side needs — when
+it was made, and a title that is always present rather than optional. Not a
+local shape with a converter: the link package says, correctly, that a format
+described in two places disagrees with itself as soon as either side changes,
+and a converter is exactly such a second description.
+
+The proof of that is a test that runs real notes through the receiving side's
+own `checkBatch` rather than through my reading of it.
+
+#### The id problem, found before it could bite
+
+The receiving side **refuses ids that look generated** — a bare UUID or a bare
+timestamp — because a sender minting a fresh id each sync turns every sync
+into a pile of duplicates, silently, for as long as it runs. Conversations use
+bare `crypto.randomUUID()`, so a conversation offered as a note would be
+refused outright.
+
+Notes therefore carry an `axum-note-` prefix. It would be dishonest to stop
+there: **the prefix does not make an id stable.** Minting it once, storing it,
+and reusing it on every edit is what does — a property of the store, not of
+the string — so there is a test for the property as well as for the shape.
+
+The prefix does a second honest job: Exit routes each id back to the store it
+came from, and the two id sets cannot overlap. A test asserts that rather than
+assuming it.
+
+#### Reuse rather than a second copy
+
+Notes and conversations are the same machine: a sealed index, one sealed file
+per record, and a write order chosen so an interruption leaves the recoverable
+state. Rather than copy it, the mechanism moved into `RecordStore` and both
+are thin bindings over it — the shape this project already uses for the event
+bus, the settings manager and the register. **The Journal's 21 tests passed
+unchanged afterwards, which is what makes the extraction safe to believe.**
+
+#### Two labels that were half-true
+
+A `shared` flag on each note actually meant "carries Helix's
+share-with-AXUM tag" — which is Helix's *receiving* marker, so it identifies
+notes that came **from** Helix, not ones AXUM is offering. Renamed `fromHelix`,
+and the interface offers no checkbox for it.
+
+And every row read its own title twice, because the preview started from the
+beginning of the content. A preview exists to say what is inside beyond the
+heading, so it now begins where the title stops — and a one-line note shows
+none at all.
+
 ### Still to come in AXUM core
 
 The settings schema, the event catalogue, and the interface itself.

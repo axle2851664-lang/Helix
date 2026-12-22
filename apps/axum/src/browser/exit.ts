@@ -3,6 +3,8 @@ import type { CleanupPlan } from '@hx/portable';
 import type { ClosingWords, ExitEffects, HandoffOutcome } from '../exit.js';
 import { noTransport } from '../exit.js';
 import type { Journal } from './journal.js';
+import { NOTE_ID_PREFIX } from './notes.js';
+import type { Notes } from './notes.js';
 
 /**
  * Exit, as it honestly reads in a browser.
@@ -32,6 +34,7 @@ const NOTHING_ON_THE_HOST: CleanupPlan = { remove: [], keep: [], bytes: 0 };
 
 export interface BrowserExitOptions {
   readonly journal: Journal;
+  readonly notes: Notes;
   /** Cancel in-flight model work. */
   readonly stopWork?: () => void;
   /**
@@ -52,8 +55,17 @@ export function browserExit(options: BrowserExitOptions): ExitEffects {
       options.stopWork?.();
     },
     handOff: options.handOff ?? ((items, signal) => noTransport(items, signal)),
+    /**
+     * Delete one item, from whichever store it came from.
+     *
+     * Routed on the id's prefix, which is the second honest job that prefix
+     * does: notes carry one so the receiving side will accept their ids, and
+     * conversations use bare UUIDs, so the two sets cannot overlap. A test
+     * asserts that rather than leaving it as an assumption.
+     */
     clear: async (id) => {
-      await options.journal.forget(id);
+      if (id.startsWith(NOTE_ID_PREFIX)) await options.notes.forget(id);
+      else await options.journal.forget(id);
     },
     residue: () => NOTHING_ON_THE_HOST,
     cleanHost: async () => [],
@@ -66,19 +78,33 @@ export function browserExit(options: BrowserExitOptions): ExitEffects {
   };
 }
 
-/** The conversations, as items for the handoff ledger. */
-export async function itemsToHandOff(journal: Journal): Promise<
-  ReadonlyArray<{ id: string; kind: 'conversation'; bytes: number; state: 'pending' }>
-> {
-  const summaries = await journal.list();
-  const total = await journal.sizeBytes();
+/** Everything accumulated, as items for the handoff ledger. */
+export async function itemsToHandOff(options: {
+  journal: Journal;
+  notes: Notes;
+}): Promise<ReadonlyArray<{ id: string; kind: 'conversation' | 'note'; bytes: number; state: 'pending' }>> {
   // Per-item sizes are not tracked; an even share is honest enough for a
   // progress figure and is never used to decide what may be deleted.
-  const share = summaries.length === 0 ? 0 : Math.round(total / summaries.length);
-  return summaries.map((entry) => ({
-    id: entry.id,
-    kind: 'conversation' as const,
-    bytes: share,
-    state: 'pending' as const,
-  }));
+  const share = (total: number, count: number) => (count === 0 ? 0 : Math.round(total / count));
+
+  const conversations = await options.journal.list();
+  const conversationShare = share(await options.journal.sizeBytes(), conversations.length);
+
+  const written = await options.notes.list();
+  const noteShare = share(await options.notes.sizeBytes(), written.length);
+
+  return [
+    ...conversations.map((entry) => ({
+      id: entry.id,
+      kind: 'conversation' as const,
+      bytes: conversationShare,
+      state: 'pending' as const,
+    })),
+    ...written.map((entry) => ({
+      id: entry.id,
+      kind: 'note' as const,
+      bytes: noteShare,
+      state: 'pending' as const,
+    })),
+  ];
 }

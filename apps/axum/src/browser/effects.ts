@@ -7,6 +7,7 @@ import { SUPPORTED_CONFIG_VERSION } from '../startup.js';
 import { BROWSER_ROOT, browserStorage, supported } from './storage.js';
 import type { Storage } from './storage.js';
 import { Journal } from './journal.js';
+import { Notes } from './notes.js';
 import { DEFAULT_ITERATIONS, deriveKey, newSalt, open, seal } from './vault.js';
 import type { ProfileEnvelope } from './vault.js';
 
@@ -72,17 +73,21 @@ export interface BrowserHost {
   readonly effects: StartupEffects;
   /** Null until the profile has been unlocked. */
   journal(): Journal | null;
+  /** Null until the profile has been unlocked. */
+  notes(): Notes | null;
 }
 
 export function createBrowserHost(options: BrowserEffectsOptions): BrowserHost {
   const storage = options.storage ?? browserStorage();
   let journal: Journal | null = null;
+  let notes: Notes | null = null;
 
   const effects = browserEffects({ ...options, storage }, (key) => {
     journal = new Journal(storage, key);
+    notes = new Notes(storage, key);
   });
 
-  return { effects, journal: () => journal };
+  return { effects, journal: () => journal, notes: () => notes };
 }
 
 export function browserEffects(

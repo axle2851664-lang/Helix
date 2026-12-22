@@ -1,0 +1,119 @@
+import { useCallback, useEffect, useState } from 'react';
+
+import { Notes as NotesStore, composeNote } from '../browser/notes.js';
+import type { Note, NoteSummary } from '../browser/notes.js';
+
+/**
+ * Writing things down, which is the part of AXUM that works with nothing else
+ * connected.
+ *
+ * A note needs no model, no network and no Helix. It is the one feature that
+ * is fully itself on a borrowed computer with the wifi off, which is why it is
+ * worth having before the transport exists rather than after.
+ */
+export function NotesPanel({ notes }: { notes: NotesStore | null }): React.ReactElement | null {
+  const [list, setList] = useState<readonly NoteSummary[]>([]);
+  const [editing, setEditing] = useState<Note | null>(null);
+  const [draft, setDraft] = useState('');
+
+  const refresh = useCallback(async () => {
+    if (notes === null) return;
+    setList(await notes.list());
+  }, [notes]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const save = useCallback(async () => {
+    if (notes === null || draft.trim() === '') return;
+    // Editing keeps the note's own id and creation time: the id is what tells
+    // Helix an edit from a new note, so minting a fresh one would turn every
+    // correction into a duplicate over there.
+    await notes.save(
+      composeNote(
+        editing === null
+          ? { content: draft }
+          : { id: editing.id, createdAt: editing.createdAt, tags: editing.tags, content: draft },
+      ),
+    );
+    setDraft('');
+    setEditing(null);
+    await refresh();
+  }, [draft, editing, notes, refresh]);
+
+  const open = useCallback(
+    async (id: string) => {
+      if (notes === null) return;
+      const note = await notes.load(id);
+      if (note === null) return;
+      setEditing(note);
+      setDraft(note.content);
+    },
+    [notes],
+  );
+
+  const forget = useCallback(
+    async (id: string) => {
+      if (notes === null) return;
+      await notes.forget(id);
+      if (editing?.id === id) {
+        setEditing(null);
+        setDraft('');
+      }
+      await refresh();
+    },
+    [editing, notes, refresh],
+  );
+
+  if (notes === null) return null;
+
+  return (
+    <section className="notes">
+      <h2>Notes</h2>
+
+      <textarea
+        aria-label="Note"
+        value={draft}
+        rows={4}
+        placeholder="Write something down"
+        onChange={(event) => setDraft(event.target.value)}
+      />
+      <div className="runtime-controls">
+        <button type="button" onClick={() => void save()} disabled={draft.trim() === ''}>
+          {editing === null ? 'Save note' : 'Save changes'}
+        </button>
+        {editing !== null ? (
+          <button
+            type="button"
+            onClick={() => {
+              setEditing(null);
+              setDraft('');
+            }}
+          >
+            New note
+          </button>
+        ) : null}
+      </div>
+
+      {list.length > 0 ? (
+        <ul className="note-list">
+          {list.map((entry) => (
+            <li key={entry.id} className={entry.id === editing?.id ? 'note open' : 'note'}>
+              <button type="button" className="note-open" onClick={() => void open(entry.id)}>
+                <strong>{entry.title}</strong>
+                {entry.preview === '' ? null : <span>{entry.preview}</span>}
+                {entry.fromHelix ? <em>from Helix</em> : null}
+              </button>
+              <button type="button" onClick={() => void forget(entry.id)}>
+                Delete
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="caveat">Nothing written down yet.</p>
+      )}
+    </section>
+  );
+}

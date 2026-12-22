@@ -190,3 +190,29 @@ pre {
 .report h2 { color: var(--accent); }
 .report p { margin: 0 0 0.5rem; }
 .report button { margin-top: 0.25rem; }
+
+.notes { margin-top: 1.25rem; border-top: 1px solid var(--edge); padding-top: 1rem; }
+textarea {
+  font: inherit;
+  width: 100%;
+  padding: 0.6rem 0.8rem;
+  border-radius: 8px;
+  border: 1px solid var(--control-edge);
+  background: var(--raised);
+  color: var(--ink);
+  resize: vertical;
+  margin-bottom: 0.6rem;
+}
+.note-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.note { display: flex; gap: 0.5rem; align-items: stretch; }
+.note-open {
+  flex: 1;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  background: var(--raised);
+}
+.note.open .note-open { border-color: var(--accent); }
+.note-open span { color: var(--dim); font-size: 0.85rem; }
+.note-open em { color: var(--accent); font-size: 0.75rem; font-style: normal; }

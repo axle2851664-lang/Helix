@@ -8,6 +8,7 @@
     { "path": "../../packages/persona" },
     { "path": "../../packages/platform" },
     { "path": "../../packages/portable" },
+    { "path": "../../packages/link" },
     { "path": "../../packages/ollama" }
   ]
 }

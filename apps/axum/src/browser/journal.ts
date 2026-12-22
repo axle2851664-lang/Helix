@@ -1,29 +1,23 @@
 import { ACCUMULATION_CAP_BYTES } from '@hx/portable';
 
+import { RecordStore } from './records.js';
 import type { Storage } from './storage.js';
-import { asRecordEnvelope, openRecord, sealRecord } from './vault.js';
 
 /**
  * Conversations, encrypted, and separate from the profile on purpose.
  *
- * The split is the one `PROFILE_KEEPS` already draws and this is the first
+ * The split is the one `PROFILE_KEEPS` already draws and this was the first
  * thing to sit on the other side of it. The profile is small, bounded, and the
  * thing that makes AXUM itself — preferences, persona, the two keys. A
  * conversation log is **accumulated data**: it grows without limit, it is what
- * "clear everything out" is actually about, and it is what Exit wipes.
+ * "clear everything out" is actually about, and it is what Exit clears.
  *
  * Keeping them in one file would have made that distinction unenforceable.
  *
- * ## One file per conversation
- *
- * Not one file with everything in it. Three reasons, in order of how much they
- * matter:
- *
- * 1. **A corrupt file loses one conversation rather than all of them.** On a
- *    drive pulled out mid-write, this is not hypothetical.
- * 2. Wiping is granular, so deleting one conversation does not mean rewriting
- *    the whole history and briefly holding two copies of it.
- * 3. Opening one conversation does not mean decrypting every conversation.
+ * The storage mechanism — one sealed file per record, a sealed index, and the
+ * write ordering that makes an interruption survivable — lives in
+ * `RecordStore`, which notes use too. What stays here is everything that knows
+ * what a conversation *is*.
  *
  * ## What the encryption does not hide
  *
@@ -57,9 +51,6 @@ export interface ConversationSummary {
   readonly turnCount: number;
 }
 
-const INDEX_PATH = 'conversations/index.json';
-const conversationPath = (id: string) => `conversations/${id}.json`;
-
 /** How much of a first message becomes a title. */
 export const TITLE_LENGTH = 60;
 
@@ -82,90 +73,36 @@ export function titleFrom(text: string): string {
 }
 
 export class Journal {
-  readonly #storage: Storage;
-  readonly #key: CryptoKey;
+  readonly #records: RecordStore<Conversation, ConversationSummary>;
 
   constructor(storage: Storage, key: CryptoKey) {
-    this.#storage = storage;
-    this.#key = key;
-  }
-
-  /**
-   * Every conversation, newest first.
-   *
-   * Returns an empty list rather than throwing when the index will not open —
-   * which happens on a first run, and would also happen if the index were
-   * damaged. The conversations themselves are still on disk in that second
-   * case, so the index is rebuilt rather than the history declared lost.
-   */
-  async list(): Promise<ConversationSummary[]> {
-    const raw = await this.#storage.read(INDEX_PATH);
-    if (raw === null) return [];
-
-    const envelope = asRecordEnvelope(safeParse(raw));
-    if (envelope === null) return [];
-
-    const opened = await openRecord(envelope, this.#key);
-    if (opened === null) return [];
-
-    const parsed = safeParse(opened);
-    if (!Array.isArray(parsed)) return [];
-
-    return parsed
-      .filter((entry): entry is ConversationSummary => isSummary(entry))
-      .sort((a, b) => b.updatedAt - a.updatedAt);
-  }
-
-  /** One conversation, or null when it is missing or will not open. */
-  async load(id: string): Promise<Conversation | null> {
-    const raw = await this.#storage.read(conversationPath(id));
-    if (raw === null) return null;
-
-    const envelope = asRecordEnvelope(safeParse(raw));
-    if (envelope === null) return null;
-
-    const opened = await openRecord(envelope, this.#key);
-    if (opened === null) return null;
-
-    const parsed = safeParse(opened);
-    return isConversation(parsed) ? parsed : null;
-  }
-
-  /**
-   * Write a conversation and update the index.
-   *
-   * The conversation is written *before* the index, deliberately. If the
-   * process stops between the two, the result is a conversation on disk that
-   * the list does not show — recoverable, and nothing is lost. The other order
-   * would leave the list advertising a conversation that is not there, which
-   * is the failure a user actually notices.
-   */
-  async save(conversation: Conversation): Promise<void> {
-    const sealed = await sealRecord(JSON.stringify(conversation), this.#key);
-    await this.#storage.write(conversationPath(conversation.id), JSON.stringify(sealed));
-
-    const summaries = (await this.list()).filter((entry) => entry.id !== conversation.id);
-    summaries.push({
-      id: conversation.id,
-      title: conversation.title,
-      updatedAt: conversation.updatedAt,
-      turnCount: conversation.turns.length,
+    this.#records = new RecordStore(storage, key, {
+      directory: 'conversations',
+      summarise: (conversation) => ({
+        id: conversation.id,
+        title: conversation.title,
+        updatedAt: conversation.updatedAt,
+        turnCount: conversation.turns.length,
+      }),
+      isRecord: isConversation,
+      isSummary: isSummary,
     });
-    await this.#writeIndex(summaries);
   }
 
-  /**
-   * Delete one conversation.
-   *
-   * The index is updated *first* here, which is the opposite order from `save`
-   * and for the same reason: whichever step happens alone should leave the
-   * safer state. A conversation removed from the list but still on disk is
-   * invisible and harmless; one left in the list after its file is gone is a
-   * row that opens onto nothing.
-   */
-  async forget(id: string): Promise<void> {
-    await this.#writeIndex((await this.list()).filter((entry) => entry.id !== id));
-    await this.#storage.remove(conversationPath(id));
+  list(): Promise<ConversationSummary[]> {
+    return this.#records.list();
+  }
+
+  load(id: string): Promise<Conversation | null> {
+    return this.#records.load(id);
+  }
+
+  save(conversation: Conversation): Promise<void> {
+    return this.#records.save(conversation);
+  }
+
+  forget(id: string): Promise<void> {
+    return this.#records.forget(id);
   }
 
   /**
@@ -175,56 +112,22 @@ export class Journal {
    * Exit calls. Exit deletes one item at a time, and only those Helix has
    * acknowledged receiving; wiping wholesale in the middle of a handoff would
    * take the unacknowledged ones with it, which is precisely the data loss the
-   * handoff ledger exists to prevent. An earlier comment here said Exit called
-   * this, and it was wrong.
+   * handoff ledger exists to prevent.
    *
    * Nothing in the profile is touched — not preferences, not the persona, not
    * either key. That is the distinction this whole module exists to keep.
    */
-  async wipe(): Promise<number> {
-    const summaries = await this.list();
-    for (const entry of summaries) {
-      await this.#storage.remove(conversationPath(entry.id));
-    }
-    await this.#storage.remove(INDEX_PATH);
-    return summaries.length;
+  wipe(): Promise<number> {
+    return this.#records.wipe();
   }
 
-  /**
-   * Roughly how much room the conversations take.
-   *
-   * Measured from the sealed files, which is what actually occupies the drive,
-   * rather than from the plaintext — the two differ by the envelope and the
-   * base64, and the figure is being compared against a cap on *disk*.
-   */
-  async sizeBytes(): Promise<number> {
-    let total = 0;
-    const index = await this.#storage.read(INDEX_PATH);
-    if (index !== null) total += index.length;
-
-    for (const entry of await this.list()) {
-      const raw = await this.#storage.read(conversationPath(entry.id));
-      if (raw !== null) total += raw.length;
-    }
-    return total;
+  sizeBytes(): Promise<number> {
+    return this.#records.sizeBytes();
   }
 
   /** Whether the conversations have outgrown what a drive should carry. */
   async overCap(): Promise<boolean> {
     return (await this.sizeBytes()) > ACCUMULATION_CAP_BYTES;
-  }
-
-  async #writeIndex(summaries: readonly ConversationSummary[]): Promise<void> {
-    const sealed = await sealRecord(JSON.stringify(summaries), this.#key);
-    await this.#storage.write(INDEX_PATH, JSON.stringify(sealed));
-  }
-}
-
-function safeParse(raw: string): unknown {
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
   }
 }
 
