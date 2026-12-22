@@ -166,17 +166,49 @@ export const MODEL_REGISTRY: readonly ModelInfo[] = [
   // first use and replaces these; until then they are what the Models screen
   // has to go on, and they are marked `unverified` so nothing here can turn a
   // guess into a claim about what is runnable.
+  /*
+    These ids must agree with `src/models/catalog.ts`. They are two lists
+    for two jobs - the catalogue resolves what a person says into an id,
+    this one says which provider can run it - and a model in one but not
+    the other produces a working switch that then cannot be routed. That
+    is not hypothetical: adding Flash to the catalogue alone made Victor
+    accept "use Flash" and then answer that no provider was implemented.
+  */
   {
-    id: 'mistral-large-latest',
-    name: 'Mistral Large',
+    id: 'mistral-5-flash',
+    name: 'Mistral 5 Flash',
+    family: 'Mistral',
+    author: 'Mistral AI',
+    inferenceProvider: 'mistral',
+    capabilities: ['chat', 'reasoning', 'coding', 'long-context', 'fast'],
+    contextLength: 1_000_000,
+    maxOutputTokens: 256_000,
+    status: 'unverified',
+    note: 'Public preview. Seeded from Mistral\u2019s release notes; the live list replaces this once a key is set. Mistral is paid, per token.',
+  },
+  {
+    id: 'mistral-5-nano',
+    name: 'Mistral 5 Nano',
+    family: 'Mistral',
+    author: 'Mistral AI',
+    inferenceProvider: 'mistral',
+    capabilities: ['chat', 'coding', 'fast', 'long-context'],
+    contextLength: 1_000_000,
+    maxOutputTokens: 256_000,
+    status: 'unverified',
+    note: 'Public preview. Seeded from Mistral\u2019s release notes; the live list replaces this once a key is set. Mistral is paid, per token.',
+  },
+  {
+    id: 'mistral-large-4-0',
+    name: 'Mistral Large 4',
     family: 'Mistral',
     author: 'Mistral AI',
     inferenceProvider: 'mistral',
     capabilities: ['chat', 'reasoning', 'coding', 'long-context'],
-    contextLength: 128_000,
-    maxOutputTokens: 8_192,
+    contextLength: 1_000_000,
+    maxOutputTokens: 128_000,
     status: 'unverified',
-    note: 'Seeded from documentation. The live list replaces this once a key is set. Mistral is paid, per token.',
+    note: 'Generally available, where Flash and Nano are previews. The live list replaces this once a key is set. Mistral is paid, per token.',
   },
   {
     id: 'mistral-small-latest',

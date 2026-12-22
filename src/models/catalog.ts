@@ -1,18 +1,27 @@
 /**
- * The Claude model catalogue.
+ * The model catalogue.
  *
- * Model ids here are the exact strings the Anthropic API accepts. They are
+ * Model ids here are the exact strings the provider's API accepts. They are
  * complete as written - never append a date suffix, and never construct an id
  * by pattern (there is, for example, no `claude-haiku-5`; the current Haiku is
- * 4.5). A wrong id fails at request time with a 404, so this file is the single
- * place ids are allowed to live.
+ * 4.5, and Mistral 5 Flash and Nano have no `-latest` alias at all). A wrong
+ * id fails at request time with a 404, so this file is the single place ids
+ * are allowed to live.
+ *
+ * MISTRAL IS FIRST, AND MISTRAL IS THE DEFAULT. This was a Claude-only
+ * catalogue while `settings.languageModel` already defaulted to a Mistral id,
+ * so `getModelOrDefault` fell through to its first entry and answered "Opus 5"
+ * for a Victor that only ever talks to Mistral. That is the same class of
+ * fault as the one described on the model tool below: a confident wrong answer
+ * about what is running. The order is load-bearing, because the fallback is
+ * the first entry.
  *
  * Pricing and context windows are recorded for display and cost estimation.
  * They are a cached snapshot, not a live feed, and are labelled as such in the
  * UI rather than presented as authoritative billing figures.
  */
 
-export type ModelTier = 'opus' | 'sonnet' | 'haiku';
+export type ModelTier = 'opus' | 'sonnet' | 'haiku' | 'flash' | 'nano' | 'large';
 
 export interface ModelSpec {
   /** Exact API model id. */
@@ -26,19 +35,72 @@ export interface ModelSpec {
   contextTokens: number;
   /** Maximum output tokens the model can produce in one response. */
   maxOutputTokens: number;
-  /** USD per million input tokens. */
+  /** USD per million input tokens. Zero means the price was not confirmed. */
   inputPricePerMTok: number;
-  /** USD per million output tokens. */
+  /** USD per million output tokens. Zero means the price was not confirmed. */
   outputPricePerMTok: number;
   /** Spoken or typed aliases that should select this model. */
   aliases: readonly string[];
+  /**
+   * Aliases that are ordinary English words, and so only count when the
+   * whole sentence is the command.
+   *
+   * "flash", "nano" and "large" cannot be matched the way "opus" can.
+   * Treated as ordinary aliases they turn "use a large font", "use the
+   * flash on the camera" and "use my nano editor" into model switches -
+   * all three were tried, and all three switched. So these match only
+   * when nothing else is being asked for: "use Flash" yes, "use the
+   * flash on the camera" no.
+   */
+  bareAliases?: readonly string[];
 }
 
 /**
- * Ordered most to least capable. Opus 5 is the default: the specification's
- * instruction is never to downgrade for cost on the user's behalf.
+ * Mistral first, then Claude, each ordered most to least capable.
+ *
+ * The first entry is what an unrecognised stored id falls back to, so it has
+ * to be a model Victor can actually reach. Victor is Mistral-only.
  */
 export const MODELS = [
+  {
+    id: 'mistral-5-flash',
+    name: 'Mistral 5 Flash',
+    tier: 'flash',
+    summary: 'The main brain. A million tokens of context, and quick with it.',
+    contextTokens: 1_000_000,
+    maxOutputTokens: 256_000,
+    // Not confirmed per-model: the release note gives one price without
+    // saying whether it covers both previews. Zero rather than a number
+    // copied from the other one.
+    inputPricePerMTok: 0,
+    outputPricePerMTok: 0,
+    aliases: ['mistral flash', 'mistral 5 flash', '5 flash', 'mistral-5-flash'],
+    bareAliases: ['flash'],
+  },
+  {
+    id: 'mistral-5-nano',
+    name: 'Mistral 5 Nano',
+    tier: 'nano',
+    summary: 'Smaller and cheaper than Flash, with the same million-token context.',
+    contextTokens: 1_000_000,
+    maxOutputTokens: 256_000,
+    inputPricePerMTok: 0,
+    outputPricePerMTok: 0,
+    aliases: ['mistral nano', 'mistral 5 nano', '5 nano', 'mistral-5-nano'],
+    bareAliases: ['nano'],
+  },
+  {
+    id: 'mistral-large-4-0',
+    name: 'Mistral Large 4',
+    tier: 'large',
+    summary: 'The previous main brain. Generally available, where Flash and Nano are previews.',
+    contextTokens: 1_000_000,
+    maxOutputTokens: 128_000,
+    inputPricePerMTok: 0,
+    outputPricePerMTok: 0,
+    aliases: ['mistral large', 'mistral large 4', 'mistral-large-4-0'],
+    bareAliases: ['large', 'large 4'],
+  },
   {
     id: 'claude-opus-5',
     name: 'Opus 5',
@@ -81,7 +143,7 @@ export type Model = (typeof MODELS)[number];
 /** The exact set of ids Victor can select. Keep settings/schema.ts in step. */
 export type ModelId = Model['id'];
 
-export const DEFAULT_MODEL_ID: ModelId = 'claude-opus-5';
+export const DEFAULT_MODEL_ID: ModelId = 'mistral-5-flash';
 
 export const MODEL_IDS: readonly ModelId[] = MODELS.map((model) => model.id);
 
@@ -108,6 +170,17 @@ export function resolveModel(input: string): Model | null {
   const exact = MODELS.find((model) => model.id === normalized);
   if (exact) return exact;
 
+  /*
+     A bare alias counts only when the sentence is the command and nothing
+     else. Checked before the ordinary aliases so "large 4" is settled
+     here rather than by a looser match later.
+  */
+  for (const model of MODELS) {
+    for (const alias of (model as ModelSpec).bareAliases ?? []) {
+      if (ONLY_THE_COMMAND(alias).test(normalized)) return model;
+    }
+  }
+
   const candidates: Array<{ model: Model; text: string }> = [];
   for (const model of MODELS) {
     candidates.push({ model, text: model.name.toLowerCase() });
@@ -122,6 +195,23 @@ export function resolveModel(input: string): Model | null {
   }
 
   return null;
+}
+
+/**
+ * Matches a sentence that is a switch command and nothing more.
+ *
+ * Leading politeness and a verb, the alias, and at most a trailing
+ * "please" or "now". Anything else in the sentence means the word was
+ * being used for its ordinary meaning.
+ */
+function ONLY_THE_COMMAND(alias: string): RegExp {
+  const verb =
+    '(?:switch\\s+to|switch|use|change\\s+to|set\\s+(?:the\\s+)?model\\s+to|' +
+    'go\\s+back\\s+to|run\\s+on|talk\\s+on)';
+  const tail = '(?:\\s+(?:please|now|model|instead|from\\s+now\\s+on))*';
+  return new RegExp(
+    `^(?:please\\s+)?(?:${verb}\\s+)?(?:the\\s+)?${escapeRegExp(alias)}${tail}[.!?]?$`,
+  );
 }
 
 function escapeRegExp(value: string): string {

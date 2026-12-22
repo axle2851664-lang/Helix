@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Icon } from '../components/Icon.js';
 import { useVictor, useSettings } from '../VictorProvider.js';
 import type { CameraSnapshot } from '../../camera/CameraManager.js';
+import { getModelOrDefault } from '../../models/catalog.js';
 
 interface TopBarProps {
   online: boolean;
@@ -22,7 +23,7 @@ export function TopBar({
   onOpenHistory,
   onToggleSidebar,
 }: TopBarProps) {
-  const settings = useSettings(['speechToTextProvider']);
+  const settings = useSettings(['speechToTextProvider', 'languageModel']);
   const voiceLocked = settings.speechToTextProvider === 'none';
 
   // The active-camera indicator lives in the top bar, not on the camera screen,
@@ -81,6 +82,20 @@ export function TopBar({
         <span className={`hx-conn hx-conn--${online ? 'online' : 'offline'}`}>
           <span className={`hx-dot hx-dot--${online ? 'ok' : 'warn'}`} aria-hidden="true" />
           {online ? 'ONLINE' : 'OFFLINE'}
+        </span>
+
+        {/*
+          Which brain is answering, on screen rather than two clicks away.
+          Victor can be told to switch by voice mid-conversation, and a
+          switch you cannot see is one you have to remember you made.
+
+          It is the chosen model, which is a setting and therefore a wish.
+          The Status panel reports what actually answered; this says what
+          was asked for, and the title says so rather than letting the two
+          be mistaken for each other.
+        */}
+        <span className="hx-conn hx-conn--model" title={'The model Victor is set to use. Say "use Nano" or "use Flash" to change it.'}>
+          {getModelOrDefault(settings.languageModel).name}
         </span>
       </div>
 

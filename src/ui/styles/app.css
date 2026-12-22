@@ -4852,3 +4852,12 @@ body {
   color: rgba(255, 180, 190, 0.9);
   line-height: 1.5;
 }
+
+/*
+  The chosen model, in the top bar. Quieter than the connection pill
+  beside it: it is a standing fact, not a state that changes under you.
+*/
+.hx-conn--model {
+  color: rgba(255, 255, 255, 0.55);
+  letter-spacing: 0.04em;
+}

@@ -62,8 +62,8 @@ describe('orchestrator: model switching', () => {
   const ask = (text: string) =>
     context.orchestrator.submit({ text, conversationId: context.conversation.id });
 
-  it('defaults to Mistral Large, which is the provider Victor is built around', () => {
-    expect(context.settings.get('languageModel')).toBe('mistral-large-latest');
+  it('defaults to Mistral 5 Flash, which is the brain Victor runs on', () => {
+    expect(context.settings.get('languageModel')).toBe('mistral-5-flash');
   });
 
   it('switches to Sonnet on command', async () => {
@@ -157,9 +157,16 @@ describe('orchestrator: model switching', () => {
     expect(response.text).toMatch(/nothing is answering/i);
   });
 
+  /**
+   * This asked for Opus and expected "already set to Opus 5", and it
+   * passed - not because Opus was selected, but because the catalogue
+   * held only Claude models while the stored setting was a Mistral id,
+   * so the lookup fell through to its first entry. The test was reading
+   * the bug back to itself. It now names the model actually in use.
+   */
   it('says when the model is already selected', async () => {
-    const response = await ask('switch to Opus');
-    expect(response.text).toContain('already set to Opus 5');
+    const response = await ask('switch to Flash');
+    expect(response.text).toContain('already set to Mistral 5 Flash');
   });
 
   // The switch is real; the connection is not. Every reply must say so, or a
@@ -194,7 +201,7 @@ describe('orchestrator: model switching', () => {
     it('does not treat an ordinary question as a model switch', async () => {
       const response = await ask('what should I cook tonight?');
       expect(response.failure).toBe('PROVIDER_NOT_CONFIGURED');
-      expect(context.settings.get('languageModel')).toBe('mistral-large-latest');
+      expect(context.settings.get('languageModel')).toBe('mistral-5-flash');
     });
 
     it('does not hijack a project request', async () => {
@@ -202,7 +209,7 @@ describe('orchestrator: model switching', () => {
       const response = await ask('open my Iron Man project');
 
       expect(response.openProjectId).toBe(project.id);
-      expect(context.settings.get('languageModel')).toBe('mistral-large-latest');
+      expect(context.settings.get('languageModel')).toBe('mistral-5-flash');
     });
 
     it('does not hijack navigation', async () => {
@@ -214,7 +221,7 @@ describe('orchestrator: model switching', () => {
     it('ignores a switching verb with no model named', async () => {
       const response = await ask('switch to something else');
       expect(response.failure).toBe('PROVIDER_NOT_CONFIGURED');
-      expect(context.settings.get('languageModel')).toBe('mistral-large-latest');
+      expect(context.settings.get('languageModel')).toBe('mistral-5-flash');
     });
   });
 });

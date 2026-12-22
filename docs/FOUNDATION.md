@@ -237,12 +237,11 @@ Mistral is the primary provider and is **unchanged by this phase**. Routing
 lives in `src/ai/AIRouter.ts`: it picks by capability, prefers local when asked
 to, and reports every fallback rather than quietly substituting.
 
-**One honest caveat about the model id.** Mistral's documentation confirms
-Mistral Large 4 exists (version 26.10) but does not publish its API id, and
-`mistral-large-2512` is Large *3*, listed as deprecated. The registry therefore
-seeds `mistral-large-latest` marked `unverified`, and the live `/v1/models`
-list replaces the seeds on startup once a key is set. Nothing pins Large 4 by a
-verified id yet; that is outstanding work, not a claim.
+**The model ids are now pinned, and the main brain has changed.** See
+"THE BRAIN IS FLASH NOW" at the end of this document. In short: the seeds are
+`mistral-5-flash`, `mistral-5-nano` and `mistral-large-4-0`, read off Mistral's
+own model pages rather than guessed, and the live `/v1/models` list still
+replaces them on startup once a key is set.
 
 ## The interface
 
@@ -574,7 +573,9 @@ two years ago.
 
 1. The passcode gates the interface and does not encrypt the database.
 2. Semantic search is absent; all matching is lexical.
-3. Mistral Large 4 is not yet pinned by a verified API id.
+3. ~~Mistral Large 4 is not yet pinned by a verified API id.~~ Resolved:
+   Mistral's own model page gives `mistral-large-4-0` (v26.10), and the
+   catalogue now uses it. Large 4 is no longer the main brain - see below.
 4. Image generation does not exist and reports so.
 5. Windows control is **named doors and no general one**: lock the screen,
    open an application from a fixed table, show a folder inside the roots
@@ -922,3 +923,52 @@ the filter that builds the candidate list, not in the scoring that sorts
 it. Three separate defaults - prefer local, local only, and a local model
 pin - each looked reasonable alone and together made a paid key
 decorative.
+
+## THE BRAIN IS FLASH NOW
+
+This reverses a rule that stood in this document: *"Do not replace my existing
+AI model. Mistral Large 4 is Helix's primary intelligence model."*
+
+It was reversed by the person who wrote it, in their own words, on
+2026-12-22: *"I feel like replacing large 4 would be better because for price
+and for smartness, Flash beats both of them. So I'll just take out large,
+unless you have a better idea."*
+
+That is recorded here in full because the old rule is written down too, and a
+rule that quietly stops applying teaches everyone to distrust the rest.
+
+**What changed.** `mistral-5-flash` is the default and the fallback for an
+unrecognised id. `mistral-5-nano` sits beside it, and either can be chosen by
+saying so. Large 4 is still selectable; it is no longer the default.
+
+**Large 4 is kept rather than deleted, and this is the better idea that was
+asked for.** Flash and Nano entered public preview on 2026-12-17 and carry no
+stability or deprecation guarantee; Large 4 is generally available. Keeping one
+GA model one sentence away ("go back to Large 4") costs nothing and is the
+difference between a bad week and a Victor that cannot think. Deleting it is a
+decision that can be taken later and cannot be untaken quickly.
+
+**Three things this uncovered, none of them obvious from the outside.**
+
+The catalogue in `src/models/catalog.ts` held only Claude models while the
+stored `languageModel` setting was already a Mistral id. `getModelOrDefault`
+falls through to its first entry, so Victor answered **"Opus 5"** when asked
+what he was switching from - a model he has never once called. A test asserted
+that behaviour and passed, reading the bug back to itself. The catalogue's
+first entry is load-bearing and is now a model Victor can actually reach.
+
+The catalogue and `src/ai/registry.ts` are two lists for two jobs - one
+resolves what a person says into an id, the other says which provider can run
+it. A model in one and not the other produces a switch that works and then
+cannot be routed: adding Flash to the catalogue alone made Victor accept "use
+Flash" and answer that no provider was implemented.
+
+`flash`, `nano` and `large` are ordinary English words, unlike `opus` and
+`sonnet`. Matched the usual way they turned *"use a large font"*, *"use the
+flash on the camera"* and *"use my nano editor"* into model switches - all
+three were tried and all three switched. Those three words now count only when
+the sentence is the command and nothing else.
+
+**Still true: Mistral only.** Nothing here reinstates a fallback to another
+provider, and `answerOnlyOnChosenModel` still defaults on. The Ollama rule
+above is unchanged.

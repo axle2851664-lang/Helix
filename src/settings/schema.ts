@@ -729,7 +729,13 @@ export const SETTINGS_SCHEMA = {
       // the infrastructure left the model preference naming something Mistral
       // does not run. Two settings that cannot both be satisfied is worse
       // than either being wrong.
-      'mistral-large-latest',
+      //
+      // These ids must stay in step with `src/models/catalog.ts`, which is
+      // where switching by name resolves to; the compiler enforces it, and
+      // said so the moment the catalogue moved first.
+      'mistral-5-flash',
+      'mistral-5-nano',
+      'mistral-large-4-0',
       'mistral-small-latest',
       'claude-opus-5',
       'claude-sonnet-5',
@@ -740,13 +746,15 @@ export const SETTINGS_SCHEMA = {
       'local-gguf',
     ],
     optionLabels: {
-      'mistral-large-latest': 'Mistral Large - most capable',
+      'mistral-5-flash': 'Mistral 5 Flash - the main brain (preview)',
+      'mistral-5-nano': 'Mistral 5 Nano - smaller and cheaper (preview)',
+      'mistral-large-4-0': 'Mistral Large 4 - the previous brain, generally available',
       'mistral-small-latest': 'Mistral Small - faster, cheaper',
       'claude-opus-5': 'Opus 5 - most capable',
       'claude-sonnet-5': 'Sonnet 5 - balanced',
       'claude-haiku-4-5': 'Haiku 4.5 - fastest',
     },
-    default: 'mistral-large-latest',
+    default: 'mistral-5-flash',
   },
 
   languageEndpoint: {
