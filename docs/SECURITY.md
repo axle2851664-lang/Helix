@@ -66,24 +66,39 @@ carried 5 advisories rooted in `esbuild <=0.24.2`; rather than suppress them,
 the toolchain was upgraded to Vite 8 — which resolved all five and halved the
 dependency count. Prefer removing a dependency over auditing around it.
 
-**Audited state, measured rather than asserted.** `npm audit` reports
-**0 vulnerabilities in production dependencies** and **1 high advisory in dev
-dependencies**: `source-map-js <=1.2.1` (event-loop DoS), reached only through
-`vite -> postcss`. 173 packages in total (48 prod, 86 dev).
+**Audited state, measured rather than asserted — and it moved again.** As of
+22 December, `npm audit` reports **1 moderate advisory in production
+dependencies** and **3 in total**. 124 packages.
 
-The figure above was once "54 packages, 0 known vulnerabilities" and had drifted
-badly: a later audit found 8 advisories, 5 of them high, and the package count
-had more than tripled. Seven of the eight came through one direct dependency and
-were cleared by a single non-major bump — `@huggingface/transformers` 4.2.0 to
-4.3.1 — which took `adm-zip` off 8 advisories (among them symlink-following
-arbitrary file overwrite and SUID/SGID preservation from untrusted archives),
-and updated `sharp`, `onnxruntime-node`, `global-agent`, `roarr` and
-`sprintf-js`.
+Production: `semver` (ReDoS in range parsing), reached only through
+`@huggingface/transformers -> onnxruntime-node` and `-> sharp`. Helix uses
+`onnxruntime-web`, not the Node build, so the path is present in the dependency
+graph and not on any code path the browser or the shell executes. It is counted
+honestly all the same, because "we think it is unreachable" is the sentence
+that precedes most of these.
+
+Dev: `vitest` and `@vitest/mocker` (manual-mock code injection, and a Windows
+backslash traversal that bypassed the first fix). **Fixable at `vitest@4.1.12`,
+a patch — and not yet applied**, because npm 10.9.9 crashes resolving that
+version's peer set (`Cannot read properties of null (reading 'edgesOut')`,
+while fetching `@vitest/browser-playwright`). Worth retrying on a newer npm.
+Neither advisory affects anything that ships: the test runner is not in the
+bundle.
+
+What *was* cleared, the same day: Vite 8.2.2 carried a **critical** advisory
+(network-exposed dev server permitting remote code execution, plus three
+`launch-editor` command-execution issues and two file-disclosure issues) and
+the **high** `source-map-js` event-loop DoS. Both went with a non-major bump to
+Vite 8.4.5 — tests and build green, build time slightly improved. That is the
+same pattern as the `esbuild` and `adm-zip` cases above: the fix was a version
+number, not a suppression.
 
 The lesson is about this file rather than about the packages: a hard-coded count
-in prose is a claim that rots silently. Re-run `npm audit` before trusting the
-numbers here, and prefer `npm audit --omit=dev` for the figure that describes
-what ships.
+in prose is a claim that rots silently. It has now rotted twice, in both
+directions — once because the tree grew, and once because new advisories were
+published against a toolchain that had not changed at all. Re-run `npm audit`
+before trusting the numbers here, and prefer `npm audit --omit=dev` for the
+figure that describes what ships.
 
 ## Camera
 
