@@ -4766,3 +4766,17 @@ body {
   font-size: 11px;
   color: var(--victor-gray);
 }
+
+/*
+  A review is prose about code, so it is set as prose. A monospace block
+  would read as a replacement for the file rather than an opinion on it.
+
+  `pre-wrap` is the part that matters: a review arrives as several
+  paragraphs, and without it they collapse into one run of text.
+*/
+.hx-code__reading {
+  margin: 0 0 8px;
+  white-space: pre-wrap;
+  line-height: 1.55;
+  color: rgba(255, 255, 255, 0.88);
+}
