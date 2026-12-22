@@ -51,7 +51,11 @@ const CONFIG: DriveConfig = {
   catalogue: CATALOGUE,
 };
 
-const PROFILE: Profile = { preferences: { theme: 'dark' }, linkKey: null };
+const PROFILE: Profile = {
+  preferences: { theme: 'dark' },
+  linkKey: null,
+  tailnetAuthKey: 'tskey-auth-fixture',
+};
 
 function hardware(totalGb: number, freeGb: number, os: HardwareProfile['operatingSystem'], arch: HardwareProfile['cpuArchitecture']): HardwareProfile {
   return {
@@ -308,6 +312,53 @@ describe('a status may not claim more than the sequence has reached', () => {
       expect(detail).not.toMatch(/error|unknown|failed/i);
       expect(detail.length).toBeGreaterThan(20);
     }
+  });
+});
+
+describe('the two secrets are kept apart', () => {
+  /**
+   * The link key authenticates messages; the network key authenticates joining
+   * a network. Merging them would make the lost-drive story wrong in both
+   * directions — revoking the network key would silently invalidate the link,
+   * and rotating the link key would silently drop the drive off the network.
+   */
+  it('carries the link key and the network key as separate fields', async () => {
+    const startup = new AxumStartup(
+      effects({
+        loadProfile: async () => ({
+          preferences: {},
+          linkKey: new Uint8Array([1, 2, 3]),
+          tailnetAuthKey: 'tskey-auth-xyz',
+        }),
+      }),
+    );
+    await startup.open();
+    const state = await startup.unlock('x');
+    expect(state.profile?.linkKey).toEqual(new Uint8Array([1, 2, 3]));
+    expect(state.profile?.tailnetAuthKey).toBe('tskey-auth-xyz');
+  });
+
+  /** A drive paired with the other assistant but given no network, and the reverse. */
+  it('allows either secret to be absent independently', async () => {
+    for (const profile of [
+      { preferences: {}, linkKey: new Uint8Array([1]), tailnetAuthKey: null },
+      { preferences: {}, linkKey: null, tailnetAuthKey: 'tskey-auth-xyz' },
+    ]) {
+      const startup = new AxumStartup(effects({ loadProfile: async () => profile }));
+      await startup.open();
+      expect((await startup.unlock('x')).reached).toBe('start-engine');
+    }
+  });
+
+  /**
+   * Neither secret is readable before the profile decrypts. Obvious, and
+   * asserted anyway, because this is the property the whole passphrase design
+   * exists to produce.
+   */
+  it('exposes neither secret before the profile is unlocked', async () => {
+    const startup = new AxumStartup(effects());
+    await startup.open();
+    expect(startup.state.profile).toBeNull();
   });
 });
 

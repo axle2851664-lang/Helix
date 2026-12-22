@@ -1577,6 +1577,20 @@ key on a drive that gets plugged into other people's machines is exactly the key
 that must not be. It travels on stdin, once. A local port would be worse again.
 A test asserts the key never reaches `spawn`.
 
+### Two secrets, kept apart
+
+The plan says the network key lives in the encrypted profile and survives Exit.
+Both are now true — `tailnet-key` joined `PROFILE_KEEPS` alongside `link-key`,
+and the profile carries them as two fields.
+
+**Two fields, not one credential.** The link key authenticates *messages*
+between the assistants; the network key authenticates *joining a network*. They
+answer different questions and are revoked in different places, and merging them
+would make the lost-drive story wrong in both directions: revoking the network
+key would silently invalidate the link, and rotating the link key would silently
+drop the drive off the network. A drive whose network key has been revoked can
+still prove which assistant it is.
+
 ### What is still needed, and is not mine to do
 
 A Tailscale account, an ephemeral auth key, and a first real connection between

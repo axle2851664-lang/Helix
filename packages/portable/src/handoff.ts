@@ -175,7 +175,27 @@ export class HandoffLedger {
  * the **profile**, which is small, bounded, and the thing that makes it itself.
  * Only the first is handed off and cleared.
  */
-export const PROFILE_KEEPS = ['preferences', 'persona', 'link-key', 'sync-state'] as const;
+/**
+ * Two keys, not one, and they are kept separate on purpose.
+ *
+ * `link-key` authenticates *messages* between the two assistants. The network
+ * key authenticates *joining a private network*. They answer different
+ * questions, they are revoked in different places, and revoking one does
+ * nothing to the other — a drive whose network key has been revoked can still
+ * prove which assistant it is, and a drive whose link key has been rotated can
+ * still join the network.
+ *
+ * Merging them into one "credential" would make the lost-drive story wrong in
+ * both directions: revoking the network key would silently invalidate the link,
+ * and rotating the link key would silently drop the drive off the network.
+ */
+export const PROFILE_KEEPS = [
+  'preferences',
+  'persona',
+  'link-key',
+  'tailnet-key',
+  'sync-state',
+] as const;
 
 /**
  * A cap on what may accumulate before it is handed off regardless.

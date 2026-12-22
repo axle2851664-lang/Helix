@@ -93,11 +93,32 @@ export interface DriveConfig {
   readonly catalogue: DriveCatalogue;
 }
 
-/** The unlocked profile. Nothing here is readable before `load-profile`. */
+/**
+ * The unlocked profile. Nothing here is readable before `load-profile`.
+ *
+ * The two secrets are separate fields rather than one credential because they
+ * answer different questions and are revoked in different places — see
+ * `PROFILE_KEEPS` in `@hx/portable` for why merging them makes the lost-drive
+ * story wrong in both directions.
+ */
 export interface Profile {
   readonly preferences: Readonly<Record<string, unknown>>;
-  /** Present when this drive has been paired with the other assistant. */
+  /**
+   * Authenticates *messages* to the other assistant. Present once this drive
+   * has been paired with it.
+   */
   readonly linkKey: Uint8Array | null;
+  /**
+   * Authenticates *joining the private network*. Present once the drive has
+   * been given a key for one.
+   *
+   * A string rather than bytes because that is the form Tailscale issues it in
+   * and the form the helper expects; re-encoding it would only create a place
+   * for it to be re-encoded wrongly. It is held in memory for as long as the
+   * session lasts, which is unavoidable — the helper needs it at every restart
+   * — and it is never written outside the encrypted profile.
+   */
+  readonly tailnetAuthKey: string | null;
 }
 
 /**

@@ -156,14 +156,20 @@ describe('what the user is told', () => {
 
 describe('what "delete all its data" stops short of', () => {
   /**
-   * Wiping preferences, the persona and the link key would reset the
-   * application to a stranger on every use, which is not what anyone means by
-   * clearing out logs. The distinction is accumulated data against profile.
+   * Wiping preferences, the persona and the keys would reset the application to
+   * a stranger on every use, which is not what anyone means by clearing out
+   * logs. The distinction is accumulated data against profile.
+   *
+   * Both keys are asserted separately, because they are separate secrets: one
+   * authenticates messages, the other authenticates joining a network, and they
+   * are revoked in different places. A change that dropped either would survive
+   * a test naming only "the key".
    */
   it('keeps the profile that makes it itself', () => {
     expect(PROFILE_KEEPS).toContain('preferences');
     expect(PROFILE_KEEPS).toContain('persona');
     expect(PROFILE_KEEPS).toContain('link-key');
+    expect(PROFILE_KEEPS).toContain('tailnet-key');
     // And nothing that accumulates is on the keep list.
     for (const keep of PROFILE_KEEPS) {
       expect(['log', 'logs', 'history', 'conversations', 'notes']).not.toContain(keep);
