@@ -1,9 +1,31 @@
+import type {
+  AnyField,
+  BooleanField,
+  EnumField,
+  FieldValue,
+  KeyOf,
+  NumberField,
+  StringField,
+  ValuesOf,
+} from '@hx/settings';
+import {
+  coerceSetting as coerceAgainst,
+  getDefaults,
+  keysOf,
+  validateSettings as validateAgainst,
+  type ValidationReport as Report,
+} from '@hx/settings';
+
 /**
  * Helix settings schema (spec 15).
  *
  * Settings are declared as field descriptors rather than a plain interface, so
  * one declaration gives us the TypeScript type, the default value, runtime
- * validation of persisted data, and a place to migrate from older shapes.
+ * validation of persisted data, and a place to migrate from older shapes. The
+ * descriptors and the validation rules are in `@hx/settings`; what is here is
+ * Helix's own list of settings, which is a product decision and is not shared
+ * with AXUM.
+ *
  * Persisted settings are untrusted input: they can be stale, hand-edited, or
  * written by an older Helix, so every value is validated on load.
  *
@@ -24,45 +46,19 @@ export type SettingsSection =
   | 'privacy'
   | 'advanced';
 
-interface BaseField<T> {
-  section: SettingsSection;
-  label: string;
-  description?: string;
-  default: T;
-}
-
-export interface BooleanField extends BaseField<boolean> {
-  kind: 'boolean';
-}
-
-export interface EnumField<T extends string> extends BaseField<T> {
-  kind: 'enum';
-  options: readonly T[];
-  /** Labels shown in the UI, keyed by option value. */
-  optionLabels?: Readonly<Record<T, string>>;
-}
-
-export interface NumberField extends BaseField<number> {
-  kind: 'number';
-  min: number;
-  max: number;
-  step?: number;
-  unit?: string;
-}
-
-export interface StringField extends BaseField<string> {
-  kind: 'string';
-  maxLength: number;
-  placeholder?: string;
-  /** Marks a field that names a location, for portability checks. */
-  isPath?: boolean;
-}
-
+/**
+ * The field types, narrowed to Helix's own sections.
+ *
+ * The shared descriptors take the section vocabulary as a type parameter and
+ * default it to `string`. Narrowing it here keeps the compile-time check that
+ * a field is filed under a screen Helix actually renders, which is the whole
+ * value of the union existing.
+ */
 export type SettingsField =
-  | BooleanField
-  | EnumField<string>
-  | NumberField
-  | StringField;
+  | BooleanField<SettingsSection>
+  | EnumField<string, SettingsSection>
+  | NumberField<SettingsSection>
+  | StringField<SettingsSection>;
 
 /**
  * The schema. Adding a field here is all that is required for it to be typed,
@@ -619,113 +615,34 @@ export const SETTINGS_SCHEMA = {
 } as const satisfies Record<string, SettingsField>;
 
 export type SettingsSchema = typeof SETTINGS_SCHEMA;
-export type SettingsKey = keyof SettingsSchema;
+export type SettingsKey = KeyOf<SettingsSchema>;
+export type HelixSettings = ValuesOf<SettingsSchema>;
 
-/** Derives the value type of a field from its descriptor. */
-type FieldValue<F> = F extends { kind: 'boolean' }
-  ? boolean
-  : F extends { kind: 'number' }
-    ? number
-    : F extends { kind: 'enum'; options: readonly (infer O)[] }
-      ? O
-      : F extends { kind: 'string' }
-        ? string
-        : never;
-
-export type HelixSettings = {
-  -readonly [K in SettingsKey]: FieldValue<SettingsSchema[K]>;
-};
-
-export const SETTINGS_KEYS = Object.keys(SETTINGS_SCHEMA) as SettingsKey[];
-
-export function getDefaultSettings(): HelixSettings {
-  const out = {} as Record<string, unknown>;
-  for (const key of SETTINGS_KEYS) {
-    out[key] = SETTINGS_SCHEMA[key].default;
-  }
-  return out as HelixSettings;
-}
+export const SETTINGS_KEYS = keysOf(SETTINGS_SCHEMA);
 
 /**
- * Validate and coerce a single value against its field descriptor.
- * Returns the field default when the value is unusable, so a corrupt or
- * outdated stored value degrades to a sane setting instead of breaking startup.
+ * The schema-bound forms of the shared functions.
+ *
+ * Thin wrappers, so that the hundred-odd call sites inside Helix keep reading
+ * `coerceSetting(key, value)` rather than threading the schema through every
+ * one of them. The schema is passed exactly once, here.
  */
+export function getDefaultSettings(): HelixSettings {
+  return getDefaults(SETTINGS_SCHEMA);
+}
+
 export function coerceSetting<K extends SettingsKey>(
   key: K,
   value: unknown,
 ): { value: HelixSettings[K]; valid: boolean } {
-  const field = SETTINGS_SCHEMA[key] as SettingsField;
-  const fallback = field.default as HelixSettings[K];
-
-  switch (field.kind) {
-    case 'boolean':
-      return typeof value === 'boolean'
-        ? { value: value as HelixSettings[K], valid: true }
-        : { value: fallback, valid: false };
-
-    case 'number': {
-      if (typeof value !== 'number' || !Number.isFinite(value)) {
-        return { value: fallback, valid: false };
-      }
-      // Out-of-range values clamp rather than reset: a user who stored 900 GB
-      // means "as much as possible", not "back to default".
-      const clamped = Math.min(field.max, Math.max(field.min, value));
-      return { value: clamped as HelixSettings[K], valid: clamped === value };
-    }
-
-    case 'enum':
-      return typeof value === 'string' && (field.options as readonly string[]).includes(value)
-        ? { value: value as HelixSettings[K], valid: true }
-        : { value: fallback, valid: false };
-
-    case 'string': {
-      if (typeof value !== 'string') return { value: fallback, valid: false };
-      if (value.length > field.maxLength) {
-        return { value: value.slice(0, field.maxLength) as HelixSettings[K], valid: false };
-      }
-      return { value: value as HelixSettings[K], valid: true };
-    }
-
-    default: {
-      // Exhaustiveness guard: a new field kind must be handled above.
-      const never: never = field;
-      void never;
-      return { value: fallback, valid: false };
-    }
-  }
+  return coerceAgainst(SETTINGS_SCHEMA, key, value);
 }
 
-export interface ValidationReport {
-  settings: HelixSettings;
-  /** Keys whose stored value was missing, invalid, clamped or truncated. */
-  repaired: SettingsKey[];
-  /** Keys present in stored data that the schema no longer defines. */
-  unknown: string[];
-}
+export type ValidationReport = Report<SettingsSchema>;
 
-/** Validate an arbitrary persisted object into a complete settings record. */
 export function validateSettings(input: unknown): ValidationReport {
-  const source = (typeof input === 'object' && input !== null ? input : {}) as Record<
-    string,
-    unknown
-  >;
-  const settings = {} as Record<string, unknown>;
-  const repaired: SettingsKey[] = [];
-
-  for (const key of SETTINGS_KEYS) {
-    if (!(key in source)) {
-      settings[key] = SETTINGS_SCHEMA[key].default;
-      // A key absent from an older file is filled in, not treated as damage.
-      continue;
-    }
-    const result = coerceSetting(key, source[key]);
-    settings[key] = result.value;
-    if (!result.valid) repaired.push(key);
-  }
-
-  const known = new Set<string>(SETTINGS_KEYS);
-  const unknown = Object.keys(source).filter((key) => !known.has(key));
-
-  return { settings: settings as HelixSettings, repaired, unknown };
+  return validateAgainst(SETTINGS_SCHEMA, input);
 }
+
+/** Re-exported so the interface can read a field without a second import. */
+export type { AnyField, FieldValue };

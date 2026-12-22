@@ -68,12 +68,18 @@ packages/
 │       ├── budget.ts        ✅ ceiling, headroom, admission, pressure
 │       ├── pressure.ts      ✅ when it is safe to clear up, and when it is not
 │       └── index.ts         ✅ the package boundary
-└── platform/                   @hx/platform — the host boundary, depends on storage
+├── platform/                   @hx/platform — the host boundary, depends on storage
+│   └── src/
+│       ├── PlatformAdapter.ts ✅ capabilities, hardware profile, the interface
+│       ├── BrowserPlatform.ts ✅ what a browser can do, and refusals for the rest
+│       ├── TauriPlatform.ts   ✅ real volume and memory figures from the shell
+│       └── index.ts           ✅ the package boundary
+└── settings/                   @hx/settings — the machinery, not the settings
     └── src/
-        ├── PlatformAdapter.ts ✅ capabilities, hardware profile, the interface
-        ├── BrowserPlatform.ts ✅ what a browser can do, and refusals for the rest
-        ├── TauriPlatform.ts   ✅ real volume and memory figures from the shell
-        └── index.ts           ✅ the package boundary
+        ├── fields.ts        ✅ field descriptors, generic over the section vocabulary
+        ├── validate.ts      ✅ coercion and repair; the schema is an argument
+        ├── SettingsManager.ts ✅ generic over the schema; each app binds its own
+        └── index.ts         ✅ the package boundary
 
 src/
 ├── core/
@@ -91,8 +97,8 @@ src/
 ├── storage/
 │   └── StorageManager.ts    ✅ the storage ceiling (the primitives are in @hx/storage)
 ├── settings/
-│   ├── schema.ts            ✅ typed, defaulted, validated schema
-│   └── SettingsManager.ts   ✅ load, validate, migrate, persist
+│   ├── schema.ts            ✅ Helix's own settings, on @hx/settings descriptors
+│   └── SettingsManager.ts   ✅ the binding: Helix's schema + its event bus
 ├── conversations/
 │   └── ConversationStore.ts ✅ short-term memory, privacy-gated
 ├── memory/

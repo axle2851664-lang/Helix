@@ -9,7 +9,7 @@
 >    throughout. **Nothing is renamed** — see §2 for why a rename is a separate
 >    job that has to be done in step with the phone.
 > 2. **The workspace approach**, over a fork or a persona switch. `core`,
->    `storage` and `platform` are extracted and green; see §6.1 for what was actually built,
+>    `storage`, `platform` and `settings` are extracted and green; see §6.1 for what was actually built,
 >    which differs from what this document originally proposed in one respect.
 >
 > Four direct requirements were added on 22 December — the Ollama brain, the
@@ -274,8 +274,8 @@ helix/                          (the repository root IS the Helix app)
 │   ├── core/          DONE  EventBus (generic), Logger, HelixError, secrets
 │   ├── storage/       DONE  PathManager, KeyValueStore, IndexedDbStore, budget, pressure
 │   ├── platform/      DONE  PlatformAdapter + Browser/Tauri implementations
-│   ├── settings/      next  the schema machinery (not the schema contents)
-│   ├── guardrails/          untrusted.ts, rules machinery
+│   ├── settings/      DONE  the schema machinery (not the schema contents)
+│   ├── guardrails/    next  untrusted.ts, rules machinery
 │   ├── link/                the AXUM <-> Helix protocol, pure and transport-free
 │   └── axum-persona/        the AXUM character
 ├── apps/
@@ -427,6 +427,48 @@ point of the interface.
 
 `@platform/*`, the path alias, is gone: nothing resolved through it any more,
 and an alias that points at an empty directory is a trap for the next person.
+
+#### `packages/settings`: the schema had to become a parameter
+
+Moved: the field descriptors, the coercion rules and the manager. Not moved:
+Helix's 548 lines of actual settings, which are a product decision — Helix has
+a camera, gestures, a relay and a spatial mode, and AXUM will not have that
+list.
+
+The thing that made this file one application's rather than shared was a single
+word: `SETTINGS_SCHEMA` was a module constant. Every function read it directly,
+so a second product using them would have validated its settings against the
+first product's keys and repaired every one of them to a default it had never
+declared. The schema is now an argument to everything in `validate.ts`, passed
+exactly once per application, and two schemas side by side in the package's
+test prove they do not consult each other.
+
+`SettingsManager` is generic over the schema, and Helix binds a subclass, the
+same shape as the `EventBus` binding and for the same reason: it is used both
+as a value and as a type annotation across the application. The proof the
+binding is transparent is that `src/settings/SettingsManager.test.ts` — 308
+lines written against Helix's real schema — passed unchanged.
+
+Two decisions worth recording:
+
+- **Sections stayed typed.** `BaseField` takes the section vocabulary as a type
+  parameter defaulting to `string`, and Helix narrows it to its own ten
+  screens. Flattening it to `string` would have been easier and would have lost
+  the only thing the union was for: the compile-time check that a field is
+  filed under a screen that actually renders it.
+- **The manager takes a callback, not a bus.** It has one thing to announce.
+  Taking an `EventBus` would have meant this package knowing an event name that
+  both applications' catalogues then had to carry. Helix's binding wires
+  `onChanged` to `SETTINGS_CHANGED` on its own bus, so nothing downstream
+  changed.
+
+One real bug surfaced on the way. `coerceSetting` with a key the schema does
+not define failed as `TypeError: Cannot read properties of undefined (reading
+'default')` from inside the function. The key type makes that unreachable from
+a typed call site, which is why it had never been seen — but it is reachable
+from a cast, from JavaScript, and from a key read off persisted data by a
+caller that skipped `validateSettings`. It now throws a `HelixError` naming the
+key.
 
 ### 6.2 The USB client
 
@@ -787,7 +829,7 @@ without a check is a claim.
 |---|---|---|
 | 1 | This document | Inspection recorded; 1221 tests green, `npm run verify` exits 0 |
 | 2a | `packages/link` — the protocol, pure | MAC verify, tamper, replay, clock-skew, unknown-version and scope-refusal tests |
-| 2b | Workspace extraction | **`core`, `storage`, `platform` done**: `npm run verify` exits 0, 1237 tests. `settings`, `guardrails` to follow, one commit each |
+| 2b | Workspace extraction | **`core`, `storage`, `platform`, `settings` done**: `npm run verify` exits 0, 1262 tests. `guardrails` to follow |
 | 2c | AXUM core: kernel wiring, settings namespace, persona, tool registry | AXUM boots, says who it is, refuses what it cannot do |
 | 3 | Portable profile: paths, encryption, notes, conversations | Wrong passphrase refuses; drive-letter change invisible; namespace isolation test |
 | 4 | Web client and backend skeleton | Sign-in, a conversation, responsive on a real iPhone |

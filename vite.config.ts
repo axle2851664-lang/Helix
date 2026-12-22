@@ -26,6 +26,9 @@ export default defineConfig({
       '@hx/platform': fileURLToPath(
         new URL('./packages/platform/src/index.ts', import.meta.url),
       ),
+      '@hx/settings': fileURLToPath(
+        new URL('./packages/settings/src/index.ts', import.meta.url),
+      ),
       '@core': fileURLToPath(new URL('./src/core', import.meta.url)),
       '@ui': fileURLToPath(new URL('./src/ui', import.meta.url)),
       '@types': fileURLToPath(new URL('./src/types', import.meta.url)),

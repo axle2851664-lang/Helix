@@ -4,6 +4,7 @@
     { "path": "./packages/core" },
     { "path": "./packages/storage" },
     { "path": "./packages/platform" },
+    { "path": "./packages/settings" },
     { "path": "./tsconfig.app.json" },
     { "path": "./tsconfig.node.json" }
   ]
