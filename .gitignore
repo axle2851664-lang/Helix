@@ -73,3 +73,6 @@ npm-debug.log*
 /helper/tailnet/axum-tailnet
 /helper/tailnet/axum-tailnet-*
 /helper/tailnet/dist/
+
+# The AXUM browser build output.
+/dist-axum/

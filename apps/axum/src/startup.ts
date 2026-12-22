@@ -91,6 +91,21 @@ export interface DriveConfig {
   readonly driveLabel: string | null;
   /** What the drive carries, for the engine decision at the last stage. */
   readonly catalogue: DriveCatalogue;
+  /**
+   * Whether a profile has already been written here.
+   *
+   * Non-secret, and it has to be: the unlock screen must say whether the
+   * passphrase it is asking for will *create* the profile or *open* it, and
+   * nobody should type into a box that means something other than what they
+   * think it means. Someone holding the computer can see the file exists
+   * anyway, so stating it costs nothing.
+   *
+   * This lives on the config rather than being inferred from `state.profile`,
+   * which was the first version's bug: `profile` is null before `load-profile`
+   * by design, so a screen reading it concluded "first run" every single time —
+   * and went on offering to create a profile that already existed.
+   */
+  readonly profileExists: boolean;
 }
 
 /**

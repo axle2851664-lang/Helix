@@ -1,0 +1,182 @@
+import { useCallback, useMemo, useState } from 'react';
+
+import { AXUM_SYSTEM_PROMPT, axumRegister } from '@hx/axum-persona';
+
+import { AxumStartup } from '../startup.js';
+import type { StartupState } from '../startup.js';
+import { browserEffects } from '../browser/effects.js';
+import { requestPersistence } from '../browser/storage.js';
+
+const APP_VERSION = '0.1.0';
+
+/**
+ * The browser build's one screen.
+ *
+ * Deliberately small. What it has to get right is not features but honesty:
+ * every sentence on it is either computed by the startup sequence or is a fixed
+ * statement about where the profile lives. Nothing here writes a status of its
+ * own, because a status written on a screen is a status that can overstate.
+ */
+export function App(): React.ReactElement {
+  const [state, setState] = useState<StartupState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [passphrase, setPassphrase] = useState('');
+  const [persisted, setPersisted] = useState<boolean | null>(null);
+
+  const startup = useMemo(
+    () => new AxumStartup(browserEffects({ appVersion: APP_VERSION })),
+    [],
+  );
+
+  const description = startup.describe();
+  /**
+   * Whether this unlock will create the profile or open one.
+   *
+   * From the config, which knows. The first version read `state.profile`, which
+   * is null before the profile loads *by design* — so it said "first run" every
+   * time and offered to create a profile that already existed. Found by opening
+   * the page, reloading, and reading the label.
+   */
+  const firstRun = state?.config?.profileExists === false;
+
+  const handleOpen = useCallback(async () => {
+    setBusy(true);
+    try {
+      setState(await startup.open());
+      setPersisted(await requestPersistence());
+    } finally {
+      setBusy(false);
+    }
+  }, [startup]);
+
+  const handleUnlock = useCallback(async () => {
+    if (passphrase === '') return;
+    setBusy(true);
+    try {
+      setState(await startup.unlock(passphrase));
+    } finally {
+      // The passphrase is dropped from component state as soon as it has been
+      // used. It still exists in the browser's input history for the life of
+      // the page, which is not something a page can fix, but it is not kept
+      // here a moment longer than the derivation needs it.
+      setPassphrase('');
+      setBusy(false);
+    }
+  }, [passphrase, startup]);
+
+  const handleRetry = useCallback(() => {
+    setState(startup.retry());
+  }, [startup]);
+
+  return (
+    <main className="axum">
+      <header>
+        <h1>{description.identity}</h1>
+        <p className="status">{description.detail}</p>
+      </header>
+
+      {/*
+        The honesty this build most needs, and it is not in a tooltip.
+
+        The origin private file system is storage belonging to this browser on
+        this computer. It is not a drive, it does not travel, and the browser
+        may clear it. The brief forbids describing cloud-held data as living
+        only on a drive; this is the same rule pointing the other way.
+      */}
+      <section className="where" aria-label="Where this profile is kept">
+        <h2>Where this is kept</h2>
+        <p>
+          <strong>On this computer, in this browser.</strong> Not on a drive, and not
+          synchronised anywhere. Opening AXUM in a different browser, or on a different
+          machine, will not find this profile.
+        </p>
+        <p className="caveat">
+          {persisted === null
+            ? 'Whether this browser will keep the profile has not been checked yet.'
+            : persisted
+              ? 'This browser has agreed to keep the profile rather than clear it to free space.'
+              : 'This browser has not promised to keep the profile, and may clear it to free space. Treat anything here as a working copy.'}
+        </p>
+      </section>
+
+      {state === null ? (
+        <button type="button" onClick={() => void handleOpen()} disabled={busy}>
+          {busy ? 'Looking for the profile' : 'Start AXUM'}
+        </button>
+      ) : null}
+
+      {state?.reached === 'read-config' && state.failure === null ? (
+        <form
+          className="unlock"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void handleUnlock();
+          }}
+        >
+          {/*
+            Which of the two this is about to do, said before the box rather
+            than after. A first unlock *sets* the passphrase; a later one checks
+            it. Nobody should type into a box that means something other than
+            what they think it means.
+          */}
+          <label htmlFor="passphrase">
+            {firstRun
+              ? 'Choose a passphrase. It encrypts the profile — there is no way to recover it, and no copy of it anywhere.'
+              : 'Passphrase'}
+          </label>
+          <input
+            id="passphrase"
+            type="password"
+            autoComplete={firstRun ? 'new-password' : 'current-password'}
+            value={passphrase}
+            onChange={(event) => setPassphrase(event.target.value)}
+            disabled={busy}
+          />
+          <button type="submit" disabled={busy || passphrase === ''}>
+            {busy ? 'Deriving the key' : firstRun ? 'Create the profile' : 'Unlock'}
+          </button>
+          {busy ? (
+            <p className="caveat">
+              This takes a moment on purpose. The passphrase is run through 600,000 rounds
+              so that guessing it is slow for anyone who has this computer.
+            </p>
+          ) : null}
+        </form>
+      ) : null}
+
+      {state?.failure === 'profile-undecryptable' ? (
+        <button type="button" onClick={handleRetry}>
+          Try again
+        </button>
+      ) : null}
+
+      {startup.running ? <Running canThinkLocally={description.canThinkLocally} /> : null}
+    </main>
+  );
+}
+
+/**
+ * What AXUM says once it is up.
+ *
+ * The greeting is put through AXUM's own register check, which is the point of
+ * having one: a fixed string could not be got wrong, but the moment a model
+ * writes this sentence it can be, and the check is the same either way.
+ */
+function Running({ canThinkLocally }: { canThinkLocally: boolean }): React.ReactElement {
+  const greeting = axumRegister.repair('Profile open. Everything is local to this machine.');
+
+  return (
+    <section className="running" aria-label="AXUM is running">
+      <p>{greeting.text}</p>
+      <p className="caveat">
+        {canThinkLocally
+          ? 'A local model is available on this machine.'
+          : 'There is no local model on this machine, so AXUM cannot think offline here. Notes, settings and the profile all work.'}
+      </p>
+      <details>
+        <summary>What AXUM has been told about itself</summary>
+        <pre>{AXUM_SYSTEM_PROMPT}</pre>
+      </details>
+    </section>
+  );
+}

@@ -49,6 +49,7 @@ const CONFIG: DriveConfig = {
   appVersion: '0.1.0',
   driveLabel: 'the black one',
   catalogue: CATALOGUE,
+  profileExists: true,
 };
 
 const PROFILE: Profile = {

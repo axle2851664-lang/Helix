@@ -1,0 +1,61 @@
+/* Minimal and deliberately plain: this build exists to be correct, not styled. */
+:root {
+  color-scheme: dark light;
+  --ink: #e8e8ea;
+  --dim: #9a9aa2;
+  --bg: #121214;
+  --edge: #2a2a30;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+.axum {
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: 2.5rem 1.25rem 4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+}
+
+h1 { font-size: 1.5rem; margin: 0 0 0.25rem; letter-spacing: 0.01em; }
+h2 { font-size: 0.8rem; margin: 0 0 0.5rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--dim); }
+p { margin: 0 0 0.6rem; }
+.status { color: var(--dim); margin: 0; }
+.caveat { color: var(--dim); font-size: 0.875rem; }
+
+.where, .running {
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  padding: 1rem 1.1rem;
+}
+
+.unlock { display: flex; flex-direction: column; gap: 0.6rem; }
+label { font-size: 0.9rem; color: var(--dim); }
+
+input, button {
+  font: inherit;
+  padding: 0.6rem 0.8rem;
+  border-radius: 8px;
+  border: 1px solid var(--edge);
+  background: #1b1b20;
+  color: var(--ink);
+}
+
+button { cursor: pointer; border-color: #3a3a44; }
+button:disabled { opacity: 0.5; cursor: default; }
+
+pre {
+  white-space: pre-wrap;
+  font-size: 0.8rem;
+  color: var(--dim);
+  max-height: 18rem;
+  overflow: auto;
+}

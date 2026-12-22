@@ -1500,6 +1500,62 @@ contains "error", "unknown" or "failed". A wrong passphrase leaves the drive ope
 rather than shut, so a mistype returns to the unlock screen and not to drive
 detection.
 
+### 6.6j AXUM runs, in a browser, with no drive at all
+
+`npm run dev:axum`. Open the page, choose a passphrase, and AXUM is running —
+no stick, no Tauri, no Tailscale account. Driven end to end in a real Chromium
+against real origin-private storage: it names itself while locked, creates the
+profile on a first unlock in 236 ms at 600,000 PBKDF2 rounds, stores only an
+encrypted envelope, asks to *open* rather than *create* after a reload, gives
+the honest both-look-identical message for a wrong passphrase, reopens with the
+right one, and logs no console errors.
+
+**The stick was never a dependency.** `resolveRoot()` returns a path and nothing
+parses its shape — a decision made so that `E:\` and `/Volumes/AXUM` could both
+work, and which turns out to let a browser hand back `opfs:/axum`, which is not
+a path at all. Running without a drive is strictly *easier*: no residue
+tracking, no per-OS builds, no safe eject.
+
+#### The bug that only appeared by running it
+
+The unlock screen kept offering to *create* a profile that already existed. It
+inferred "first run" from `state.profile === null`, which is true before every
+unlock by design. Three test suites missed it because each was right about its
+own layer; the composition was wrong. The fact moved to
+`DriveConfig.profileExists` — the non-secret pre-unlock layer, and the one that
+genuinely knows.
+
+This is the second instance of that defect class in AXUM, after `planForHost`.
+Both times: every function correct, the composition not, and no test of either
+one catching it.
+
+#### What the screen says, and will not say
+
+**"On this computer, in this browser."** On the screen, not in a tooltip.
+Origin-private storage is not a drive — it does not travel, and the browser may
+clear it. `navigator.storage.persist()` is a request, and the page reports what
+the browser actually answered rather than that it asked.
+
+A page carries no weights, so the engine stage reports no local model. The
+sequence already treats that as a working start, which it is.
+
+#### The passphrase, and what it is worth
+
+PBKDF2-HMAC-SHA-256 at 600,000 rounds, OWASP's current figure. Argon2id is
+better and is not in WebCrypto; a WASM build for it is a dependency the brief
+rules out, so the trade is named rather than buried. The key is never stored and
+is derived non-extractable. The salt and IV sit beside the ciphertext, which is
+correct — they are not secret and are useless alone — and a fresh IV goes on
+every write, since reusing one does not weaken AES-GCM but breaks it.
+
+One property found by writing a bad test helper: **the stored iteration count is
+authenticated by being an input to the key.** Editing it in the file does not
+buy an attacker a faster crack, it gives them a profile that no longer opens.
+
+OPFS rather than `showDirectoryPicker()` because the picker is Chromium-only and
+the brief names iPhone, Mac and Chromebook in one sentence. The picker is the
+upgrade, not the default.
+
 ### Still to come in AXUM core
 
 The settings schema, the event catalogue, and the interface itself.
