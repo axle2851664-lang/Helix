@@ -35,6 +35,8 @@ export default defineConfig({
       '@hx/link': fileURLToPath(new URL('./packages/link/src/index.ts', import.meta.url)),
       '@hx/modelfit': fileURLToPath(new URL('./packages/modelfit/src/index.ts', import.meta.url)),
       '@hx/portable': fileURLToPath(new URL('./packages/portable/src/index.ts', import.meta.url)),
+      '@hx/persona': fileURLToPath(new URL('./packages/persona/src/index.ts', import.meta.url)),
+      '@hx/axum-persona': fileURLToPath(new URL('./packages/axum-persona/src/index.ts', import.meta.url)),
       '@core': fileURLToPath(new URL('./src/core', import.meta.url)),
       '@ui': fileURLToPath(new URL('./src/ui', import.meta.url)),
       '@types': fileURLToPath(new URL('./src/types', import.meta.url)),

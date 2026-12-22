@@ -112,6 +112,8 @@ npm run verify
 - [packages/platform/README.md](packages/platform/README.md) — `@hx/platform`, the host boundary and what it will and will not claim
 - [packages/settings/README.md](packages/settings/README.md) — `@hx/settings`, field descriptors and a schema-generic manager
 - [packages/guardrails/README.md](packages/guardrails/README.md) — `@hx/guardrails`, the standing-rule descriptor and the untrusted-text scanner
+- [packages/persona/README.md](packages/persona/README.md) — `@hx/persona`, keeping a voice when the words come from a model
+- [packages/axum-persona/README.md](packages/axum-persona/README.md) — `@hx/axum-persona`, who AXUM is: the vocabulary and the prompt
 - [packages/portable/README.md](packages/portable/README.md) — `@hx/portable`, what was left on a host machine and what may honestly be removed
 - [packages/modelfit/README.md](packages/modelfit/README.md) — `@hx/modelfit`, whether a model runs on this machine and which of several should start
 - [packages/link/README.md](packages/link/README.md) — `@hx/link`, the AXUM↔Helix protocol: signed envelopes, replay window, scopes that default to none

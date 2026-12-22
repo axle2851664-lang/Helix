@@ -280,7 +280,9 @@ helix/                          (the repository root IS the Helix app)
 │   ├── guardrails/    DONE  untrusted.ts, rules machinery
 │   ├── link/          DONE  the AXUM <-> Helix protocol, pure and transport-free
 │   ├── modelfit/      DONE  which model fits this machine, and which build
-│   └── axum-persona/  next  the AXUM character
+│   ├── portable/      DONE  host residue, exit handoff
+│   ├── persona/       DONE  the register mechanism, vocabulary as a parameter
+│   └── axum-persona/  DONE  the AXUM character
 ├── apps/
 │   └── axum/                AXUM's own kernel wiring, tools, settings, UI
 └── services/
@@ -1372,6 +1374,101 @@ What it would need from them, so the decision can be made properly:
 Nothing above is a reason not to do it. They are the questions to settle first,
 and the handoff built above works over any transport, so this decision does not
 block it.
+
+
+## 6.6h AXUM core, first piece: the character
+
+`Start AXUM core` — the persona, which the plan had marked next, and which is
+the right first piece because everything AXUM says passes through it.
+
+### The mechanism was extracted; the character was not
+
+Helix's register repair is 375 lines of hard-won matching, and every phrase in
+it was measured rather than imagined — each one is something a small local model
+actually produced. Duplicating that for AXUM would have been the worst of the
+options: two copies of the same machinery drifting apart, with the measurements
+attached to only one of them.
+
+So it moved to `packages/persona/` with the **vocabulary as a required
+parameter**, and `src/persona/register.ts` became the binding that supplies
+Helix's own. The existing persona tests are unchanged, and **passing them is the
+evidence that Helix's voice did not move when the mechanism went under it** —
+which was the thing at risk, the brief being explicit that Helix's personality
+is not to be silently changed.
+
+### AXUM fails in the opposite direction, and that is the whole point
+
+This is the finding worth recording. Helix is described as a composed British
+professional, and a small model handed that description reaches for the butler:
+`Affirmative, sir`, `as you wish, my lord`. Its vocabulary catches exactly that.
+
+AXUM is asked to be intelligent, professional, efficient and naturally
+conversational — and a model handed *that* produces `Absolutely! I'd be happy to
+help. Great question!`
+
+**None of that is archaic and none of it is terminal.** Helix's list, applied to
+AXUM, would not catch a single instance. The eager service desk is AXUM's own
+failure mode and it is the likelier of the two, because it is what a
+helpful-assistant register sounds like in the training data.
+
+So the vocabularies overlap only where the failure belongs to both — the console
+openers, and the model talking about being a model. AXUM adds enthusiasm openers,
+enthusiasm flourishes, over-familiar address (`buddy`, `pal`, `my friend`) and
+trailing cheer. And it deliberately **omits** the costume-drama vocabulary,
+because AXUM is in no danger of it and a list nobody can justify grows by
+superstition. There is a test asserting the omission, so a future tidy-up that
+"unifies" the lists fails rather than quietly converging the two characters.
+
+### The address rate is a separation mechanism
+
+A fifth for AXUM against Helix's third. The brief's word is "sparingly", which
+has to mean less than the assistant already at a third — but the stronger reason
+is that **two assistants using the same two forms at the same cadence are one
+assistant with two names.** The rate is one of the few levers that separates
+them in ordinary conversation, and spending it is cheap.
+
+There is a difference in kind too: Helix's register *is* deferential, so "sir"
+is part of its voice. AXUM's is professional rather than deferential, so "sir"
+from AXUM is warmth — which works at a fifth and reads as performance at a third.
+
+`AddressWindow` now carries the rate as a constructor argument for that reason
+rather than for configurability.
+
+### Two things the prompt is tested for
+
+Both would erode quietly rather than break loudly, which is why they are
+assertions and not intentions:
+
+- **AXUM is not a replacement.** The prompt tells it there is another assistant
+  with tools it does not have, and to hand work over rather than attempt it
+  badly. The brief is explicit on this and a persona prompt is exactly where it
+  would slide.
+- **"I sent it" and "it arrived" are different sentences.** The prompt forbids
+  claiming a transfer succeeded without being told it did — the same rule
+  `@hx/portable`'s handoff enforces in code. Belt and braces, because this is
+  the one that costs the user their data.
+
+### The hygiene guard, narrowed rather than widened
+
+`packages/axum-persona/` names AXUM throughout, as it must. The guard's rule was
+"no package names an application", which is the right rule for *shared* code and
+the wrong one for a package that belongs to one application by name.
+
+So the exemption is keyed to the directory name — `packages/<app>-*` is that
+application's own — which makes it visible from the path rather than recorded in
+a list someone has to find. Everything under `packages/` not named for an
+application is still held to the full rule, verified by planting both product
+names in `packages/persona/` and watching both fail.
+
+An application-owned package may also name the *other* application, and that is
+deliberate: AXUM's prompt cannot tell it that it is not a replacement for Helix
+without naming Helix.
+
+### Still to come in AXUM core
+
+The kernel wiring under `apps/axum/` — the seven-step startup, the event
+catalogue, the settings schema. The persona is the spine it hangs on and had to
+exist first.
 
 
 ## 7. Limitations and unresolved choices

@@ -9,6 +9,8 @@
     { "path": "./packages/link" },
     { "path": "./packages/modelfit" },
     { "path": "./packages/portable" },
+    { "path": "./packages/persona" },
+    { "path": "./packages/axum-persona" },
     { "path": "./tsconfig.app.json" },
     { "path": "./tsconfig.node.json" }
   ]

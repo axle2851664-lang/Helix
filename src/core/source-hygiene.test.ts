@@ -197,6 +197,29 @@ describe('source hygiene', () => {
    * Adding to this list is a deliberate act with a reason attached, which is
    * exactly the bar a product name in shared code should have to clear.
    */
+  /**
+   * A package named for an application belongs to it, and may say so.
+   *
+   * The rule this guard enforces is that *shared* code does not name one
+   * product, because shared code is read by both and a name in it is one
+   * product's vocabulary appearing in the other's output. A package whose
+   * directory is named for an application is not shared — `axum-persona` is
+   * AXUM's character, the way `src/persona/` is the other's — so there is
+   * nothing for the rule to protect there.
+   *
+   * It may also name the *other* application, and that is deliberate rather
+   * than tolerated: AXUM's system prompt has to tell it that it is not the only
+   * assistant and not a replacement for the one on the user's own machine,
+   * which cannot be said without naming it. A test in that package asserts the
+   * prompt says so.
+   *
+   * The exemption is keyed to the directory name, so it is visible from the
+   * path rather than recorded in a list someone has to find. Everything under
+   * `packages/` that is not named for an application is still held to the full
+   * rule, which is where the guard does its work.
+   */
+  const APPLICATION_OWNED = /^packages\/(?:helix|axum)-/;
+
   const PROTOCOL_LITERALS = [
     // The two identities the protocol addresses. Without them there is nothing
     // to check a recipient against.
@@ -216,6 +239,7 @@ describe('source hygiene', () => {
     for (const file of files) {
       const relative = file.replace(ROOT, '').replace(/\\/g, '/');
       if (!relative.startsWith('packages/')) continue;
+      if (APPLICATION_OWNED.test(relative)) continue;
 
       const withoutComments = readFileSync(file, 'utf8')
         .replace(/\/\*[\s\S]*?\*\//g, '')

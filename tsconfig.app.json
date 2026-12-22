@@ -18,7 +18,9 @@
       "@hx/guardrails": ["packages/guardrails/src/index.ts"],
       "@hx/link": ["packages/link/src/index.ts"],
       "@hx/modelfit": ["packages/modelfit/src/index.ts"],
-      "@hx/portable": ["packages/portable/src/index.ts"]
+      "@hx/portable": ["packages/portable/src/index.ts"],
+      "@hx/persona": ["packages/persona/src/index.ts"],
+      "@hx/axum-persona": ["packages/axum-persona/src/index.ts"]
     }
   },
   "references": [
@@ -29,7 +31,9 @@
     { "path": "./packages/guardrails" },
     { "path": "./packages/link" },
     { "path": "./packages/modelfit" },
-    { "path": "./packages/portable" }
+    { "path": "./packages/portable" },
+    { "path": "./packages/persona" },
+    { "path": "./packages/axum-persona" }
   ],
   "include": ["src"]
 }

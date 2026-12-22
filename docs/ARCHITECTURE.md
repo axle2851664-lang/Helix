@@ -80,6 +80,17 @@ packages/
 │       ├── validate.ts      ✅ coercion and repair; the schema is an argument
 │       ├── SettingsManager.ts ✅ generic over the schema; each app binds its own
 │       └── index.ts         ✅ the package boundary
+├── persona/                    @hx/persona — depends on nothing
+│   └── src/
+│       ├── register.ts      ✅ the register repair, vocabulary as a parameter
+│       ├── address.ts       ✅ the address cadence: rate, alternation, no runs
+│       └── index.ts         ✅ the package boundary
+├── axum-persona/               @hx/axum-persona — AXUM's own character
+│   └── src/
+│       ├── vocabulary.ts    ✅ the service-desk failure, which is AXUM's own
+│       ├── systemPrompt.ts  ✅ demonstrated failures, not only prohibitions
+│       ├── register.ts      ✅ the one AXUM register and its cadence
+│       └── index.ts         ✅ the package boundary
 ├── portable/                   @hx/portable — depends on nothing
 │   └── src/
 │       ├── residue.ts       ✅ what was left on a host, and what may be removed
