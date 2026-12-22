@@ -4804,3 +4804,51 @@ body {
   line-height: 1.4;
   color: rgba(255, 255, 255, 0.94);
 }
+
+/* ------------------------------------------------------------------ */
+/* "Is that you?" - the voice challenge                               */
+/* ------------------------------------------------------------------ */
+
+/*
+  Covers the window. A notice in a corner would be no check at all:
+  whoever is at the keyboard would ignore it and carry on, which is
+  exactly the person it exists for. There is no close button for the
+  same reason.
+*/
+.hx-challenge {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(4, 2, 3, 0.86);
+  backdrop-filter: blur(18px) saturate(120%);
+}
+
+.hx-challenge__card {
+  width: min(420px, 100%);
+  padding: 26px 24px;
+  border: 1px solid rgba(214, 32, 58, 0.26);
+  border-radius: 18px;
+  background: linear-gradient(170deg, rgba(26, 8, 12, 0.96), rgba(10, 4, 6, 0.96));
+  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.6);
+}
+
+.hx-challenge__title {
+  margin: 0 0 8px;
+  font-size: 20px;
+  color: rgba(255, 255, 255, 0.95);
+}
+
+/*
+  Why it appeared, said plainly. An assistant that silently demands a
+  password is indistinguishable from one that has been tampered with,
+  and someone who cannot tell those apart learns to type their passcode
+  into whatever asks for it.
+*/
+.hx-challenge__why {
+  margin: 0 0 14px;
+  color: rgba(255, 180, 190, 0.9);
+  line-height: 1.5;
+}

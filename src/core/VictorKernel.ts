@@ -45,6 +45,7 @@ import { ShellScreen } from '../platform/screen.js';
 import { REAL_VAULT } from '../vault/config.js';
 import { Passcode } from '../security/passcode.js';
 import { VoiceIdentity } from '../voice/VoiceIdentity.js';
+import { VoiceWatch } from '../voice/VoiceWatch.js';
 import { newestMistralLarge, shouldRepin } from '../ai/pinLarge.js';
 import { KnowledgeIndex } from '../knowledge/KnowledgeIndex.js';
 import { StorageManager } from '../storage/StorageManager.js';
@@ -179,6 +180,7 @@ export interface KernelServices {
   readonly recall: Recall;
   readonly passcode: Passcode;
   readonly voiceIdentity: VoiceIdentity;
+  readonly voiceWatch: VoiceWatch;
   readonly knowledge: KnowledgeIndex;
   readonly storage: StorageManager;
   readonly backup: BackupManager;
@@ -392,6 +394,17 @@ export class VictorKernel {
       and quietly stops challenging anyone until the next restart.
     */
     await voiceIdentity.load();
+
+    /*
+      Started only when a voice is enrolled and the check is on, and it
+      gives up quietly if the machine will not give it a second
+      microphone. Not awaited: a permission prompt here would hold up
+      the whole of startup behind a feature Victor works fine without.
+    */
+    const voiceWatch = new VoiceWatch({ identity: voiceIdentity, logger, bus });
+    if (voiceIdentity.active) {
+      void voiceWatch.start().catch(() => undefined);
+    }
 
     const knowledge = new KnowledgeIndex({ store, projects, logger, bus });
 
@@ -1341,6 +1354,7 @@ export class VictorKernel {
       recall,
       passcode,
       voiceIdentity,
+      voiceWatch,
       knowledge,
       storage,
       ai,

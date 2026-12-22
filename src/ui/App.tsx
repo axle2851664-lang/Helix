@@ -6,6 +6,7 @@ import { Sidebar } from './sidebar/Sidebar.js';
 import { TopBar } from './header/TopBar.js';
 import { StatusPanel } from './status/StatusPanel.js';
 import { LockScreen } from './LockScreen.js';
+import { VoiceChallenge } from './voice/VoiceChallenge.js';
 import { FloatingPanel } from './panels/FloatingPanel.js';
 import { SystemPanel } from './panels/SystemPanel.js';
 import { WeatherPanel } from './panels/WeatherPanel.js';
@@ -94,8 +95,18 @@ function VictorShell() {
  * there is one answer to "is Victor unlocked" and it is the one that expires.
  */
 function VictorGate() {
-  const { passcode } = useVictor();
+  const { passcode, bus } = useVictor();
   const [needed, setNeeded] = useState<boolean | null>(null);
+
+  /*
+    The pending voice challenge, if any.
+
+    Kept here, at the gate, because the two outcomes are the gate's to
+    decide: carrying on means the interface stays up, and failing means
+    the lock screen replaces it. Holding this inside the interface would
+    mean the thing being locked deciding when to lock itself.
+  */
+  const [challenge, setChallenge] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -107,10 +118,32 @@ function VictorGate() {
     };
   }, [passcode]);
 
+  useEffect(
+    () => bus.on('VOICE_CHALLENGED', ({ reason }) => setChallenge(reason)),
+    [bus],
+  );
+
   if (needed === null) return null;
   if (needed) return <LockScreen onUnlocked={() => setNeeded(false)} />;
 
-  return <VictorWorkspaceShell />;
+  return (
+    <>
+      <VictorWorkspaceShell />
+      {challenge !== null && (
+        <VoiceChallenge
+          reason={challenge}
+          onContinue={() => setChallenge(null)}
+          onLocked={() => {
+            // Order matters: clear the prompt, then raise the lock, or
+            // the challenge would sit on top of the lock screen.
+            setChallenge(null);
+            setNeeded(true);
+            bus.emit('VOICE_LOCKED', { reason: 'Wrong passcode after a voice challenge.' });
+          }}
+        />
+      )}
+    </>
+  );
 }
 
 function VictorWorkspaceShell() {

@@ -46,6 +46,19 @@ export interface VictorEventMap {
   MICROPHONE_STARTED: { deviceId: string | null };
   MICROPHONE_STOPPED: { reason: string };
 
+  /*
+    The voice did not sound right, and the passcode is being asked for.
+
+    An event rather than a direct call because the thing that notices is
+    in the audio path and the thing that must react is the gate at the
+    root of the interface. Wiring one to the other directly would mean
+    the audio code holding a handle on the screen.
+  */
+  VOICE_CHALLENGED: { reason: string };
+
+  /** The passcode was wrong after a challenge, so Victor is locked. */
+  VOICE_LOCKED: { reason: string };
+
   // --- Memory (spec 6) ---
   MEMORY_SAVED: { memoryId: string; category: string };
   MEMORY_DELETED: { memoryId: string };
