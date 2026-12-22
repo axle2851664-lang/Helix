@@ -75,3 +75,7 @@ select { font: inherit; padding: 0.5rem; border-radius: 8px; border: 1px solid v
 
 .conversation form { display: flex; gap: 0.5rem; }
 .conversation input { flex: 1; }
+
+.saved { margin-bottom: 0.75rem; }
+.saved label { display: block; margin-bottom: 0.35rem; }
+.saved select { flex: 1; min-width: 0; }

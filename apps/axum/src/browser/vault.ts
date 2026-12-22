@@ -208,3 +208,64 @@ export async function open(
     return null;
   }
 }
+
+/**
+ * A record sealed under a key that has already been derived.
+ *
+ * The profile envelope carries the derivation parameters because it is the
+ * thing the passphrase opens. Everything *else* on the drive is sealed with the
+ * key that profile unlock produced, and repeating the salt and iteration count
+ * on every conversation would be noise at best — and at worst an invitation to
+ * derive a second key from different parameters and wonder later why one file
+ * will not open.
+ *
+ * So there is one set of KDF parameters per profile, and records carry only
+ * what is unique to them: a fresh IV and the ciphertext.
+ */
+export interface RecordEnvelope {
+  readonly version: number;
+  readonly iv: string;
+  readonly ciphertext: string;
+}
+
+/** Seal a record. Fresh IV, same rule and same reason as `seal`. */
+export async function sealRecord(plaintext: string, key: CryptoKey): Promise<RecordEnvelope> {
+  const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
+  const sealed = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv: iv as BufferSource },
+    key,
+    new TextEncoder().encode(plaintext),
+  );
+  return {
+    version: ENVELOPE_VERSION,
+    iv: toBase64(iv),
+    ciphertext: toBase64(new Uint8Array(sealed)),
+  };
+}
+
+/** Open a record, or null. Null for every reason, as with the profile. */
+export async function openRecord(
+  envelope: RecordEnvelope,
+  key: CryptoKey,
+): Promise<string | null> {
+  if (envelope.version > ENVELOPE_VERSION) return null;
+  try {
+    const opened = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: fromBase64(envelope.iv) as BufferSource },
+      key,
+      fromBase64(envelope.ciphertext) as BufferSource,
+    );
+    return new TextDecoder().decode(opened);
+  } catch {
+    return null;
+  }
+}
+
+/** Shape-check a parsed record envelope without trusting it. */
+export function asRecordEnvelope(value: unknown): RecordEnvelope | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const record = value as Record<string, unknown>;
+  if (typeof record['iv'] !== 'string' || typeof record['ciphertext'] !== 'string') return null;
+  if (typeof record['version'] !== 'number') return null;
+  return record as unknown as RecordEnvelope;
+}

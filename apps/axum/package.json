@@ -11,6 +11,7 @@
     "@hx/modelfit": "*",
     "@hx/persona": "*",
     "@hx/platform": "*",
-    "@hx/portable": "*"
+    "@hx/portable": "*",
+    "@hx/ollama": "*"
   }
 }

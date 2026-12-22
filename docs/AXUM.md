@@ -1622,6 +1622,37 @@ refresh — now owns that statement alone.
 worth naming: it is never caught by a test of either part, and twice now it took
 looking at the actual output.
 
+### 6.6l Conversations are kept, encrypted, and wipeable
+
+Verified in a browser: two exchanges, reload, re-unlock, reopen, forget. On
+disk there is a sealed index and one sealed file per conversation; neither
+"ferry" nor "raining" appears anywhere in them. After `Forget all`, the
+conversations are gone and the profile is untouched.
+
+The stored assistant turn is the **repaired** text, not what the model sent.
+Keeping the raw reply would let a reload resurrect a sentence the register had
+already rejected.
+
+**They are not in the profile**, and that is the point. The split is the one
+`PROFILE_KEEPS` already draws: the profile is small, bounded and the thing that
+makes AXUM itself; a conversation log is accumulated data that grows without
+limit and is what Exit wipes. One file for both would make the distinction
+unenforceable.
+
+One file per conversation, because a corrupt file should lose one conversation
+rather than all of them — on a drive pulled out mid-write that is not
+hypothetical. Save writes the conversation then the index; delete removes from
+the index then the file. Both orders chosen so whichever step happens alone
+leaves the recoverable state.
+
+What the sealing does not hide, stated rather than glossed: file count, sizes
+and modification times. Someone with the computer but not the passphrase can
+tell AXUM has been used and roughly how much — not what about.
+
+And the profile key never enters the component tree. A secret in React state is
+a secret in every dev-tools inspector and every serialised error report, so the
+key stays in the closure and components get a `Journal` that holds it.
+
 ### Still to come in AXUM core
 
 The settings schema, the event catalogue, and the interface itself.

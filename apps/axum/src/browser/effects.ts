@@ -6,6 +6,7 @@ import type { DriveConfig, EngineOutcome, Profile, StartupEffects } from '../sta
 import { SUPPORTED_CONFIG_VERSION } from '../startup.js';
 import { BROWSER_ROOT, browserStorage, supported } from './storage.js';
 import type { Storage } from './storage.js';
+import { Journal } from './journal.js';
 import { DEFAULT_ITERATIONS, deriveKey, newSalt, open, seal } from './vault.js';
 import type { ProfileEnvelope } from './vault.js';
 
@@ -55,7 +56,39 @@ export interface BrowserEffectsOptions {
   readonly catalogue?: DriveCatalogue;
 }
 
-export function browserEffects(options: BrowserEffectsOptions): StartupEffects {
+/**
+ * The effects, plus a way to reach the conversation store.
+ *
+ * The journal needs the profile key, and the key must not go into a React
+ * state tree to get there — a secret in component state is a secret in every
+ * dev-tools inspector and every error report that serialises props.
+ *
+ * So the key stays in this closure, where the derivation already put it, and
+ * callers receive a `Journal` that holds it rather than the key itself. The
+ * interface can keep conversations without ever being able to name the key
+ * that protects them.
+ */
+export interface BrowserHost {
+  readonly effects: StartupEffects;
+  /** Null until the profile has been unlocked. */
+  journal(): Journal | null;
+}
+
+export function createBrowserHost(options: BrowserEffectsOptions): BrowserHost {
+  const storage = options.storage ?? browserStorage();
+  let journal: Journal | null = null;
+
+  const effects = browserEffects({ ...options, storage }, (key) => {
+    journal = new Journal(storage, key);
+  });
+
+  return { effects, journal: () => journal };
+}
+
+export function browserEffects(
+  options: BrowserEffectsOptions,
+  onUnlocked?: (key: CryptoKey) => void,
+): StartupEffects {
   /**
    * An injected storage *is* the storage.
    *
@@ -186,6 +219,7 @@ export function browserEffects(options: BrowserEffectsOptions): StartupEffects {
           parameters.iterations,
         );
         await storage.write(PROFILE_PATH, JSON.stringify(sealed, null, 2));
+        onUnlocked?.(key);
         return fresh;
       }
 
@@ -202,6 +236,9 @@ export function browserEffects(options: BrowserEffectsOptions): StartupEffects {
         // all of them, so the profile is not an oracle.
         return null;
       }
+      // Only past the decryption: a key that did not open the profile is not a
+      // key the conversations were sealed with either.
+      onUnlocked?.(key);
 
       try {
         const parsed: unknown = JSON.parse(plaintext);

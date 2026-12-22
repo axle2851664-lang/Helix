@@ -51,6 +51,69 @@ engine stage reports that plainly, and the sequence treats it as a working
 start rather than a failure — which it is: notes, settings and the profile all
 work. Where a local runtime is already on the machine, AXUM can reuse it.
 
+## Conversations are kept, encrypted, and separate from the profile
+
+Verified in a real browser: two exchanges, reload, re-unlock, reopen.
+
+```
+on disk          : index.json, 76c8036d-….json
+"ferry" visible  : false      "raining" visible : false
+saved list       : "when is the ferry"
+reopened turns   : when is the ferry
+                   The ferry leaves at 06:40, sir.
+                   and the weather
+                   It is raining.
+after Forget all : conversations []  profile still there: true
+```
+
+Note the second turn. The model had actually said *"Absolutely! The ferry
+leaves at 06:40, sir."* — what is stored is the **repaired** text, because that
+is what AXUM said. Keeping the raw reply would let a reload resurrect a
+sentence the character layer had already rejected.
+
+### Why they are not in the profile
+
+The split is the one `PROFILE_KEEPS` already draws, and this is the first thing
+on the other side of it. The profile is small, bounded, and the thing that
+makes AXUM itself. A conversation log is **accumulated data**: it grows without
+limit, it is what "clear everything out" is actually about, and it is what Exit
+wipes. One file holding both would make that distinction unenforceable.
+
+### One file per conversation
+
+In order of how much it matters: a corrupt file loses one conversation instead
+of all of them — on a drive pulled out mid-write that is not hypothetical;
+deleting one does not mean rewriting the whole history; opening one does not
+mean decrypting every one.
+
+### Write ordering, so an interruption leaves the safer state
+
+Save writes the conversation **then** the index; delete removes from the index
+**then** the file. Both orders are chosen so that whichever step happens alone
+leaves the recoverable state: a conversation the list does not show is
+invisible and harmless, while a list row whose file is gone opens onto nothing.
+
+Saving happens after every turn, and the question is written before the model
+is even asked, so a question survives a reply that never comes. `beforeunload`
+is not relied on — it does not fire reliably on mobile at all.
+
+### What the encryption does not hide
+
+Contents and titles are sealed, including the index. **File count, sizes and
+modification times are not**, and cannot be without padding that would cost
+more than it buys here. Someone with the computer but not the passphrase can
+tell AXUM has been used, roughly how much and roughly when — not what about.
+That is the honest boundary.
+
+### The key never enters the component tree
+
+The journal needs the profile key, and a secret in React state is a secret in
+every dev-tools inspector and every error report that serialises props. The key
+stays in the closure where the derivation put it; components receive a
+`Journal` that holds it. `onUnlocked` fires only *after* decryption succeeds —
+a key that did not open the profile is not one the conversations were sealed
+with either.
+
 ## The passphrase is the whole of the protection
 
 The ciphertext sits in ordinary storage. Anyone with the computer has it.

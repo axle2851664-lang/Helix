@@ -4,6 +4,8 @@ import { AXUM_SYSTEM_PROMPT, axumAddressWindow, axumRegister } from '@hx/axum-pe
 import { DEFAULT_ORIGIN, chat, probe } from '@hx/ollama';
 import type { ChatMessage, InstalledModel, Reachability } from '@hx/ollama';
 
+import { Journal, titleFrom } from '../browser/journal.js';
+import type { ConversationSummary, JournalTurn } from '../browser/journal.js';
 import { describeChatFailure, describeRuntime } from './localModel.js';
 
 interface Turn {
@@ -24,14 +26,81 @@ interface Turn {
  * recorded on the turn rather than quietly applied — a personality layer that
  * cannot be inspected is one nobody can tell is misfiring.
  */
-export function Conversation(): React.ReactElement {
+export function Conversation({ journal }: { journal: Journal | null }): React.ReactElement {
   const [reachability, setReachability] = useState<Reachability | null>(null);
   const [models, setModels] = useState<readonly InstalledModel[]>([]);
   const [model, setModel] = useState<string>('');
   const [turns, setTurns] = useState<readonly Turn[]>([]);
   const [draft, setDraft] = useState('');
   const [thinking, setThinking] = useState(false);
+  const [saved, setSaved] = useState<readonly ConversationSummary[]>([]);
+  const [id, setId] = useState(() => crypto.randomUUID());
   const abort = useRef<AbortController | null>(null);
+
+  const refreshSaved = useCallback(async () => {
+    if (journal === null) return;
+    setSaved(await journal.list());
+  }, [journal]);
+
+  useEffect(() => {
+    void refreshSaved();
+  }, [refreshSaved]);
+
+  /**
+   * Write the conversation after every turn, not on some later signal.
+   *
+   * A page can be closed, crash or be navigated away from at any moment, and
+   * `beforeunload` is not a promise anyone should rely on — it does not fire
+   * reliably on mobile at all. Saving per turn costs one small sealed write
+   * and removes the whole class of "it was there a second ago".
+   */
+  const persist = useCallback(
+    async (next: readonly Turn[]) => {
+      if (journal === null || next.length === 0) return;
+      const firstFromUser = next.find((turn) => turn.role === 'user');
+      await journal.save({
+        id,
+        title: titleFrom(firstFromUser?.text ?? ''),
+        updatedAt: Date.now(),
+        turns: next.map(
+          (turn): JournalTurn => ({ role: turn.role, text: turn.text, at: Date.now() }),
+        ),
+      });
+      await refreshSaved();
+    },
+    [id, journal, refreshSaved],
+  );
+
+  const openSaved = useCallback(
+    async (wanted: string) => {
+      if (journal === null) return;
+      const found = await journal.load(wanted);
+      if (found === null) return;
+      setId(found.id);
+      setTurns(found.turns.map((turn) => ({ role: turn.role, text: turn.text, repairs: [] })));
+    },
+    [journal],
+  );
+
+  const startNew = useCallback(() => {
+    setId(crypto.randomUUID());
+    setTurns([]);
+  }, []);
+
+  /**
+   * Delete every conversation. Nothing in the profile is touched.
+   *
+   * No confirmation dialogue, because there is something better: the
+   * conversations are the only thing this removes, and the button says so.
+   * A confirm step on a destructive action people take deliberately mostly
+   * trains them to click through confirmations.
+   */
+  const forgetAll = useCallback(async () => {
+    if (journal === null) return;
+    await journal.wipe();
+    startNew();
+    await refreshSaved();
+  }, [journal, refreshSaved, startNew]);
 
   const look = useCallback(async () => {
     setReachability(null);
@@ -54,8 +123,12 @@ export function Conversation(): React.ReactElement {
     if (question === '' || model === '') return;
 
     setDraft('');
-    setTurns((previous) => [...previous, { role: 'user', text: question, repairs: [] }]);
+    const withQuestion: Turn[] = [...turns, { role: 'user', text: question, repairs: [] }];
+    setTurns(withQuestion);
     setThinking(true);
+    // Saved before the model is asked, so a question survives a reply that
+    // never comes.
+    void persist(withQuestion);
     abort.current = new AbortController();
 
     const history: ChatMessage[] = [
@@ -72,6 +145,9 @@ export function Conversation(): React.ReactElement {
     });
 
     if (!outcome.ok) {
+      // Not persisted: a failure notice is this session's news, not part of
+      // the conversation, and reloading into "Ollama stopped answering" from
+      // last Tuesday would be worse than silence.
       setTurns((previous) => [
         ...previous,
         { role: 'assistant', text: describeChatFailure(outcome.failure, model), repairs: [], failed: true },
@@ -88,16 +164,21 @@ export function Conversation(): React.ReactElement {
     const repaired = axumRegister.repair(outcome.content, { allowAddress: mayAddress });
     axumAddressWindow.record(axumRegister.carriesAddress(repaired.text));
 
-    setTurns((previous) => [
-      ...previous,
+    const complete: Turn[] = [
+      ...withQuestion,
       {
         role: 'assistant',
         text: repaired.text,
         repairs: repaired.findings.map((finding) => `${finding.fault}: ${finding.found}`),
       },
-    ]);
+    ];
+    setTurns(complete);
     setThinking(false);
-  }, [draft, model, turns]);
+    // The repaired text is what gets stored, because it is what AXUM said.
+    // Keeping the raw reply would mean a reload could show a sentence the
+    // character layer had already rejected.
+    void persist(complete);
+  }, [draft, model, persist, turns]);
 
   const ready = reachability === 'reachable' && models.length > 0;
 
@@ -147,6 +228,32 @@ export function Conversation(): React.ReactElement {
         ))}
         {thinking ? <li className="turn assistant pending">Thinking.</li> : null}
       </ol>
+
+      {saved.length > 0 ? (
+        <div className="saved">
+          <label htmlFor="saved-list">Saved conversations</label>
+          <div className="runtime-controls">
+            <select
+              id="saved-list"
+              value={saved.some((entry) => entry.id === id) ? id : ''}
+              onChange={(event) => void openSaved(event.target.value)}
+            >
+              <option value="">New conversation</option>
+              {saved.map((entry) => (
+                <option key={entry.id} value={entry.id}>
+                  {entry.title}
+                </option>
+              ))}
+            </select>
+            <button type="button" onClick={startNew}>
+              New
+            </button>
+            <button type="button" onClick={() => void forgetAll()}>
+              Forget all {saved.length}
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       <form
         onSubmit={(event) => {

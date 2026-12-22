@@ -3,10 +3,11 @@ import { useCallback, useMemo, useState } from 'react';
 import { AXUM_SYSTEM_PROMPT, axumRegister } from '@hx/axum-persona';
 
 import { Conversation } from './Conversation.js';
+import type { Journal } from '../browser/journal.js';
 
 import { AxumStartup } from '../startup.js';
 import type { StartupState } from '../startup.js';
-import { browserEffects } from '../browser/effects.js';
+import { createBrowserHost } from '../browser/effects.js';
 import { requestPersistence } from '../browser/storage.js';
 
 const APP_VERSION = '0.1.0';
@@ -25,10 +26,8 @@ export function App(): React.ReactElement {
   const [passphrase, setPassphrase] = useState('');
   const [persisted, setPersisted] = useState<boolean | null>(null);
 
-  const startup = useMemo(
-    () => new AxumStartup(browserEffects({ appVersion: APP_VERSION })),
-    [],
-  );
+  const host = useMemo(() => createBrowserHost({ appVersion: APP_VERSION }), []);
+  const startup = useMemo(() => new AxumStartup(host.effects), [host]);
 
   const description = startup.describe();
   /**
@@ -152,7 +151,7 @@ export function App(): React.ReactElement {
         </button>
       ) : null}
 
-      {startup.running ? <Running /> : null}
+      {startup.running ? <Running journal={host.journal()} /> : null}
     </main>
   );
 }
@@ -164,7 +163,7 @@ export function App(): React.ReactElement {
  * having one: a fixed string could not be got wrong, but the moment a model
  * writes this sentence it can be, and the check is the same either way.
  */
-function Running(): React.ReactElement {
+function Running({ journal }: { journal: Journal | null }): React.ReactElement {
   const greeting = axumRegister.repair('Profile open. Everything is local to this machine.');
 
   return (
@@ -183,7 +182,7 @@ function Running(): React.ReactElement {
         <summary>What AXUM has been told about itself</summary>
         <pre>{AXUM_SYSTEM_PROMPT}</pre>
       </details>
-      <Conversation />
+      <Conversation journal={journal} />
     </section>
   );
 }
