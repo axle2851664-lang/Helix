@@ -8,9 +8,14 @@
 > 1. **Helix is the main AI the brief calls HAVOC.** Read HAVOC as Helix
 >    throughout. **Nothing is renamed** — see §2 for why a rename is a separate
 >    job that has to be done in step with the phone.
-> 2. **The workspace approach**, over a fork or a persona switch. The first
->    package is extracted and green; see §6.1 for what was actually built,
+> 2. **The workspace approach**, over a fork or a persona switch. `core` and
+>    `storage` are extracted and green; see §6.1 for what was actually built,
 >    which differs from what this document originally proposed in one respect.
+>
+> Four direct requirements were added on 22 December — the Ollama brain, the
+> flash drive, opening automatically on insertion, and a password first. Each
+> is checked against what is actually possible in **§6.6a**, including the one
+> that cannot work as described.
 
 ## 1. What was actually inspected
 
@@ -540,6 +545,118 @@ drive's read speed, so a model that fits in RAM may still take an unacceptable
 time to start from flash. Qwen-family models are candidates with permissive
 licences and genuine tool-calling, and so are others; the comparison belongs in
 Phase 5 with measured numbers, on real removable hardware.
+
+### 6.6a The four things asked for directly, each checked
+
+Asked for on 22 December, in the owner's own words: run on the same local
+Llama brain another project ("Victor") used, through Ollama; fit on a flash
+drive; open a window like Helix's automatically when the drive is plugged in;
+ask for a password first. Three of the four work as described. One does not,
+and it is the automatic part.
+
+**1. The Ollama brain — already built, and already the primary path.**
+Not a new requirement: `src/ai/OllamaProvider.ts` exists, implements the same
+`InferenceProvider` interface as the cloud provider, and is registered in
+`HelixKernel` at line 352. The whole path is wired — `transport.ts` pins
+`LOCAL_INFERENCE_ORIGIN` to `http://127.0.0.1:11434`, `index.html`'s CSP allows
+exactly that origin, `src-tauri/src/inference.rs` proxies it from the shell,
+`src/settings/schema.ts` exposes the base URL as a setting, and
+`ModelsWorkspace.tsx` shows what is installed. Its header already states the
+intent: *"this is meant to be the primary brain: normal conversation should not
+need a paid cloud API."* AXUM inherits all of it.
+
+No model name is hard-coded anywhere. The runtime is asked what it has
+(`/api/tags`) and `localModels.ts` judges each against measured hardware. So
+"the same brain Victor was running" is a matter of which model is pulled, not
+of code.
+
+**On the model tag itself: Victor's self-report cannot be the source.**
+Victor reportedly described itself as "Llama 3.1 1B / 1.2B". There is no 1B in
+the Llama 3.1 family — it ships at 8B, 70B and 405B. The 1B exists in **Llama
+3.2**, and `llama3.2:1b` is ~1.24B parameters, ~1.3 GB at the default q4_K_M.
+Almost certainly that is the model, but a language model asked what it is
+guesses, and guesses plausibly; it does not read its own weights. The real
+answer is in Victor's configuration — an `OLLAMA_MODEL` value, a config file,
+or `ollama list` on that machine. Worth one minute to confirm rather than
+building on a model's description of itself.
+
+**2. Fitting on a flash drive — yes, with one thing to decide.**
+The weights are ~1.3 GB and the app is small; a 16 GB drive is ample. Load time
+is bounded by the drive's read speed, not the CPU: roughly 45 seconds over USB
+2.0, under 10 over USB 3.0, for the same file. Running it needs ~1.6–2 GB of
+free RAM on the host, which is about any machine from the last decade.
+
+The open question is *what runs the model*, and it is not a detail. Ollama is a
+background service, not a portable binary. Officially there is a standalone
+`ollama-windows-amd64.zip` holding the CLI and GPU libraries, intended for
+running Ollama as a service, and it can be extracted anywhere and started with
+`ollama serve` without an installer or admin rights. Two caveats: models and
+config default to `%HOMEPATH%\.ollama` on the host, so `OLLAMA_MODELS` has to
+be repointed at the drive or the portable-first promise is broken on the first
+pull; and the zip is Windows-only, so macOS and Linux need their own binaries
+on the same drive. That is three runtimes to carry, and the GPU libraries are
+most of the bulk.
+
+The alternative is a single self-contained inference binary on the drive
+(`llama.cpp`'s server, or a llamafile) speaking to the same GGUF weights. Same
+model, same answers, no service to install, nothing written outside the drive —
+but a different HTTP API from the one `OllamaProvider` already speaks, so it
+needs a sibling provider. Both are real options; this is a Phase 5 measurement,
+not a guess, and the existing provider interface means either can be dropped in
+without touching the router.
+
+**3. A window like Helix's — yes. Opening by itself — no, not on any current
+operating system.**
+This is the one part that cannot work as described, and it is worth being
+plain about, because the brief itself flags it.
+
+Inserting a USB drive does not run a program on Windows 10 or 11. Microsoft
+disabled `autorun.inf` for removable media because it was a primary malware
+vector, and AutoPlay no longer supports AutoRun for non-optical media: for a
+flash drive it can open a folder or show a prompt, and nothing more. It is not
+a setting to switch back on. macOS never had the feature; Linux desktops at
+most offer to open the file manager. Nothing on the drive — no file, no flag,
+no trick — changes this, and anything that claims to is either describing a
+pre-2011 Windows or describing a device that is not a flash drive (a
+keystroke-injection dongle pretending to be a keyboard, which is malware
+tooling, not a product).
+
+What is actually available, in descending order of closeness:
+
+- **Plug in, open the drive, double-click `AXUM.exe`.** One double-click. This
+  is what every portable application does, and it is honest.
+- **One-time registration per computer.** Once AXUM has been run on a machine,
+  Windows allows an application to register as an AutoPlay handler, so
+  inserting that drive afterwards shows "Open with AXUM" as the offered
+  action — one click, on that machine, and still the user's choice. It is the
+  closest thing to the request that exists, and it requires something installed
+  on the host, which is a trade against the portable-first rule, so it should
+  be optional and off by default.
+- **A per-machine shortcut**, created with the user's consent, that launches
+  AXUM from the drive. Still a double-click, but a familiar one.
+
+Hiding this behind a Startup-folder entry or a scheduled task on the host would
+technically produce an auto-opening window, and would also mean installing a
+persistent hook on someone else's computer. That is not a portable app; it is
+the behaviour of a thing users remove. Not proposed.
+
+**4. A password before it opens — yes, and it must do more than gate a
+window.**
+Straightforward to build, and the right instinct. One correction to how it is
+usually imagined: a password that only unlocks the interface protects nothing,
+because the files are still readable by anyone who plugs the drive into another
+machine. The password has to *derive the key that decrypts the profile*, so
+that without it the data is unreadable rather than merely unshown.
+
+Concretely: passphrase → Argon2id or PBKDF2 (high iteration count) with a salt
+stored on the drive → AES-GCM over `profile/`. Wrong passphrase means the data
+does not decrypt; there is no "deny the dialog" code path to bypass. The key
+lives in memory for the session only and the salt is not the key, which is the
+brief's own rule about not storing keys beside the data.
+
+This is genuinely new work. `crypto.subtle` appears nowhere in Helix today —
+nothing in the repository encrypts anything at rest. It is Phase 3, and it is
+the one of the four with no existing code behind it.
 
 ### 6.7 Storage, sync and the honest distinction
 
