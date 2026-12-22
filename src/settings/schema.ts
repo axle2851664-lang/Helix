@@ -816,7 +816,27 @@ export const SETTINGS_SCHEMA = {
     kind: 'boolean',
     section: 'privacy',
     label: 'Allow long-term memory',
-    description: 'Victor only saves what you explicitly ask it to remember.',
+    description: 'Victor can keep what you ask him to remember.',
+    default: true,
+  },
+
+  allowObservedMemory: {
+    kind: 'boolean',
+    section: 'privacy',
+    label: 'Learn my routine',
+    description:
+      'Let Victor remember things he works out on his own, such as when you usually start work. Everything he infers is listed separately, shows what it was based on, and can be deleted.',
+    /*
+      On, because it was asked for: memory that grows over months rather
+      than a notebook that only ever holds dictation.
+
+      It is a separate switch from long-term memory rather than part of it,
+      because the two are different bargains. One keeps what you said. This
+      one lets Victor form opinions about you, and someone may well want the
+      first without the second. Turning it off stops new inferences and
+      leaves the existing ones readable and deletable, so switching it off
+      never destroys anything quietly.
+    */
     default: true,
   },
   quickActions: {

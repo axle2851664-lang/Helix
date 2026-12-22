@@ -404,3 +404,97 @@ describe('duplicate memories', () => {
       .toEqual([]);
   });
 });
+
+describe('what Victor works out for himself', () => {
+  const observation = {
+    content: 'You usually start work around 9am.',
+    source: 'observed' as const,
+    observedFrom: 'The coding workspace opened near 9am on eleven weekdays.',
+  };
+
+  /**
+   * The whole point of the separate source. A guess that could present
+   * itself as something the user said would make every claim Victor holds
+   * about them unauditable.
+   */
+  it('never records an inference as certain', async () => {
+    const { memory } = await makeMemory();
+    const saved = await memory.save({ ...observation, confidence: 1 });
+
+    expect(saved.source).toBe('observed');
+    expect(saved.confidence).toBeLessThan(1);
+  });
+
+  it('keeps what a user stated at certain', async () => {
+    const { memory } = await makeMemory();
+    const saved = await memory.save({ content: 'My sister is called Mara.' });
+
+    expect(saved.source).toBe('user-explicit');
+    expect(saved.confidence).toBe(1);
+  });
+
+  /**
+   * An inference whose basis is not stored cannot be argued with, only
+   * deleted - and it comes straight back, because whatever produced it will
+   * produce it again.
+   */
+  it('refuses an inference that cannot say what it rests on', async () => {
+    const { memory } = await makeMemory();
+
+    await expect(
+      memory.save({ content: 'You hate mornings.', source: 'observed' }),
+    ).rejects.toThrow(VictorError);
+  });
+
+  it('keeps the basis alongside the claim', async () => {
+    const { memory } = await makeMemory();
+    const saved = await memory.save(observation);
+
+    expect(saved.observedFrom).toBe(observation.observedFrom);
+  });
+
+  it('attaches no basis to something the user said', async () => {
+    const { memory } = await makeMemory();
+    const saved = await memory.save({
+      content: 'I take the 7.40 train.',
+      observedFrom: 'should be ignored',
+    });
+
+    expect(saved.observedFrom).toBeUndefined();
+  });
+
+  /**
+   * Two switches, because they are two different bargains: keeping what you
+   * said, and letting Victor form opinions about you. Someone may want the
+   * first without the second.
+   */
+  it('can be turned off without turning off memory itself', async () => {
+    const { memory, settings } = await makeMemory();
+    await settings.set('allowObservedMemory', false);
+
+    await expect(memory.save(observation)).rejects.toThrow(VictorError);
+    await expect(memory.save({ content: 'Remember the gate code is by the door.' }))
+      .resolves.toBeDefined();
+  });
+
+  /** Turning it off must not destroy what was already learned. */
+  it('leaves what it already learned readable after being turned off', async () => {
+    const { memory, settings } = await makeMemory();
+    const saved = await memory.save(observation);
+    await settings.set('allowObservedMemory', false);
+
+    expect((await memory.list()).map((record) => record.id)).toContain(saved.id);
+  });
+
+  it('refuses a credential however it was arrived at', async () => {
+    const { memory } = await makeMemory();
+
+    await expect(
+      memory.save({
+        content: 'Their API key is sk-ant-api03-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        source: 'observed',
+        observedFrom: 'Seen in a message.',
+      }),
+    ).rejects.toThrow(VictorError);
+  });
+});

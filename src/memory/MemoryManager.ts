@@ -19,9 +19,15 @@ import {
  *
  * Three rules are enforced here rather than left to callers:
  *
- * 1. **Nothing is remembered unless the user asks.** There is no code path that
- *    turns a conversation into a memory. `save()` is called from an explicit
- *    "remember this" command or the Memory workspace, and from nowhere else.
+ * 1. **Nothing is remembered as fact unless the user asks.** What Victor
+ *    works out for himself is stored as `observed`, never as something the
+ *    user said, and it carries the basis it was inferred from and a
+ *    confidence below certain. This rule used to be "nothing is remembered
+ *    unless the user asks", which is the opposite of learning a routine over
+ *    months; what it was protecting is kept instead by making every inference
+ *    visible, attributable and deletable. An assistant that silently
+ *    accumulates claims about you is one you cannot correct, because you
+ *    never learn what it thinks.
  *
  * 2. **Credentials are refused, not stored.** Content that looks like an API
  *    key, token, private key, or a labelled password is rejected with an
@@ -47,6 +53,19 @@ function newId(): string {
       ? crypto.randomUUID()
       : Math.random().toString(36).slice(2) + Date.now().toString(36);
   return `mem_${random}`;
+}
+
+/**
+ * Keep an observed memory's confidence inside the open interval.
+ *
+ * Never 1, whatever the caller asks for: that value means "the user said
+ * so", and an inference that could claim it would be indistinguishable from
+ * a statement. Never 0 either, which would mean a memory believed by
+ * nothing, and there is no reason to store one.
+ */
+function clampConfidence(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value)) return 0.5;
+  return Math.min(0.95, Math.max(0.05, value));
 }
 
 /** Words ignored when scoring a search. */
@@ -149,6 +168,33 @@ export class MemoryManager {
       );
     }
 
+    const source = request.source ?? 'user-explicit';
+    const observed = source === 'observed';
+
+    /*
+      An inference with no stated basis is refused.
+
+      Not a formality. "You start work at 9" cannot be argued with; "you
+      opened the coding workspace at 9am on eleven weekdays" can. Without the
+      basis, a wrong inference is indistinguishable from a right one and the
+      only available response is to delete it and hope it does not come back.
+    */
+    if (observed && (request.observedFrom ?? '').trim() === '') {
+      throw new VictorError(
+        'VALIDATION_FAILED',
+        'An observed memory must say what it was inferred from.',
+        { technical: 'save() called with source observed and no observedFrom.' },
+      );
+    }
+
+    if (observed && !this.#settings.get('allowObservedMemory')) {
+      throw new VictorError(
+        'PERMISSION_DENIED',
+        'Victor is set not to remember things he works out on his own. Turn on "Learn my routine" in Settings under Privacy.',
+        { technical: 'save() called with source observed while allowObservedMemory is false.' },
+      );
+    }
+
     const category = MemoryManager.#validCategory(request.category);
 
     /**
@@ -174,9 +220,17 @@ export class MemoryManager {
       id: newId(),
       content,
       category,
-      source: request.source ?? 'user-explicit',
-      // Only user-stated memories exist today, so confidence is certain.
-      confidence: 1,
+      source,
+      /*
+        Certain only for what the user actually said.
+
+        This was hardcoded to 1 while nothing but user-stated memories
+        existed. Left that way it would have quietly stamped every guess
+        Victor made as fact, which is the exact failure the separate source
+        is meant to prevent.
+      */
+      confidence: observed ? clampConfidence(request.confidence) : 1,
+      ...(observed ? { observedFrom: (request.observedFrom ?? '').trim() } : {}),
       createdAt: now,
       updatedAt: now,
       lastAccessedAt: now,
