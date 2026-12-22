@@ -891,3 +891,34 @@ opinion about.
 The general form: when a setting describes something the person can already
 see or feel, offer to capture the current state rather than asking them to
 describe it. A slider that starts at a guess is a question in disguise.
+
+## OLLAMA STAYS IN THE CODE, AND STAYS UNREACHABLE
+
+Decided deliberately, so nobody undoes it in either direction.
+
+Victor's brain is Mistral. "Answer only on my chosen model" is a filter,
+not a preference, and it is on: the chosen provider answers or Victor says
+why it cannot. Nothing reaches Ollama while a chosen model is set.
+
+The Ollama provider, the hardware probe and the local model assessment all
+remain in the tree. Asked whether to strip them out, the answer was leave
+it. So:
+
+**Do not delete them.** They are not dead code by accident; they are a
+deliberate off switch away from being used, and the person who would have
+to live with the consequences chose to keep them.
+
+**Do not reinstate a fallback either.** This is the half that is easy to
+get wrong with good intentions. Victor answered on a 1B local model for
+days with a paid Mistral key saved in Settings, truthfully reporting the
+local model whenever asked, because preferring a model is a thing that can
+be outweighed and this one was. A substitution nobody was told about is
+worse than a refusal. If the chosen model cannot answer, say so, name it,
+and say which switch would allow a substitute.
+
+The general form, and the reason this keeps recurring: a rule that ranking
+can outweigh is not a rule. If something must always hold, it belongs in
+the filter that builds the candidate list, not in the scoring that sorts
+it. Three separate defaults - prefer local, local only, and a local model
+pin - each looked reasonable alone and together made a paid key
+decorative.
