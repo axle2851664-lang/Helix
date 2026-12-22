@@ -6,6 +6,8 @@ import {
   autostartStatus,
   dockAvailable,
   dockMenu,
+  reportVoice,
+  summonVoice,
   dockState,
   hideDock,
   isDockWindow,
@@ -69,6 +71,42 @@ function fakeShell(answer: unknown, fail = false) {
   };
   return { invoke, calls, args };
 }
+
+describe('pressing the sphere', () => {
+  /**
+   * The press that used to open the window. It wakes the microphone in the
+   * main window instead, and the window stays where it was.
+   */
+  it('asks the shell to summon, and says nothing went wrong', async () => {
+    const shell = fakeShell(null);
+    expect(await summonVoice(shell.invoke)).toBeNull();
+    expect(shell.calls).toEqual(['dock_summon']);
+  });
+
+  /**
+   * Alone in this file in not swallowing a failure. Every other call here
+   * is about a window that may not exist, where "it did not happen" is a
+   * fair answer; this one is the person talking to Victor, and a press that
+   * quietly does nothing is a sphere that looks broken with no way to find
+   * out why.
+   */
+  it('reports why, rather than looking like it worked', async () => {
+    const shell = fakeShell(null, true);
+    expect(await summonVoice(shell.invoke)).toBe('the shell said no');
+  });
+
+  it('says so in a browser instead of pretending to listen', async () => {
+    expect(await summonVoice(null)).toBe('Victor is not running in the desktop app.');
+  });
+
+  it('passes the microphone state through to the dock', async () => {
+    const shell = fakeShell(null);
+    await reportVoice({ listening: true, speaking: false }, shell.invoke);
+
+    expect(shell.calls).toEqual(['dock_voice']);
+    expect(shell.args).toEqual([{ listening: true, speaking: false }]);
+  });
+});
 
 describe('making room for the dock menu', () => {
   /**

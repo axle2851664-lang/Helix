@@ -151,6 +151,7 @@ const HANDLED: ReadonlySet<string> = new Set([
   'portable',
   'files',
   'sidebar',
+  'window',
   'clock',
   'timer',
   'alarm',
@@ -182,6 +183,12 @@ export interface VictorResponse {
    */
   ui?: {
     sidebar?: 'show' | 'hide';
+    /**
+     * Victor's own desktop window. Asking out loud is how it comes up,
+     * now that pressing the sphere on the screen edge starts talking
+     * instead of opening anything.
+     */
+    window?: 'show' | 'hide';
     /** The overlay that should own the screen, or null to clear it. */
     overlay?: 'time' | null;
     /**
@@ -1570,7 +1577,11 @@ ${lines}${notice}`,
       return this.#runTimeStep(match, state, request);
     }
 
-    if (match.capability.id === 'sidebar' || match.capability.id === 'clock') {
+    if (
+      match.capability.id === 'sidebar' ||
+      match.capability.id === 'window' ||
+      match.capability.id === 'clock'
+    ) {
       const closing = match.verb === 'close';
       state.setTopic(match.capability.id);
       state.record({
@@ -1579,6 +1590,16 @@ ${lines}${notice}`,
         succeeded: true,
         utterance: request.text,
       });
+
+      if (match.capability.id === 'window') {
+        // The window is not a thing later turns act on either: "close that"
+        // after opening it should still mean whatever was last focused.
+        return {
+          text: observe(closing ? 'Window hidden' : 'Here'),
+          handled: true,
+          ui: { window: closing ? 'hide' : 'show' },
+        };
+      }
 
       if (match.capability.id === 'sidebar') {
         // Nothing is focused: the sidebar is not a thing later turns act on.

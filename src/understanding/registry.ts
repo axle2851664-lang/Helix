@@ -358,6 +358,75 @@ export const CAPABILITIES: readonly Capability[] = [
   },
   {
     /**
+     * Victor's own window, as opposed to anything inside it.
+     *
+     * Pressing the sphere on the screen edge no longer opens it - that was
+     * the request: the sphere is there so that Victor can be reached
+     * without a window arriving - so asking is how it comes up. It is
+     * still pure interface: nothing is touched, so it is always safe.
+     *
+     * Kept clear of `sidebar`, which is the drawer inside the window. The
+     * aliases here are about the application itself, and the two must not
+     * answer to the same words or "open the panel" would sometimes throw a
+     * whole window at the screen.
+     */
+    id: 'window',
+    label: 'your window',
+    /*
+      Narrow, and it has to be.
+
+      This capability has `bare: 'open'`, so a mention of an alias with no
+      verb at all is taken as a request. The first draft listed 'victor'
+      and 'yourself' among them, which meant that "the truth is that my
+      project is called Victor" threw a window at the screen instead of
+      being remembered - an existing test caught it, and it would have been
+      maddening in use, because Victor's own name is in half of what anyone
+      says to him. 'app' went too: "which app should I use" is a question,
+      not an instruction.
+
+      What is left is the word for the thing itself. Everything friendlier
+      lives in `implied` below, where a whole phrase has to match and
+      cannot fire on one common word.
+    */
+    aliases: ['window', 'windows', 'main window'],
+    implied: [
+      { phrase: 'open the window', verb: 'open' },
+      { phrase: 'open your window', verb: 'open' },
+      { phrase: 'show yourself', verb: 'open' },
+      { phrase: 'show me your window', verb: 'open' },
+      { phrase: 'bring up the window', verb: 'open' },
+      { phrase: 'bring up victor', verb: 'open' },
+      { phrase: 'open victor', verb: 'open' },
+      { phrase: 'open the app', verb: 'open' },
+      { phrase: 'open your app', verb: 'open' },
+      { phrase: 'take me to the window', verb: 'open' },
+      { phrase: 'take me there', verb: 'open' },
+      { phrase: 'let me see', verb: 'open' },
+      { phrase: 'hide the window', verb: 'close' },
+      { phrase: 'hide yourself', verb: 'close' },
+      { phrase: 'close your window', verb: 'close' },
+      { phrase: 'get out of the way', verb: 'close' },
+    ],
+    bare: 'open',
+    verbs: [
+      {
+        verb: 'open',
+        words: [...OPEN_WORDS, 'want', 'need'],
+        risk: 'safe',
+        needsTarget: false,
+        summary: 'open the window',
+      },
+      {
+        verb: 'close',
+        words: [...CLOSE_WORDS],
+        risk: 'safe',
+        needsTarget: false,
+        summary: 'hide the window',
+      },
+    ],
+  },
+  {
+    /**
      * The clock. The time itself never comes from a model - see TimeOverlay -
      * so this capability only decides whether the display is up.
      */

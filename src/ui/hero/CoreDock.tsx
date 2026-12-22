@@ -4,6 +4,7 @@ import { coreStateFor } from './coreState.js';
 import { useVictor, useSettings } from '../VictorProvider.js';
 import { endsTheCall } from '../../voice/goodbye.js';
 import { toUserMessage } from '../../core/VictorError.js';
+import { reportVoice } from '../../platform/dock.js';
 import type { VoiceSnapshot } from '../../voice/VoiceManager.js';
 import type { Turn } from '../chat/useTurn.js';
 
@@ -170,6 +171,61 @@ export function CoreDock({ turn, aside = true }: { turn: Turn; aside?: boolean }
   const send = useRef(turn.send);
   send.current = turn.send;
 
+  /**
+   * Tell the dock what the microphone is doing.
+   *
+   * The sphere on the screen edge is a separate window with no kernel in
+   * it, so it cannot see any of this. Pressing it wakes the microphone
+   * here, in a window that may well be hidden - and without this the person
+   * would press it and get no sign whatsoever that Victor had heard. It
+   * reports what the pipeline says rather than what was asked for, so a
+   * refused microphone shows as not listening instead of as listening.
+   */
+  useEffect(() => {
+    void reportVoice({
+      // `micLive` rather than the state name: it is the microphone itself,
+      // so a refused or missing microphone reports as not listening instead
+      // of as listening, which is the lie that matters here.
+      listening: voiceState.micLive,
+      speaking: voiceState.state === 'speaking',
+    });
+  }, [voiceState.micLive, voiceState.state]);
+
+  /**
+   * The sphere on the screen edge, pressed.
+   *
+   * It arrives as a shell event rather than a call, because it is sent from
+   * another window. It runs exactly the same `toggleCall` the sphere in
+   * this window runs - deliberately the same one, so a press on the edge
+   * and a press in the app cannot drift into meaning different things, and
+   * so pressing the dock during a call hangs up just as pressing here does.
+   *
+   * Held in a ref because `toggleCall` is rebuilt every render and this
+   * subscription must not be.
+   */
+  const latestToggle = useRef<() => void>(() => undefined);
+
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let live = true;
+
+    void (async () => {
+      try {
+        const { listen } = await import('@tauri-apps/api/event');
+        const unlisten = await listen('dock:summon', () => latestToggle.current());
+        if (live) stop = unlisten;
+        else unlisten();
+      } catch {
+        // No shell, so no dock to be pressed. Nothing to report.
+      }
+    })();
+
+    return () => {
+      live = false;
+      stop?.();
+    };
+  }, []);
+
   const toggleCall = async () => {
     // Pressing the core during a call ends it, whichever half of the turn it
     // is in. This is the barge-in gesture and the hang-up gesture at once.
@@ -268,6 +324,9 @@ export function CoreDock({ turn, aside = true }: { turn: Turn; aside?: boolean }
     voice: voiceState.state,
     awaitingConsent,
   });
+
+  // Kept current, so the dock's press always runs this render's call.
+  latestToggle.current = () => void toggleCall();
 
   return (
     <div className={`hx-dock${aside ? '' : ' hx-dock--centre'}`}>

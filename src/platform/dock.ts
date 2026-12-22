@@ -79,6 +79,41 @@ export async function dockMenu(open: boolean, invoke?: TauriInvoke | null): Prom
   await call<null>('dock_menu', invoke ?? null, null, { open });
 }
 
+/** What the dock's sphere should be showing. */
+export interface DockVoice {
+  listening: boolean;
+  speaking: boolean;
+}
+
+/**
+ * Press the sphere: wake the microphone, open nothing.
+ *
+ * Unlike the rest of this file a failure is NOT swallowed. The others are
+ * about a window that may or may not be there, where "it did not happen" is
+ * a fair answer. This one is the user talking to Victor, and a press that
+ * quietly did nothing is the worst possible outcome - the sphere would look
+ * broken with no way to find out why. The caller shows what comes back.
+ */
+export async function summonVoice(invoke?: TauriInvoke | null): Promise<string | null> {
+  const target = invoke ?? tauriInvoke();
+  if (target === null) return 'Victor is not running in the desktop app.';
+
+  try {
+    await target('dock_summon');
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+}
+
+/** Tell the dock what the microphone is doing. Sent by the main window. */
+export async function reportVoice(
+  state: DockVoice,
+  invoke?: TauriInvoke | null,
+): Promise<void> {
+  await call<null>('dock_voice', invoke ?? null, null, { ...state });
+}
+
 export async function quitVictor(invoke?: TauriInvoke | null): Promise<void> {
   await call<null>('dock_quit', invoke ?? null, null);
 }

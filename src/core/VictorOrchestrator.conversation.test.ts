@@ -441,3 +441,59 @@ describe('facts the user marks as true', () => {
     expect(await memory.count()).toBe(1);
   });
 });
+
+describe('asking for the window out loud', () => {
+  /**
+   * Pressing the sphere on the screen edge starts talking and opens
+   * nothing - that was the request. So asking is the way the window comes
+   * up, and if the asking does not work the window is unreachable by voice
+   * at all.
+   */
+  it('opens the window when asked', async () => {
+    const { say } = await talk();
+    expect((await say('open the window')).ui?.window).toBe('show');
+  });
+
+  it('understands being asked to show himself', async () => {
+    const { say } = await talk();
+    expect((await say('show yourself')).ui?.window).toBe('show');
+  });
+
+  it('hides it again when asked', async () => {
+    const { say } = await talk();
+    expect((await say('hide the window')).ui?.window).toBe('hide');
+  });
+
+  /**
+   * The window is Victor's own, the sidebar is the drawer inside it. If
+   * both answered to the same words, asking for the panel would sometimes
+   * throw a whole window at the screen.
+   */
+  it('does not confuse the window with the sidebar', async () => {
+    const { say } = await talk();
+    const response = await say('show me my controls');
+
+    expect(response.ui?.sidebar).toBe('show');
+    expect(response.ui?.window).toBeUndefined();
+  });
+
+  /**
+   * The capability takes a bare mention as a request, so its aliases have
+   * to be narrow. The first draft listed 'victor' among them and this
+   * sentence opened a window instead of being remembered - Victor's own
+   * name is in half of what anyone says to him.
+   */
+  it('does not open the window because his name was said', async () => {
+    const { say, memory } = await talk();
+    const response = await say('The truth is that my project is called Victor.');
+
+    expect(response.ui?.window).toBeUndefined();
+    expect(await memory.count()).toBe(1);
+  });
+
+  /** Nor because somebody mentioned an app in passing. */
+  it('does not open the window on a passing mention of an app', async () => {
+    const { say } = await talk();
+    expect((await say('which app should I use for this?')).ui?.window).toBeUndefined();
+  });
+});

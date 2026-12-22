@@ -16,6 +16,7 @@ import { VictorProvider, useVictor, useVictorState, useSettings } from './Victor
 import { WorkspaceView } from './workspaces/index.js';
 import { WORKSPACES, type WorkspaceId } from './workspaces/registry.js';
 import { useTurn } from './chat/useTurn.js';
+import { hideMainWindow, openMainWindow } from '../platform/dock.js';
 import { PanelLayout } from '../windows/PanelLayout.js';
 import { CoreDock } from './hero/CoreDock.js';
 import { TimeOverlay } from './time/TimeOverlay.js';
@@ -318,6 +319,10 @@ function VictorWorkspaceShell() {
     if (!ui) return;
     if (ui.sidebar === 'show') setSidebarOpen(true);
     if (ui.sidebar === 'hide') setSidebarOpen(false);
+    // The desktop window itself. A no-op in a browser, which is reported by
+    // the bridge rather than pretended away.
+    if (ui.window === 'show') void openMainWindow();
+    if (ui.window === 'hide') void hideMainWindow();
     if (ui.overlay !== undefined) setOverlay(ui.overlay);
     if (ui.panel !== undefined) {
       const { name, action } = ui.panel;

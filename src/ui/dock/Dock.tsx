@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 
-import { dockMenu, hideDock, openMainWindow } from '../../platform/dock.js';
+import {
+  dockMenu,
+  hideDock,
+  summonVoice,
+  type DockVoice,
+} from '../../platform/dock.js';
 import { Core } from '../hero/Core.js';
 import { DockMenu } from './DockMenu.js';
 
@@ -15,8 +20,20 @@ import { DockMenu } from './DockMenu.js';
  *
  * It is not a second Victor. There is no composer here, no conversation and
  * no model: a window floating over everything else with a text box in it is
- * a thing that catches keystrokes meant for whatever is underneath. It is a
- * doorway.
+ * a thing that catches keystrokes meant for whatever is underneath.
+ *
+ * It is also no longer a doorway. Pressing it used to open the main window,
+ * which is the one thing it was asked not to do: the point of a sphere on
+ * the edge of the screen is that Victor is there without a window being
+ * there. A press now wakes the microphone and nothing moves. The window
+ * opens when Victor is asked out loud to open it, and from the right-click
+ * menu, and from the tray - three deliberate ways, none of them a press.
+ *
+ * The talking happens in the main window, hidden or not: that is where the
+ * kernel, the voice pipeline and the conversation live, and it goes on
+ * running while hidden. This window sends a nudge and is told what came of
+ * it. Running any of it here would be a second Victor whose state could
+ * disagree with the first.
  *
  * It does not animate at rest. The sphere here is `idle` and the dock is
  * on screen all day, so a state that churns is a few percent of a CPU
@@ -46,6 +63,59 @@ const MENU_SETTLE_MS = 400;
 export function Dock() {
   const [reduceMotion, setReduceMotion] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [voice, setVoice] = useState<DockVoice>({ listening: false, speaking: false });
+  const [trouble, setTrouble] = useState<string | null>(null);
+
+  /**
+   * A message needs room, and this window is sized to the sphere.
+   *
+   * So it borrows the same widening the menu uses - it is the same request,
+   * "I need more than 132px" - and gives it back when the message goes. The
+   * message clears itself, because nobody can dismiss a thing in a window
+   * that never takes focus.
+   */
+  useEffect(() => {
+    if (trouble === null) return;
+    void dockMenu(true);
+    const timer = window.setTimeout(() => setTrouble(null), 6000);
+    return () => {
+      window.clearTimeout(timer);
+      void dockMenu(false);
+    };
+  }, [trouble]);
+
+  /**
+   * What the main window says the microphone is doing.
+   *
+   * Reported, never guessed. The dock cannot see the voice pipeline, and a
+   * sphere that animated on a press rather than on the microphone would
+   * claim Victor was listening on a machine where the microphone had been
+   * refused - which is the kind of lie that takes an hour to catch.
+   */
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let live = true;
+
+    void (async () => {
+      try {
+        const { listen } = await import('@tauri-apps/api/event');
+        const unlisten = await listen<DockVoice>('dock:voice', (event) => {
+          setVoice(event.payload);
+          if (event.payload.listening) setTrouble(null);
+        });
+        if (live) stop = unlisten;
+        else unlisten();
+      } catch {
+        // No shell: this is the dock rendered in a browser, where there is
+        // no main window to report anything. The sphere simply sits still.
+      }
+    })();
+
+    return () => {
+      live = false;
+      stop?.();
+    };
+  }, []);
 
   /**
    * Opening and closing the menu is also a window resize, so it goes
@@ -79,9 +149,6 @@ export function Dock() {
     return () => query.removeEventListener('change', listen);
   }, []);
 
-  const open = useCallback(() => {
-    void openMainWindow();
-  }, []);
 
   /**
    * Escape puts the dock away.
@@ -137,24 +204,33 @@ export function Dock() {
 
   return (
     <div
-      className={`hx-edge${menuOpen ? ' hx-edge--menu' : ''}`}
+      // The widened layout serves both: a menu and a message are the same
+      // request for more than 132px, and the sphere keeps its column either
+      // way so it does not jump.
+      className={`hx-edge${menuOpen || trouble !== null ? ' hx-edge--menu' : ''}`}
       onContextMenu={(event) => {
         event.preventDefault();
         setMenu(!menuOpen);
       }}
     >
       {menuOpen ? <DockMenu onClose={() => setMenu(false)} /> : null}
+      {/* Said, not swallowed. A press that reached nothing must not look
+          like a press that worked. */}
+      {trouble !== null && !menuOpen && <p className="hx-edge__trouble">{trouble}</p>}
       <Core
-        state="idle"
-        level={0}
+        level={voice.listening || voice.speaking ? 1 : 0}
         reduceMotion={reduceMotion}
         onActivate={() => {
           // A left click on the sphere while the menu is open means "not
-          // that" rather than "open the window as well".
-          if (menuOpen) setMenu(false);
-          else open();
+          // that" rather than "start talking as well".
+          if (menuOpen) {
+            setMenu(false);
+            return;
+          }
+          void summonVoice().then(setTrouble);
         }}
-        label="Open Victor"
+        label={voice.listening ? 'Victor is listening' : 'Talk to Victor'}
+        state={voice.listening ? 'listening' : voice.speaking ? 'speaking' : 'idle'}
         size={112}
       />
     </div>

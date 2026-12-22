@@ -145,6 +145,14 @@ export interface VictorEventMap {
    */
   UI_REQUESTED: {
     sidebar?: 'show' | 'hide';
+    /**
+     * Victor's own desktop window, not anything inside it.
+     *
+     * Pressing the dock no longer opens the window - that is the whole
+     * point of a sphere on the screen edge - so asking out loud is how it
+     * comes up, and this is the channel that carries the asking.
+     */
+    window?: 'show' | 'hide';
     overlay?: 'time' | null;
     panel?: { name: 'system' | 'weather'; action: 'open' | 'close' };
   };

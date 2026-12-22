@@ -32,7 +32,8 @@
 
 use serde::Serialize;
 use tauri::{
-    AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder,
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl,
+    WebviewWindowBuilder,
 };
 
 /// The dock window's label. Also how `main` is told apart from it.
@@ -112,6 +113,51 @@ fn place_sized(window: &tauri::WebviewWindow, logical_width: f64, logical_height
 
     window.set_size(PhysicalSize::new(width as u32, height as u32))?;
     window.set_position(PhysicalPosition::new(x, y))?;
+    Ok(())
+}
+
+/// What the dock's sphere is showing, sent to it by the main window.
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct DockVoice {
+    pub listening: bool,
+    pub speaking: bool,
+}
+
+/// Press the sphere: start talking, without opening anything.
+///
+/// Pressing the dock used to open the main window, which is the one thing
+/// the person asked it not to do. The point of a sphere on the edge of the
+/// screen is that Victor is there without a window being there, so a press
+/// now wakes the microphone and the window stays wherever it was.
+///
+/// The work happens in the main window, not here. That window holds the
+/// kernel, the voice pipeline and the conversation, and it goes on running
+/// while hidden - so this is a nudge sent to it, not a second Victor
+/// started in a 132px webview. If it is not running there is nothing to
+/// nudge, and that is said rather than swallowed: a sphere that answers a
+/// press with silence is indistinguishable from a broken one.
+#[tauri::command]
+pub fn dock_summon(app: AppHandle) -> Result<(), String> {
+    let Some(main) = app.get_webview_window(MAIN) else {
+        return Err("Victor is not running.".into());
+    };
+    main.emit("dock:summon", ()).map_err(|error| error.to_string())
+}
+
+/// Tell the dock what the microphone is doing, so its sphere can show it.
+///
+/// Without this the sphere is a button with no feedback: you press it, the
+/// window stays hidden, and nothing on screen says whether Victor heard
+/// you. The main window is the only thing that knows, so it reports, and
+/// the dock animates on what it is told rather than on a guess.
+#[tauri::command]
+pub fn dock_voice(app: AppHandle, listening: bool, speaking: bool) -> Result<(), String> {
+    // Not an error when the dock is hidden: the person took it off the
+    // sidebar, and the main window should not start failing because of it.
+    if let Some(dock) = app.get_webview_window(DOCK) {
+        let _ = dock.emit("dock:voice", DockVoice { listening, speaking });
+    }
     Ok(())
 }
 

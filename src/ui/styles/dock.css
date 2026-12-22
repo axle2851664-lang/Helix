@@ -173,3 +173,21 @@ html.hx-dockwin body {
   margin: 4px 6px;
   background: var(--victor-glass-border);
 }
+
+/*
+  A press that reached nothing has to say so.
+
+  Rare - the dock only exists while Victor is running - but a sphere that
+  answers a press with silence is indistinguishable from a broken one, and
+  that is the failure this whole feature is most likely to be blamed for.
+*/
+.hx-edge__trouble {
+  margin: 0 8px 0 0;
+  padding: 9px 11px;
+  border-radius: 12px;
+  border: 1px solid rgba(190, 30, 45, 0.45);
+  background: rgba(32, 10, 14, 0.9);
+  color: #f4f3f5;
+  font-size: 12px;
+  line-height: 1.35;
+}
