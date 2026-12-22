@@ -10,7 +10,8 @@
 >    job that has to be done in step with the phone.
 > 2. **The workspace approach**, over a fork or a persona switch. The
 >    extraction is complete — `core`, `storage`, `platform`, `settings`,
->    `guardrails` — and green; see §6.1 for what was actually built,
+>    `guardrails` — and `packages/link`, the protocol itself, is built and
+>    tested; see §6.1 for what was actually built,
 >    which differs from what this document originally proposed in one respect.
 >
 > Four direct requirements were added on 22 December — the Ollama brain, the
@@ -277,8 +278,8 @@ helix/                          (the repository root IS the Helix app)
 │   ├── platform/      DONE  PlatformAdapter + Browser/Tauri implementations
 │   ├── settings/      DONE  the schema machinery (not the schema contents)
 │   ├── guardrails/    DONE  untrusted.ts, rules machinery
-│   ├── link/          next  the AXUM <-> Helix protocol, pure and transport-free
-│   └── axum-persona/        the AXUM character
+│   ├── link/          DONE  the AXUM <-> Helix protocol, pure and transport-free
+│   └── axum-persona/  next  the AXUM character
 ├── apps/
 │   └── axum/                AXUM's own kernel wiring, tools, settings, UI
 └── services/
@@ -565,6 +566,10 @@ mode with sync disabled, which is a complete product.
 The piece the brief calls core, and the piece most worth getting right before
 anything depends on it.
 
+**Built, as described below, in `packages/link`.** 67 tests, no transport, no
+I/O. What follows is what it does, not what it is meant to do; the places it
+differs from the original proposal are marked.
+
 **Shape.** A signed envelope, not a prompt:
 
 ```
@@ -614,6 +619,43 @@ confirmation happens at Helix, in front of the user, through
 wrong place for an irreversible action however well authenticated it is —
 `relay/directives.ts` already argues this at length and the argument transfers
 unchanged.
+
+**What building it changed.** Four things the design document did not say,
+each of which came out of writing the tests:
+
+- **The check order is load-bearing, not cosmetic.** Shape, version, recipient,
+  MAC, freshness, replay, scope. Everything before the MAC is cheap and cannot
+  be influenced into doing work; everything after it is reached only by a
+  sender who proved they hold the key. In particular **the nonce is recorded
+  after the MAC passes** — recording it earlier would let an unauthenticated
+  flood fill the replay memory, and worse, let a forger reserve a nonce so the
+  genuine envelope carrying it was refused as a replay. There is a test for
+  exactly that.
+- **`admit` checks and records in one call**, because two calls is a race: a
+  second copy arriving between a `seen` and a `remember` passes. A receiver
+  that checks and then records has a replay window of its own making.
+- **The canonical encoding is length-prefixed**, not delimiter-joined. A plain
+  join is ambiguous — `from: 'ax', to: 'um'` and `from: 'axum', to: ''` produce
+  the same string — so an attacker able to influence two adjacent fields could
+  move the boundary between them while the signature stayed valid. Keys are
+  also sorted recursively, because `JSON.stringify` preserves insertion order
+  and two equal bodies would otherwise sign differently, which looks like an
+  attack and is not.
+- **`from` cannot be tamper-tested end to end**, and the test says so rather
+  than quietly passing. With exactly two identities, any alteration of `from`
+  makes the envelope address its own sender, which the structural check refuses
+  before the MAC is computed — a stronger refusal than `bad-mac`, not a weaker
+  one. The coverage is asserted directly against the encoding instead.
+
+**The refusal is one word.** Locally every refusal carries a distinct reason and
+a sentence, because that is what makes a log worth reading. On the wire there is
+exactly one answer. A test asserts both halves at once: four different local
+reasons, one identical wire answer.
+
+**The log never holds the body.** A record of what crossed the link would have
+to be protected as carefully as the data it describes, and what was asked, under
+what scope, by whom, and what happened are all answerable without it. A test
+signs a body containing a passphrase and asserts the record does not contain it.
 
 **Transport, in order of preference.** (1) Loopback, when both run on the same
 machine. (2) The existing mesh-VPN listener — `listen.rs` already has the peer
@@ -857,7 +899,7 @@ without a check is a claim.
 | Phase | Scope | Proof |
 |---|---|---|
 | 1 | This document | Inspection recorded; 1221 tests green, `npm run verify` exits 0 |
-| 2a | `packages/link` — the protocol, pure | MAC verify, tamper, replay, clock-skew, unknown-version and scope-refusal tests |
+| 2a | `packages/link` — the protocol, pure | **Done**: 67 tests — MAC verify, per-field tamper, replay, clock skew in both directions, unknown version, scope refusal, malformed input, oracle-free refusals |
 | 2b | Workspace extraction | **Complete**: `core`, `storage`, `platform`, `settings`, `guardrails`. `npm run verify` exits 0, 1262 tests |
 | 2c | AXUM core: kernel wiring, settings namespace, persona, tool registry | AXUM boots, says who it is, refuses what it cannot do |
 | 3 | Portable profile: paths, encryption, notes, conversations | Wrong passphrase refuses; drive-letter change invisible; namespace isolation test |

@@ -15,7 +15,8 @@
       "@hx/storage": ["packages/storage/src/index.ts"],
       "@hx/platform": ["packages/platform/src/index.ts"],
       "@hx/settings": ["packages/settings/src/index.ts"],
-      "@hx/guardrails": ["packages/guardrails/src/index.ts"]
+      "@hx/guardrails": ["packages/guardrails/src/index.ts"],
+      "@hx/link": ["packages/link/src/index.ts"]
     }
   },
   "references": [
@@ -23,7 +24,8 @@
     { "path": "./packages/storage" },
     { "path": "./packages/platform" },
     { "path": "./packages/settings" },
-    { "path": "./packages/guardrails" }
+    { "path": "./packages/guardrails" },
+    { "path": "./packages/link" }
   ],
   "include": ["src"]
 }

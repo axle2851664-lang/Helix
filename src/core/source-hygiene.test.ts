@@ -182,9 +182,15 @@ describe('source hygiene', () => {
    * application a boundary was drawn against is useful; a name that reaches a
    * user, a database or a default is the fault.
    *
-   * `HelixError` is the one allowed exception, and it is a wart rather than a
+   * `HelixError` is one allowed exception, and it is a wart rather than a
    * decision: it is the error class every package throws, renaming it touches
    * hundreds of call sites, and a type name is not something a user reads.
+   *
+   * `packages/link/` is the other, and it is a real one. That package IS the
+   * protocol between the two named parties, so `'axum'` and `'helix'` are wire
+   * values there, the way `'GET'` is a wire value in an HTTP library. They are
+   * allowed only as those exact quoted literals: a name inside a longer string,
+   * which is how a message or a database name would appear, still fails.
    */
   it('names no application inside the shared packages', () => {
     const offenders: string[] = [];
@@ -199,10 +205,17 @@ describe('source hygiene', () => {
       const withoutComments = readFileSync(file, 'utf8')
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/\/\/[^\n]*/g, '');
+      const isProtocol = relative.startsWith('packages/link/');
 
-      for (const line of withoutComments.split('\n')) {
+      for (const rawLine of withoutComments.split('\n')) {
+        // In the protocol package only, the two identities are wire values.
+        // Removing just the exact literals leaves any longer string intact, so
+        // a message or a file name carrying a product name still fails below.
+        const line = isProtocol
+          ? rawLine.split("'axum'").join('').split("'helix'").join('')
+          : rawLine;
         if (named.test(line)) {
-          offenders.push(`${relative} names an application: ${line.trim()}`);
+          offenders.push(`${relative} names an application: ${rawLine.trim()}`);
         }
       }
     }

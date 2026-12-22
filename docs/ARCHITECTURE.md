@@ -80,10 +80,18 @@ packages/
 │       ├── validate.ts      ✅ coercion and repair; the schema is an argument
 │       ├── SettingsManager.ts ✅ generic over the schema; each app binds its own
 │       └── index.ts         ✅ the package boundary
-└── guardrails/                 @hx/guardrails — depends on nothing
+├── guardrails/                 @hx/guardrails — depends on nothing
+│   └── src/
+│       ├── rules.ts         ✅ the Guardrail descriptor and the tally; not the rules
+│       ├── untrusted.ts     ✅ the injection scanner — flags, never blocks
+│       └── index.ts         ✅ the package boundary
+└── link/                       @hx/link — the AXUM protocol, no transport
     └── src/
-        ├── rules.ts         ✅ the Guardrail descriptor and the tally; not the rules
-        ├── untrusted.ts     ✅ the injection scanner — flags, never blocks
+        ├── envelope.ts      ✅ the shape, the scopes, the canonical encoding
+        ├── sign.ts          ✅ HMAC-SHA-256, constant-time compare
+        ├── replay.ts        ✅ the 60-second window and bounded nonce memory
+        ├── authorise.ts     ✅ scopes, defaulting to none
+        ├── verify.ts        ✅ the check order, and one wire answer for every refusal
         └── index.ts         ✅ the package boundary
 
 src/
