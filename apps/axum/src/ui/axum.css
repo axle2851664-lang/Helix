@@ -1,10 +1,61 @@
-/* Minimal and deliberately plain: this build exists to be correct, not styled. */
+/*
+ * AXUM is purple, and the purple is measured rather than eyeballed.
+ *
+ * Every colour pair here was checked against WCAG with a script before being
+ * written down: body text and secondary text clear 4.5:1 on every surface they
+ * actually sit on, and the borders that identify a control clear 3:1. The
+ * numbers are in the comments beside the tokens so that changing one is an
+ * informed decision rather than a guess.
+ *
+ * ## Two borders, not one
+ *
+ * The first attempt used a single `--edge` for both panel outlines and input
+ * outlines, and it failed the contrast check at 1.4:1. The fix is not to
+ * darken everything: WCAG asks 3:1 of a border that is *the thing identifying
+ * an interactive control*, and asks nothing of a decorative panel edge. One
+ * token could not be both without either an illegible input or a panel edge
+ * that shouts. So there are two.
+ *
+ * ## Both schemes
+ *
+ * `color-scheme: dark light` already claimed light was supported and nothing
+ * here supported it, so a light theme was written rather than the claim
+ * withdrawn — this build is meant to be opened on a phone in daylight.
+ */
 :root {
   color-scheme: dark light;
-  --ink: #e8e8ea;
-  --dim: #9a9aa2;
-  --bg: #121214;
-  --edge: #2a2a30;
+
+  /* Deep aubergine rather than black: purple enough to read as purple at a
+   * glance, dark enough not to tire anyone out. */
+  --bg: #16111f;
+  --surface: #1e1830;
+  --raised: #272039;
+
+  --ink: #ece7f7;        /* 15.3:1 on bg, 12.8:1 on raised */
+  --dim: #a89cc4;        /*  7.3:1 on bg,  6.1:1 on raised */
+  --accent: #b79cff;     /*  8.1:1 on bg — bright enough to be text, not only decoration */
+  --on-accent: #1a1226;  /*  8.0:1 on accent */
+
+  --edge: #352b4d;       /* decorative only: panel outlines, rules */
+  --control-edge: #776a97; /* 3.8:1 on bg, 3.5:1 on surface — identifies inputs and buttons */
+  --warn-edge: #c76b7a;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #faf8ff;
+    --surface: #f2eefb;
+    --raised: #eae3f7;
+
+    --ink: #231a33;        /* 15.7:1 on bg, 13.3:1 on raised */
+    --dim: #564a70;        /*  7.6:1 on bg,  6.5:1 on raised */
+    --accent: #6d3fd4;     /*  6.0:1 on bg */
+    --on-accent: #ffffff;  /*  6.3:1 on accent */
+
+    --edge: #ded5ef;
+    --control-edge: #8577ab; /* 3.8:1 on bg, 3.5:1 on surface */
+    --warn-edge: #b3344a;
+  }
 }
 
 * { box-sizing: border-box; }
@@ -25,8 +76,20 @@ body {
   gap: 1.75rem;
 }
 
-h1 { font-size: 1.5rem; margin: 0 0 0.25rem; letter-spacing: 0.01em; }
-h2 { font-size: 0.8rem; margin: 0 0 0.5rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--dim); }
+h1 {
+  font-size: 1.5rem;
+  margin: 0 0 0.25rem;
+  letter-spacing: 0.01em;
+  /* The one flourish, and it is on the name alone. */
+  color: var(--accent);
+}
+h2 {
+  font-size: 0.8rem;
+  margin: 0 0 0.5rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--dim);
+}
 p { margin: 0 0 0.6rem; }
 .status { color: var(--dim); margin: 0; }
 .caveat { color: var(--dim); font-size: 0.875rem; }
@@ -35,22 +98,37 @@ p { margin: 0 0 0.6rem; }
   border: 1px solid var(--edge);
   border-radius: 10px;
   padding: 1rem 1.1rem;
+  background: var(--surface);
 }
 
 .unlock { display: flex; flex-direction: column; gap: 0.6rem; }
 label { font-size: 0.9rem; color: var(--dim); }
 
-input, button {
+input, button, select {
   font: inherit;
   padding: 0.6rem 0.8rem;
   border-radius: 8px;
-  border: 1px solid var(--edge);
-  background: #1b1b20;
+  border: 1px solid var(--control-edge);
+  background: var(--raised);
   color: var(--ink);
 }
+select { padding: 0.5rem; }
 
-button { cursor: pointer; border-color: #3a3a44; }
+button { cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
 button:disabled { opacity: 0.5; cursor: default; }
+
+/*
+ * A focus ring that can actually be seen.
+ *
+ * The browser default is a thin outline tuned for white backgrounds and all
+ * but vanishes on deep purple, which would leave anyone navigating by keyboard
+ * guessing where they are.
+ */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 
 pre {
   white-space: pre-wrap;
@@ -62,12 +140,31 @@ pre {
 
 .conversation { margin-top: 1.25rem; border-top: 1px solid var(--edge); padding-top: 1rem; }
 .runtime-controls { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
-select { font: inherit; padding: 0.5rem; border-radius: 8px; border: 1px solid var(--edge); background: #1b1b20; color: var(--ink); }
 
 .turns { list-style: none; margin: 0 0 0.75rem; padding: 0; display: flex; flex-direction: column; gap: 0.6rem; }
-.turn { border-radius: 10px; padding: 0.6rem 0.8rem; background: #1b1b20; }
-.turn.user { background: #23232a; }
-.turn.failed { border: 1px solid #5a3a3a; }
+/*
+ * Turns sit a step above the panel, and the speaker is marked rather than
+ * filled.
+ *
+ * Giving the panel a surface colour and the assistant's turns the same one
+ * made those turns invisible — the reply was there, with no bubble around it.
+ * Measured contrast said nothing about it, because text on an identical
+ * background still reads perfectly; it is the *grouping* that was lost. Found
+ * by looking at the rendered page, which is where the last four of these have
+ * been found.
+ *
+ * The fix is not a third fill level, which would have been one more near
+ * identical purple to keep in step. The two speakers share a background and
+ * the user's own words carry an accent rule down the side, which also survives
+ * for anyone who cannot distinguish the fills at all.
+ */
+.turn { border-radius: 10px; padding: 0.6rem 0.8rem; background: var(--raised); }
+.turn.user {
+  border-left: 3px solid var(--accent);
+  border-top-left-radius: 4px;
+  border-bottom-left-radius: 4px;
+}
+.turn.failed { border: 1px solid var(--warn-edge); }
 .turn.pending { color: var(--dim); }
 .turn p { margin: 0; }
 .turn summary { color: var(--dim); font-size: 0.8rem; cursor: pointer; margin-top: 0.4rem; }
@@ -80,8 +177,16 @@ select { font: inherit; padding: 0.5rem; border-radius: 8px; border: 1px solid v
 .saved label { display: block; margin-bottom: 0.35rem; }
 .saved select { flex: 1; min-width: 0; }
 
-.lock { align-self: flex-start; }
-
-.report { border: 1px solid currentColor; border-radius: 4px; padding: 0.75rem 1rem; margin-bottom: 1rem; }
-.report h2 { margin: 0 0 0.5rem; font-size: 1rem; }
-.report p { margin: 0 0 0.4rem; }
+/*
+ * Exit's report, which is the one thing here that must be read rather than
+ * skimmed: it is where AXUM says what it did and did not do.
+ */
+.report {
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  padding: 0.9rem 1.1rem;
+  background: var(--surface);
+}
+.report h2 { color: var(--accent); }
+.report p { margin: 0 0 0.5rem; }
+.report button { margin-top: 0.25rem; }

@@ -1746,6 +1746,54 @@ correct and the arrangement of them wrong.
    caught by asking whether the browser's whole report mentioned a drive
    anywhere.
 
+### 6.6o AXUM is purple
+
+Asked for on a call, with no shade named. The choice is a deep aubergine
+ground with a lavender accent — purple enough to read as purple at a glance,
+not so saturated that it tires anyone out.
+
+| | dark | light |
+|---|---|---|
+| ground | `#16111f` | `#faf8ff` |
+| text | `#ece7f7` | `#231a33` |
+| accent | `#b79cff` | `#6d3fd4` |
+
+Every pair was measured with a script before being written down, then measured
+again **in the browser on the computed styles**, because a token is not what
+ends up on screen if a rule overrides it. Across 16 dark and 20 light text
+elements the worst case is **6.69:1** and **6.02:1** against a 4.5:1
+requirement.
+
+Two things came out of doing it properly rather than by eye.
+
+**One border token could not do both jobs.** A single `--edge` failed at
+1.4:1. The answer was not to darken everything: WCAG asks 3:1 of a border that
+is the thing identifying an interactive control, and asks nothing of a
+decorative panel edge. So there are two tokens, and `--control-edge` clears
+3:1 in both schemes.
+
+**A light theme now exists.** `color-scheme: dark light` already claimed light
+was supported and nothing supported it. The claim was made true rather than
+withdrawn, since this build is meant to be opened on a phone in daylight.
+
+There is also a visible focus ring now. The browser default is tuned for white
+backgrounds and all but vanishes on deep purple, which would leave anyone
+navigating by keyboard guessing where they were.
+
+#### The fifth composition bug, caught by looking again
+
+Giving panels a surface colour while assistant turns used the same one made
+those turns **invisible** — the reply was there with no bubble around it.
+Contrast measurement said nothing, because text on an identical background
+reads perfectly well; what was lost was the grouping. The fix is not a third
+fill level, which would be one more near-identical purple to keep in step: both
+speakers share a background and the user's own words carry an accent rule down
+the side, which also survives for anyone who cannot tell the fills apart.
+
+Helix's own appearance is untouched — `git diff -- src/` is empty. AXUM's
+stylesheet has always been its own file, which is why this was a one-file
+change.
+
 ### Still to come in AXUM core
 
 The settings schema, the event catalogue, and the interface itself.
