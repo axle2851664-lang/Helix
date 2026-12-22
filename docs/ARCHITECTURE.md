@@ -80,6 +80,10 @@ packages/
 │       ├── validate.ts      ✅ coercion and repair; the schema is an argument
 │       ├── SettingsManager.ts ✅ generic over the schema; each app binds its own
 │       └── index.ts         ✅ the package boundary
+helper/
+└── tailnet/                    the bundled pure-Go tsnet helper (~20 MB/target)
+    └── main.go             ✅ stdio protocol, temp state dir, ephemeral node
+
 apps/
 └── axum/                       @hx/axum-app — AXUM's own wiring
     └── src/
@@ -87,6 +91,11 @@ apps/
         └── index.ts         ✅ the app boundary
 
 packages/
+├── tailnet/                    @hx/tailnet — depends on nothing
+│   └── src/
+│       ├── state.ts         ✅ node state and peer reachability, kept separate
+│       ├── session.ts       ✅ driving the helper; the key never enters argv
+│       └── index.ts         ✅ the package boundary
 ├── persona/                    @hx/persona — depends on nothing
 │   └── src/
 │       ├── register.ts      ✅ the register repair, vocabulary as a parameter

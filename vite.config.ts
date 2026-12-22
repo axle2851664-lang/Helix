@@ -38,6 +38,7 @@ export default defineConfig({
       '@hx/persona': fileURLToPath(new URL('./packages/persona/src/index.ts', import.meta.url)),
       '@hx/axum-persona': fileURLToPath(new URL('./packages/axum-persona/src/index.ts', import.meta.url)),
       '@hx/axum-app': fileURLToPath(new URL('./apps/axum/src/index.ts', import.meta.url)),
+      '@hx/tailnet': fileURLToPath(new URL('./packages/tailnet/src/index.ts', import.meta.url)),
       '@core': fileURLToPath(new URL('./src/core', import.meta.url)),
       '@ui': fileURLToPath(new URL('./src/ui', import.meta.url)),
       '@types': fileURLToPath(new URL('./src/types', import.meta.url)),

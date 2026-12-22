@@ -67,3 +67,9 @@ npm-debug.log*
 # Tauri build output
 /src-tauri/target/
 /src-tauri/gen/
+
+# Built network-helper binaries. Each target is about 20 MB; they are produced
+# by `go build` in helper/tailnet and belong on the drive, not in git.
+/helper/tailnet/axum-tailnet
+/helper/tailnet/axum-tailnet-*
+/helper/tailnet/dist/
