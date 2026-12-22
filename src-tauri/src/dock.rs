@@ -155,7 +155,7 @@ fn place_sized(window: &tauri::WebviewWindow, logical_width: f64, logical_height
 
 /// The corner of the compact window, in physical pixels.
 #[derive(Serialize, Deserialize, Clone, Copy)]
-struct Spot {
+pub struct Spot {
     x: i32,
     y: i32,
 }
@@ -184,32 +184,76 @@ fn remember(spot: Spot) {
 
 /// Keep a spot on a monitor, so a window dragged to a screen that is later
 /// unplugged does not come back at coordinates nobody can reach.
-fn on_screen(app: &AppHandle, spot: Spot, width: i32, height: i32) -> Spot {
-    let Ok(monitors) = app.available_monitors() else { return spot };
+/// A monitor, as the geometry below needs it: where it starts and how big.
+#[derive(Debug, Clone, Copy)]
+pub struct Screen {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+}
 
-    let visible = monitors.iter().any(|monitor| {
-        let origin = monitor.position();
-        let size = monitor.size();
-        spot.x + width > origin.x
-            && spot.x < origin.x + size.width as i32
-            && spot.y + height > origin.y
-            && spot.y < origin.y + size.height as i32
+/// How much of the sphere has to be on a monitor for it to count as visible.
+///
+/// Not one pixel. The first version of this asked only whether the window
+/// overlapped a screen at all, which a sphere dragged almost entirely off
+/// the edge satisfies - it is "on screen" and invisible, and the position
+/// is remembered, so it comes back invisible at every launch with no way
+/// to grab it. Two thirds has to be showing, or it goes home.
+const ENOUGH_VISIBLE: i32 = 2;
+
+/// Where the sphere should actually go, given where it was left.
+///
+/// Pure, so the rule above can be tested. The `AppHandle` version below
+/// only gathers the monitors and hands them here.
+pub fn settle(spot: Spot, width: i32, height: i32, screens: &[Screen], primary: Option<Screen>) -> Spot {
+    let needed_x = width * ENOUGH_VISIBLE / 3;
+    let needed_y = height * ENOUGH_VISIBLE / 3;
+
+    let visible = screens.iter().any(|screen| {
+        // The overlap on each axis, clamped at zero.
+        let across = (spot.x + width).min(screen.x + screen.width) - spot.x.max(screen.x);
+        let down = (spot.y + height).min(screen.y + screen.height) - spot.y.max(screen.y);
+        across >= needed_x && down >= needed_y
     });
+
     if visible {
         return spot;
     }
 
-    match app.primary_monitor().ok().flatten() {
-        Some(monitor) => {
-            let origin = monitor.position();
-            let size = monitor.size();
-            Spot {
-                x: origin.x + size.width as i32 - width - 18,
-                y: origin.y + (size.height as i32 - height) / 2,
-            }
-        }
+    match primary {
+        Some(screen) => Spot {
+            x: screen.x + screen.width - width - 18,
+            y: screen.y + (screen.height - height) / 2,
+        },
+        // Nothing known about the screens: leave it rather than invent a
+        // position from numbers we do not have.
         None => spot,
     }
+}
+
+fn on_screen(app: &AppHandle, spot: Spot, width: i32, height: i32) -> Spot {
+    let screens: Vec<Screen> = match app.available_monitors() {
+        Ok(monitors) => monitors
+            .iter()
+            .map(|monitor| Screen {
+                x: monitor.position().x,
+                y: monitor.position().y,
+                width: monitor.size().width as i32,
+                height: monitor.size().height as i32,
+            })
+            .collect(),
+        Err(_) => return spot,
+    };
+
+    let primary = app.primary_monitor().ok().flatten().map(|monitor| Screen {
+        x: monitor.position().x,
+        y: monitor.position().y,
+        width: monitor.size().width as i32,
+        height: monitor.size().height as i32,
+    });
+
+    settle(spot, width, height, &screens, primary)
 }
 
 /// Remember where the sphere has been dragged to.
@@ -589,5 +633,69 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
         }
         "quit" => app.exit(0),
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{settle, Screen, Spot};
+
+    const W: i32 = 132;
+    const H: i32 = 132;
+
+    fn screen() -> Screen {
+        Screen { x: 0, y: 0, width: 1920, height: 1080 }
+    }
+
+    #[test]
+    fn leaves_a_sphere_that_is_properly_on_screen() {
+        let spot = Spot { x: 900, y: 400 };
+        let got = settle(spot, W, H, &[screen()], Some(screen()));
+        assert_eq!((got.x, got.y), (900, 400));
+    }
+
+    /// The bug this was written for. A sphere dragged almost entirely off
+    /// the right edge used to count as visible, and the position is
+    /// remembered - so it came back invisible at every launch, with no
+    /// part of it left to grab.
+    #[test]
+    fn brings_back_a_sphere_dragged_off_the_edge() {
+        let barely = Spot { x: 1919, y: 400 };
+        let got = settle(barely, W, H, &[screen()], Some(screen()));
+        assert_ne!(got.x, 1919, "a one-pixel sliver is not visible");
+        assert_eq!(got.x, 1920 - W - 18);
+    }
+
+    #[test]
+    fn brings_back_a_sphere_that_is_completely_gone() {
+        let gone = Spot { x: 5000, y: 5000 };
+        let got = settle(gone, W, H, &[screen()], Some(screen()));
+        assert_eq!((got.x, got.y), (1920 - W - 18, (1080 - H) / 2));
+    }
+
+    #[test]
+    fn brings_back_a_sphere_off_the_top() {
+        let above = Spot { x: 900, y: -130 };
+        let got = settle(above, W, H, &[screen()], Some(screen()));
+        assert_ne!(got.y, -130);
+    }
+
+    /// A second monitor is a real place for the sphere to be, and the
+    /// window manager reports it with its own origin.
+    #[test]
+    fn accepts_a_sphere_on_a_second_monitor() {
+        let second = Screen { x: 1920, y: 0, width: 1920, height: 1080 };
+        let spot = Spot { x: 2500, y: 300 };
+        let got = settle(spot, W, H, &[screen(), second], Some(screen()));
+        assert_eq!((got.x, got.y), (2500, 300));
+    }
+
+    /// Inventing a position from numbers we do not have is worse than
+    /// leaving the window where the builder put it.
+    #[test]
+    fn leaves_it_alone_when_no_monitor_is_known() {
+        let spot = Spot { x: 5000, y: 5000 };
+        let got = settle(spot, W, H, &[], None);
+        assert_eq!((got.x, got.y), (5000, 5000));
     }
 }
