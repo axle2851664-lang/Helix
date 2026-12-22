@@ -30,7 +30,8 @@
 //! Tauri does not expose. The window is therefore small and tight to the
 //! edge rather than large and mostly empty.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 use tauri::{
     AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl,
     WebviewWindowBuilder,
@@ -79,8 +80,40 @@ pub struct DockState {
 /// second monitor to the left of the primary has negative coordinates and
 /// anything assuming an origin at zero puts the dock on the wrong screen.
 fn place(app: &AppHandle, window: &tauri::WebviewWindow) -> tauri::Result<()> {
-    let _ = app;
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let width = (DOCK_WIDTH * scale) as i32;
+    let height = (DOCK_HEIGHT * scale) as i32;
+
+    // Where it was left, if it was ever moved. The right edge is only the
+    // starting position, not where it belongs.
+    if let Some(spot) = remembered() {
+        let spot = on_screen(app, spot, width, height);
+        window.set_size(PhysicalSize::new(width as u32, height as u32))?;
+        window.set_position(PhysicalPosition::new(spot.x, spot.y))?;
+        return Ok(());
+    }
+
     place_sized(window, DOCK_WIDTH, DOCK_HEIGHT)
+}
+
+/// The compact window's corner: where it was left, or the default edge.
+fn compact_corner(app: &AppHandle, window: &tauri::WebviewWindow) -> Option<Spot> {
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let width = (DOCK_WIDTH * scale) as i32;
+    let height = (DOCK_HEIGHT * scale) as i32;
+
+    if let Some(spot) = remembered() {
+        return Some(on_screen(app, spot, width, height));
+    }
+
+    let monitor = window.primary_monitor().ok().flatten()?;
+    let origin = monitor.position();
+    let area = monitor.size();
+    let margin = (MARGIN * scale) as i32;
+    Some(Spot {
+        x: origin.x + area.width as i32 - width - margin,
+        y: origin.y + (area.height as i32 - height) / 2,
+    })
 }
 
 /// Put a window of this logical size against the right edge, vertically
@@ -113,6 +146,95 @@ fn place_sized(window: &tauri::WebviewWindow, logical_width: f64, logical_height
 
     window.set_size(PhysicalSize::new(width as u32, height as u32))?;
     window.set_position(PhysicalPosition::new(x, y))?;
+    Ok(())
+}
+
+/* ------------------------------------------------------------------ */
+/* Where the sphere was put                                           */
+/* ------------------------------------------------------------------ */
+
+/// The corner of the compact window, in physical pixels.
+#[derive(Serialize, Deserialize, Clone, Copy)]
+struct Spot {
+    x: i32,
+    y: i32,
+}
+
+/// Beside the Google tokens, for the same reason: the user's own AppData.
+fn spot_path() -> Option<PathBuf> {
+    let base = std::env::var("APPDATA").or_else(|_| std::env::var("HOME")).ok()?;
+    let dir = PathBuf::from(&base).join("Victor");
+    std::fs::create_dir_all(&dir).ok()?;
+    Some(dir.join("dock-position.json"))
+}
+
+fn remembered() -> Option<Spot> {
+    let raw = std::fs::read_to_string(spot_path()?).ok()?;
+    serde_json::from_str(&raw).ok()
+}
+
+fn remember(spot: Spot) {
+    let Some(path) = spot_path() else { return };
+    if let Ok(json) = serde_json::to_string(&spot) {
+        // Not worth failing a drag over. The sphere is where the person put
+        // it either way; it only forgets by the next launch.
+        let _ = std::fs::write(path, json);
+    }
+}
+
+/// Keep a spot on a monitor, so a window dragged to a screen that is later
+/// unplugged does not come back at coordinates nobody can reach.
+fn on_screen(app: &AppHandle, spot: Spot, width: i32, height: i32) -> Spot {
+    let Ok(monitors) = app.available_monitors() else { return spot };
+
+    let visible = monitors.iter().any(|monitor| {
+        let origin = monitor.position();
+        let size = monitor.size();
+        spot.x + width > origin.x
+            && spot.x < origin.x + size.width as i32
+            && spot.y + height > origin.y
+            && spot.y < origin.y + size.height as i32
+    });
+    if visible {
+        return spot;
+    }
+
+    match app.primary_monitor().ok().flatten() {
+        Some(monitor) => {
+            let origin = monitor.position();
+            let size = monitor.size();
+            Spot {
+                x: origin.x + size.width as i32 - width - 18,
+                y: origin.y + (size.height as i32 - height) / 2,
+            }
+        }
+        None => spot,
+    }
+}
+
+/// Remember where the sphere has been dragged to.
+///
+/// Called by the dock once the drag is over. It reads the window's real
+/// position rather than being told one, because the drag is run by the
+/// operating system and the webview never sees where it ended up.
+///
+/// Only when the window is its compact self. With the menu open the window
+/// is wider and starts further left, and saving that would walk the sphere
+/// across the screen a little further every time the menu was used.
+#[tauri::command]
+pub fn dock_remember(app: AppHandle) -> Result<(), String> {
+    let Some(window) = app.get_webview_window(DOCK) else {
+        return Ok(());
+    };
+
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let size = window.outer_size().map_err(|error| error.to_string())?;
+    if f64::from(size.width) > (DOCK_WIDTH + 1.0) * scale {
+        return Ok(());
+    }
+
+    let position = window.outer_position().map_err(|error| error.to_string())?;
+    remember(Spot { x: position.x, y: position.y });
     Ok(())
 }
 
@@ -169,20 +291,70 @@ pub fn dock_voice(app: AppHandle, listening: bool, speaking: bool) -> Result<(),
 /// instead of like a Windows context menu; the cost is this command, and
 /// the dock having to remember to close it.
 #[tauri::command]
-pub fn dock_menu(app: AppHandle, open: bool) -> Result<(), String> {
+pub fn dock_menu(app: AppHandle, open: bool) -> Result<String, String> {
     let Some(window) = app.get_webview_window(DOCK) else {
         // No dock window, nothing to resize. Not an error: the dock may
         // have been hidden by the item the user just chose.
-        return Ok(());
+        return Ok("left".to_string());
     };
 
-    let (width, height) = if open {
-        (DOCK_WIDTH + MENU_WIDTH, MENU_HEIGHT.max(DOCK_HEIGHT))
-    } else {
-        (DOCK_WIDTH, DOCK_HEIGHT)
+    let scale = window.scale_factor().unwrap_or(1.0);
+
+    if !open {
+        place(&app, &window).map_err(|error| error.to_string())?;
+        return Ok("left".to_string());
+    }
+
+    let Some(corner) = compact_corner(&app, &window) else {
+        // No monitor information: widen in place rather than compute a
+        // position from numbers we do not have.
+        return place_sized(&window, DOCK_WIDTH + MENU_WIDTH, MENU_HEIGHT.max(DOCK_HEIGHT))
+            .map(|()| "left".to_string())
+            .map_err(|error| error.to_string());
     };
 
-    place_sized(&window, width, height).map_err(|error| error.to_string())
+    let sphere = (DOCK_WIDTH * scale) as i32;
+    let menu = (MENU_WIDTH * scale) as i32;
+    let height = (MENU_HEIGHT.max(DOCK_HEIGHT) * scale) as i32;
+    let grow = height - (DOCK_HEIGHT * scale) as i32;
+
+    /*
+      Which side the menu opens on.
+
+      It used to always open leftward, which was right while the sphere was
+      nailed to the right edge of the screen and wrong the moment it could
+      be dragged: against the left edge the whole menu would have been off
+      the screen, and clamping the window back on would have slid the
+      sphere out from under the cursor that opened it. So the side is
+      chosen by where there is room, and the dock is told which it got so
+      it can lay the menu out on that side.
+    */
+    let left_edge = app
+        .available_monitors()
+        .ok()
+        .and_then(|monitors| {
+            monitors
+                .iter()
+                .find(|monitor| {
+                    let origin = monitor.position();
+                    let size = monitor.size();
+                    corner.x >= origin.x && corner.x < origin.x + size.width as i32
+                })
+                .map(|monitor| monitor.position().x)
+        })
+        .unwrap_or(0);
+
+    let room_on_the_left = corner.x - menu >= left_edge;
+    let x = if room_on_the_left { corner.x - menu } else { corner.x };
+
+    window
+        .set_size(PhysicalSize::new((sphere + menu) as u32, height as u32))
+        .map_err(|error| error.to_string())?;
+    window
+        .set_position(PhysicalPosition::new(x, corner.y - grow / 2))
+        .map_err(|error| error.to_string())?;
+
+    Ok(if room_on_the_left { "left" } else { "right" }.to_string())
 }
 
 /// Build the dock window, or return the one already there.

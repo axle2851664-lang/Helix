@@ -74,9 +74,45 @@ export async function hideMainWindow(invoke?: TauriInvoke | null): Promise<void>
  * It grows on demand rather than staying wide because that window sits on
  * top of everything: the empty part of it is invisible but not harmless,
  * and it would take clicks meant for whatever is behind it.
+ *
+ * Which side it grew on comes back, because now that the sphere can be
+ * dragged anywhere, leftward is not always possible: against the left edge
+ * of the screen the menu has to open rightward instead, and the layout has
+ * to be told which it got.
  */
-export async function dockMenu(open: boolean, invoke?: TauriInvoke | null): Promise<void> {
-  await call<null>('dock_menu', invoke ?? null, null, { open });
+export async function dockMenu(
+  open: boolean,
+  invoke?: TauriInvoke | null,
+): Promise<DockSide> {
+  const side = await call<string>('dock_menu', invoke ?? null, 'left', { open });
+  return side === 'right' ? 'right' : 'left';
+}
+
+/** Which side of the sphere the menu opened on. */
+export type DockSide = 'left' | 'right';
+
+/**
+ * Hand the window over to the operating system to be dragged.
+ *
+ * The drag itself is not ours: once this is called the window follows the
+ * pointer until the button comes up, and the webview stops seeing events
+ * for the duration. That is why where it ended up is read back from the
+ * window afterwards rather than tracked here - the only thing that knows
+ * is the window.
+ */
+export async function dragDock(): Promise<void> {
+  try {
+    const { getCurrentWindow } = await import('@tauri-apps/api/window');
+    await getCurrentWindow().startDragging();
+  } catch {
+    // No shell. In a browser the sphere simply does not move, which is the
+    // honest behaviour: a page cannot move its own window.
+  }
+}
+
+/** Remember where the sphere has been put, so it is there next time. */
+export async function rememberDock(invoke?: TauriInvoke | null): Promise<void> {
+  await call<null>('dock_remember', invoke ?? null, null);
 }
 
 /** What the dock's sphere should be showing. */

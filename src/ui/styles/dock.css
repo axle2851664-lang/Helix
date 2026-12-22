@@ -191,3 +191,31 @@ html.hx-dockwin body {
   font-size: 12px;
   line-height: 1.35;
 }
+
+/*
+  The menu on the other side.
+
+  Leftward was the only direction while the sphere was nailed to the right
+  edge of the screen. Now that it can be dragged anywhere, a sphere against
+  the left edge has no room that way, and the shell says which side it
+  actually grew on. Source order cannot express both, so both sides are
+  placed explicitly rather than left to fall where they are written.
+*/
+.hx-edge--right {
+  grid-template-columns: 132px 1fr;
+}
+
+.hx-edge--right .hx-core {
+  grid-row: 1;
+  grid-column: 1;
+}
+
+.hx-edge--right .hx-dockmenu,
+.hx-edge--right .hx-edge__trouble {
+  grid-row: 1;
+  grid-column: 2;
+}
+
+.hx-edge--right .hx-edge__trouble {
+  margin: 0 0 0 8px;
+}

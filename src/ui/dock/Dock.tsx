@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   dockMenu,
+  dragDock,
   hideDock,
+  rememberDock,
   summonVoice,
+  type DockSide,
   type DockVoice,
 } from '../../platform/dock.js';
 import { Core } from '../hero/Core.js';
@@ -60,11 +63,33 @@ import { DockMenu } from './DockMenu.js';
  */
 const MENU_SETTLE_MS = 400;
 
+/**
+ * How far the pointer travels before a press becomes a drag.
+ *
+ * Small enough that moving the sphere feels immediate, and large enough
+ * that the shake in an ordinary click does not throw the window across the
+ * desk instead of starting the microphone.
+ */
+const DRAG_THRESHOLD_PX = 5;
+
+/**
+ * How long the window must sit still before where it is gets written down.
+ *
+ * The move event fires continuously while the window is being dragged, and
+ * the position is only interesting once it has stopped.
+ */
+const SETTLED_MS = 450;
+
 export function Dock() {
   const [reduceMotion, setReduceMotion] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [voice, setVoice] = useState<DockVoice>({ listening: false, speaking: false });
   const [trouble, setTrouble] = useState<string | null>(null);
+  const [side, setSide] = useState<DockSide>('left');
+
+  /** Where the pointer went down, and whether it has since become a drag. */
+  const pressedAt = useRef<{ x: number; y: number } | null>(null);
+  const wasDragged = useRef(false);
 
   /**
    * A message needs room, and this window is sized to the sphere.
@@ -129,7 +154,10 @@ export function Dock() {
       // the menu's visibility depended on a resize still in flight, and for
       // the moment before it landed the menu was being painted into a 132px
       // window and clipped away to nothing.
-      void dockMenu(true).then(() => setMenuOpen(true));
+      void dockMenu(true).then((grew) => {
+        setSide(grew);
+        setMenuOpen(true);
+      });
       return;
     }
     // On the way out, the other order: take the menu away before the window
@@ -149,6 +177,45 @@ export function Dock() {
     return () => query.removeEventListener('change', listen);
   }, []);
 
+
+  /**
+   * Moving the sphere, and remembering where it was put.
+   *
+   * The drag is handed to the operating system the moment the pointer has
+   * travelled far enough, because a window cannot follow the pointer from
+   * inside its own webview - and once it is handed over, this window stops
+   * seeing events until the button comes up.
+   *
+   * So where it ended up is read back from the window rather than tracked
+   * here, after it has been still for a moment. The move event fires all
+   * the way through a drag and the only position worth keeping is the last
+   * one.
+   */
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let live = true;
+    let timer: number | undefined;
+
+    void (async () => {
+      try {
+        const { getCurrentWindow } = await import('@tauri-apps/api/window');
+        const unlisten = await getCurrentWindow().onMoved(() => {
+          if (timer !== undefined) window.clearTimeout(timer);
+          timer = window.setTimeout(() => void rememberDock(), SETTLED_MS);
+        });
+        if (live) stop = unlisten;
+        else unlisten();
+      } catch {
+        // No shell. Nothing can move this window, so nothing to remember.
+      }
+    })();
+
+    return () => {
+      live = false;
+      if (timer !== undefined) window.clearTimeout(timer);
+      stop?.();
+    };
+  }, []);
 
   /**
    * Escape puts the dock away.
@@ -207,10 +274,34 @@ export function Dock() {
       // The widened layout serves both: a menu and a message are the same
       // request for more than 132px, and the sphere keeps its column either
       // way so it does not jump.
-      className={`hx-edge${menuOpen || trouble !== null ? ' hx-edge--menu' : ''}`}
+      className={`hx-edge${menuOpen || trouble !== null ? ' hx-edge--menu' : ''}${
+        (menuOpen || trouble !== null) && side === 'right' ? ' hx-edge--right' : ''
+      }`}
       onContextMenu={(event) => {
         event.preventDefault();
         setMenu(!menuOpen);
+      }}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        pressedAt.current = { x: event.screenX, y: event.screenY };
+        wasDragged.current = false;
+      }}
+      onPointerMove={(event) => {
+        const start = pressedAt.current;
+        if (start === null) return;
+        const travelled = Math.hypot(event.screenX - start.x, event.screenY - start.y);
+        if (travelled < DRAG_THRESHOLD_PX) return;
+
+        // Past the threshold this is a move, not a press. Handing it over
+        // ends our view of the pointer, so the flag has to be set first:
+        // there will be no pointerup here to set it afterwards.
+        pressedAt.current = null;
+        wasDragged.current = true;
+        if (menuOpen) setMenu(false);
+        void dragDock();
+      }}
+      onPointerUp={() => {
+        pressedAt.current = null;
       }}
     >
       {menuOpen ? <DockMenu onClose={() => setMenu(false)} /> : null}
@@ -221,6 +312,13 @@ export function Dock() {
         level={voice.listening || voice.speaking ? 1 : 0}
         reduceMotion={reduceMotion}
         onActivate={() => {
+          // Dragging the sphere across the screen is not a request to start
+          // talking. The flag is cleared here rather than on the way out of
+          // the drag, because the drag ends outside this window.
+          if (wasDragged.current) {
+            wasDragged.current = false;
+            return;
+          }
           // A left click on the sphere while the menu is open means "not
           // that" rather than "start talking as well".
           if (menuOpen) {

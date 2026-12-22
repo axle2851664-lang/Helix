@@ -6,6 +6,7 @@ import {
   autostartStatus,
   dockAvailable,
   dockMenu,
+  rememberDock,
   reportVoice,
   summonVoice,
   dockState,
@@ -124,8 +125,41 @@ describe('making room for the dock menu', () => {
     expect(shell.args).toEqual([{ open: true }, { open: false }]);
   });
 
+  /**
+   * It reports a side even with no shell, because the layout needs one to
+   * render at all. Leftward is the right guess: it is where the menu goes
+   * everywhere except hard against the left edge of a screen, which is not
+   * a thing a browser has.
+   */
+  it('says leftward in a browser, rather than nothing', async () => {
+    await expect(dockMenu(true, null)).resolves.toBe('left');
+  });
+
+  it('passes on the side the shell chose', async () => {
+    const shell = fakeShell('right');
+    await expect(dockMenu(true, shell.invoke)).resolves.toBe('right');
+  });
+
+  /**
+   * Anything the shell says that is not a side is treated as the ordinary
+   * one, so a layout is never asked to place itself on "undefined".
+   */
+  it('treats an unrecognised answer as leftward', async () => {
+    const shell = fakeShell('sideways');
+    await expect(dockMenu(true, shell.invoke)).resolves.toBe('left');
+  });
+});
+
+describe('remembering where the sphere was put', () => {
+  it('asks the shell to write it down', async () => {
+    const shell = fakeShell(null);
+    await rememberDock(shell.invoke);
+
+    expect(shell.calls).toEqual(['dock_remember']);
+  });
+
   it('does nothing, quietly, in a browser', async () => {
-    await expect(dockMenu(true, null)).resolves.toBeUndefined();
+    await expect(rememberDock(null)).resolves.toBeUndefined();
   });
 });
 
