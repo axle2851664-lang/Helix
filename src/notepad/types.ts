@@ -32,8 +32,14 @@ export type NoteCategory = (typeof NOTE_CATEGORIES)[number];
  * There is no 'inferred'. A note Victor decided to write on its own is exactly
  * what this module exists to make impossible, and leaving the value out of the
  * type is a stronger statement than a comment saying not to use it.
+ *
+ * `axum` is a note that arrived from the stick. It is its own source rather
+ * than `imported` because the two answer different questions: an import
+ * happened once and is finished, while AXUM keeps sending and its notes keep
+ * arriving. Telling them apart is what makes "where did this come from" and
+ * "stop taking these" answerable later.
  */
-export type NoteSource = 'user-explicit' | 'imported';
+export type NoteSource = 'user-explicit' | 'imported' | 'axum';
 
 export interface Note {
   id: string;
