@@ -50,3 +50,6 @@ export type { ScopeGrant, ScopeDecision, ScopeRefusal } from './authorise.js';
 
 export { verifyEnvelope, wireAnswer, recordOf, WIRE_REFUSAL, ALL_SCOPES } from './verify.js';
 export type { Verdict, Accepted, Refused, RefusalReason, VerifyOptions, TransferRecord } from './verify.js';
+
+export type { PullTicket, TicketDecision, TicketRefusal } from './policy.js';
+export { standingGrantFor, TicketBook, TICKET_LIFETIME_MS } from './policy.js';

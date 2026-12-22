@@ -97,6 +97,7 @@ packages/
         ├── sign.ts          ✅ HMAC-SHA-256, constant-time compare
         ├── replay.ts        ✅ the 60-second window and bounded nonce memory
         ├── authorise.ts     ✅ scopes, defaulting to none
+        ├── policy.ts        ✅ the asymmetry: one side writes, the other grants nothing
         ├── verify.ts        ✅ the check order, and one wire answer for every refusal
         └── index.ts         ✅ the package boundary
 

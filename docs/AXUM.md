@@ -938,6 +938,101 @@ Where the platform *does* matter is covered: Apple Silicon versus Intel, ARM
 versus x64 Windows, and the three operating systems — all architectural facts,
 all handled by `buildFor`, none of them a brand.
 
+## 6.6c The notepad, and why it is a mirror rather than a shared notebook
+
+Asked on the same call, then corrected by the user a minute later. The
+correction is the requirement, and it is the stricter of the two readings:
+
+> the portable side shares its notes with the host, every time it is used; the
+> host shares nothing back, except specific things that are asked for.
+
+### The phrasing does not survive contact with itself
+
+"Share the same notepad" and "one-way" cannot both be true. A shared notebook
+is two-way by definition — that is what makes it shared. What the correction
+describes is a **mirror**: the portable side's notes are copied up, the host
+keeps them, and nothing comes back.
+
+That is a perfectly good design, and arguably the better one for a drive that
+travels. But it has two consequences that follow directly, and they are written
+down here rather than left to be discovered six months in:
+
+- **The host becomes the complete archive and the drive a partial one.** Lose
+  the drive and nothing is lost. That is the upside, and it is a real one.
+- **A note made at home never appears on the drive.** If the expectation is
+  "my notes are with me wherever I am", this does not deliver it, and no amount
+  of implementation will — it is what one-way means. The per-item request is
+  the escape hatch, and it is manual by design.
+- **A note made on a borrowed machine does end up at home.** The flow does not
+  distinguish where a note was written. Whether that is wanted is a real
+  question and is raised below rather than assumed.
+
+### Built: the asymmetry is structure, not configuration
+
+`packages/link/src/policy.ts`. The standing grant held by the host side is
+`notes.write` and nothing else. The standing grant held by the portable side is
+**empty**.
+
+Empty rather than "configured not to send", because the failure modes differ.
+A host politely configured not to read is one wrong line away from reading, and
+nothing looks broken when it does. A side that has granted nothing refuses
+whatever arrives, and the refusal is the default rather than the exception.
+
+Notably the host does **not** grant `notes.read` to the portable side, even
+though the portable side writes notes to it. Granting read "so it is there if
+needed" is exactly the standing permission this design exists to avoid: it is
+invisible while unused and total the moment it is used. 14 tests hold this,
+including one that walks every scope in the enumeration and asserts the
+portable side refuses all of them.
+
+### Built: "unless specific things that I ask" is a ticket, not a scope
+
+A scope is the wrong shape for that sentence. A scope says *this kind of thing
+is allowed from now on*; what was asked for is *this one thing, now, because I
+said so*. A scope cannot be spent, does not name what it covers, and outlives
+the reason it was granted.
+
+So: a `PullTicket`, issued by a person's action, naming exactly one item, valid
+five minutes, usable once, and compared rather than trusted — a ticket for one
+note cannot answer a request for another, however well signed that request is.
+Checked and spent in a single call, for the same reason `ReplayMemory.admit` is
+one call: between a check and a spend, a second request fits.
+
+Two details that are easy to get wrong and are tested:
+
+- **A wrong guess does not spend the ticket.** Otherwise anyone able to send
+  one request could cancel a person's authorisation by guessing wrongly at what
+  it was for — a denial of service costing the attacker one message.
+- **A wildcard is compared literally**, so an item of `*` matches only an item
+  actually called `*`. A pattern is a standing grant wearing a ticket's
+  clothes.
+
+### Not built, and the decision that blocks it
+
+"Every usage" means the drive pushes its notes each time it is used. On a
+borrowed computer, or at home with the host switched off, there is nothing to
+push to. So there has to be an outbox: notes queue on the drive and go up when
+the host is reachable.
+
+The part that matters is not the queue, it is the honesty about it. A status
+that says *synced* when it means *queued* is precisely the failure the brief
+names — `Do not fabricate successful transfers`. The rule is that nothing reads
+as sent before an acknowledgement arrives, and a person can see how many notes
+are waiting.
+
+**The open question, which is the user's to answer:** on a borrowed computer,
+should notes queue for the trip home, or not be recorded at all? Queueing means
+work done on someone else's machine ends up in the home archive, which may be
+exactly right or exactly wrong depending on whose machine it was. Not recording
+means the drive is read-only away from home, which is safe and much less
+useful. A third option — queue, and ask before the batch goes up the next time
+the host is reached — costs one prompt and keeps the choice with the person,
+which is what the rest of this design does elsewhere.
+
+This is Phase 7 work, and the question should be settled before it starts
+rather than during.
+
+
 ## 7. Limitations and unresolved choices
 
 **Settled since this document was written:**

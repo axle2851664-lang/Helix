@@ -87,6 +87,32 @@ This is held by a test rather than a filter: `LINK_SCOPES` is asserted to
 contain no scope naming an outward or irreversible action, so adding one fails
 the build instead of quietly widening the link.
 
+## The link is asymmetric
+
+`policy.ts`. One side's standing grant is `notes.write` and nothing else; the
+other side's is **empty**. That is the requirement — notes flow one way, and
+nothing comes back except specific things a person asks for, one at a time.
+
+Structure rather than configuration, because the failure modes differ. A side
+politely configured not to read is one wrong line away from reading, and
+nothing looks broken when it does. A side that has granted nothing refuses
+whatever arrives.
+
+The writing side is deliberately **not** granted `notes.read` on the receiver,
+even though it writes notes there. Granting read "so it is there if needed" is
+the standing permission this design exists to avoid: invisible while unused,
+total the moment it is used.
+
+The exception — "unless specific things that I ask" — is a `PullTicket`, not a
+scope. A scope says *this kind of thing is allowed from now on*; what was asked
+for is *this one thing, now*. A scope cannot be spent, does not name what it
+covers, and outlives its reason. A ticket names one item, lasts five minutes,
+is usable once, and is compared rather than trusted. Two details worth the
+tests they have: a wrong guess does not spend it, or anyone able to send one
+request could cancel a person's authorisation by guessing wrongly; and a
+wildcard is compared literally, because a pattern is a standing grant wearing a
+ticket's clothes.
+
 ## The transfer log
 
 `recordOf` produces what was asked, under what scope, by whom, and what
