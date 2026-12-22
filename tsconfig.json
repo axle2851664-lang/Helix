@@ -8,6 +8,7 @@
     { "path": "./packages/guardrails" },
     { "path": "./packages/link" },
     { "path": "./packages/modelfit" },
+    { "path": "./packages/portable" },
     { "path": "./tsconfig.app.json" },
     { "path": "./tsconfig.node.json" }
   ]

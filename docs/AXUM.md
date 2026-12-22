@@ -527,7 +527,7 @@ writes a conversation log.
 **Host residue.** A desktop app cannot avoid leaving some trace on the host
 (WebView2 cache, temp files, OS prefetch). AXUM minimises what it controls,
 documents what it cannot, and cleans up on exit where it is safe to. It will not
-be described as leaving no trace.
+be described as leaving no trace. Built as `@hx/portable`; see 6.6f.
 
 ### 6.3 The web client
 
@@ -1203,6 +1203,91 @@ of defect that no test of either one catches.
 | Three builds with their runtimes | 3.4 GB |
 | **Total** | **10.3 GB** |
 | **Spare against the 20 GB budget** | **9.7 GB** |
+
+
+## 6.6f Exit, and what is actually left behind
+
+Asked for on the same call: *press Exit, have it clean up in ten seconds or
+less, then pull the drive out.*
+
+**The impossible half was solved by the person asking.** A program cannot clean
+up *after* its drive is removed, because the program is on the drive. Cleanup
+happens on the way out, before removal — which is exactly what they described,
+so there is nothing to correct.
+
+Built as `packages/portable/src/residue.ts`. 14 tests.
+
+### A ledger, not a sweep
+
+Artifacts are **recorded when created, never discovered at exit**. Discovering
+what to delete by looking around a stranger's machine means guessing, and a
+guess that deletes is the worst kind. An unrecorded file therefore survives;
+the alternative is deleting someone else's data from their own computer, which
+is not a trade worth making.
+
+The ledger lives **on the drive**, for the case that matters most: the drive
+pulled out without Exit, or power lost. The host still holds what was there and
+nothing on the host knows it. On the drive, the next run on that machine
+finishes the job — and the limit is stated rather than hidden: if that machine
+is never used again, what is on it stays.
+
+### "Leaves no trace" is not the claim, and will not be made
+
+The claim is that the application removes **its own** data. It does not pretend
+the machine has no memory of it having run.
+
+Operating systems record that a program ran — prefetch, registry usage
+counters, event-log lines, the record of a drive having been attached. Those
+are never touched, for two reasons:
+
+1. A user-level program has no business rewriting the system's own logs. The
+   brief says the operating system is not to be interfered with, and this is
+   where that rule bites.
+2. **A program that erased the evidence of its own execution would be behaving
+   exactly as malware behaves**, and would be detected as such — probably by
+   the very antivirus on the borrowed machine it was trying to be polite about.
+
+So `os-record` is a category rather than an exception, and such entries stay
+*in* the cleanup plan with their reason attached rather than being omitted. A
+person asking what is being deleted gets the whole answer, including the part
+that is not.
+
+### The ten seconds hold, because of a design decision
+
+Nothing large goes on the host: **the web view's data folder is pointed at the
+drive.** That is the load-bearing change and it is worth naming, because the
+default is the opposite — a desktop web view puts its cache, local storage and
+databases under the host user's profile, which on Windows means
+`%LOCALAPPDATA%`. Left alone, the single biggest thing AXUM leaves behind would
+be on the host by default.
+
+With the redirection, what remains on the host is caches and scratch in
+megabytes, and deleting megabytes is instant. `estimateCleanup` answers from
+the actual plan rather than asserting, at a deliberately pessimistic 20 MB/s —
+slower than any internal disk, about right for a tired USB 2 stick. Being wrong
+that way costs a cautious message; being wrong the other way costs a countdown
+that reaches zero while files are still going.
+
+So the honest answer to "ten seconds or less" is **yes, and here is why it is
+not a guess**: it is 1.5 seconds of teardown plus a few megabytes, with a
+tested path that admits it when something large ended up on the host after all.
+
+### Safe to remove is not the same as cleanup finished
+
+Two conditions, the second being the one people forget: the host is clean,
+**and** the drive's own writes are flushed with every handle closed.
+
+An open handle is exactly why a computer refuses to eject, and refusing to
+eject is why a person pulls the drive out regardless — which is how a profile
+gets corrupted. So an unfinished write outranks an unclean host in the
+message, being the one that costs data. Three distinct states, each with its
+own sentence: still writing, drive safe but computer not yet clean, and done.
+
+### What is not built
+
+The host adapter that actually deletes. This package decides and reports; the
+deletion is a Tauri command, and keeping the two apart is what lets every
+decision above be tested without a filesystem to ruin. Phase 3 work.
 
 
 ## 7. Limitations and unresolved choices

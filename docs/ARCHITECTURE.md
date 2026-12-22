@@ -80,6 +80,10 @@ packages/
 │       ├── validate.ts      ✅ coercion and repair; the schema is an argument
 │       ├── SettingsManager.ts ✅ generic over the schema; each app binds its own
 │       └── index.ts         ✅ the package boundary
+├── portable/                   @hx/portable — depends on nothing
+│   └── src/
+│       ├── residue.ts       ✅ what was left on a host, and what may be removed
+│       └── index.ts         ✅ the package boundary
 ├── modelfit/                   @hx/modelfit — depends on platform
 │   └── src/
 │       ├── resources.ts     ✅ will this model run here: free memory, not total

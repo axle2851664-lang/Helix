@@ -17,7 +17,8 @@
       "@hx/settings": ["packages/settings/src/index.ts"],
       "@hx/guardrails": ["packages/guardrails/src/index.ts"],
       "@hx/link": ["packages/link/src/index.ts"],
-      "@hx/modelfit": ["packages/modelfit/src/index.ts"]
+      "@hx/modelfit": ["packages/modelfit/src/index.ts"],
+      "@hx/portable": ["packages/portable/src/index.ts"]
     }
   },
   "references": [
@@ -27,7 +28,8 @@
     { "path": "./packages/settings" },
     { "path": "./packages/guardrails" },
     { "path": "./packages/link" },
-    { "path": "./packages/modelfit" }
+    { "path": "./packages/modelfit" },
+    { "path": "./packages/portable" }
   ],
   "include": ["src"]
 }
