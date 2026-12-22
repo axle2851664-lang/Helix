@@ -55,8 +55,8 @@ function writerWith(providers: InferenceProvider[]) {
   return new CodeWriter({ router, logger: silentLogger() });
 }
 
-describe('staying on this machine', () => {
-  it('writes with a local model', async () => {
+describe('using the model that was chosen', () => {
+  it('writes with a local model when that is what is offered', async () => {
     const local = provider({ id: 'ollama', location: 'local' });
     const result = await writerWith([local]).write({ instruction: 'print hi', language: 'python' });
 
@@ -65,26 +65,40 @@ describe('staying on this machine', () => {
     expect(local.calls).toHaveLength(1);
   });
 
-  it('refuses rather than using a cloud model that is right there', async () => {
-    // The router *prefers* local; prefers is not only. This is the whole point
-    // of the class: a fallback here would silently send the request away.
-    const cloud = provider({ id: 'anthropic', location: 'cloud' });
+  /**
+   * This replaces a test that asserted the opposite, and the reversal is
+   * the point of the change.
+   *
+   * Refusing every cloud model here meant that someone with a paid Mistral
+   * key had their code written by whatever small model was installed, and
+   * were never told. The decision belongs to the settings, which already
+   * express it, and is applied by the router for everything at once.
+   */
+  it('uses the cloud model the router offers, rather than refusing it', async () => {
+    const cloud = provider({ id: 'mistral', location: 'cloud' });
     const writer = writerWith([cloud]);
 
-    expect(writer.available().available).toBe(false);
-    expect(writer.available().reason).toContain('only a cloud one');
+    expect(writer.available().available).toBe(true);
+    const result = await writer.write({ instruction: 'print hi' });
 
-    const error = await writer.write({ instruction: 'print hi' }).catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(VictorError);
-    expect((error as VictorError).code).toBe('PROVIDER_NOT_CONFIGURED');
-    expect(cloud.calls).toHaveLength(0);
+    expect(result.providerId).toBe('mistral');
+    expect(cloud.calls).toHaveLength(1);
   });
 
-  it('never falls through from a failing local model to a cloud one', async () => {
+  /**
+   * The local-only guarantee survives: it is just enforced once, by the
+   * router, instead of twice. A plan with nothing but local models in it
+   * can only produce a local answer.
+   */
+  it('cannot reach a model the router left out of the plan', async () => {
     const local = provider({ id: 'ollama', location: 'local', fail: 'connection refused' });
-    const cloud = provider({ id: 'anthropic', location: 'cloud' });
+    const cloud = provider({ id: 'mistral', location: 'cloud' });
+    const router = new AIRouter({ providers: [local, cloud] });
+    vi.spyOn(router, 'plan').mockImplementation(() => [
+      { model: { id: 'ollama-model', inferenceProvider: 'ollama' } as ModelInfo, provider: local },
+    ]);
 
-    const error = await writerWith([local, cloud])
+    const error = await new CodeWriter({ router, logger: silentLogger() })
       .write({ instruction: 'print hi' })
       .catch((e: unknown) => e);
 
@@ -92,7 +106,7 @@ describe('staying on this machine', () => {
     expect(cloud.calls).toHaveLength(0);
   });
 
-  it('does try another local model when the first fails', async () => {
+  it('tries the next model when the first fails', async () => {
     const broken = provider({ id: 'ollama', location: 'local', fail: 'connection refused' });
     const working = provider({ id: 'llamacpp', location: 'local', reply: '```js\nconsole.log(1)\n```' });
 
@@ -102,14 +116,76 @@ describe('staying on this machine', () => {
     expect(result.code).toBe('console.log(1)');
   });
 
-  it('says what is missing when nothing is configured at all', () => {
+  it('points at the setting responsible when nothing is available', () => {
     const writer = writerWith([]);
-    expect(writer.available().reason).toContain('No model is configured at all');
+    expect(writer.available().reason).toContain('Answer only on my chosen model');
   });
 
   it('refuses an empty instruction rather than asking a model to guess', async () => {
     const writer = writerWith([provider({ id: 'ollama', location: 'local' })]);
     await expect(writer.write({ instruction: '   ' })).rejects.toThrow(/Tell me what to write/);
+  });
+});
+
+describe('fixing code that already exists', () => {
+  const broken = 'def half(n):\n    return n / 0';
+
+  it('sends the code verbatim rather than a description of it', async () => {
+    const model = provider({ id: 'mistral', location: 'cloud' });
+    await writerWith([model]).fix({ instruction: 'it divides by zero', existing: broken });
+
+    expect(model.calls[0]?.messages.at(-1)?.content).toContain('return n / 0');
+  });
+
+  it('demands the whole file back, not a fragment', async () => {
+    const prompt = codePrompt({ instruction: 'fix it', existing: broken }, 'fix');
+    expect(prompt.system).toContain('complete corrected file');
+    expect(prompt.system).toMatch(/never abbreviate/i);
+  });
+
+  it('asks for the fix to stay small', async () => {
+    const prompt = codePrompt({ instruction: 'fix it', existing: broken }, 'fix');
+    expect(prompt.system).toMatch(/do not reformat, rename or restructure/i);
+  });
+
+  it('refuses when there is nothing to fix', async () => {
+    const writer = writerWith([provider({ id: 'mistral', location: 'cloud' })]);
+    await expect(writer.fix({ instruction: 'fix it' })).rejects.toThrow(/no code here/i);
+  });
+
+  it('works without being told what is wrong', async () => {
+    const model = provider({ id: 'mistral', location: 'cloud' });
+    const result = await writerWith([model]).fix({ instruction: '', existing: broken });
+
+    expect(result.code).toBe('print("hi")');
+  });
+});
+
+describe('reading code rather than replacing it', () => {
+  const code = 'function add(a, b) { return a - b; }';
+
+  it('returns what it found, in prose', async () => {
+    const model = provider({ id: 'mistral', location: 'cloud', reply: 'Line 1 subtracts.' });
+    const reading = await writerWith([model]).review({ instruction: '', existing: code });
+
+    expect(reading.text).toBe('Line 1 subtracts.');
+    expect(reading.modelId).toBe('mistral-model');
+  });
+
+  /** A review that rewrote the file would be a fix nobody asked for. */
+  it('is told not to rewrite the code', () => {
+    const prompt = codePrompt({ instruction: '', existing: code }, 'review');
+    expect(prompt.system).toMatch(/do not rewrite/i);
+  });
+
+  it('is told to say so when nothing is wrong', () => {
+    const prompt = codePrompt({ instruction: '', existing: code }, 'review');
+    expect(prompt.system).toMatch(/inventing a concern/i);
+  });
+
+  it('refuses when there is nothing to read', async () => {
+    const writer = writerWith([provider({ id: 'mistral', location: 'cloud' })]);
+    await expect(writer.review({ instruction: 'look' })).rejects.toThrow(/no code here/i);
   });
 });
 
@@ -130,6 +206,20 @@ describe('separating code from chatter', () => {
 
   it('keeps the requested language when the fence is unlabelled', () => {
     expect(extractCode('```\nprint(1)\n```', 'python').language).toBe('python');
+  });
+
+  /**
+   * An empty block must not end the attempt while another model sits
+   * unasked. This briefly regressed when the retry moved out of the loop.
+   */
+  it('tries the next model when one returns an empty block', async () => {
+    const empty = provider({ id: 'ollama', location: 'local', reply: '```\n\n```' });
+    const good = provider({ id: 'llamacpp', location: 'local', reply: '```js\nconsole.log(1)\n```' });
+
+    const result = await writerWith([empty, good]).write({ instruction: 'log one' });
+
+    expect(result.providerId).toBe('llamacpp');
+    expect(result.code).toBe('console.log(1)');
   });
 
   it('does not treat an empty answer as code', async () => {

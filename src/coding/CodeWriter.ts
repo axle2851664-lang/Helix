@@ -3,20 +3,27 @@ import type { Logger } from '../core/Logger.js';
 import type { AIRouter, Requirement } from '../ai/AIRouter.js';
 
 /**
- * Writing code, on this machine and nowhere else (spec 5, and your standing
- * instruction that it be completely local).
+ * Writing, fixing and reading code.
  *
- * "Completely local" is the whole design, and it is why this does not simply
- * call `AIRouter.generate`. The router *prefers* local when the setting says
- * so, and prefers is not only: it will fall back to a cloud provider when the
- * local one is busy, misconfigured or slow to answer. For ordinary chat that
- * fallback is a kindness. Here it would mean the thing you asked to stay on
- * this machine quietly left it - and you would not be told, because a
- * substitution note is easy to miss and impossible to undo.
+ * THIS USED TO BE LOCAL-ONLY, AND THAT IS WHY IT WAS WEAK. It picked its own
+ * provider from the local models and refused every cloud one, which was the
+ * right reading of an earlier instruction that code never leave the machine.
+ * The effect by the end was that every coding request went to whatever small
+ * model happened to be installed while a paid Mistral key sat unused two
+ * settings away - a 1B model writing code for someone who had bought
+ * something far better.
  *
- * So this picks the provider itself, from the local ones only, and refuses
- * with a reason when there are none. A refusal you can act on beats an answer
- * that broke the one rule you set.
+ * The rule now lives in one place instead of two. `AIRouter.plan` already
+ * applies "run entirely on this machine" and "answer only on my chosen
+ * model"; this asks it for candidates and uses what it gets. Turning the
+ * local-only setting on still keeps code on the machine, by the same
+ * mechanism that keeps everything else there - and it is the same lesson as
+ * the Ollama business: a rule enforced in two places is a rule that will
+ * disagree with itself.
+ *
+ * Three things it can do, rather than one. Writing new code was all there
+ * was, which left the two commoner jobs - this is broken, and what does this
+ * do - with nowhere to go.
  */
 
 export const CODE_REQUIREMENT: Requirement = {
@@ -28,6 +35,23 @@ export interface CodeRequest {
   instruction: string;
   /** Hint for the model and for the fence label. Free text: "python", "rust". */
   language?: string;
+  /**
+   * Code to work on, for a fix or a review.
+   *
+   * Sent verbatim and never summarised: a model asked to fix a paraphrase of
+   * a bug fixes the paraphrase.
+   */
+  existing?: string;
+}
+
+/** What is being asked of the model. */
+export type CodeTask = 'write' | 'fix' | 'review';
+
+/** A reading of code, in prose rather than as a replacement for it. */
+export interface CodeReading {
+  text: string;
+  modelId: string;
+  providerId: string;
 }
 
 export interface CodeResult {
@@ -53,21 +77,70 @@ export interface CodeWriterOptions {
  * separated reliably, rather than hoping prose and code are distinguishable
  * afterwards.
  */
-export function codePrompt(request: CodeRequest): { system: string; user: string } {
+export function codePrompt(
+  request: CodeRequest,
+  task: CodeTask = 'write',
+): { system: string; user: string } {
   const language = request.language?.trim();
+
+  if (task === 'review') {
+    return {
+      system: [
+        'You review code and report what is actually wrong with it.',
+        'Lead with the most serious problem. For each one, say what breaks and under what input or condition.',
+        'Point at specific lines. Do not restate what the code does.',
+        'Say plainly when you find nothing serious, rather than inventing a concern to look thorough.',
+        'Do not rewrite the code; this is a reading, not a replacement.',
+      ].join(' '),
+      user: [
+        request.instruction.trim() === '' ? 'Review this code.' : request.instruction,
+        '',
+        fence(request.existing ?? '', language ?? ''),
+      ].join('\n'),
+    };
+  }
+
+  if (task === 'fix') {
+    return {
+      system: [
+        'You fix code. Reply with exactly one fenced code block containing the complete corrected file.',
+        'Never abbreviate: no "unchanged", no "...", no placeholder comments. What you return replaces what was sent.',
+        'Change what is wrong and what that forces. Do not reformat, rename or restructure anything else.',
+        'After the block, in one or two sentences, say what was wrong and what you changed.',
+        language ? `It is ${language}.` : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
+      user: [
+        request.instruction.trim() === '' ? 'Fix the problem in this code.' : request.instruction,
+        '',
+        fence(request.existing ?? '', language ?? ''),
+      ].join('\n'),
+    };
+  }
+
   return {
     system: [
       'You write code. Reply with exactly one fenced code block.',
       language ? `Write it in ${language}.` : 'Choose a language that suits the request, and label the fence with it.',
       'Label the fence with the language, like ```python.',
+      'Write it complete and runnable. No placeholder comments, no "implementation goes here", nothing left as an exercise.',
+      'Handle the error cases that would actually happen. Skip the ones that cannot.',
       'Put anything you need to say after the block, in one or two sentences. Never inside it.',
       'Do not apologise, do not restate the request, and do not explain code that works.',
       'If the request is ambiguous, make the smallest reasonable assumption and say what you assumed after the block.',
     ]
       .filter(Boolean)
       .join(' '),
-    user: request.instruction,
+    user: request.existing
+      ? [request.instruction, '', 'For context, the code this concerns:', '', fence(request.existing, language ?? '')].join('\n')
+      : request.instruction,
   };
+}
+
+/** Wrap code so the model can tell it from the instruction around it. */
+function fence(code: string, language: string): string {
+  return ['```' + language, code, '```'].join('\n');
 }
 
 const FENCE = /```([\w+#.-]*)\r?\n([\s\S]*?)```/;
@@ -107,11 +180,16 @@ export class CodeWriter {
     this.#logger = options.logger;
   }
 
-  /** The local models that could write code, best first. */
-  #localCandidates() {
-    return this.#router
-      .plan(CODE_REQUIREMENT)
-      .filter((candidate) => candidate.provider.location === 'local');
+  /**
+   * The models that could write code, best first.
+   *
+   * Whatever the router offers, which is the point. It has already applied
+   * "run entirely on this machine" and "answer only on my chosen model", so
+   * a second filter here could only disagree with the settings rather than
+   * add to them.
+   */
+  #candidates() {
+    return this.#router.plan(CODE_REQUIREMENT);
   }
 
   /**
@@ -121,38 +199,102 @@ export class CodeWriter {
    * before somebody types a request rather than after.
    */
   available(): { available: boolean; reason: string | null } {
-    if (this.#localCandidates().length > 0) return { available: true, reason: null };
+    if (this.#candidates().length > 0) return { available: true, reason: null };
 
-    const anyAtAll = this.#router.plan(CODE_REQUIREMENT).length > 0;
     return {
       available: false,
-      reason: anyAtAll
-        ? 'Victor can reach a model, but only a cloud one. Writing code here is local-only, so it will not use it. Install a local model - Ollama with a code model is the usual choice.'
-        : 'No model is configured at all. Writing code needs one, and it has to be a local one.',
+      reason:
+        'No model is available for writing code. Check the model you chose in Settings, or turn off "Answer only on my chosen model" to let another one answer.',
     };
   }
 
   async write(request: CodeRequest): Promise<CodeResult> {
+    return this.#code(request, 'write');
+  }
+
+  /**
+   * Fix code that is already written.
+   *
+   * The complete corrected file comes back, never a fragment: a reply that
+   * says "the rest unchanged" cannot be applied without someone merging it
+   * by hand, which is where the mistake gets made.
+   */
+  async fix(request: CodeRequest): Promise<CodeResult> {
+    if ((request.existing ?? '').trim() === '') {
+      throw new VictorError('VALIDATION_FAILED', 'There is no code here to fix.');
+    }
+    return this.#code(request, 'fix');
+  }
+
+  /**
+   * Read code and say what is wrong with it.
+   *
+   * Prose, deliberately. A review that returned a rewrite would be a fix
+   * nobody asked for, and the two are different requests: one wants an
+   * opinion, the other wants the file changed.
+   */
+  async review(request: CodeRequest): Promise<CodeReading> {
+    if ((request.existing ?? '').trim() === '') {
+      throw new VictorError('VALIDATION_FAILED', 'There is no code here to review.');
+    }
+
+    const { text, candidate } = await this.#ask(request, 'review');
+    return {
+      text: text.trim(),
+      modelId: candidate.model.id,
+      providerId: candidate.provider.id,
+    };
+  }
+
+  async #code(request: CodeRequest, task: CodeTask): Promise<CodeResult> {
+    const language = request.language?.trim() ?? '';
+    /*
+      An empty fenced block counts as a failure, not as an answer.
+
+      It has to be judged inside the loop rather than after it. Judged
+      afterwards, a model that replies with an empty block ends the attempt
+      outright while a perfectly good second model sits unasked - which is
+      the behaviour this had briefly, and it is worse than the one it
+      replaced.
+    */
+    const { text, candidate } = await this.#ask(
+      request,
+      task,
+      (reply) => extractCode(reply, language).code.trim() !== '',
+    );
+
+    return {
+      ...extractCode(text, language),
+      modelId: candidate.model.id,
+      providerId: candidate.provider.id,
+    };
+  }
+
+  async #ask(request: CodeRequest, task: CodeTask, accept?: (text: string) => boolean) {
     const instruction = request.instruction.trim();
-    if (instruction === '') {
+    if (instruction === '' && task === 'write') {
       throw new VictorError('VALIDATION_FAILED', 'Tell me what to write.');
     }
 
-    const candidates = this.#localCandidates();
-    const first = candidates[0];
-    if (!first) {
+    const candidates = this.#candidates();
+    if (candidates.length === 0) {
       throw new VictorError(
         'PROVIDER_NOT_CONFIGURED',
-        this.available().reason ?? 'No local model is available.',
+        this.available().reason ?? 'No model is available.',
         { remedy: 'settings:providers' },
       );
     }
 
-    const prompt = codePrompt(request);
+    const prompt = codePrompt(request, task);
     const failures: string[] = [];
 
-    // Every candidate here is local, so falling through them cannot leave the
-    // machine. That is the only reason a loop is safe at all.
+    /*
+      Falling through the candidates is safe because the router built the
+      list. Every one of them already satisfies whatever the settings
+      require, so a substitute cannot break a rule the first choice kept -
+      which is exactly what this could not promise while it filtered on its
+      own.
+    */
     for (const candidate of candidates) {
       try {
         const result = await candidate.provider.generate({
@@ -162,29 +304,19 @@ export class CodeWriter {
             { role: 'user', content: prompt.user },
           ],
         });
-
-        const extracted = extractCode(result.text, request.language?.trim() ?? '');
-        if (extracted.code.trim() === '') {
-          failures.push(`${candidate.model.id} returned nothing`);
+        if (result.text.trim() === '' || (accept !== undefined && !accept(result.text))) {
+          failures.push(`${candidate.model.id} returned nothing usable`);
           continue;
         }
-
-        return {
-          ...extracted,
-          modelId: candidate.model.id,
-          providerId: candidate.provider.id,
-        };
+        return { text: result.text, candidate };
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
-        this.#logger.warn('A local model could not write that.', {
-          model: candidate.model.id,
-          reason,
-        });
+        this.#logger.warn('A model could not do that.', { model: candidate.model.id, reason });
         failures.push(`${candidate.model.id}: ${reason}`);
       }
     }
 
-    throw new VictorError('PROVIDER_UNREACHABLE', 'The local model could not write that.', {
+    throw new VictorError('PROVIDER_UNREACHABLE', 'The model could not write that.', {
       technical: failures.join('; '),
       remedy: 'settings:providers',
     });
