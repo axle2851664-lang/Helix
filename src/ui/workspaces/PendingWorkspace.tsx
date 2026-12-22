@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { WorkspaceDescriptor } from './registry.js';
-import type { CapabilityStatus } from '../../platform/PlatformAdapter.js';
+import type { CapabilityStatus } from '@hx/platform';
 
 /**
  * Shown for a workspace whose subsystem is not built yet.

@@ -59,15 +59,21 @@ packages/
 │       ├── HelixError.ts    ✅ user-facing vs technical messages
 │       ├── secrets.ts       ✅ shared credential detection
 │       └── index.ts         ✅ the package boundary; nothing else is importable
-└── storage/                    @hx/storage — depends on core, on nothing else
+├── storage/                    @hx/storage — depends on core, on nothing else
+│   └── src/
+│       ├── PathManager.ts   ✅ portable path resolution, containment enforced
+│       ├── KeyValueStore.ts ✅ persistence boundary + memory backend
+│       ├── IndexedDbStore.ts ✅ durable browser persistence, database named by the caller
+│       ├── volume.ts        ✅ VolumeStats — what a host reports about the disk
+│       ├── budget.ts        ✅ ceiling, headroom, admission, pressure
+│       ├── pressure.ts      ✅ when it is safe to clear up, and when it is not
+│       └── index.ts         ✅ the package boundary
+└── platform/                   @hx/platform — the host boundary, depends on storage
     └── src/
-        ├── PathManager.ts   ✅ portable path resolution, containment enforced
-        ├── KeyValueStore.ts ✅ persistence boundary + memory backend
-        ├── IndexedDbStore.ts ✅ durable browser persistence, database named by the caller
-        ├── volume.ts        ✅ VolumeStats — what a host reports about the disk
-        ├── budget.ts        ✅ ceiling, headroom, admission, pressure
-        ├── pressure.ts      ✅ when it is safe to clear up, and when it is not
-        └── index.ts         ✅ the package boundary
+        ├── PlatformAdapter.ts ✅ capabilities, hardware profile, the interface
+        ├── BrowserPlatform.ts ✅ what a browser can do, and refusals for the rest
+        ├── TauriPlatform.ts   ✅ real volume and memory figures from the shell
+        └── index.ts           ✅ the package boundary
 
 src/
 ├── core/
@@ -81,9 +87,7 @@ src/
 │   ├── ProviderManager.ts   ▫ phase 5 — local/cloud/hybrid selection
 │   └── PermissionManager.ts ▫ phase 7 — sensor and tool permissions
 ├── platform/
-│   ├── PlatformAdapter.ts   ✅ the host boundary
-│   ├── BrowserPlatform.ts   ✅ browser implementation
-│   └── TauriPlatform.ts     ▫ later phase
+│   └── shellConfig.test.ts  ✅ Helix's own tauri.conf.json (the adapters are in @hx/platform)
 ├── storage/
 │   └── StorageManager.ts    ✅ the storage ceiling (the primitives are in @hx/storage)
 ├── settings/
@@ -130,7 +134,7 @@ src/
 ├── ui/                      ✅ shell, Helix mark, design tokens
 └── types/                   ✅ shared types
 ```
-Neither package names an application. Messages, log scopes and the IndexedDB
+No shared package names an application. Messages, log scopes and the IndexedDB
 database name are all supplied by the caller and required, never defaulted;
 `src/core/source-hygiene.test.ts` fails the build if a product name appears in
 `packages/` outside a comment. See [packages/storage/README.md](../packages/storage/README.md).

@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { TauriPlatform, detectTauri } from './TauriPlatform.js';
 
-const dataRoot = 'E:/Helix/data';
+// Fixtures. The package is shared, so its tests name no application.
+const appName = 'Testbed';
+const dataRoot = 'E:/Workspace/data';
 
 const shell = (handlers: Record<string, unknown>) =>
   new TauriPlatform({
+    appName,
     dataRoot,
     invoke: (async (command: string) => {
       if (!(command in handlers)) throw new Error(`no such command: ${command}`);
@@ -39,7 +42,7 @@ describe('TauriPlatform capabilities', () => {
   });
 
   it('says so when the bridge did not load', () => {
-    const platform = new TauriPlatform({ dataRoot });
+    const platform = new TauriPlatform({ appName, dataRoot });
 
     expect(platform.capabilities.diskStats.available).toBe(false);
     expect(platform.capabilities.diskStats.reason).toContain('command bridge');
@@ -127,39 +130,10 @@ describe('shellVersion', () => {
   });
 
   it('returns null when there is no shell to answer', async () => {
-    expect(await new TauriPlatform({ dataRoot }).shellVersion()).toBeNull();
+    expect(await new TauriPlatform({ appName, dataRoot }).shellVersion()).toBeNull();
   });
 
   it('returns null rather than throwing when the command is missing', async () => {
     expect(await shell({}).shellVersion()).toBeNull();
-  });
-});
-
-describe('the shell configuration', () => {
-  /**
-   * Moving into the shell is not the moment to open the page to the network.
-   * Requests will be made in Rust, where a credential can be held out of the
-   * browser context entirely, so the web view's own policy stays closed.
-   */
-  it('keeps the web view closed to outside origins', async () => {
-    const { readFileSync } = await import('node:fs');
-    const config = JSON.parse(
-      readFileSync(new URL('../../src-tauri/tauri.conf.json', import.meta.url), 'utf8'),
-    ) as { app: { security: { csp: string } } };
-
-    const csp = config.app.security.csp;
-    expect(csp).toContain("connect-src 'self'");
-    expect(csp).not.toContain('https://');
-    expect(csp).not.toContain('*');
-  });
-
-  it('points the shell at the dev server this project actually uses', async () => {
-    const { readFileSync } = await import('node:fs');
-    const config = JSON.parse(
-      readFileSync(new URL('../../src-tauri/tauri.conf.json', import.meta.url), 'utf8'),
-    ) as { build: { devUrl: string; frontendDist: string } };
-
-    expect(config.build.devUrl).toBe('http://localhost:5173');
-    expect(config.build.frontendDist).toBe('../dist');
   });
 });

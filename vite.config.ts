@@ -23,8 +23,10 @@ export default defineConfig({
       '@hx/storage': fileURLToPath(
         new URL('./packages/storage/src/index.ts', import.meta.url),
       ),
+      '@hx/platform': fileURLToPath(
+        new URL('./packages/platform/src/index.ts', import.meta.url),
+      ),
       '@core': fileURLToPath(new URL('./src/core', import.meta.url)),
-      '@platform': fileURLToPath(new URL('./src/platform', import.meta.url)),
       '@ui': fileURLToPath(new URL('./src/ui', import.meta.url)),
       '@types': fileURLToPath(new URL('./src/types', import.meta.url)),
     },

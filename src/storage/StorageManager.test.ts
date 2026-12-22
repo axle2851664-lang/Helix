@@ -7,7 +7,7 @@ import { ConversationStore } from '../conversations/ConversationStore.js';
 import { ProjectManager } from '../projects/ProjectManager.js';
 import { MemoryManager } from '../memory/MemoryManager.js';
 import { KnowledgeIndex } from '../knowledge/KnowledgeIndex.js';
-import type { PlatformAdapter, VolumeStats } from '../platform/PlatformAdapter.js';
+import type { PlatformAdapter, VolumeStats } from '@hx/platform';
 
 const encode = (text: string) => new TextEncoder().encode(text).buffer as ArrayBuffer;
 

@@ -6,17 +6,27 @@ import type {
 } from './PlatformAdapter.js';
 
 /**
- * Browser implementation of the Helix platform boundary.
+ * Browser implementation of the host boundary.
  *
  * This is a real implementation of what a browser can genuinely do, and an
  * explicit refusal for what it cannot. Notably it does NOT fake a filesystem
  * or disk statistics: those arrive with the Tauri shell in a later phase.
  */
+export interface BrowserPlatformOptions {
+  /**
+   * The application's own name, for the one capability reason that needs a
+   * subject. Required rather than defaulted, like every other name in these
+   * packages: a default is the leak, deferred to whichever caller forgets.
+   */
+  appName: string;
+}
+
 export class BrowserPlatform implements PlatformAdapter {
   readonly kind = 'browser' as const;
   readonly capabilities: PlatformCapabilities;
 
-  constructor() {
+  constructor(options: BrowserPlatformOptions) {
+    const appName = options.appName?.trim() || 'This application';
     const hasMediaDevices =
       typeof navigator !== 'undefined' &&
       typeof navigator.mediaDevices?.getUserMedia === 'function';
@@ -34,7 +44,7 @@ export class BrowserPlatform implements PlatformAdapter {
       filesystem: {
         available: false,
         reason:
-          'Browser hosts have no real filesystem access. Helix data is held in origin storage until the Tauri shell is added.',
+          `Browser hosts have no real filesystem access. ${appName} data is held in origin storage until the Tauri shell is added.`,
       },
       diskStats: {
         available: false,
@@ -65,7 +75,7 @@ export class BrowserPlatform implements PlatformAdapter {
       if (!gl) {
         return {
           available: false,
-          reason: 'WebGL2 is unavailable. The 3D viewer, Spatial Mode and Helix Earth cannot render.',
+          reason: 'WebGL2 is unavailable, so nothing that renders in 3D can run.',
         };
       }
       return { available: true };

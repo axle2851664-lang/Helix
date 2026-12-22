@@ -7,7 +7,7 @@ import type { FitVerdict } from '../../ai/resources.js';
 import type { LocalAIStatus } from '../../ai/OllamaProvider.js';
 import type { OllamaProvider } from '../../ai/OllamaProvider.js';
 import type { ModelInfo } from '../../ai/types.js';
-import type { HardwareProfile } from '../../platform/PlatformAdapter.js';
+import type { HardwareProfile } from '@hx/platform';
 
 /**
  * Local models: what is installed, what is running, and what would fit.

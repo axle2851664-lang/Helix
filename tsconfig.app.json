@@ -9,13 +9,17 @@
     "baseUrl": ".",
     "paths": {
       "@core/*": ["src/core/*"],
-      "@platform/*": ["src/platform/*"],
       "@ui/*": ["src/ui/*"],
       "@types/*": ["src/types/*"],
       "@hx/core": ["packages/core/src/index.ts"],
-      "@hx/storage": ["packages/storage/src/index.ts"]
+      "@hx/storage": ["packages/storage/src/index.ts"],
+      "@hx/platform": ["packages/platform/src/index.ts"]
     }
   },
-  "references": [{ "path": "./packages/core" }, { "path": "./packages/storage" }],
+  "references": [
+    { "path": "./packages/core" },
+    { "path": "./packages/storage" },
+    { "path": "./packages/platform" }
+  ],
   "include": ["src"]
 }

@@ -1,4 +1,4 @@
-import type { HardwareProfile } from '../platform/PlatformAdapter.js';
+import type { HardwareProfile } from '@hx/platform';
 import { assessFit, footprintFromName } from './resources.js';
 import type { ModelInfo } from './types.js';
 

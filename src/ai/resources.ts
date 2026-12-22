@@ -1,4 +1,4 @@
-import type { HardwareProfile } from '../platform/PlatformAdapter.js';
+import type { HardwareProfile } from '@hx/platform';
 
 /**
  * Whether a model will actually run on this machine.

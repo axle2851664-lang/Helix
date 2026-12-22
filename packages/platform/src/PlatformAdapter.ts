@@ -1,14 +1,15 @@
 import type { VolumeStats } from '@hx/storage';
 
 /**
- * The Helix platform boundary.
+ * The host boundary.
  *
- * Helix is being developed browser-first and will later be wrapped in a Tauri
- * shell (see docs/ARCHITECTURE.md, "Shell strategy"). Every capability that
- * differs between those two hosts is declared here, so feature code depends on
- * this interface and never on `window.__TAURI__` or on a browser global
- * directly. Swapping BrowserPlatform for TauriPlatform must not require
- * touching feature modules.
+ * Helix is developed browser-first and wrapped in a Tauri shell (see
+ * docs/ARCHITECTURE.md, "Shell strategy"); AXUM is a portable desktop
+ * application on the same shell. Every capability that differs between those
+ * hosts is declared here, so feature code depends on this interface and never
+ * on `window.__TAURI__` or on a browser global directly. Swapping
+ * BrowserPlatform for TauriPlatform must not require touching feature
+ * modules.
  *
  * Honesty rules baked into the shape of this interface (spec rules 1 and 15):
  *
@@ -32,13 +33,13 @@ export interface CapabilityStatus {
 export interface PlatformCapabilities {
   /** Real filesystem paths and arbitrary read/write. Browser: no. Tauri: yes. */
   filesystem: CapabilityStatus;
-  /** True free-space figures for the volume Helix lives on. Browser: no. */
+  /** True free-space figures for the volume the workspace lives on. Browser: no. */
   diskStats: CapabilityStatus;
   /** Camera capture via getUserMedia. */
   camera: CapabilityStatus;
   /** Microphone capture via getUserMedia. */
   microphone: CapabilityStatus;
-  /** WebGL2, required by the 3D viewer, Spatial Mode and Helix Earth. */
+  /** WebGL2, required by anything that renders in 3D. */
   webgl2: CapabilityStatus;
   /** Spawning external processes, e.g. a local inference server. Browser: no. */
   processSpawn: CapabilityStatus;
@@ -87,7 +88,7 @@ export interface PlatformAdapter {
   getHardwareProfile(): Promise<HardwareProfile>;
 
   /**
-   * Volume statistics for the Helix data location.
+   * Volume statistics for the workspace's data location.
    * Returns null when the host cannot determine them at all.
    */
   getVolumeStats(): Promise<VolumeStats | null>;

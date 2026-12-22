@@ -9,9 +9,8 @@ import {
   type KeyValueStore,
 } from '@hx/storage';
 import { SettingsManager } from '../settings/SettingsManager.js';
-import { BrowserPlatform } from '../platform/BrowserPlatform.js';
-import { TauriPlatform, detectTauri } from '../platform/TauriPlatform.js';
-import type { PlatformAdapter } from '../platform/PlatformAdapter.js';
+import { BrowserPlatform, detectTauri, TauriPlatform } from '@hx/platform';
+import type { PlatformAdapter } from '@hx/platform';
 import { ActivityManager } from './ActivityManager.js';
 import { HelixOrchestrator } from './HelixOrchestrator.js';
 import { ConversationStore } from '../conversations/ConversationStore.js';
@@ -189,7 +188,9 @@ export class HelixKernel {
 
     const platform =
       this.#options.platform ??
-      (inShell ? new TauriPlatform({ dataRoot: paths.dataRoot }) : new BrowserPlatform());
+      (inShell
+        ? new TauriPlatform({ appName: 'Helix', dataRoot: paths.dataRoot })
+        : new BrowserPlatform({ appName: 'Helix' }));
 
     const store = await this.#resolveStore(logger);
 

@@ -9,7 +9,7 @@ import {
   type KeyValueStore,
 } from '@hx/storage';
 import type { Logger } from '@hx/core';
-import type { PlatformAdapter } from '../platform/PlatformAdapter.js';
+import type { PlatformAdapter } from '@hx/platform';
 import type { SettingsManager } from '../settings/SettingsManager.js';
 import type { ProjectManager } from '../projects/ProjectManager.js';
 import type { KnowledgeIndex } from '../knowledge/KnowledgeIndex.js';

@@ -1,0 +1,15 @@
+{
+  "name": "@hx/platform",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The host boundary shared by Helix and AXUM: declared capabilities, measured hardware, browser and Tauri adapters",
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "types": "./src/index.ts",
+  "dependencies": {
+    "@hx/storage": "0.1.0"
+  }
+}

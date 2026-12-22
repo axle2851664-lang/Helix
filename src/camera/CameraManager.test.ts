@@ -5,7 +5,7 @@ import { HelixError } from '@hx/core';
 import { Logger } from '@hx/core';
 import { SettingsManager } from '../settings/SettingsManager.js';
 import { MemoryKeyValueStore } from '@hx/storage';
-import type { PlatformAdapter } from '../platform/PlatformAdapter.js';
+import type { PlatformAdapter } from '@hx/platform';
 
 /** A fake video track whose lifecycle the test controls. */
 class FakeTrack {

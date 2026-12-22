@@ -8,8 +8,8 @@
 > 1. **Helix is the main AI the brief calls HAVOC.** Read HAVOC as Helix
 >    throughout. **Nothing is renamed** — see §2 for why a rename is a separate
 >    job that has to be done in step with the phone.
-> 2. **The workspace approach**, over a fork or a persona switch. `core` and
->    `storage` are extracted and green; see §6.1 for what was actually built,
+> 2. **The workspace approach**, over a fork or a persona switch. `core`,
+>    `storage` and `platform` are extracted and green; see §6.1 for what was actually built,
 >    which differs from what this document originally proposed in one respect.
 >
 > Four direct requirements were added on 22 December — the Ollama brain, the
@@ -273,8 +273,8 @@ helix/                          (the repository root IS the Helix app)
 ├── packages/
 │   ├── core/          DONE  EventBus (generic), Logger, HelixError, secrets
 │   ├── storage/       DONE  PathManager, KeyValueStore, IndexedDbStore, budget, pressure
-│   ├── platform/      next  PlatformAdapter + Browser/Tauri implementations
-│   ├── settings/            the schema machinery (not the schema contents)
+│   ├── platform/      DONE  PlatformAdapter + Browser/Tauri implementations
+│   ├── settings/      next  the schema machinery (not the schema contents)
 │   ├── guardrails/          untrusted.ts, rules machinery
 │   ├── link/                the AXUM <-> Helix protocol, pure and transport-free
 │   └── axum-persona/        the AXUM character
@@ -391,6 +391,42 @@ watching it go red.
 than a decision: it is the error class every package throws, renaming it
 touches hundreds of call sites, and a type name is not something a user reads.
 The hygiene scan allows that identifier and nothing else.
+
+#### `packages/platform`: the leak a scanner cannot catch
+
+Moved: `PlatformAdapter`, `BrowserPlatform`, `TauriPlatform`, with the
+hardware probing and the real volume figures. The questions a host is asked —
+how much memory, is there a filesystem, can this render WebGL2, how much room
+is on the volume — do not depend on who is asking, which is what makes them
+shareable. No judgement about what to *do* with the answers came along:
+`@hx/storage` decides whether a file fits, each application's AI layer decides
+whether a model does.
+
+Two things moved the other way, out of the package:
+
+- **`VolumeStats`** had already gone to `@hx/storage` in the previous commit.
+  `PlatformAdapter` re-exports it, so adapters import it from the interface
+  they implement.
+- **The `tauri.conf.json` assertions** in `TauriPlatform.test.ts` — the content
+  security policy and the dev server URL — are about *one* application's shell,
+  so they are now `src/platform/shellConfig.test.ts`. A shared package reaching
+  up into an application's config directory would be reaching into the wrong
+  one half the time. (It would also simply have broken: the test read
+  `../../src-tauri/`, which resolves somewhere else from `packages/`.)
+
+The interesting leak here was not a product name. `BrowserPlatform`'s WebGL2
+refusal read *"The 3D viewer, Spatial Mode and Helix Earth cannot render"* —
+three Helix features, in a sentence a second application would have shown
+verbatim for a missing graphics context it needed for something else. The
+hygiene scan would not have caught it: "Spatial Mode" is not a product name.
+It now says what is true for any caller, and
+`packages/platform/src/identity.test.ts` asserts that no capability reason
+names a feature belonging to one application — and, in the same file, that
+neutralising the wording did not quietly soften the refusals, which are the
+point of the interface.
+
+`@platform/*`, the path alias, is gone: nothing resolved through it any more,
+and an alias that points at an empty directory is a trap for the next person.
 
 ### 6.2 The USB client
 
@@ -751,7 +787,7 @@ without a check is a claim.
 |---|---|---|
 | 1 | This document | Inspection recorded; 1221 tests green, `npm run verify` exits 0 |
 | 2a | `packages/link` — the protocol, pure | MAC verify, tamper, replay, clock-skew, unknown-version and scope-refusal tests |
-| 2b | Workspace extraction | **`core` and `storage` done**: `npm run verify` exits 0, 1233 tests. `platform`, `settings`, `guardrails` to follow, one commit each |
+| 2b | Workspace extraction | **`core`, `storage`, `platform` done**: `npm run verify` exits 0, 1237 tests. `settings`, `guardrails` to follow, one commit each |
 | 2c | AXUM core: kernel wiring, settings namespace, persona, tool registry | AXUM boots, says who it is, refuses what it cannot do |
 | 3 | Portable profile: paths, encryption, notes, conversations | Wrong passphrase refuses; drive-letter change invisible; namespace isolation test |
 | 4 | Web client and backend skeleton | Sign-in, a conversation, responsive on a real iPhone |

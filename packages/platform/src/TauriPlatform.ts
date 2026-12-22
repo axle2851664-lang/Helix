@@ -11,7 +11,7 @@ import type {
  *
  * Written against the interface that has been waiting for it since the first
  * commit, which is the payoff for having had one: nothing in the feature code
- * changes when Helix moves into the shell, and every screen that reported "the
+ * changes when the application moves into the shell, and every screen that reported "the
  * Tauri shell would tell you this" starts telling you instead.
  *
  * It extends the browser implementation rather than replacing it. A Tauri
@@ -27,7 +27,7 @@ import type {
  *   entirely. Moving into the shell is not the moment to relax that.
  *
  * - **It does not offer a filesystem.** Real paths become possible here, but
- *   possible is not the same as exposed. The standing rule that Helix never
+ *   possible is not the same as exposed. The standing rule that the application never
  *   writes outside its own folders survives the move only if the shell
  *   declines to offer the means, so filesystem access will arrive as narrow
  *   named commands or not at all.
@@ -67,7 +67,9 @@ function invoker(): TauriInvoke | null {
 }
 
 export interface TauriPlatformOptions {
-  /** Where Helix keeps its data, used to pick the right volume. */
+  /** The application's own name, passed through to the browser capabilities. */
+  appName: string;
+  /** Where the workspace keeps its data, used to pick the right volume. */
   dataRoot: string;
   /** Injected in tests. Falls back to the real global. */
   invoke?: TauriInvoke;
@@ -82,7 +84,7 @@ export class TauriPlatform implements PlatformAdapter {
   readonly #browser: BrowserPlatform;
 
   constructor(options: TauriPlatformOptions) {
-    this.#browser = new BrowserPlatform();
+    this.#browser = new BrowserPlatform({ appName: options.appName });
     this.#invoke = options.invoke ?? invoker();
     this.#dataRoot = options.dataRoot;
 
@@ -95,7 +97,7 @@ export class TauriPlatform implements PlatformAdapter {
       filesystem: {
         available: false,
         reason:
-          'The shell can reach the filesystem, but Helix exposes no general file access. Anything it needs arrives as a named command, so the rule that it never writes outside its own folders is kept by the shell rather than by the browser.',
+          `The shell can reach the filesystem, but ${options.appName} exposes no general file access. Anything it needs arrives as a named command, so the rule that it never writes outside its own folders is kept by the shell rather than by the browser.`,
       },
       diskStats: this.#invoke
         ? { available: true }
@@ -131,12 +133,12 @@ export class TauriPlatform implements PlatformAdapter {
   /**
    * Real volume figures.
    *
-   * This is the one that matters. Every storage figure in Helix has carried a
+   * This is the one that matters. Every storage figure so far has carried a
    * qualifier saying it described a browser quota rather than a disk; from
    * here `source` is `volume` and those qualifiers become true statements
    * about a real disk instead of warnings about an absent one.
    *
-   * Helix's own footprint still comes from the storage layer, which knows what
+   * The application's own footprint still comes from the storage layer, which knows what
    * belongs to it. The shell reports the disk; it does not guess at the share.
    */
   async getVolumeStats(): Promise<VolumeStats | null> {

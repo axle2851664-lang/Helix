@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "outDir": "./dist/types",
+    "tsBuildInfoFile": "./dist/.tsbuildinfo",
+    "paths": {
+      "@hx/core": ["../core/src/index.ts"],
+      "@hx/storage": ["../storage/src/index.ts"]
+    }
+  },
+  "include": ["src"],
+  "references": [{ "path": "../core" }, { "path": "../storage" }]
+}
