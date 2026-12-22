@@ -1556,6 +1556,72 @@ OPFS rather than `showDirectoryPicker()` because the picker is Chromium-only and
 the brief names iPhone, Mac and Chromebook in one sentence. The picker is the
 upgrade, not the default.
 
+### 6.6k AXUM talks to Ollama
+
+Driven end to end in a real browser against a stub runtime. AXUM finds it,
+lists its models, sends the system prompt, gets a reply, and puts that reply
+through its own register before showing it:
+
+```
+model sent back : "Absolutely! The ferry leaves at 06:40, sir. Let me know if there's anything else, sir!"
+AXUM showed     : "The ferry leaves at 06:40, sir."
+corrections     : terminal: Absolutely!
+                  address-repeat: sir
+                  service-tag: Let me know if there's anything else, sir!
+```
+
+That is the persona layer finally doing the job it was built for. Every AXUM
+sentence until now was one somebody wrote; this one was written by something
+asked to stay in character and free to decline. The corrections are recorded on
+the turn and shown on request rather than applied quietly — a personality layer
+nobody can inspect is one nobody can tell is misfiring.
+
+#### The third failure, which only exists in a browser
+
+Helix keeps two Ollama failures apart: not running, and running with nothing
+pulled. A browser adds a third and it is the likeliest to be misreported — the
+runtime is running and **refusing this page**. `fetch` cannot see the
+difference, because a cross-origin rejection and a dead port both surface as
+the same `TypeError`, deliberately, so a page cannot port-scan its host.
+
+Separated with a second `mode: 'no-cors'` request, measured in Chromium before
+it was coded: nothing listening throws on both probes; a refused origin throws
+on the first and *resolves opaque* on the second. All three states now produce
+distinct sentences naming distinct fixes.
+
+Helix's provider is left alone. It goes through a native proxy, has no CORS
+problem, and **its user-facing sentences are woven through it in Helix's own
+register** — reusing it directly would have given AXUM Helix's voice. That file
+lives in `src/`, so the hygiene guard had never scanned it for exactly this.
+
+#### What the rendered page caught that no test did
+
+A screenshot of the working build showed two sentences that could not both be
+true:
+
+> This drive has no build for this machine, so nothing on it will start here.
+
+at the top of a page that was visibly running, and
+
+> There is no local model on this machine
+
+directly above
+
+> Ollama is running here with 2 models.
+
+Both produced by correct code. The drive planner was right about the drive — it
+was being asked a question about a host that *has* no drive and had no way to
+know. So `planEngine` is now asynchronous and the host answers in its own
+terms: a drive plan where there is a drive, a runtime probe where there is a
+browser. And the second contradiction was two probes at two moments both
+volunteering an opinion, so the conversation panel — the one that can
+refresh — now owns that statement alone.
+
+**Third instance of this defect class in AXUM**, after `planForHost` and
+`profileExists`. Every function correct, the composition not. The pattern is
+worth naming: it is never caught by a test of either part, and twice now it took
+looking at the actual output.
+
 ### Still to come in AXUM core
 
 The settings schema, the event catalogue, and the interface itself.

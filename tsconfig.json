@@ -12,6 +12,7 @@
     { "path": "./packages/persona" },
     { "path": "./packages/axum-persona" },
     { "path": "./packages/tailnet" },
+    { "path": "./packages/ollama" },
     { "path": "./apps/axum" },
     { "path": "./tsconfig.app.json" },
     { "path": "./tsconfig.node.json" }

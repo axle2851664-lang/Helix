@@ -147,10 +147,29 @@ export interface Profile {
  * Treating that as a failure would be the easy mistake and the wrong one: it
  * would turn a usable program into a refusal on exactly the machines the drive
  * exists for.
+ *
+ * ## Why this is no longer just a drive plan
+ *
+ * It was, and the page showed why that was wrong. A browser build has no
+ * drive, so the drive plan came back "this drive has no build for this
+ * machine, so nothing on it will start here" — printed at the top of a page
+ * that was visibly running. Below it sat "there is no local model on this
+ * machine", directly above "Ollama is running here with 2 models".
+ *
+ * Both sentences were produced by correct code. The drive planner was right
+ * about the drive; it was simply being asked a question about a host that has
+ * no drive, and it had no way to know that. So the stage now asks the host
+ * *"what can you think with?"* and lets the host answer in whatever terms
+ * apply to it — a drive plan where there is a drive, a local runtime where
+ * there is one.
  */
 export interface EngineOutcome {
-  readonly plan: HostPlan;
+  /** True only where a model can actually be reached from here. */
   readonly local: boolean;
+  /** One sentence, written by whichever host answered. */
+  readonly description: string;
+  /** The drive's plan, where there is a drive. Null in a browser. */
+  readonly plan: HostPlan | null;
 }
 
 export interface StartupState {
@@ -188,7 +207,15 @@ export interface StartupEffects {
   loadProfile(root: string, key: CryptoKey): Promise<Profile | null>;
   startInterface(profile: Profile): Promise<boolean>;
   readHardware(): Promise<HardwareProfile>;
-  planEngine(catalogue: DriveCatalogue, hardware: HardwareProfile): HostPlan;
+  /**
+   * What this host can think with.
+   *
+   * Asynchronous because finding out can mean asking something — a browser has
+   * to probe for a local runtime, and a drive only has to read its own
+   * catalogue. Making the slower case the shape of the interface is cheaper
+   * than making the fast one lie about it.
+   */
+  planEngine(catalogue: DriveCatalogue, hardware: HardwareProfile): Promise<EngineOutcome>;
 }
 
 /** The newest config format this launcher understands. */
@@ -274,12 +301,8 @@ export class AxumStartup {
     this.#state = { ...this.#state, reached: 'start-interface' };
 
     const hardware = await this.#effects.readHardware();
-    const plan = this.#effects.planEngine(config.catalogue, hardware);
-    this.#state = {
-      ...this.#state,
-      reached: 'start-engine',
-      engine: { plan, local: plan.model !== null },
-    };
+    const engine = await this.#effects.planEngine(config.catalogue, hardware);
+    this.#state = { ...this.#state, reached: 'start-engine', engine };
     return this.#state;
   }
 
@@ -324,8 +347,8 @@ export class AxumStartup {
       identity,
       knowsUser: true,
       canThinkLocally: engine?.local === true,
-      // The engine's own sentence, which already says why when there is none.
-      detail: engine?.plan.message ?? 'Running.',
+      // The host's own sentence, which already says why when there is nothing.
+      detail: engine?.description ?? 'Running.',
     };
   }
 

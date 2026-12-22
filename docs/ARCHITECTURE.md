@@ -91,6 +91,11 @@ apps/
         └── index.ts         ✅ the app boundary
 
 packages/
+├── ollama/                     @hx/ollama — depends on nothing
+│   └── src/
+│       ├── probe.ts         ✅ three reachability states, not two
+│       ├── chat.ts          ✅ one turn, non-streaming on purpose
+│       └── index.ts         ✅ the package boundary
 ├── tailnet/                    @hx/tailnet — depends on nothing
 │   └── src/
 │       ├── state.ts         ✅ node state and peer reachability, kept separate

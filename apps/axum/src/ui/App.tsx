@@ -2,6 +2,8 @@ import { useCallback, useMemo, useState } from 'react';
 
 import { AXUM_SYSTEM_PROMPT, axumRegister } from '@hx/axum-persona';
 
+import { Conversation } from './Conversation.js';
+
 import { AxumStartup } from '../startup.js';
 import type { StartupState } from '../startup.js';
 import { browserEffects } from '../browser/effects.js';
@@ -150,7 +152,7 @@ export function App(): React.ReactElement {
         </button>
       ) : null}
 
-      {startup.running ? <Running canThinkLocally={description.canThinkLocally} /> : null}
+      {startup.running ? <Running /> : null}
     </main>
   );
 }
@@ -162,21 +164,26 @@ export function App(): React.ReactElement {
  * having one: a fixed string could not be got wrong, but the moment a model
  * writes this sentence it can be, and the check is the same either way.
  */
-function Running({ canThinkLocally }: { canThinkLocally: boolean }): React.ReactElement {
+function Running(): React.ReactElement {
   const greeting = axumRegister.repair('Profile open. Everything is local to this machine.');
 
   return (
     <section className="running" aria-label="AXUM is running">
       <p>{greeting.text}</p>
-      <p className="caveat">
-        {canThinkLocally
-          ? 'A local model is available on this machine.'
-          : 'There is no local model on this machine, so AXUM cannot think offline here. Notes, settings and the profile all work.'}
-      </p>
+      {/*
+        No second opinion about the local runtime here.
+
+        This line used to say "there is no local model on this machine" from
+        the startup probe, and sat directly above the conversation panel saying
+        "Ollama is running here with 2 models" from its own. Two probes, two
+        moments, one contradiction on screen. The conversation panel owns that
+        statement now, because it is the one that can refresh it.
+      */}
       <details>
         <summary>What AXUM has been told about itself</summary>
         <pre>{AXUM_SYSTEM_PROMPT}</pre>
       </details>
+      <Conversation />
     </section>
   );
 }

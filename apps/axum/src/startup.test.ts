@@ -4,6 +4,7 @@ import { AxumStartup, SUPPORTED_CONFIG_VERSION } from '@hx/axum-app';
 import type { DriveConfig, Profile, StartupEffects } from '@hx/axum-app';
 import type { HardwareProfile } from '@hx/platform';
 import { planForHost } from '@hx/modelfit';
+import type { EngineOutcome } from '@hx/axum-app';
 import type { DriveCatalogue } from '@hx/modelfit';
 
 const CATALOGUE: DriveCatalogue = {
@@ -72,6 +73,21 @@ function hardware(totalGb: number, freeGb: number, os: HardwareProfile['operatin
   };
 }
 
+/**
+ * The drive's answer to "what can you think with?", in drive terms.
+ *
+ * The stage used to call `planForHost` directly, which was right until a host
+ * with no drive had to answer the same question. The planner is unchanged; it
+ * is now one host's way of answering rather than the only way.
+ */
+async function drivePlanEngine(
+  catalogue: Parameters<typeof planForHost>[0],
+  hardware: Parameters<typeof planForHost>[1],
+): Promise<EngineOutcome> {
+  const plan = planForHost(catalogue, hardware);
+  return { local: plan.model !== null, description: plan.message, plan };
+}
+
 function effects(overrides: Partial<StartupEffects> = {}): StartupEffects {
   return {
     resolveRoot: async () => '/Volumes/AXUM',
@@ -80,7 +96,7 @@ function effects(overrides: Partial<StartupEffects> = {}): StartupEffects {
     loadProfile: async () => PROFILE,
     startInterface: async () => true,
     readHardware: async () => hardware(32, 20, 'macos', 'arm64'),
-    planEngine: planForHost,
+    planEngine: drivePlanEngine,
     ...overrides,
   };
 }
@@ -103,7 +119,7 @@ describe('the seven steps, in order', () => {
     expect(startup.running).toBe(true);
     expect(state.engine?.local).toBe(true);
     // 32 GB with 20 free takes the larger of the two.
-    expect(state.engine?.plan.model?.id).toBe('llama3.1:8b');
+    expect(state.engine?.plan?.model?.id).toBe('llama3.1:8b');
   });
 
   it('refuses to unlock a drive that was never opened', async () => {
@@ -164,7 +180,7 @@ describe('nothing after a failure runs', () => {
   });
 
   it('does not choose an engine when the interface will not start', async () => {
-    const planEngine = vi.fn(planForHost);
+    const planEngine = vi.fn(drivePlanEngine);
     const startup = new AxumStartup(effects({ startInterface: async () => false, planEngine }));
     await startup.open();
     expect((await startup.unlock('x')).failure).toBe('interface-unavailable');
@@ -261,7 +277,7 @@ describe('a machine with no engine still starts', () => {
       effects({ readHardware: async () => hardware(8, 4, 'macos', 'arm64') }),
     );
     await startup.open();
-    expect((await startup.unlock('x')).engine?.plan.model?.id).toBe('llama3.2:3b');
+    expect((await startup.unlock('x')).engine?.plan?.model?.id).toBe('llama3.2:3b');
   });
 });
 

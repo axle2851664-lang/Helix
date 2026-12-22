@@ -1,8 +1,8 @@
 import { BrowserPlatform } from '@hx/platform';
-import { planForHost } from '@hx/modelfit';
 import type { DriveCatalogue } from '@hx/modelfit';
+import { DEFAULT_ORIGIN, probe } from '@hx/ollama';
 
-import type { DriveConfig, Profile, StartupEffects } from '../startup.js';
+import type { DriveConfig, EngineOutcome, Profile, StartupEffects } from '../startup.js';
 import { SUPPORTED_CONFIG_VERSION } from '../startup.js';
 import { BROWSER_ROOT, browserStorage, supported } from './storage.js';
 import type { Storage } from './storage.js';
@@ -237,7 +237,39 @@ export function browserEffects(options: BrowserEffectsOptions): StartupEffects {
       return platform.getHardwareProfile();
     },
 
-    planEngine: planForHost,
+    /**
+     * What a page can think with, which is never the drive.
+     *
+     * The first version handed this to the drive planner, and the page then
+     * announced "this drive has no build for this machine, so nothing on it
+     * will start here" — at the top of a page that was visibly running, and
+     * directly above a line reporting two models. Correct code, wrong
+     * question: a browser has no drive, so the drive's answer could only ever
+     * be a confident falsehood.
+     *
+     * What a page *can* reach is a runtime already on the machine, so that is
+     * what it asks about.
+     */
+    async planEngine(): Promise<EngineOutcome> {
+      const found = await probe({ origin: DEFAULT_ORIGIN });
+      if (found.reachability === 'reachable' && found.models.length > 0) {
+        const count = found.models.length;
+        return {
+          local: true,
+          description: `Running, with ${count} local model${count === 1 ? '' : 's'} on this machine.`,
+          plan: null,
+        };
+      }
+      return {
+        local: false,
+        // Deliberately not a diagnosis. The conversation panel probes again and
+        // says precisely which of the three states it found; saying it twice,
+        // from two probes that could disagree, is how a page contradicts
+        // itself.
+        description: 'Running. No local model is reachable from this page yet.',
+        plan: null,
+      };
+    },
   };
 }
 

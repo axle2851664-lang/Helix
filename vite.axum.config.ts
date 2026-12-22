@@ -36,6 +36,7 @@ export default defineConfig({
         new URL('./packages/axum-persona/src/index.ts', import.meta.url),
       ),
       '@hx/tailnet': fileURLToPath(new URL('./packages/tailnet/src/index.ts', import.meta.url)),
+      '@hx/ollama': fileURLToPath(new URL('./packages/ollama/src/index.ts', import.meta.url)),
     },
   },
   build: {

@@ -114,6 +114,7 @@ npm run verify
 - [packages/guardrails/README.md](packages/guardrails/README.md) — `@hx/guardrails`, the standing-rule descriptor and the untrusted-text scanner
 - [apps/axum/BROWSER.md](apps/axum/BROWSER.md) — running AXUM in a browser, with no drive
 - [apps/axum/README.md](apps/axum/README.md) — `@hx/axum-app`, AXUM's wiring and the seven-step startup
+- [packages/ollama/README.md](packages/ollama/README.md) — `@hx/ollama`, finding a local runtime and telling three failures apart
 - [packages/tailnet/README.md](packages/tailnet/README.md) — `@hx/tailnet`, joining a private network without overstating it
 - [packages/persona/README.md](packages/persona/README.md) — `@hx/persona`, keeping a voice when the words come from a model
 - [packages/axum-persona/README.md](packages/axum-persona/README.md) — `@hx/axum-persona`, who AXUM is: the vocabulary and the prompt

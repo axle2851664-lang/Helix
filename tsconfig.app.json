@@ -22,7 +22,8 @@
       "@hx/persona": ["packages/persona/src/index.ts"],
       "@hx/axum-persona": ["packages/axum-persona/src/index.ts"],
       "@hx/axum-app": ["apps/axum/src/index.ts"],
-      "@hx/tailnet": ["packages/tailnet/src/index.ts"]
+      "@hx/tailnet": ["packages/tailnet/src/index.ts"],
+      "@hx/ollama": ["packages/ollama/src/index.ts"]
     }
   },
   "references": [
@@ -37,6 +38,7 @@
     { "path": "./packages/persona" },
     { "path": "./packages/axum-persona" },
     { "path": "./packages/tailnet" },
+    { "path": "./packages/ollama" },
     { "path": "./apps/axum" }
   ],
   "include": ["src"]
