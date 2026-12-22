@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { newestMistralLarge, shouldRepin } from './pinLarge.js';
+import { newestMistralLarge, pinDecision, shouldRepin } from './pinLarge.js';
 
 describe('newestMistralLarge', () => {
   /**
@@ -76,5 +76,48 @@ describe('shouldRepin', () => {
     expect(shouldRepin('claude-opus-5', ['mistral-large-2610'])).toBe(false);
     expect(shouldRepin('mistral-small-latest', ['mistral-large-2610'])).toBe(false);
     expect(shouldRepin('codestral-latest', ['mistral-large-2610'])).toBe(false);
+  });
+});
+
+describe('pinDecision', () => {
+  const served = ['mistral-5-flash', 'mistral-5-nano', 'mistral-large-2610', 'mistral-small-2506'];
+
+  it('pins the chosen model when the account serves it', () => {
+    expect(pinDecision('mistral-5-flash', served)).toEqual({ kind: 'chosen' });
+    expect(pinDecision('mistral-5-nano', served)).toEqual({ kind: 'chosen' });
+  });
+
+  it('still rescues a stale Mistral Large selection', () => {
+    expect(pinDecision('mistral-large-latest', served)).toEqual({
+      kind: 'repin',
+      id: 'mistral-large-2610',
+    });
+  });
+
+  it('says so when the account serves no Large at all', () => {
+    expect(pinDecision('mistral-large-latest', ['mistral-5-nano'])).toEqual({ kind: 'no-large' });
+  });
+
+  /**
+   * The branch this function was extracted for. Flash and Nano are public
+   * previews and preview access is not automatic, so an account that does
+   * not serve the chosen model is an ordinary case, not an exotic one.
+   *
+   * Re-pinning rescues only a Mistral *Large* selection - which was the
+   * whole story while the default was `mistral-large-latest`. With Flash
+   * as the default this falls through, and without a verdict here nothing
+   * would be pinned and Victor would answer on another Mistral model
+   * without a word. That is the Ollama failure in a new costume.
+   */
+  it('reports a chosen model the account does not serve', () => {
+    expect(pinDecision('mistral-5-flash', ['mistral-large-2610', 'mistral-small-2506'])).toEqual({
+      kind: 'unavailable',
+    });
+  });
+
+  it('does not quietly treat an unavailable Flash as a Large to re-pin', () => {
+    const verdict = pinDecision('mistral-5-flash', ['mistral-large-2610']);
+    expect(verdict.kind).not.toBe('repin');
+    expect(verdict.kind).not.toBe('chosen');
   });
 });

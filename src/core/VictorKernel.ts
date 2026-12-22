@@ -46,7 +46,7 @@ import { REAL_VAULT } from '../vault/config.js';
 import { Passcode } from '../security/passcode.js';
 import { VoiceIdentity } from '../voice/VoiceIdentity.js';
 import { VoiceWatch } from '../voice/VoiceWatch.js';
-import { newestMistralLarge, shouldRepin } from '../ai/pinLarge.js';
+import { pinDecision } from '../ai/pinLarge.js';
 import { KnowledgeIndex } from '../knowledge/KnowledgeIndex.js';
 import { StorageManager } from '../storage/StorageManager.js';
 import { BackupManager } from '../backup/BackupManager.js';
@@ -1002,20 +1002,23 @@ export class VictorKernel {
             chosen = selected;
             logger.info('Pinned the chosen cloud model.', { provider: id, model: selected });
           } else if (id === 'mistral') {
-            if (shouldRepin(selected, served)) {
-              const pinned = newestMistralLarge(served);
-              if (pinned) {
-                ai.setPreferredModel(pinned.id);
-                chosen = pinned.id;
-                logger.info('Pinned Mistral Large from the live list.', {
-                  from: selected,
-                  to: pinned.id,
-                  how: pinned.how,
-                });
-              } else {
-                // Said rather than silently downgraded to a medium or a small.
-                logger.warn('No Mistral Large is served by this account.', { selected });
-              }
+            const decision = pinDecision(selected, served);
+
+            if (decision.kind === 'repin') {
+              ai.setPreferredModel(decision.id);
+              chosen = decision.id;
+              logger.info('Pinned Mistral Large from the live list.', {
+                from: selected,
+                to: decision.id,
+              });
+            } else if (decision.kind === 'no-large') {
+              // Said rather than silently downgraded to a medium or a small.
+              logger.warn('No Mistral Large is served by this account.', { selected });
+            } else if (decision.kind === 'unavailable') {
+              logger.warn(
+                'The chosen model is not served by this account. Victor will answer on another Mistral model until you choose one that is.',
+                { selected, served },
+              );
             }
           }
 

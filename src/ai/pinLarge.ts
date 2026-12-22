@@ -81,3 +81,40 @@ export function shouldRepin(selected: string, served: readonly string[]): boolea
   if (served.includes(selected)) return false;
   return selected === ALIAS || DATED.test(selected);
 }
+
+/**
+ * What to do with the model the person chose, given what the account serves.
+ *
+ * Pulled out of the kernel so it can be tested. The kernel's copy of this
+ * decision sat inside a long startup function that boots a whole
+ * application, which meant the one branch that matters most - the chosen
+ * model is not on the account - had no test and, for a while, no code.
+ */
+export type PinDecision =
+  /** The account serves it. Pin it and say nothing. */
+  | { kind: 'chosen' }
+  /** A stale Mistral Large selection, rescued to the newest one served. */
+  | { kind: 'repin'; id: string }
+  /** Asking for a Large the account does not serve at all. */
+  | { kind: 'no-large' }
+  /** The chosen model is simply not there, and re-pinning does not cover it. */
+  | { kind: 'unavailable' };
+
+export function pinDecision(selected: string, served: readonly string[]): PinDecision {
+  if (served.includes(selected)) return { kind: 'chosen' };
+
+  if (shouldRepin(selected, served)) {
+    const pinned = newestMistralLarge(served);
+    return pinned ? { kind: 'repin', id: pinned.id } : { kind: 'no-large' };
+  }
+
+  /*
+    Everything else. `shouldRepin` rescues only a Mistral *Large*
+    selection, which was the whole story while the default was
+    `mistral-large-latest`. The default is now `mistral-5-flash` - a
+    public preview, and preview access is not automatic - so this branch
+    is reachable in ordinary use, and it is the one where Victor would
+    otherwise answer on some other model without a word.
+  */
+  return { kind: 'unavailable' };
+}
