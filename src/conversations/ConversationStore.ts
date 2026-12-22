@@ -2,7 +2,7 @@ import type { EventBus } from '../core/EventBus.js';
 import { HelixError } from '@hx/core';
 import type { Logger } from '@hx/core';
 import type { SettingsManager } from '../settings/SettingsManager.js';
-import type { KeyValueStore } from '../storage/KeyValueStore.js';
+import type { KeyValueStore } from '@hx/storage';
 import type { ToolCard } from '../tools/cards.js';
 
 /**

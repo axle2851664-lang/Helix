@@ -63,7 +63,7 @@ describe('volume statistics', () => {
   const stats = {
     freeBytes: 86_000_000_000,
     totalBytes: 238_000_000_000,
-    usedByHelixBytes: 0,
+    usedByAppBytes: 0,
     source: 'volume',
   };
 

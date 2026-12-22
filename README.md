@@ -108,3 +108,4 @@ npm run verify
 - [DEVELOPMENT.md](docs/DEVELOPMENT.md) — conventions, testing, troubleshooting
 - [AXUM.md](docs/AXUM.md) — AXUM, the portable companion: boundaries, the shared-package layout, phase plan
 - [packages/core/README.md](packages/core/README.md) — `@hx/core`, the primitives Helix and AXUM share
+- [packages/storage/README.md](packages/storage/README.md) — `@hx/storage`, portable paths, key-value stores and the room-left arithmetic

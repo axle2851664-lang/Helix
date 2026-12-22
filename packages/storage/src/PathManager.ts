@@ -3,10 +3,14 @@ import { HelixError } from '@hx/core';
 /**
  * Portable path resolution (spec 13).
  *
- * Every Helix path derives from one runtime-resolved root. Nothing in the
- * codebase may construct an absolute path by hand, and nothing persisted to
- * disk may contain one: relocating a Helix folder from one drive letter to
- * another must be invisible to projects, models and memory records.
+ * Every path derives from one runtime-resolved root. No caller may construct
+ * an absolute path by hand, and nothing persisted to disk may contain one:
+ * relocating a workspace from one drive letter to another must be invisible to
+ * projects, models and memory records.
+ *
+ * The messages here name the application, because a user reads them. The name
+ * is supplied, not assumed: this module is shared, and a shared module that
+ * hard-codes one product's name tells the other product's users the wrong one.
  *
  * This module is deliberately host-agnostic. It performs pure string algebra on
  * POSIX-style separators and never touches a filesystem, which is what lets it
@@ -14,7 +18,7 @@ import { HelixError } from '@hx/core';
  * Tauri shell supplies a real root later; the arithmetic does not change.
  */
 
-export const HELIX_DIRECTORIES = [
+export const WORKSPACE_DIRECTORIES = [
   'app',
   'config',
   'data',
@@ -31,7 +35,7 @@ export const HELIX_DIRECTORIES = [
   'memory',
 ] as const;
 
-export type HelixDirectory = (typeof HELIX_DIRECTORIES)[number];
+export type WorkspaceDirectory = (typeof WORKSPACE_DIRECTORIES)[number];
 
 /** Normalise separators and collapse `.` / `..` without touching the disk. */
 export function normalizePath(input: string): string {
@@ -84,7 +88,14 @@ function isAbsolutePath(path: string): boolean {
 }
 
 export interface PathManagerOptions {
-  /** Absolute root of the Helix installation, resolved by the host at runtime. */
+  /**
+   * The application's own name, as its users know it, for the messages this
+   * class produces. Required rather than defaulted: a default would be one
+   * product's name appearing in the other product's errors whenever a caller
+   * forgot, which is the exact failure this package exists to prevent.
+   */
+  appName: string;
+  /** Absolute root of the installation, resolved by the host at runtime. */
   root: string;
   /** When true, data lives beside the application (spec 13). */
   portable?: boolean;
@@ -99,12 +110,23 @@ export class PathManager {
   readonly #root: string;
   readonly #dataRoot: string;
   readonly #portable: boolean;
+  readonly #appName: string;
 
   constructor(options: PathManagerOptions) {
+    const appName = options.appName?.trim();
+    if (!appName) {
+      throw new HelixError(
+        'VALIDATION_FAILED',
+        'Storage could not be prepared, because the application did not identify itself.',
+        { technical: 'PathManager constructed without an appName.' },
+      );
+    }
+    this.#appName = appName;
+
     if (!options.root || options.root.trim() === '') {
       throw new HelixError(
         'VALIDATION_FAILED',
-        'Helix could not determine where it is installed, so it cannot resolve its data folders.',
+        `${appName} could not determine where it is installed, so it cannot resolve its data folders.`,
         { technical: 'PathManager constructed with an empty root.' },
       );
     }
@@ -118,7 +140,7 @@ export class PathManager {
       if (!options.dataRoot || options.dataRoot.trim() === '') {
         throw new HelixError(
           'VALIDATION_FAILED',
-          'Helix is set to non-portable mode but no data location was provided.',
+          `${appName} is set to non-portable mode but no data location was provided.`,
           { technical: 'PathManager: portable=false requires an explicit dataRoot.' },
         );
       }
@@ -130,7 +152,7 @@ export class PathManager {
     return this.#portable;
   }
 
-  /** Root of the Helix installation. */
+  /** Root of the installation. */
   get root(): string {
     return this.#root;
   }
@@ -170,7 +192,7 @@ export class PathManager {
     if (!normalized.toLowerCase().startsWith(prefix.toLowerCase())) {
       throw new HelixError(
         'VALIDATION_FAILED',
-        'That location is outside the Helix workspace, so it cannot be stored in a project.',
+        `That location is outside the ${this.#appName} workspace, so it cannot be stored in a project.`,
         { technical: 'toPortable: "' + normalized + '" is not under data root "' + base + '".' },
       );
     }
@@ -190,14 +212,14 @@ export class PathManager {
    * backup archive, which `backup/archive.ts` describes in its own header as
    * untrusted input from disk. Leaving the check to each caller means it is
    * absent from the first caller that forgets, and this is the resolver every
-   * other part of Helix is meant to read persisted locations through.
+   * other part of the application is meant to read persisted locations through.
    */
   fromPortable(relativePath: string): string {
     const normalized = normalizePath(relativePath);
     if (isAbsolutePath(normalized)) {
       throw new HelixError(
         'VALIDATION_FAILED',
-        'Helix found an absolute path where a portable one was expected.',
+        `${this.#appName} found an absolute path where a portable one was expected.`,
         { technical: 'fromPortable received absolute path "' + normalized + '".' },
       );
     }
@@ -206,12 +228,12 @@ export class PathManager {
 
     // Deliberately a different message from `assertWithinWorkspace`. That one
     // answers "you asked for a file outside the workspace"; this one answers
-    // "something Helix saved points outside it", which is a sign of crafted or
+    // "something the application saved points outside it", which is a sign of crafted or
     // corrupted stored data rather than of a user overreaching.
     if (!this.isWithinWorkspace(resolved)) {
       throw new HelixError(
         'PERMISSION_DENIED',
-        'A saved file location points outside the Helix workspace, so Helix will not open it.',
+        `A saved file location points outside the ${this.#appName} workspace, so ${this.#appName} will not open it.`,
         {
           technical:
             'fromPortable: "' + relativePath + '" resolved to "' + resolved +
@@ -225,7 +247,7 @@ export class PathManager {
 
   /**
    * Guard against path traversal (spec 18). True only when the resolved path
-   * stays inside the Helix data root.
+   * stays inside the data root.
    */
   isWithinWorkspace(candidate: string): boolean {
     const normalized = normalizePath(candidate);
@@ -242,7 +264,7 @@ export class PathManager {
     if (!this.isWithinWorkspace(candidate)) {
       throw new HelixError(
         'PERMISSION_DENIED',
-        'Helix can only work with files inside its own workspace.',
+        `${this.#appName} can only work with files inside its own workspace.`,
         { technical: 'Path escapes workspace: "' + candidate + '"' },
       );
     }

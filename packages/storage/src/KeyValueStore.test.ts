@@ -3,6 +3,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MemoryKeyValueStore, type KeyValueStore } from './KeyValueStore.js';
 import { IndexedDbStore } from './IndexedDbStore.js';
 
+// Fixtures. The package is shared, so its tests name no application.
+const STORE_OPTIONS = { dbName: 'testbed', appName: 'Testbed' };
+
 /**
  * One contract, run against every backend. Persistence bugs that only appear in
  * one implementation are exactly the kind that corrupt user projects, so the
@@ -151,12 +154,12 @@ describeStoreContract('MemoryKeyValueStore', () => new MemoryKeyValueStore());
 
 describeStoreContract(
   'IndexedDbStore',
-  () => new IndexedDbStore(),
+  () => new IndexedDbStore(STORE_OPTIONS),
   // IndexedDB genuinely persists between store instances, so each test starts
   // from a freshly deleted database.
   () =>
     new Promise<void>((resolve, reject) => {
-      const request = indexedDB.deleteDatabase('helix');
+      const request = indexedDB.deleteDatabase(STORE_OPTIONS.dbName);
       request.onsuccess = () => resolve();
       request.onblocked = () => resolve();
       request.onerror = () => reject(request.error);
@@ -169,6 +172,6 @@ describe('store durability flags', () => {
   });
 
   it('IndexedDbStore advertises durability', () => {
-    expect(new IndexedDbStore().durable).toBe(true);
+    expect(new IndexedDbStore(STORE_OPTIONS).durable).toBe(true);
   });
 });

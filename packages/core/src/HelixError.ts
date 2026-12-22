@@ -60,8 +60,14 @@ export class HelixError extends Error {
   }
 }
 
-/** Narrow an unknown catch binding to something safe to display. */
+/**
+ * Narrow an unknown catch binding to something safe to display.
+ *
+ * The fallback names no application. It is shared, and a sentence naming one
+ * product would be shown by the other. Anything that wants to say its own
+ * name says it in the `userMessage` it constructs.
+ */
 export function toUserMessage(error: unknown): string {
   if (error instanceof HelixError) return error.userMessage;
-  return 'Helix hit an unexpected problem. Details are in the log.';
+  return 'Something went wrong. Details are in the log.';
 }

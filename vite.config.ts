@@ -20,6 +20,9 @@ export default defineConfig({
       // TypeScript source, and an explicit alias keeps it on Vite's normal
       // transform path instead of its dependency-prebundling path.
       '@hx/core': fileURLToPath(new URL('./packages/core/src/index.ts', import.meta.url)),
+      '@hx/storage': fileURLToPath(
+        new URL('./packages/storage/src/index.ts', import.meta.url),
+      ),
       '@core': fileURLToPath(new URL('./src/core', import.meta.url)),
       '@platform': fileURLToPath(new URL('./src/platform', import.meta.url)),
       '@ui': fileURLToPath(new URL('./src/ui', import.meta.url)),

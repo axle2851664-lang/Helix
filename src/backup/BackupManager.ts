@@ -1,4 +1,4 @@
-import type { KeyValueStore } from '../storage/KeyValueStore.js';
+import type { KeyValueStore } from '@hx/storage';
 import type { Logger } from '@hx/core';
 import type { SettingsManager } from '../settings/SettingsManager.js';
 import { HelixError } from '@hx/core';

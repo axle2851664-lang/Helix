@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Icon } from '../components/Icon.js';
 import { BackupPanel } from './BackupPanel.js';
 import { useHelix, useSettings } from '../HelixProvider.js';
-import { formatBytes, pressure, pressureNotice } from '../../storage/budget.js';
+import { formatBytes, pressure, pressureNotice } from '@hx/storage';
 import type { Reclaimable, StorageReport } from '../../storage/StorageManager.js';
 
 /**
@@ -83,6 +83,7 @@ export function StorageWorkspace() {
 
   const durable = (store as { durable?: boolean }).durable ?? false;
   const level = pressure({
+    appName: 'Helix',
     usedBytes: report.totalBytes,
     ceilingBytes: report.ceilingBytes,
     volume: null,

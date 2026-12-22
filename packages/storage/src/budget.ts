@@ -1,4 +1,4 @@
-import type { VolumeStats } from '../platform/PlatformAdapter.js';
+import type { VolumeStats } from './volume.js';
 
 /**
  * Storage arithmetic, kept pure.
@@ -6,7 +6,7 @@ import type { VolumeStats } from '../platform/PlatformAdapter.js';
  * The whole difficulty here is one number: "space left". There are three
  * different quantities competing to be it, and they are not interchangeable.
  *
- *   - The ceiling the user set. A Helix policy, and nothing more.
+ *   - The ceiling the user set. An application policy, and nothing more.
  *   - The origin quota, which is what a browser reports. It is not disk space.
  *     It is a per-origin allowance the browser may revise, and it can sit on a
  *     volume with far less free space than the quota suggests.
@@ -33,7 +33,14 @@ export interface Headroom {
 }
 
 export interface BudgetState {
-  /** Bytes Helix currently holds, as measured. */
+  /**
+   * The application's own name, for the prose these functions produce. Carried
+   * on the state rather than passed separately so that every message derived
+   * from one budget names one application, and so that adding a second
+   * application cannot leave a function here quietly naming the first.
+   */
+  appName: string;
+  /** Bytes the application currently holds, as measured. */
   usedBytes: number;
   /** The user's configured ceiling, in bytes. */
   ceilingBytes: number;
@@ -83,7 +90,7 @@ export function headroom(state: BudgetState): Headroom {
     return {
       bytes: underCeiling,
       basis: 'ceiling',
-      description: `${formatBytes(underCeiling)} before Helix reaches the ceiling you set. This host cannot report free space, so nothing here describes your disk.`,
+      description: `${formatBytes(underCeiling)} before ${state.appName} reaches the ceiling you set. This host cannot report free space, so nothing here describes your disk.`,
     };
   }
 
@@ -95,14 +102,14 @@ export function headroom(state: BudgetState): Headroom {
       basis: quota ? 'origin-quota' : 'volume',
       description: quota
         ? `${formatBytes(volume.freeBytes)} left in the browser's allowance for this origin. That is not free disk space, and the browser may revise it.`
-        : `${formatBytes(volume.freeBytes)} free on the volume holding Helix data.`,
+        : `${formatBytes(volume.freeBytes)} free on the volume holding ${state.appName} data.`,
     };
   }
 
   return {
     bytes: underCeiling,
     basis: 'ceiling',
-    description: `${formatBytes(underCeiling)} before Helix reaches the ceiling you set, which is tighter than what the host reports.`,
+    description: `${formatBytes(underCeiling)} before ${state.appName} reaches the ceiling you set, which is tighter than what the host reports.`,
   };
 }
 
@@ -121,7 +128,7 @@ export function admit(bytes: number, state: BudgetState): Admission {
     return {
       allowed: false,
       bound: 'ceiling',
-      reason: `That would put Helix over the ${formatBytes(state.ceilingBytes)} ceiling you set. It holds ${formatBytes(state.usedBytes)}, and this needs ${formatBytes(bytes)}. You may raise the ceiling in Settings, or free something up.`,
+      reason: `That would put ${state.appName} over the ${formatBytes(state.ceilingBytes)} ceiling you set. It holds ${formatBytes(state.usedBytes)}, and this needs ${formatBytes(bytes)}. You may raise the ceiling in Settings, or free something up.`,
     };
   }
 
@@ -133,7 +140,7 @@ export function admit(bytes: number, state: BudgetState): Admission {
       reason:
         volume.source === 'origin-quota'
           ? `The browser allows this origin ${formatBytes(volume.totalBytes)} and ${formatBytes(volume.freeBytes)} of it remains, which is less than the ${formatBytes(bytes)} this needs. That is the browser's allowance rather than your disk, so clearing disk space elsewhere will not help.`
-          : `Only ${formatBytes(volume.freeBytes)} is free on the volume holding Helix data, and this needs ${formatBytes(bytes)}.`,
+          : `Only ${formatBytes(volume.freeBytes)} is free on the volume holding ${state.appName} data, and this needs ${formatBytes(bytes)}.`,
     };
   }
 
@@ -141,7 +148,7 @@ export function admit(bytes: number, state: BudgetState): Admission {
 }
 
 /**
- * How full Helix is, 0..1, against whichever constraint is tighter.
+ * How full the application is, 0..1, against whichever constraint is tighter.
  *
  * Returned alongside its basis for the same reason as everything else here: a
  * bar at 90% means something quite different when the 90% is of a setting.
@@ -205,16 +212,16 @@ export function pressureNotice(state: BudgetState): string | null {
       ? 'the ceiling you set, which you may raise in Settings'
       : basis === 'origin-quota'
         ? "the browser's allowance for this origin, which is not your disk"
-        : 'free space on the volume holding Helix data';
+        : `free space on the volume holding ${state.appName} data`;
 
   const opener =
     level === 'full'
-      ? 'Helix is out of room against'
+      ? `${state.appName} is out of room against`
       : level === 'critical'
-        ? 'Helix is nearly out of room against'
+        ? `${state.appName} is nearly out of room against`
         : level === 'high'
-          ? 'Helix is running short against'
-          : 'Helix is filling up against';
+          ? `${state.appName} is running short against`
+          : `${state.appName} is filling up against`;
 
   return `${opener} ${what}.`;
 }

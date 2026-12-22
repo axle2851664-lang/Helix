@@ -101,7 +101,12 @@ export class Logger {
   readonly #sinks: LogSink[];
   readonly #scope: string;
 
-  constructor(scope = 'helix', options: LoggerOptions = {}) {
+  /**
+   * The root scope is required, not defaulted. A default would tag one
+   * application's log lines with another's name the moment a caller left it
+   * out, and a log is where that is least likely to be noticed.
+   */
+  constructor(scope: string, options: LoggerOptions = {}) {
     this.#scope = scope;
     this.#level = options.level ?? 'INFO';
     this.#sinks = options.sinks ?? [];

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Icon } from '../components/Icon.js';
 import { useHelix, useSettings } from '../HelixProvider.js';
-import { formatBytes } from '../../storage/budget.js';
+import { formatBytes } from '@hx/storage';
 import { assessFit, footprintFromName, largestComfortableModel } from '../../ai/resources.js';
 import type { FitVerdict } from '../../ai/resources.js';
 import type { LocalAIStatus } from '../../ai/OllamaProvider.js';

@@ -1,3 +1,5 @@
+import type { VolumeStats } from '@hx/storage';
+
 /**
  * The Helix platform boundary.
  *
@@ -69,20 +71,13 @@ export interface HardwareProfile {
   vramBytes: number | null;
 }
 
-export interface VolumeStats {
-  /** Bytes free on the volume holding Helix data. */
-  freeBytes: number;
-  /** Total size of that volume. */
-  totalBytes: number;
-  /** Bytes currently consumed by Helix itself. */
-  usedByHelixBytes: number;
-  /**
-   * Whether these figures describe the real volume or a sandbox quota.
-   * A browser reports its origin quota, which is NOT the disk. StorageManager
-   * must not present a quota figure as though it were free disk space.
-   */
-  source: 'volume' | 'origin-quota';
-}
+/**
+ * Re-exported from the storage package, which owns the type: an adapter
+ * reports volume figures, but the arithmetic on them is storage's. Kept
+ * re-exported here so adapters and their callers import it from the interface
+ * they implement rather than reaching across to storage for one field.
+ */
+export type { VolumeStats } from '@hx/storage';
 
 export interface PlatformAdapter {
   readonly kind: PlatformKind;

@@ -4,7 +4,7 @@ import { EventBus } from '../core/EventBus.js';
 import { HelixError } from '@hx/core';
 import { Logger } from '@hx/core';
 import { SettingsManager } from '../settings/SettingsManager.js';
-import { MemoryKeyValueStore } from '../storage/KeyValueStore.js';
+import { MemoryKeyValueStore } from '@hx/storage';
 
 async function makeMemory(options: { enabled?: boolean; bus?: EventBus } = {}) {
   const store = new MemoryKeyValueStore();

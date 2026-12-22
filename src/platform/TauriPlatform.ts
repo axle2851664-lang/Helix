@@ -146,7 +146,7 @@ export class TauriPlatform implements PlatformAdapter {
       const stats = await this.#invoke<{
         freeBytes: number;
         totalBytes: number;
-        usedByHelixBytes: number;
+        usedByAppBytes: number;
         source: string;
       } | null>('volume_stats', { path: this.#dataRoot });
 
@@ -155,7 +155,7 @@ export class TauriPlatform implements PlatformAdapter {
       return {
         freeBytes: stats.freeBytes,
         totalBytes: stats.totalBytes,
-        usedByHelixBytes: stats.usedByHelixBytes,
+        usedByAppBytes: stats.usedByAppBytes,
         // Pinned rather than trusted from the wire. A shell that answered
         // anything else would silently turn a disk figure into a quota figure
         // in every screen that reads this.

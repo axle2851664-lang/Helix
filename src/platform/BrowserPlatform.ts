@@ -128,7 +128,7 @@ export class BrowserPlatform implements PlatformAdapter {
       return {
         freeBytes: Math.max(0, estimate.quota - estimate.usage),
         totalBytes: estimate.quota,
-        usedByHelixBytes: estimate.usage,
+        usedByAppBytes: estimate.usage,
         // Critical: this is an origin quota, not the disk. Tagged so
         // StorageManager cannot mistake it for real free space.
         source: 'origin-quota',

@@ -3,13 +3,12 @@ import { ProjectManager } from './ProjectManager.js';
 import { EventBus } from '../core/EventBus.js';
 import { HelixError } from '@hx/core';
 import { Logger } from '@hx/core';
-import { MemoryKeyValueStore } from '../storage/KeyValueStore.js';
-import { PathManager } from '../storage/PathManager.js';
+import { MemoryKeyValueStore, PathManager } from '@hx/storage';
 
 function makeManager(bus?: EventBus) {
   const store = new MemoryKeyValueStore();
   const logger = new Logger('test', { level: 'ERROR', sinks: [] });
-  const paths = new PathManager({ root: 'E:/Helix' });
+  const paths = new PathManager({ appName: 'Helix', root: 'E:/Helix' });
   const projects = new ProjectManager({ store, logger, paths, ...(bus ? { bus } : {}) });
   return { projects, store };
 }

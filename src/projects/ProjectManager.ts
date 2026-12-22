@@ -1,8 +1,7 @@
 import type { EventBus } from '../core/EventBus.js';
 import { HelixError } from '@hx/core';
 import type { Logger } from '@hx/core';
-import type { KeyValueStore } from '../storage/KeyValueStore.js';
-import type { PathManager } from '../storage/PathManager.js';
+import type { KeyValueStore, PathManager } from '@hx/storage';
 import { DEFAULT_MAX_FILE_BYTES, validateUpload, type FileCandidate } from './validation.js';
 import type {
   AssetOrigin,

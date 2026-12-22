@@ -12,8 +12,7 @@ import {
   planRestore,
   serialiseArchive,
 } from './archive.js';
-import { MemoryKeyValueStore } from '../storage/KeyValueStore.js';
-import { PathManager } from '../storage/PathManager.js';
+import { MemoryKeyValueStore, PathManager } from '@hx/storage';
 import { Logger } from '@hx/core';
 import { SettingsManager } from '../settings/SettingsManager.js';
 import { ProjectManager } from '../projects/ProjectManager.js';
@@ -27,7 +26,7 @@ async function makeContext() {
   const settings = new SettingsManager({ store, logger });
   await settings.load();
 
-  const paths = new PathManager({ root: 'E:/Helix' });
+  const paths = new PathManager({ appName: 'Helix', root: 'E:/Helix' });
   const projects = new ProjectManager({ store, logger, paths });
   const memory = new MemoryManager({ store, settings, logger });
   const backup = new BackupManager({ store, settings, logger });

@@ -1,6 +1,6 @@
 import type { EventBus } from '../core/EventBus.js';
 import type { Logger } from '@hx/core';
-import type { KeyValueStore } from '../storage/KeyValueStore.js';
+import type { KeyValueStore } from '@hx/storage';
 import type { ProjectManager } from '../projects/ProjectManager.js';
 import { chunkText, extractText, extractionBlocker } from './extract.js';
 

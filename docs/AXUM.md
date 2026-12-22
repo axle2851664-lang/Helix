@@ -267,8 +267,8 @@ helix/                          (the repository root IS the Helix app)
 ├── src-tauri/                  the desktop shell
 ├── packages/
 │   ├── core/          DONE  EventBus (generic), Logger, HelixError, secrets
-│   ├── storage/       next  PathManager, KeyValueStore, IndexedDbStore, budget, pressure
-│   ├── platform/            PlatformAdapter + Browser/Tauri implementations
+│   ├── storage/       DONE  PathManager, KeyValueStore, IndexedDbStore, budget, pressure
+│   ├── platform/      next  PlatformAdapter + Browser/Tauri implementations
 │   ├── settings/            the schema machinery (not the schema contents)
 │   ├── guardrails/          untrusted.ts, rules machinery
 │   ├── link/                the AXUM <-> Helix protocol, pure and transport-free
@@ -333,6 +333,59 @@ Two things the extraction turned up that were worth more than the move:
   hard-coded-address guard — and nothing went red. A hygiene test that
   silently narrows its own scope is worse than none, because the green tick
   remains. It now scans `src`, `packages` and `apps`, and asserts that it did.
+
+#### What `packages/storage` cost: the package did not know whose it was
+
+Moved: `PathManager`, `KeyValueStore`, `IndexedDbStore`, `budget`, `pressure`,
+with their tests. Not moved: `StorageManager`, which reaches into projects,
+conversations, memory, the knowledge index and settings — half its fields are
+Helix subsystems, so it is application wiring and stays in `src/storage/`.
+
+`VolumeStats` moved here too, out of `src/platform/PlatformAdapter.ts`. It is
+storage vocabulary: `budget` and `pressure` are the only things that do
+arithmetic on it, and an adapter merely fills it in. `PlatformAdapter`
+re-exports it, so no adapter or caller changed.
+
+The move exposed something the `core` extraction had also done, and had got
+away with: **a shared package that still names one application is not shared.**
+Three leaks, each of which would have shown the wrong product's name to AXUM's
+users, and one of which was worse than cosmetic:
+
+- `IndexedDbStore` took no constructor arguments and opened a database
+  literally named `helix`. Two applications served from one origin would have
+  shared one database *and one namespace table* — each listing, overwriting
+  and deleting the other's records, every call reporting success. The brief
+  asks for a second storage namespace; this was a silent collision waiting for
+  it. `dbName` is now required. Helix passes `'helix'`, which is the database
+  already on users' machines and must not change.
+- `PathManager`, `IndexedDbStore` and `budget` built user-facing sentences
+  around the literal "Helix" — "Helix is nearly out of room", "A saved file
+  location points outside the Helix workspace". The name is now supplied:
+  `PathManagerOptions.appName`, `IndexedDbStoreOptions.appName`, and
+  `BudgetState.appName` so that every sentence derived from one budget names
+  one application. All three are **required, not defaulted** — a default is
+  the same leak, deferred to whichever caller forgets.
+- `@hx/core`, extracted in the previous commit, had two of its own that nobody
+  had noticed: `Logger`'s scope defaulted to `'helix'`, so AXUM's log lines
+  would have been tagged with Helix's name, and `toUserMessage`'s fallback
+  read "Helix hit an unexpected problem" for any error that was not a
+  `HelixError`. The scope is now required (all twenty call sites already
+  passed one) and the fallback names nothing.
+
+Two tests hold the line, because one of them alone does not. `source-hygiene`
+now scans `packages/` for a hard-coded product name, comments excepted —
+explaining a boundary is not leaking across it — and it was the thing that
+found all five leaks above. `packages/storage/src/identity.test.ts` covers the
+other half: a name a caller supplies must actually reach the sentences a user
+reads, since a message can pass a scanner by naming nothing at all, and "an
+error occurred" is not what either application should say. The scanner was
+verified by planting `const LEAK = 'Helix is out of room'` in `budget.ts` and
+watching it go red.
+
+`HelixError` is the one name left in the shared layer. It is a wart rather
+than a decision: it is the error class every package throws, renaming it
+touches hundreds of call sites, and a type name is not something a user reads.
+The hygiene scan allows that identifier and nothing else.
 
 ### 6.2 The USB client
 
@@ -581,7 +634,7 @@ without a check is a claim.
 |---|---|---|
 | 1 | This document | Inspection recorded; 1221 tests green, `npm run verify` exits 0 |
 | 2a | `packages/link` — the protocol, pure | MAC verify, tamper, replay, clock-skew, unknown-version and scope-refusal tests |
-| 2b | Workspace extraction | **`core` done**: `npm run verify` exits 0, 1226 tests. `storage`, `platform`, `settings`, `guardrails` to follow, one commit each |
+| 2b | Workspace extraction | **`core` and `storage` done**: `npm run verify` exits 0, 1233 tests. `platform`, `settings`, `guardrails` to follow, one commit each |
 | 2c | AXUM core: kernel wiring, settings namespace, persona, tool registry | AXUM boots, says who it is, refuses what it cannot do |
 | 3 | Portable profile: paths, encryption, notes, conversations | Wrong passphrase refuses; drive-letter change invisible; namespace isolation test |
 | 4 | Web client and backend skeleton | Sign-in, a conversation, responsive on a real iPhone |

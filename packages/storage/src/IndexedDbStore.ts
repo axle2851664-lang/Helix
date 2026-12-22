@@ -1,7 +1,6 @@
 import { HelixError } from '@hx/core';
 import type { KeyValueStore } from './KeyValueStore.js';
 
-const DB_NAME = 'helix';
 const DB_VERSION = 1;
 const OBJECT_STORE = 'records';
 
@@ -18,11 +17,43 @@ const OBJECT_STORE = 'records';
  * This is genuinely durable storage, not a session cache: values survive a
  * reload and a browser restart. It is *not* the disk, and what it can report is
  * an origin quota rather than free space - see docs/STORAGE.md.
+ *
+ * The database name is supplied, never defaulted. Two applications served from
+ * one origin and sharing a default name would share one database and one
+ * namespace table: each would list, overwrite and delete the other's records
+ * while every call looked successful. Requiring the name makes that collision
+ * something a caller has to ask for rather than something it can inherit.
  */
+export interface IndexedDbStoreOptions {
+  /**
+   * The IndexedDB database to open. Changing it for an existing application
+   * orphans the data already stored under the old name.
+   */
+  dbName: string;
+  /** The application's own name, for the messages a user reads. */
+  appName: string;
+}
+
 export class IndexedDbStore implements KeyValueStore {
   readonly durable = true;
+  readonly #dbName: string;
+  readonly #appName: string;
   #db: IDBDatabase | null = null;
   #opening: Promise<IDBDatabase> | null = null;
+
+  constructor(options: IndexedDbStoreOptions) {
+    const dbName = options.dbName?.trim();
+    const appName = options.appName?.trim();
+    if (!dbName || !appName) {
+      throw new HelixError(
+        'VALIDATION_FAILED',
+        'Local storage could not be prepared, because the application did not identify itself.',
+        { technical: 'IndexedDbStore requires a non-empty dbName and appName.' },
+      );
+    }
+    this.#dbName = dbName;
+    this.#appName = appName;
+  }
 
   static isSupported(): boolean {
     return typeof indexedDB !== 'undefined';
@@ -36,14 +67,14 @@ export class IndexedDbStore implements KeyValueStore {
       return Promise.reject(
         new HelixError(
           'STORAGE_UNAVAILABLE',
-          'Helix cannot save data because this browser has storage disabled. Settings and projects will not persist.',
+          `${this.#appName} cannot save data because this browser has storage disabled. Settings and projects will not persist.`,
           { technical: 'indexedDB is undefined.' },
         ),
       );
     }
 
     this.#opening = new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open(DB_NAME, DB_VERSION);
+      const request = indexedDB.open(this.#dbName, DB_VERSION);
 
       request.onupgradeneeded = () => {
         const db = request.result;
@@ -68,7 +99,7 @@ export class IndexedDbStore implements KeyValueStore {
         reject(
           new HelixError(
             'STORAGE_UNAVAILABLE',
-            'Helix could not open its local database, so changes will not be saved.',
+            `${this.#appName} could not open its local database, so changes will not be saved.`,
             { technical: 'indexedDB.open failed: ' + String(request.error?.message ?? 'unknown') },
           ),
         );
@@ -78,7 +109,7 @@ export class IndexedDbStore implements KeyValueStore {
         reject(
           new HelixError(
             'STORAGE_UNAVAILABLE',
-            'Helix is open in another window using an older version of its database. Close it and try again.',
+            `${this.#appName} is open in another window using an older version of its database. Close it and try again.`,
             { technical: 'indexedDB.open blocked by an existing connection.' },
           ),
         );
@@ -108,7 +139,7 @@ export class IndexedDbStore implements KeyValueStore {
         reject(
           HelixError.from(
             error,
-            'Helix could not read or write its local data.',
+            `${this.#appName} could not read or write its local data.`,
             'STORAGE_UNAVAILABLE',
           ),
         );
@@ -117,7 +148,7 @@ export class IndexedDbStore implements KeyValueStore {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () =>
         reject(
-          new HelixError('STORAGE_UNAVAILABLE', 'Helix could not read or write its local data.', {
+          new HelixError('STORAGE_UNAVAILABLE', `${this.#appName} could not read or write its local data.`, {
             technical: 'IndexedDB request failed: ' + String(request.error?.message ?? 'unknown'),
           }),
         );

@@ -52,13 +52,22 @@ root rather than becoming `apps/helix/`.
 
 ```
 packages/
-└── core/                       @hx/core — shared with AXUM, knows neither
+├── core/                       @hx/core — shared with AXUM, knows neither
+│   └── src/
+│       ├── EventBus.ts      ✅ typed pub/sub, generic over the host's event map
+│       ├── Logger.ts        ✅ structured logging, redacts secrets on write
+│       ├── HelixError.ts    ✅ user-facing vs technical messages
+│       ├── secrets.ts       ✅ shared credential detection
+│       └── index.ts         ✅ the package boundary; nothing else is importable
+└── storage/                    @hx/storage — depends on core, on nothing else
     └── src/
-        ├── EventBus.ts      ✅ typed pub/sub, generic over the host's event map
-        ├── Logger.ts        ✅ structured logging, redacts secrets on write
-        ├── HelixError.ts    ✅ user-facing vs technical messages
-        ├── secrets.ts       ✅ shared credential detection
-        └── index.ts         ✅ the package boundary; nothing else is importable
+        ├── PathManager.ts   ✅ portable path resolution, containment enforced
+        ├── KeyValueStore.ts ✅ persistence boundary + memory backend
+        ├── IndexedDbStore.ts ✅ durable browser persistence, database named by the caller
+        ├── volume.ts        ✅ VolumeStats — what a host reports about the disk
+        ├── budget.ts        ✅ ceiling, headroom, admission, pressure
+        ├── pressure.ts      ✅ when it is safe to clear up, and when it is not
+        └── index.ts         ✅ the package boundary
 
 src/
 ├── core/
@@ -76,10 +85,7 @@ src/
 │   ├── BrowserPlatform.ts   ✅ browser implementation
 │   └── TauriPlatform.ts     ▫ later phase
 ├── storage/
-│   ├── PathManager.ts       ✅ portable path resolution
-│   ├── KeyValueStore.ts     ✅ persistence boundary + memory backend
-│   ├── IndexedDbStore.ts    ✅ durable browser persistence
-│   └── StorageManager.ts    ▫ later — the storage ceiling
+│   └── StorageManager.ts    ✅ the storage ceiling (the primitives are in @hx/storage)
 ├── settings/
 │   ├── schema.ts            ✅ typed, defaulted, validated schema
 │   └── SettingsManager.ts   ✅ load, validate, migrate, persist
@@ -124,6 +130,11 @@ src/
 ├── ui/                      ✅ shell, Helix mark, design tokens
 └── types/                   ✅ shared types
 ```
+Neither package names an application. Messages, log scopes and the IndexedDB
+database name are all supplied by the caller and required, never defaulted;
+`src/core/source-hygiene.test.ts` fails the build if a product name appears in
+`packages/` outside a comment. See [packages/storage/README.md](../packages/storage/README.md).
+
 
 ## The EventBus contract
 

@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { StorageManager } from './StorageManager.js';
-import { MemoryKeyValueStore } from './KeyValueStore.js';
-import { PathManager } from './PathManager.js';
+import { BYTES_PER_GB, MemoryKeyValueStore, PathManager } from '@hx/storage';
 import { Logger } from '@hx/core';
 import { SettingsManager } from '../settings/SettingsManager.js';
 import { ConversationStore } from '../conversations/ConversationStore.js';
@@ -9,7 +8,6 @@ import { ProjectManager } from '../projects/ProjectManager.js';
 import { MemoryManager } from '../memory/MemoryManager.js';
 import { KnowledgeIndex } from '../knowledge/KnowledgeIndex.js';
 import type { PlatformAdapter, VolumeStats } from '../platform/PlatformAdapter.js';
-import { BYTES_PER_GB } from './budget.js';
 
 const encode = (text: string) => new TextEncoder().encode(text).buffer as ArrayBuffer;
 
@@ -31,7 +29,7 @@ async function makeContext(volume: VolumeStats | null = null, maxFileBytes = 8 *
   const settings = new SettingsManager({ store, logger });
   await settings.load();
 
-  const paths = new PathManager({ root: 'E:/Helix' });
+  const paths = new PathManager({ appName: 'Helix', root: 'E:/Helix' });
   const projects = new ProjectManager({ store, logger, paths, maxFileBytes });
   const memory = new MemoryManager({ store, settings, logger });
   const knowledge = new KnowledgeIndex({ store, projects, logger });
@@ -178,7 +176,7 @@ describe('StorageManager: the ceiling', () => {
     const tight = await makeContext({
       freeBytes: 1024,
       totalBytes: 4096,
-      usedByHelixBytes: 3072,
+      usedByAppBytes: 3072,
       source: 'origin-quota',
     });
     const project = await tight.projects.createProject('Northgate');

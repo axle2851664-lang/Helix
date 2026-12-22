@@ -1,9 +1,13 @@
 import { EventBus } from './EventBus.js';
 import { HelixError } from '@hx/core';
 import { ConsoleSink, Logger, MemorySink, type LogLevel } from '@hx/core';
-import { IndexedDbStore } from '../storage/IndexedDbStore.js';
-import { MemoryKeyValueStore, type KeyValueStore } from '../storage/KeyValueStore.js';
-import { PathManager } from '../storage/PathManager.js';
+import {
+  assessDiskPressure,
+  IndexedDbStore,
+  MemoryKeyValueStore,
+  PathManager,
+  type KeyValueStore,
+} from '@hx/storage';
 import { SettingsManager } from '../settings/SettingsManager.js';
 import { BrowserPlatform } from '../platform/BrowserPlatform.js';
 import { TauriPlatform, detectTauri } from '../platform/TauriPlatform.js';
@@ -25,7 +29,6 @@ import { AIRouter } from '../ai/AIRouter.js';
 import { OllamaProvider } from '../ai/OllamaProvider.js';
 import { CerebrasProvider } from '../ai/CerebrasProvider.js';
 import { assessInstalledModels, preferredLocalModel } from '../ai/localModels.js';
-import { assessDiskPressure } from '../storage/pressure.js';
 import { RelayWatcher } from '../relay/RelayWatcher.js';
 import { PhoneListener } from '../relay/PhoneListener.js';
 import { GmailProvider } from '../integrations/google/GmailProvider.js';
@@ -180,7 +183,9 @@ export class HelixKernel {
     // The browser host has no installation path. A virtual root keeps path
     // arithmetic honest and testable without implying a real filesystem.
     const root = this.#options.root ?? (inShell ? '' : '/helix');
-    const paths = new PathManager({ root, portable: true });
+    // The name is passed, not assumed: PathManager is shared with AXUM, and its
+    // messages are read by whichever application constructed it.
+    const paths = new PathManager({ appName: 'Helix', root, portable: true });
 
     const platform =
       this.#options.platform ??
@@ -657,7 +662,9 @@ export class HelixKernel {
       return new MemoryKeyValueStore();
     }
 
-    const candidate = new IndexedDbStore();
+    // 'helix' is the database name already on users' machines; it must not
+    // change. AXUM opens its own, which is why the name is a parameter.
+    const candidate = new IndexedDbStore({ dbName: 'helix', appName: 'Helix' });
     try {
       // Prove the database actually opens before committing to it. A private
       // window can expose the API and still refuse to open a database.

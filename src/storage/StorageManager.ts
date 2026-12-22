@@ -1,12 +1,3 @@
-import type { KeyValueStore } from './KeyValueStore.js';
-import type { Logger } from '@hx/core';
-import type { PlatformAdapter } from '../platform/PlatformAdapter.js';
-import type { SettingsManager } from '../settings/SettingsManager.js';
-import type { ProjectManager } from '../projects/ProjectManager.js';
-import type { KnowledgeIndex } from '../knowledge/KnowledgeIndex.js';
-import type { ConversationStore } from '../conversations/ConversationStore.js';
-import type { MemoryManager } from '../memory/MemoryManager.js';
-import { HelixError } from '@hx/core';
 import {
   admit,
   fillRatio,
@@ -15,7 +6,16 @@ import {
   type Admission,
   type BudgetState,
   type Headroom,
-} from './budget.js';
+  type KeyValueStore,
+} from '@hx/storage';
+import type { Logger } from '@hx/core';
+import type { PlatformAdapter } from '../platform/PlatformAdapter.js';
+import type { SettingsManager } from '../settings/SettingsManager.js';
+import type { ProjectManager } from '../projects/ProjectManager.js';
+import type { KnowledgeIndex } from '../knowledge/KnowledgeIndex.js';
+import type { ConversationStore } from '../conversations/ConversationStore.js';
+import type { MemoryManager } from '../memory/MemoryManager.js';
+import { HelixError } from '@hx/core';
 
 /**
  * Storage accounting and the enforced ceiling (spec 11).
@@ -69,7 +69,7 @@ export interface CategoryUsage {
  * `orphan-index` is the exception. The user asked for automatic clearing when
  * the disk runs low, and this is the only entry that qualifies: it holds index
  * records whose files are already gone, it rebuilds from files that are still
- * there, and nothing is lost with it. `storage/pressure.ts` decides when,
+ * there, and nothing is lost with it. `@hx/storage`'s pressure module decides when,
  * refuses to act on a browser's origin quota, and says out loud what it
  * cleared and what it left alone.
  */
@@ -171,7 +171,7 @@ export class StorageManager {
       this.usedBytes(),
       this.#platform.getVolumeStats(),
     ]);
-    return { usedBytes, ceilingBytes: this.ceilingBytes, volume };
+    return { appName: 'Helix', usedBytes, ceilingBytes: this.ceilingBytes, volume };
   }
 
   /**

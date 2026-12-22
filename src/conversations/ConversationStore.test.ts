@@ -3,7 +3,7 @@ import { ConversationStore } from './ConversationStore.js';
 import { EventBus } from '../core/EventBus.js';
 import { Logger } from '@hx/core';
 import { SettingsManager } from '../settings/SettingsManager.js';
-import { MemoryKeyValueStore } from '../storage/KeyValueStore.js';
+import { MemoryKeyValueStore } from '@hx/storage';
 
 async function makeStore(options: { persist?: boolean; bus?: EventBus } = {}) {
   const kv = new MemoryKeyValueStore();

@@ -3,7 +3,7 @@ import { HelixError } from '@hx/core';
 import type { Logger } from '@hx/core';
 import { findSecrets, looksLikeLabelledCredential } from '@hx/core';
 import type { SettingsManager } from '../settings/SettingsManager.js';
-import type { KeyValueStore } from '../storage/KeyValueStore.js';
+import type { KeyValueStore } from '@hx/storage';
 import {
   MEMORY_CATEGORIES,
   type MemoryCategory,

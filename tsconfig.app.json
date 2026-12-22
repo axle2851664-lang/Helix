@@ -12,9 +12,10 @@
       "@platform/*": ["src/platform/*"],
       "@ui/*": ["src/ui/*"],
       "@types/*": ["src/types/*"],
-      "@hx/core": ["packages/core/src/index.ts"]
+      "@hx/core": ["packages/core/src/index.ts"],
+      "@hx/storage": ["packages/storage/src/index.ts"]
     }
   },
-  "references": [{ "path": "./packages/core" }],
+  "references": [{ "path": "./packages/core" }, { "path": "./packages/storage" }],
   "include": ["src"]
 }

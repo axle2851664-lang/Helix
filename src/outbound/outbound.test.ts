@@ -11,7 +11,7 @@ import {
   looksLikePurchase,
 } from './outbound.js';
 import { OutboundManager, type Transport } from './OutboundManager.js';
-import { MemoryKeyValueStore } from '../storage/KeyValueStore.js';
+import { MemoryKeyValueStore } from '@hx/storage';
 import { Logger } from '@hx/core';
 
 const email = (over: Partial<Parameters<typeof draft>[0]> = {}) =>

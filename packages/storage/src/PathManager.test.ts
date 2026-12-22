@@ -2,21 +2,26 @@ import { describe, expect, it } from 'vitest';
 import { HelixError } from '@hx/core';
 import { joinPath, normalizePath, PathManager } from './PathManager.js';
 
+// Fixtures, not an identity. This package is shared, so its own tests must not
+// read as though one application owned it.
+const APP = 'Testbed';
+const ROOT = 'E:/Workspace';
+
 describe('normalizePath', () => {
   it('converts backslashes to forward slashes', () => {
-    expect(normalizePath('E:\\Helix\\projects')).toBe('E:/Helix/projects');
+    expect(normalizePath('E:\\Workspace\\projects')).toBe('E:/Workspace/projects');
   });
 
   it('collapses redundant separators and dot segments', () => {
-    expect(normalizePath('E:/Helix//./projects/')).toBe('E:/Helix/projects');
+    expect(normalizePath('E:/Workspace//./projects/')).toBe('E:/Workspace/projects');
   });
 
   it('resolves parent segments', () => {
-    expect(normalizePath('E:/Helix/projects/../models')).toBe('E:/Helix/models');
+    expect(normalizePath('E:/Workspace/projects/../models')).toBe('E:/Workspace/models');
   });
 
   it('clamps traversal at an absolute root rather than escaping it', () => {
-    expect(normalizePath('E:/Helix/../../../..')).toBe('E:/');
+    expect(normalizePath('E:/Workspace/../../../..')).toBe('E:/');
     expect(normalizePath('/a/../../..')).toBe('/');
   });
 
@@ -25,17 +30,17 @@ describe('normalizePath', () => {
   });
 
   it('preserves a UNC prefix', () => {
-    expect(normalizePath('\\\\server\\share\\Helix')).toBe('//server/share/Helix');
+    expect(normalizePath('\\\\server\\share\\Workspace')).toBe('//server/share/Workspace');
   });
 });
 
 describe('joinPath', () => {
   it('joins and normalises', () => {
-    expect(joinPath('E:/Helix', 'projects', 'ironman')).toBe('E:/Helix/projects/ironman');
+    expect(joinPath('E:/Workspace', 'projects', 'ironman')).toBe('E:/Workspace/projects/ironman');
   });
 
   it('ignores empty segments', () => {
-    expect(joinPath('E:/Helix', '', 'models')).toBe('E:/Helix/models');
+    expect(joinPath('E:/Workspace', '', 'models')).toBe('E:/Workspace/models');
   });
 
   it('returns an empty string when given nothing', () => {
@@ -44,62 +49,63 @@ describe('joinPath', () => {
 });
 
 describe('PathManager', () => {
-  const portable = () => new PathManager({ root: 'E:/Helix', portable: true });
+  const portable = () => new PathManager({ appName: APP, root: ROOT, portable: true });
 
   it('refuses an empty root with a user-readable message', () => {
-    expect(() => new PathManager({ root: '' })).toThrow(HelixError);
+    expect(() => new PathManager({ appName: APP, root: '' })).toThrow(HelixError);
     try {
-      new PathManager({ root: '' });
+      new PathManager({ appName: APP, root: '' });
     } catch (error) {
       expect((error as HelixError).userMessage).not.toContain('PathManager');
     }
   });
 
   it('requires an explicit dataRoot when not portable', () => {
-    expect(() => new PathManager({ root: 'C:/Program Files/Helix', portable: false })).toThrow(
+    expect(() => new PathManager({ appName: APP, root: 'C:/Program Files/App', portable: false })).toThrow(
       HelixError,
     );
   });
 
-  it('resolves each Helix directory under the root when portable', () => {
+  it('resolves each workspace directory under the root when portable', () => {
     const paths = portable();
-    expect(paths.getProjectPath()).toBe('E:/Helix/projects');
-    expect(paths.getModelPath()).toBe('E:/Helix/models');
-    expect(paths.getConfigPath()).toBe('E:/Helix/config');
-    expect(paths.getCachePath()).toBe('E:/Helix/cache');
-    expect(paths.getLogPath()).toBe('E:/Helix/logs');
-    expect(paths.getMemoryPath()).toBe('E:/Helix/memory');
-    expect(paths.getTempPath()).toBe('E:/Helix/temp');
-    expect(paths.getBackupPath()).toBe('E:/Helix/backups');
+    expect(paths.getProjectPath()).toBe('E:/Workspace/projects');
+    expect(paths.getModelPath()).toBe('E:/Workspace/models');
+    expect(paths.getConfigPath()).toBe('E:/Workspace/config');
+    expect(paths.getCachePath()).toBe('E:/Workspace/cache');
+    expect(paths.getLogPath()).toBe('E:/Workspace/logs');
+    expect(paths.getMemoryPath()).toBe('E:/Workspace/memory');
+    expect(paths.getTempPath()).toBe('E:/Workspace/temp');
+    expect(paths.getBackupPath()).toBe('E:/Workspace/backups');
   });
 
   it('accepts trailing path segments', () => {
     expect(portable().getProjectPath('ironman', 'reference.png')).toBe(
-      'E:/Helix/projects/ironman/reference.png',
+      'E:/Workspace/projects/ironman/reference.png',
     );
   });
 
   it('separates data from the app directory when not portable', () => {
     const paths = new PathManager({
-      root: 'C:/Program Files/Helix',
+      appName: APP,
+      root: 'C:/Program Files/App',
       portable: false,
-      dataRoot: 'C:/HelixData',
+      dataRoot: 'C:/AppData',
     });
-    expect(paths.getAppPath()).toBe('C:/Program Files/Helix/app');
-    expect(paths.getProjectPath()).toBe('C:/HelixData/projects');
+    expect(paths.getAppPath()).toBe('C:/Program Files/App/app');
+    expect(paths.getProjectPath()).toBe('C:/AppData/projects');
     expect(paths.isPortable).toBe(false);
   });
 
-  // The requirement this module exists for: E:\Helix -> F:\Helix must be
+  // The requirement this module exists for: E:\Workspace -> F:\Workspace must be
   // invisible to anything already stored.
   it('survives a drive-letter change for stored paths', () => {
-    const onE = new PathManager({ root: 'E:/Helix' });
-    const stored = onE.toPortable('E:/Helix/projects/ironman/reference.png');
+    const onE = new PathManager({ appName: APP, root: ROOT });
+    const stored = onE.toPortable('E:/Workspace/projects/ironman/reference.png');
     expect(stored).toBe('projects/ironman/reference.png');
     expect(stored).not.toMatch(/^[A-Za-z]:/);
 
-    const onF = new PathManager({ root: 'F:/Helix' });
-    expect(onF.fromPortable(stored)).toBe('F:/Helix/projects/ironman/reference.png');
+    const onF = new PathManager({ appName: APP, root: 'F:/Workspace' });
+    expect(onF.fromPortable(stored)).toBe('F:/Workspace/projects/ironman/reference.png');
   });
 
   it('round-trips a path through portable form unchanged', () => {
@@ -109,8 +115,8 @@ describe('PathManager', () => {
   });
 
   it('treats a drive letter case-insensitively, as Windows does', () => {
-    const paths = new PathManager({ root: 'E:/Helix' });
-    expect(paths.toPortable('e:/helix/projects/a.png')).toBe('projects/a.png');
+    const paths = new PathManager({ appName: APP, root: ROOT });
+    expect(paths.toPortable('e:/workspace/projects/a.png')).toBe('projects/a.png');
   });
 
   it('refuses to store a path outside the workspace', () => {
@@ -118,7 +124,7 @@ describe('PathManager', () => {
   });
 
   it('refuses an absolute path where a portable one is expected', () => {
-    expect(() => portable().fromPortable('E:/Helix/projects/a.png')).toThrow(HelixError);
+    expect(() => portable().fromPortable('E:/Workspace/projects/a.png')).toThrow(HelixError);
   });
 
   /**
@@ -153,15 +159,15 @@ describe('PathManager', () => {
         portable().fromPortable('../../etc/passwd');
         expect.unreachable('should have thrown');
       } catch (error) {
-        expect((error as HelixError).technical).toContain('E:/Helix');
+        expect((error as HelixError).technical).toContain('E:/Workspace');
         expect((error as HelixError).technical).toContain('/etc/passwd');
       }
     });
 
     it('still resolves an ordinary stored path, and the empty path, unchanged', () => {
       const paths = portable();
-      expect(paths.fromPortable('projects/ironman/a.png')).toBe('E:/Helix/projects/ironman/a.png');
-      expect(paths.fromPortable('')).toBe('E:/Helix');
+      expect(paths.fromPortable('projects/ironman/a.png')).toBe('E:/Workspace/projects/ironman/a.png');
+      expect(paths.fromPortable('')).toBe('E:/Workspace');
     });
 
     it('whatever it returns is inside the workspace, for any stored input', () => {
@@ -176,8 +182,8 @@ describe('PathManager', () => {
     it('accepts paths inside the workspace', () => {
       const paths = portable();
       expect(paths.isWithinWorkspace('projects/ironman')).toBe(true);
-      expect(paths.isWithinWorkspace('E:/Helix/models/llm.gguf')).toBe(true);
-      expect(paths.isWithinWorkspace('E:/Helix')).toBe(true);
+      expect(paths.isWithinWorkspace('E:/Workspace/models/llm.gguf')).toBe(true);
+      expect(paths.isWithinWorkspace('E:/Workspace')).toBe(true);
     });
 
     it('rejects traversal that escapes the workspace', () => {
@@ -188,8 +194,8 @@ describe('PathManager', () => {
     });
 
     it('rejects a sibling directory sharing a name prefix', () => {
-      // "E:/HelixSecrets" must not pass merely because it starts with "E:/Helix".
-      expect(portable().isWithinWorkspace('E:/HelixSecrets/keys.txt')).toBe(false);
+      // "E:/WorkspaceSecrets" must not pass merely because it starts with "E:/Workspace".
+      expect(portable().isWithinWorkspace('E:/WorkspaceSecrets/keys.txt')).toBe(false);
     });
 
     it('assertWithinWorkspace throws a permission error on escape', () => {
@@ -204,7 +210,7 @@ describe('PathManager', () => {
 
     it('assertWithinWorkspace returns the resolved path when valid', () => {
       expect(portable().assertWithinWorkspace('projects/ironman')).toBe(
-        'E:/Helix/projects/ironman',
+        'E:/Workspace/projects/ironman',
       );
     });
   });

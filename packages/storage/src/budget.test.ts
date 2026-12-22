@@ -10,25 +10,26 @@ import {
   pressureNotice,
   type BudgetState,
 } from './budget.js';
-import type { VolumeStats } from '../platform/PlatformAdapter.js';
+import type { VolumeStats } from './volume.js';
 
 const GB = BYTES_PER_GB;
 
 const quota = (free: number, total: number): VolumeStats => ({
   freeBytes: free,
   totalBytes: total,
-  usedByHelixBytes: total - free,
+  usedByAppBytes: total - free,
   source: 'origin-quota',
 });
 
 const disk = (free: number, total: number): VolumeStats => ({
   freeBytes: free,
   totalBytes: total,
-  usedByHelixBytes: 0,
+  usedByAppBytes: 0,
   source: 'volume',
 });
 
 const state = (over: Partial<BudgetState> = {}): BudgetState => ({
+  appName: 'Testbed',
   usedBytes: 1 * GB,
   ceilingBytes: 10 * GB,
   volume: null,

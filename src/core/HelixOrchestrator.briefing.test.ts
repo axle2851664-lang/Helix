@@ -4,8 +4,7 @@ import { HelixOrchestrator } from './HelixOrchestrator.js';
 import { Logger } from '@hx/core';
 import { ConversationStore } from '../conversations/ConversationStore.js';
 import { SettingsManager } from '../settings/SettingsManager.js';
-import { MemoryKeyValueStore } from '../storage/KeyValueStore.js';
-import { PathManager } from '../storage/PathManager.js';
+import { MemoryKeyValueStore, PathManager } from '@hx/storage';
 import { ProjectManager } from '../projects/ProjectManager.js';
 import { MemoryManager } from '../memory/MemoryManager.js';
 import { KnowledgeIndex } from '../knowledge/KnowledgeIndex.js';
@@ -20,7 +19,7 @@ async function makeContext() {
 
   const conversations = new ConversationStore({ store: kv, settings, logger });
   const activity = new ActivityManager();
-  const paths = new PathManager({ root: 'E:/Helix' });
+  const paths = new PathManager({ appName: 'Helix', root: 'E:/Helix' });
   const projects = new ProjectManager({ store: kv, logger, paths });
   const memory = new MemoryManager({ store: kv, settings, logger });
   const knowledge = new KnowledgeIndex({ store: kv, projects, logger });

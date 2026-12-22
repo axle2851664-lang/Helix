@@ -2,8 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { KnowledgeIndex } from './KnowledgeIndex.js';
 import { EventBus } from '../core/EventBus.js';
 import { Logger } from '@hx/core';
-import { MemoryKeyValueStore } from '../storage/KeyValueStore.js';
-import { PathManager } from '../storage/PathManager.js';
+import { MemoryKeyValueStore, PathManager } from '@hx/storage';
 import { ProjectManager } from '../projects/ProjectManager.js';
 
 const encode = (text: string) => new TextEncoder().encode(text).buffer as ArrayBuffer;
@@ -11,7 +10,7 @@ const encode = (text: string) => new TextEncoder().encode(text).buffer as ArrayB
 async function makeIndex(bus?: EventBus) {
   const store = new MemoryKeyValueStore();
   const logger = new Logger('test', { level: 'ERROR', sinks: [] });
-  const paths = new PathManager({ root: 'E:/Helix' });
+  const paths = new PathManager({ appName: 'Helix', root: 'E:/Helix' });
   const projects = new ProjectManager({ store, logger, paths });
   const knowledge = new KnowledgeIndex({ store, projects, logger, ...(bus ? { bus } : {}) });
   const project = await projects.createProject('Notes');

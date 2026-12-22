@@ -167,4 +167,49 @@ describe('source hygiene', () => {
 
     expect(offenders, offenders.join('\n')).toEqual([]);
   });
+  /**
+   * The shared packages must not name an application.
+   *
+   * This is the whole premise of `packages/`. A primitive that says "Helix"
+   * in a message, a database name or a default is not shared: it is Helix's,
+   * on loan, and the day AXUM uses it the wrong product's name appears in
+   * front of a user. The leak is cheap to introduce - copying one line out of
+   * `src/` is enough - and invisible until someone reads AXUM's error text.
+   * The names come from the caller: see `PathManagerOptions.appName` and
+   * `IndexedDbStoreOptions.dbName`.
+   *
+   * Comments are stripped before the check. Prose explaining which
+   * application a boundary was drawn against is useful; a name that reaches a
+   * user, a database or a default is the fault.
+   *
+   * `HelixError` is the one allowed exception, and it is a wart rather than a
+   * decision: it is the error class every package throws, renaming it touches
+   * hundreds of call sites, and a type name is not something a user reads.
+   */
+  it('names no application inside the shared packages', () => {
+    const offenders: string[] = [];
+    // Case-insensitive, to catch `'helix'` used as a database or file name.
+    // Everything but the identifier `HelixError`.
+    const named = /helix(?!error)|axum/i;
+
+    for (const file of files) {
+      const relative = file.replace(ROOT, '').replace(/\\/g, '/');
+      if (!relative.startsWith('packages/')) continue;
+
+      const withoutComments = readFileSync(file, 'utf8')
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/\/\/[^\n]*/g, '');
+
+      for (const line of withoutComments.split('\n')) {
+        if (named.test(line)) {
+          offenders.push(`${relative} names an application: ${line.trim()}`);
+        }
+      }
+    }
+
+    expect(
+      offenders,
+      offenders.join('\n') + '\n\nA shared package takes the name from its caller.',
+    ).toEqual([]);
+  });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { HelixKernel } from './HelixKernel.js';
 import { HelixError } from '@hx/core';
-import { MemoryKeyValueStore, type KeyValueStore } from '../storage/KeyValueStore.js';
+import { MemoryKeyValueStore, type KeyValueStore } from '@hx/storage';
 import type { PlatformAdapter } from '../platform/PlatformAdapter.js';
 
 function stubPlatform(overrides: Partial<PlatformAdapter> = {}): PlatformAdapter {
