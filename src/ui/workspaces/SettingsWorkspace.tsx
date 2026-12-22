@@ -7,6 +7,7 @@ import { KeysPanel } from '../settings/KeysPanel.js';
 import { BrightnessPanel } from '../settings/BrightnessPanel.js';
 import { ScreenPanel } from '../settings/ScreenPanel.js';
 import { StartupPanel } from '../settings/StartupPanel.js';
+import { VoicePanel } from '../settings/VoicePanel.js';
 import { PasscodePanel } from '../settings/PasscodePanel.js';
 import {
   SETTINGS_KEYS,
@@ -132,6 +133,7 @@ export function SettingsWorkspace() {
       <BrightnessPanel />
       <ScreenPanel />
       <PasscodePanel />
+      <VoicePanel />
 
       {grouped.map(({ section, keys }) => (
         <section className="victor-panel victor-settings__section" key={section}>

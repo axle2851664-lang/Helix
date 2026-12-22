@@ -160,3 +160,28 @@ describe('deciding whether it is the same voice', () => {
     );
   });
 });
+
+describe('the sample rate matters', () => {
+  /**
+   * Why the enrolment screen asks the browser for the real rate rather
+   * than assuming one. Pitch is the sample rate divided by a lag, so
+   * reading audio at the wrong rate reports the wrong pitch, and a
+   * profile built that way rejects the person who recorded it.
+   *
+   * The error is not a tidy proportion of the mistake, which was this
+   * test's first guess and wrong: the assumed rate also sets the lag
+   * bounds that are searched, so a modest error can move the chosen peak
+   * to a different multiple of the period entirely. Being wrong is the
+   * claim worth holding, not the size of it.
+   */
+  it('misreads the pitch when the rate is wrong', () => {
+    const frame = say({ hz: 120, ms: 60 }).subarray(0, 640);
+
+    const right = pitchOf(frame, RATE)!;
+    const wrong = pitchOf(frame, RATE * 1.1)!;
+
+    expect(right).toBeGreaterThan(110);
+    expect(right).toBeLessThan(130);
+    expect(Math.abs(wrong - right) / right).toBeGreaterThan(0.08);
+  });
+});

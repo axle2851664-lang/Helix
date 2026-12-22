@@ -44,6 +44,7 @@ import { ScreenWatch } from '../screen/ScreenWatch.js';
 import { ShellScreen } from '../platform/screen.js';
 import { REAL_VAULT } from '../vault/config.js';
 import { Passcode } from '../security/passcode.js';
+import { VoiceIdentity } from '../voice/VoiceIdentity.js';
 import { newestMistralLarge, shouldRepin } from '../ai/pinLarge.js';
 import { KnowledgeIndex } from '../knowledge/KnowledgeIndex.js';
 import { StorageManager } from '../storage/StorageManager.js';
@@ -177,6 +178,7 @@ export interface KernelServices {
   /** What was said in earlier conversations, cached and searchable. */
   readonly recall: Recall;
   readonly passcode: Passcode;
+  readonly voiceIdentity: VoiceIdentity;
   readonly knowledge: KnowledgeIndex;
   readonly storage: StorageManager;
   readonly backup: BackupManager;
@@ -362,6 +364,16 @@ export class VictorKernel {
      * docs/FOUNDATION.md.
      */
     const passcode = new Passcode({ store, logger });
+
+    /*
+      The enrolled voice, loaded below with everything else.
+
+      Built here next to the passcode because it is useless without one:
+      all it does is decide when to ask for it. Keeping them apart in the
+      code would make it easy to ship one without the other, which would
+      be a voice check that locks nothing.
+    */
+    const voiceIdentity = new VoiceIdentity({ store, settings, logger, bus });
     /**
      * Read back what was running before Victor was closed.
      *
@@ -370,6 +382,17 @@ export class VictorKernel {
      * alongside the other state the interface is built from.
      */
     await timekeeper.load();
+
+    /*
+      Awaited, not fired off.
+
+      The interface asks whether a voice is enrolled the moment the
+      settings screen opens, and a profile still loading reads as no
+      profile - which offers to enrol a voice that is already enrolled,
+      and quietly stops challenging anyone until the next restart.
+    */
+    await voiceIdentity.load();
+
     const knowledge = new KnowledgeIndex({ store, projects, logger, bus });
 
 
@@ -1317,6 +1340,7 @@ export class VictorKernel {
       timekeeper,
       recall,
       passcode,
+      voiceIdentity,
       knowledge,
       storage,
       ai,

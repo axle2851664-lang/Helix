@@ -820,6 +820,22 @@ export const SETTINGS_SCHEMA = {
     default: true,
   },
 
+  challengeUnfamiliarVoice: {
+    kind: 'boolean',
+    section: 'privacy',
+    label: 'Ask for my passcode if the voice sounds wrong',
+    description:
+      'Once a voice is enrolled, Victor asks for your passcode when he hears a run of speech that does not sound like you. The right passcode carries on; the wrong one locks him.',
+    /*
+      On, but it does nothing until a voice is enrolled, and enrolling is
+      a deliberate act. So this is not a switch that surprises anybody; it
+      is the one that pauses the behaviour without throwing the profile
+      away - for the week somebody has laryngitis, rather than making them
+      record five phrases again afterwards.
+    */
+    default: true,
+  },
+
   allowObservedMemory: {
     kind: 'boolean',
     section: 'privacy',
