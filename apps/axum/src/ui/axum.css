@@ -79,3 +79,5 @@ select { font: inherit; padding: 0.5rem; border-radius: 8px; border: 1px solid v
 .saved { margin-bottom: 0.75rem; }
 .saved label { display: block; margin-bottom: 0.35rem; }
 .saved select { flex: 1; min-width: 0; }
+
+.lock { align-self: flex-start; }

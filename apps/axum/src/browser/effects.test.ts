@@ -89,6 +89,79 @@ describe('a second unlock needs the same passphrase', () => {
   }, 60_000);
 });
 
+describe('nothing opens until the passphrase is typed', () => {
+  /**
+   * The existing version of this used an empty profile, which proved the
+   * mechanism and not the thing anyone actually cares about. This one puts
+   * both real secrets in and checks they are nowhere in storage — the link key
+   * that authenticates messages to the other assistant, and the network key
+   * that joins the private network.
+   */
+  it('seals both keys, and neither appears anywhere on disk', async () => {
+    const storage = memoryStorage();
+    const host = browserEffects({ storage, appVersion: '0.1.0' });
+    const startup = new AxumStartup(host);
+
+    await startup.open();
+    await startup.unlock('correct horse battery staple');
+
+    // Write a profile carrying both secrets, the way a paired drive would.
+    const key = await host.deriveKey('correct horse battery staple', 'opfs:/axum');
+    const { seal } = await import('./vault.js');
+    const { newSalt, DEFAULT_ITERATIONS } = await import('./vault.js');
+    const sealed = await seal(
+      JSON.stringify({
+        preferences: {},
+        linkKey: [11, 22, 33, 44],
+        tailnetAuthKey: 'tskey-auth-kSecretValue123',
+      }),
+      key,
+      newSalt(),
+      DEFAULT_ITERATIONS,
+    );
+    await storage.write(PROFILE_PATH, JSON.stringify(sealed));
+
+    const everything = [...storage.files.values()].join('\n');
+    expect(everything).not.toContain('tskey-auth-kSecretValue123');
+    expect(everything).not.toContain('tskey');
+    expect(everything).not.toContain('linkKey');
+    expect(everything).not.toContain('correct horse');
+  }, 120_000);
+
+  /** And before any unlock, the startup state holds no profile at all. */
+  it('exposes no profile, and so no keys, before unlocking', async () => {
+    const storage = memoryStorage();
+    const first = startupWith(storage);
+    await first.open();
+    await first.unlock('correct horse battery staple');
+
+    // A second launch over the same storage: opened, not unlocked.
+    const second = startupWith(storage);
+    const state = await second.open();
+    expect(state.profile).toBeNull();
+    expect(second.describe().knowsUser).toBe(false);
+    expect(second.running).toBe(false);
+  }, 60_000);
+
+  /** Every launch, not just the first: there is no "remember me". */
+  it('requires the passphrase on every launch', async () => {
+    const storage = memoryStorage();
+    const first = startupWith(storage);
+    await first.open();
+    await first.unlock('correct horse battery staple');
+
+    for (let launch = 0; launch < 3; launch += 1) {
+      const next = startupWith(storage);
+      await next.open();
+      // Reaching the engine without a passphrase is not an option the API offers.
+      expect(next.running).toBe(false);
+      expect((await next.unlock('')).failure).toBe('profile-undecryptable');
+      next.retry();
+      expect((await next.unlock('correct horse battery staple')).reached).toBe('start-engine');
+    }
+  }, 180_000);
+});
+
 describe('what a page honestly cannot do', () => {
   /**
    * A browser build carries no weights. It still starts — a start with no local

@@ -1653,6 +1653,37 @@ And the profile key never enters the component tree. A secret in React state is
 a secret in every dev-tools inspector and every serialised error report, so the
 key stays in the closure and components get a `Journal` that holds it.
 
+### 6.6m The password on every launch, confirmed — and the lock that was missing
+
+Asked for on a call: AXUM should ask for a password every time the stick goes
+in, like Helix. **It already did**, and that is now proven rather than
+asserted — a test writes a profile with both the link key and the network key
+populated and checks that neither appears anywhere in storage, and another
+launches three times over the same storage to confirm there is no path to a
+running AXUM without the passphrase. Both keys are fields inside the profile
+ciphertext, so there is nothing to open until the key is derived.
+
+What was genuinely missing is the other half. **A drive ends its session by
+being pulled out; a browser tab never does.** Left open on a borrowed computer
+it stays unlocked for days, and the next person to use the machine is the one
+who benefits. So there is now a Lock, and an automatic one after fifteen
+minutes without a pointer, a keypress or a tab switch.
+
+Locking throws the host away rather than setting a flag. The derived key lives
+in a closure, out of the component tree, so the only way to stop holding it is
+to stop holding the closure — rebuilding the host drops the key and the journal
+with it. A flag would have left the key in memory behind a boolean, which is a
+lock only until somebody reads the heap.
+
+Lock also removed something: the "Start AXUM" button. Locking landed on it
+rather than on the passphrase box, one press between a person and what they
+came for. Loading the page *is* plugging the drive in, and nothing secret is
+read by opening, so there was nothing for a button to guard.
+
+One honest note for the brief's "do not interfere with the operating system":
+this locks AXUM, not the computer. It does not and will not lock the machine,
+hold the screen, or wait for the drive to be removed.
+
 ### Still to come in AXUM core
 
 The settings schema, the event catalogue, and the interface itself.

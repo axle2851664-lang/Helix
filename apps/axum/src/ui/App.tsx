@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { AXUM_SYSTEM_PROMPT, axumRegister } from '@hx/axum-persona';
 
@@ -9,6 +9,7 @@ import { AxumStartup } from '../startup.js';
 import type { StartupState } from '../startup.js';
 import { createBrowserHost } from '../browser/effects.js';
 import { requestPersistence } from '../browser/storage.js';
+import { watchForIdle } from './idle.js';
 
 const APP_VERSION = '0.1.0';
 
@@ -26,8 +27,42 @@ export function App(): React.ReactElement {
   const [passphrase, setPassphrase] = useState('');
   const [persisted, setPersisted] = useState<boolean | null>(null);
 
-  const host = useMemo(() => createBrowserHost({ appVersion: APP_VERSION }), []);
+  /**
+   * Locking, done by throwing the whole host away.
+   *
+   * Not by setting a flag. The derived key lives in the host's closure — which
+   * is where it belongs, out of the component tree — so the only way to stop
+   * holding it is to stop holding the closure. Bumping this rebuilds the host
+   * and the startup sequence, which drops the old pair and with them the key
+   * and the journal that wrapped it.
+   *
+   * A flag would have left the key in memory behind a boolean, which is the
+   * kind of lock that is only a lock until somebody reads the heap.
+   */
+  const [generation, setGeneration] = useState(0);
+  const host = useMemo(
+    () => createBrowserHost({ appVersion: APP_VERSION }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the generation IS the dependency
+    [generation],
+  );
   const startup = useMemo(() => new AxumStartup(host.effects), [host]);
+
+  const lock = useCallback(() => {
+    setState(null);
+    setPassphrase('');
+    setGeneration((previous) => previous + 1);
+  }, []);
+
+  /**
+   * Lock after a spell of inactivity, but only while actually unlocked.
+   *
+   * Arming this on a locked page would be a timer watching a screen that has
+   * nothing on it.
+   */
+  useEffect(() => {
+    if (!startup.running) return undefined;
+    return watchForIdle(lock);
+  }, [lock, startup, state]);
 
   const description = startup.describe();
   /**
@@ -49,6 +84,23 @@ export function App(): React.ReactElement {
       setBusy(false);
     }
   }, [startup]);
+
+  /**
+   * Open as soon as the page does, rather than behind a button.
+   *
+   * There was a "Start AXUM" button, and locking exposed it as pointless:
+   * after Lock you landed on it instead of on the passphrase box, which is one
+   * press between a person and the thing they came to do. Loading the page
+   * *is* plugging the drive in. Nothing secret is read by opening — the config
+   * is non-secret precisely so the locked screen can name a version — so there
+   * is nothing for a button to guard.
+   *
+   * It runs again whenever the host is rebuilt, which is what locking does, so
+   * Lock lands straight on the passphrase box without special handling.
+   */
+  useEffect(() => {
+    void handleOpen();
+  }, [handleOpen]);
 
   const handleUnlock = useCallback(async () => {
     if (passphrase === '') return;
@@ -92,6 +144,11 @@ export function App(): React.ReactElement {
           machine, will not find this profile.
         </p>
         <p className="caveat">
+          Nothing here opens without the passphrase — including the keys for the private
+          network and for reaching Helix, which are inside the encrypted profile. AXUM asks
+          for it on every launch, and locks itself after fifteen minutes with nobody about.
+        </p>
+        <p className="caveat">
           {persisted === null
             ? 'Whether this browser will keep the profile has not been checked yet.'
             : persisted
@@ -100,9 +157,9 @@ export function App(): React.ReactElement {
         </p>
       </section>
 
-      {state === null ? (
+      {state !== null && state.failure !== null && state.failure !== 'profile-undecryptable' ? (
         <button type="button" onClick={() => void handleOpen()} disabled={busy}>
-          {busy ? 'Looking for the profile' : 'Start AXUM'}
+          Look again
         </button>
       ) : null}
 
@@ -151,7 +208,14 @@ export function App(): React.ReactElement {
         </button>
       ) : null}
 
-      {startup.running ? <Running journal={host.journal()} /> : null}
+      {startup.running ? (
+        <>
+          <Running journal={host.journal()} />
+          <button type="button" className="lock" onClick={lock}>
+            Lock
+          </button>
+        </>
+      ) : null}
     </main>
   );
 }

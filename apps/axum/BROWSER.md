@@ -114,6 +114,50 @@ stays in the closure where the derivation put it; components receive a
 a key that did not open the profile is not one the conversations were sealed
 with either.
 
+## It asks every launch, and locks itself
+
+Verified in a browser: unlock, chat, press Lock, and the conversation is off
+the screen and the passphrase box is back — asking to *open*, not to create. A
+wrong passphrase is refused; the right one brings the conversation back.
+
+**Both keys are inside the sealed profile.** The link key that authenticates
+messages to the other assistant and the network key that joins the private
+network are fields in the profile ciphertext, so neither exists in readable
+form until the passphrase has derived the key. A test writes a profile with
+both populated and asserts that nothing resembling either appears anywhere in
+storage.
+
+There is no "remember me", and there is no code path that reaches a running
+AXUM without a passphrase — a test launches three times over the same storage
+and checks it each time.
+
+### Locking throws the host away rather than setting a flag
+
+The derived key lives in the host's closure, out of the component tree, so the
+only way to stop holding it is to stop holding the closure. Lock rebuilds the
+host and the startup sequence, dropping the old pair along with the key and the
+journal that wrapped it. A flag would have left the key in memory behind a
+boolean, which is a lock only until somebody reads the heap.
+
+### And it locks on its own after fifteen minutes
+
+A drive has a natural end to its session: it gets pulled out. **A browser tab
+has none** — left open on a borrowed computer it stays unlocked for days, and
+the next person to use the machine is the one who benefits. So the page locks
+itself after fifteen minutes with no pointer, keypress or tab switch. That
+figure is a default, not a finding.
+
+The watcher only runs while unlocked; arming it on a locked page would be a
+timer watching a screen with nothing on it.
+
+### There is no "Start AXUM" button any more
+
+There was, and Lock exposed it as pointless: locking landed you on the button
+rather than the passphrase box, one press between a person and the thing they
+came to do. **Loading the page is plugging the drive in.** Nothing secret is
+read by opening — the config is non-secret precisely so the locked screen can
+name a version — so there was nothing for a button to guard.
+
 ## The passphrase is the whole of the protection
 
 The ciphertext sits in ordinary storage. Anyone with the computer has it.
