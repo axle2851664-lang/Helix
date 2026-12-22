@@ -22,5 +22,8 @@ export {
 export type { CatalogueEntry, BuildEntry, DriveCatalogue } from './catalogue.js';
 export { footprintOf, catalogueBytes, buildFor } from './catalogue.js';
 
+export type { DriveBudget, BudgetVerdict, BudgetAssessment } from './budget.js';
+export { assessBudget } from './budget.js';
+
 export type { ModelChoice } from './select.js';
 export { selectModel } from './select.js';

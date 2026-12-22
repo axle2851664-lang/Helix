@@ -85,6 +85,7 @@ packages/
 │       ├── resources.ts     ✅ will this model run here: free memory, not total
 │       ├── catalogue.ts     ✅ what a drive carries, and which build runs here
 │       ├── select.ts        ✅ which of several models to start, by specs not brand
+│       ├── budget.ts        ✅ does the whole drive fit in the space there is
 │       └── index.ts         ✅ the package boundary
 ├── guardrails/                 @hx/guardrails — depends on nothing
 │   └── src/
@@ -98,6 +99,7 @@ packages/
         ├── replay.ts        ✅ the 60-second window and bounded nonce memory
         ├── authorise.ts     ✅ scopes, defaulting to none
         ├── policy.ts        ✅ the asymmetry: one side writes, the other grants nothing
+        ├── notes.ts         ✅ the note format, and the stable-id rule only a sender can keep
         ├── verify.ts        ✅ the check order, and one wire answer for every refusal
         └── index.ts         ✅ the package boundary
 

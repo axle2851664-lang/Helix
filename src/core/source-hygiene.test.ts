@@ -187,11 +187,26 @@ describe('source hygiene', () => {
    * hundreds of call sites, and a type name is not something a user reads.
    *
    * `packages/link/` is the other, and it is a real one. That package IS the
-   * protocol between the two named parties, so `'axum'` and `'helix'` are wire
-   * values there, the way `'GET'` is a wire value in an HTTP library. They are
-   * allowed only as those exact quoted literals: a name inside a longer string,
-   * which is how a message or a database name would appear, still fails.
+   * protocol between the two named parties, so an identity is a wire value
+   * there, the way `'GET'` is a wire value in an HTTP library.
+   *
+   * The allowance is an enumerated list of exact literals, not a pattern, and
+   * that distinction is the whole of its safety. Each entry is a constant the
+   * protocol defines; everything else still fails, including a name inside any
+   * other string, which is how a message or a database name would appear.
+   * Adding to this list is a deliberate act with a reason attached, which is
+   * exactly the bar a product name in shared code should have to clear.
    */
+  const PROTOCOL_LITERALS = [
+    // The two identities the protocol addresses. Without them there is nothing
+    // to check a recipient against.
+    "'axum'",
+    "'helix'",
+    // The tag marking a note as allowed to travel back. Defined by the
+    // receiving side, recognised by the sender, and a tag rather than a hidden
+    // setting so a person can see what is shared by looking at their notes.
+    "'share-with-axum'",
+  ] as const;
   it('names no application inside the shared packages', () => {
     const offenders: string[] = [];
     // Case-insensitive, to catch `'helix'` used as a database or file name.
@@ -211,9 +226,10 @@ describe('source hygiene', () => {
         // In the protocol package only, the two identities are wire values.
         // Removing just the exact literals leaves any longer string intact, so
         // a message or a file name carrying a product name still fails below.
-        const line = isProtocol
-          ? rawLine.split("'axum'").join('').split("'helix'").join('')
-          : rawLine;
+        let line = rawLine;
+        if (isProtocol) {
+          for (const literal of PROTOCOL_LITERALS) line = line.split(literal).join('');
+        }
         if (named.test(line)) {
           offenders.push(`${relative} names an application: ${rawLine.trim()}`);
         }

@@ -1033,6 +1033,107 @@ This is Phase 7 work, and the question should be settled before it starts
 rather than during.
 
 
+## 6.6d The size budget, and the other half of the notes format
+
+Two more items, and for once both resolve cleanly.
+
+### "Under 20 GB, and about 8 GB or less per model"
+
+**It fits, with room to spare, and the current plan was never close to the
+limit.** Measured rather than asserted — `packages/modelfit/src/budget.ts`
+checks it and `budget.test.ts` holds the figures, so a later change that breaks
+the budget fails the build instead of being discovered when a copy stops at
+94%.
+
+| | |
+|---|---|
+| 8B model, 4-bit | 4.9 GB |
+| 3B model, 4-bit | 2.0 GB |
+| Three application builds with runtimes | ~3.4 GB |
+| **Total** | **~10.3 GB** |
+| **Spare against the 20 GB budget** | **~9.7 GB** |
+
+Each model is well under the 8 GB per-model ceiling; the larger is 4.9 GB.
+
+The one fact that makes this comfortable rather than impossible: **the weights
+are carried once, not once per operating system.** GGUF is platform
+independent, so all three builds read the same files. Duplicating them per
+platform is an easy mistake when adding a fourth build, and the interesting
+thing is that it would *not* break the budget — 17.2 GB still fits — it would
+merely consume almost all the headroom, dropping the spare room for the user's
+own notes and files from nearly 10 GB to under 3. So the test asserts the
+headroom rather than the verdict, because the verdict would not have caught it.
+
+**A correction to something said earlier**, which may have prompted the budget:
+the "32 GB drive" recommendation was about the *drive* to buy, with headroom
+for the user's own data — not about the size of the installation. The
+installation is ~10 GB. A 16 GB drive holds it with about 5 GB free.
+
+**What would be trimmed if it ever got tight**, in order:
+
+1. **The three runtimes, which are the waste.** 3.4 GB of the 10.3 is three
+   copies of substantially the same inference code, each carrying GPU
+   libraries. One small self-contained inference binary per platform is tens of
+   megabytes, taking the whole installation under 7.5 GB. This is also the
+   change that removes the Ollama portability awkwardness in 6.6a, so it is
+   worth doing on its own merits rather than only under pressure.
+2. Nothing else, really. The models are the point and they are already
+   modestly quantised.
+
+In fact the headroom runs the other way: with ~9.7 GB spare the 8B could be
+carried at a **better** quantisation — 6-bit is about 6.6 GB, still under the
+8 GB per-model ceiling — which is a quality gain inside the budget rather than a
+compromise against it. There is a test for that too.
+
+### The notes format, matched against the implementation rather than a summary
+
+The other half of the notes sync exists, on another branch of this repository,
+with its format documented and implemented. It was read directly rather than
+taken on report, which is the only reason the following is stated as fact.
+
+AXUM's half is now `packages/link/src/notes.ts`, written against that
+implementation. The format: `id`, `content`, `updatedAt`, optional `title` and
+`tags`, sent as a batch, with the envelope left to the protocol.
+
+**The requirement the receiving side cannot check, and this side must: an id
+has to be stable across syncs.** It is the only thing distinguishing a repeat
+from a new note. A sender minting a fresh id each time turns every sync into a
+pile of duplicates — and the failure is invisible from the sending side, where
+each sync reports success. So `checkBatch` refuses the two shapes that cannot
+be stable, a bare timestamp and a bare UUID, on first sight; it accepts them
+once they have been sent before, because at that point they have survived a
+sync, which is stability in the only sense that matters.
+
+It also refuses a future-dated `updatedAt`, with a minute of tolerance for
+clock drift between two machines. The receiver trusts that figure for ordering
+and nothing else, which makes a future timestamp the one way a sender could
+make a stale edit win permanently: every later edit would look older.
+
+Rejections are local, and deliberately so. The receiver answers with a single
+word by design, so a note refused there is a note the sender cannot explain.
+Anything knowable before sending is checked before sending.
+
+### One genuine divergence between the two halves
+
+The receiving side sends back notes carrying a hand-applied tag. The policy
+built here grants the portable side **nothing** standing. Both are faithful
+readings of "unless specific things that I ask", and they are not the same
+design.
+
+They reconcile without either side bending, and the reconciliation is worth
+stating because it is easy to get wrong in implementation: **the portable side
+accepts no unsolicited anything; it accepts a correlated reply to a request it
+issued itself.** A reply to one's own request is not an inbound push and needs
+no standing grant — it needs correlation to a request that was made, which the
+envelope's `id` already provides. The hand-applied tag stays where it belongs,
+on the side that holds the data, because the side holding the data is the side
+that decides what leaves.
+
+`acceptReturned` checks the tag a second time on arrival. Not distrust —
+arithmetic. Two independent filters fail together far less often than either
+fails alone, and the cost is one comparison per note.
+
+
 ## 7. Limitations and unresolved choices
 
 **Settled since this document was written:**
