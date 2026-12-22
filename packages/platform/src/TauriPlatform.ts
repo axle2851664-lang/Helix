@@ -1,6 +1,8 @@
 import { BrowserPlatform } from './BrowserPlatform.js';
 import type {
+  CpuArchitecture,
   HardwareProfile,
+  OperatingSystem,
   PlatformAdapter,
   PlatformCapabilities,
   VolumeStats,
@@ -64,6 +66,34 @@ function invoker(): TauriInvoke | null {
     | undefined;
 
   return global?.core?.invoke ?? global?.invoke ?? null;
+}
+
+/**
+ * Map Rust's `std::env::consts::OS` onto the family this package reports.
+ *
+ * Rust names more systems than the shell can be built for, and the extra names
+ * are deliberately not enumerated: a system nobody ships a build for should
+ * read as `unknown` rather than be quietly filed under something adjacent.
+ */
+function readOs(value: string): OperatingSystem {
+  const mapped: Record<string, OperatingSystem> = {
+    windows: 'windows',
+    macos: 'macos',
+    linux: 'linux',
+    android: 'android',
+    ios: 'ios',
+  };
+  return mapped[value] ?? 'unknown';
+}
+
+/** Map Rust's `std::env::consts::ARCH`. Same reasoning as above. */
+function readArch(value: string): CpuArchitecture {
+  const mapped: Record<string, CpuArchitecture> = {
+    x86_64: 'x64',
+    aarch64: 'arm64',
+    x86: 'x86',
+  };
+  return mapped[value] ?? 'unknown';
 }
 
 export interface TauriPlatformOptions {
@@ -182,9 +212,13 @@ export class TauriPlatform implements PlatformAdapter {
     if (!this.#invoke) return base;
 
     try {
-      const [totalMemoryBytes, availableMemoryBytes] = await Promise.all([
+      const [totalMemoryBytes, availableMemoryBytes, host] = await Promise.all([
         this.#invoke<number>('total_memory'),
         this.#invoke<number>('available_memory'),
+        // Older shells do not have this command. A missing one must not cost
+        // the memory readings, which are the figures that matter most, so it
+        // is tolerated individually rather than failing the whole call.
+        this.#invoke<{ os: string; arch: string }>('host_platform').catch(() => null),
       ]);
       return {
         ...base,
@@ -193,6 +227,10 @@ export class TauriPlatform implements PlatformAdapter {
         memoryIsApproximate: false,
         // The figure that decides whether a model runs or swaps.
         availableMemoryBytes,
+        // The shell reads these from the compiler's own constants, so unlike
+        // the browser's user-agent guess they are facts. Where the command is
+        // absent the browser's reading stands.
+        ...(host ? { operatingSystem: readOs(host.os), cpuArchitecture: readArch(host.arch) } : {}),
       };
     } catch {
       return base;

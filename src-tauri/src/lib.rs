@@ -106,6 +106,31 @@ fn available_memory() -> u64 {
     system.available_memory()
 }
 
+/// Which operating system and instruction set this build is running on.
+///
+/// Read from the compiler's own constants rather than probed, so it is a fact
+/// about the running binary, not an inference from a string. The front end
+/// needs it to choose between the models carried on a portable drive: an
+/// 8-billion-parameter model and a 3-billion one want different machines, and
+/// an Apple Silicon Mac and an Intel one want different builds entirely.
+///
+/// A browser can guess the operating system from its user agent but cannot
+/// know the architecture - Safari on Apple Silicon reports an Intel platform
+/// string deliberately - which is the whole reason this command exists.
+#[tauri::command]
+fn host_platform() -> HostPlatform {
+    HostPlatform {
+        os: std::env::consts::OS.to_string(),
+        arch: std::env::consts::ARCH.to_string(),
+    }
+}
+
+#[derive(serde::Serialize)]
+struct HostPlatform {
+    os: String,
+    arch: String,
+}
+
 /// Confirms to the front end that it is genuinely running inside the shell.
 ///
 /// The web build detects Tauri by probing for its globals, and a probe can be
@@ -124,6 +149,7 @@ pub fn run() {
             total_memory,
             available_memory,
             shell_version,
+            host_platform,
             inference::configured_inference_providers,
             inference::inference_request,
             google::google_status,

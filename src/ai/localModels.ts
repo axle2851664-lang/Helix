@@ -1,5 +1,5 @@
 import type { HardwareProfile } from '@hx/platform';
-import { assessFit, footprintFromName } from './resources.js';
+import { assessFit, footprintFromName } from '@hx/modelfit';
 import type { ModelInfo } from './types.js';
 
 /**

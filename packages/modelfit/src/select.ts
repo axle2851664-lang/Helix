@@ -1,0 +1,130 @@
+import type { HardwareProfile } from '@hx/platform';
+
+import type { CatalogueEntry, DriveCatalogue } from './catalogue.js';
+import { footprintOf } from './catalogue.js';
+import type { FitAssessment, FitVerdict } from './resources.js';
+import { assessFit } from './resources.js';
+
+/**
+ * Choose which of the carried models to start on this machine.
+ *
+ * The brief for this was "scan what type of computer it is and send out the
+ * model that fits that computer best". The first half of that sentence is a
+ * trap worth naming: what a machine *is* — its make, its model number, its
+ * marketing tier — predicts almost nothing about what it can run. The five
+ * largest PC makers each sell machines from four gigabytes of memory to a
+ * hundred and twenty-eight, and two laptops with the same badge and the same
+ * year can differ by a factor of eight in the only number that matters here.
+ *
+ * So the choice is made on the specifications actually measured — free memory
+ * first, then total memory, then the instruction set — and never on a name. An
+ * identifier would need a lookup table that is wrong the week a new model
+ * ships and cannot be corrected from a drive that is offline.
+ *
+ * Not to be confused with `largestComfortableModel`, which answers a different
+ * question: what size of model *would* suit this machine, for recommending a
+ * download. This function chooses among specific files that are already
+ * present, and so works from their measured sizes rather than an estimate from
+ * a parameter count. Both are wanted; collapsing them would lose the measured
+ * figure, which is the better one wherever it exists.
+ *
+ * There is one exception, and it is about the *binary* rather than the model:
+ * an Apple Silicon Mac and an Intel Mac need different builds, and that is a
+ * genuine architectural fact rather than a brand. `buildFor` handles it.
+ */
+export interface ModelChoice {
+  /** The model to start. Null when nothing carried will run here. */
+  readonly entry: CatalogueEntry | null;
+  /** The assessment behind the choice. Null when the catalogue was empty. */
+  readonly fit: FitAssessment | null;
+  /**
+   * Models rejected, and why, largest first.
+   *
+   * Kept because the interesting question when a machine gets the small model
+   * is "why not the big one", and the answer should be on hand rather than
+   * recomputed. It is also what makes the choice auditable: a user can see the
+   * reasoning rather than be told to trust it.
+   */
+  readonly rejected: ReadonlyArray<{ entry: CatalogueEntry; fit: FitAssessment }>;
+  /** One sentence, always present, suitable for showing a person. */
+  readonly message: string;
+}
+
+/**
+ * Verdicts that mean "start this one", best first.
+ *
+ * `tight` is included deliberately. A model assessed as tight does run; it
+ * runs with less headroom than one would like. Excluding it would mean a
+ * machine that can just about manage the larger model is given the smaller one
+ * instead, which is the wrong trade when the larger one is the reason the
+ * drive carries two.
+ *
+ * `not-right-now` is excluded, and that is the distinction the fit assessment
+ * was rebuilt to express: the memory exists but is spoken for at this instant.
+ * Starting a model into that is how a machine appears to hang.
+ */
+const ACCEPTABLE: readonly FitVerdict[] = ['comfortable', 'tight'];
+
+function gigabytes(bytes: number): string {
+  return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+}
+
+/**
+ * Pick the largest model that fits, with its reasoning.
+ *
+ * Largest first, stopping at the first acceptable verdict: capability rises
+ * with parameter count and there is no reason to run a smaller model on a
+ * machine that can hold a bigger one.
+ */
+export function selectModel(catalogue: DriveCatalogue, hardware: HardwareProfile): ModelChoice {
+  const bySize = [...catalogue.models].sort((a, b) => b.parameters - a.parameters);
+
+  if (bySize.length === 0) {
+    return {
+      entry: null,
+      fit: null,
+      rejected: [],
+      message: 'There are no models on this drive to choose from.',
+    };
+  }
+
+  const rejected: Array<{ entry: CatalogueEntry; fit: FitAssessment }> = [];
+
+  for (const entry of bySize) {
+    const fit = assessFit(footprintOf(entry), hardware);
+    if (ACCEPTABLE.includes(fit.verdict)) {
+      const smaller = bySize.length - rejected.length - 1;
+      const because =
+        rejected.length === 0
+          ? `${entry.label} is the largest model on this drive`
+          : `${entry.label} is the largest of the ${bySize.length} that will run here`;
+      const andSmaller = smaller > 0 ? `, and there ${smaller === 1 ? 'is' : 'are'} ${smaller} smaller if this one proves heavy` : '';
+      return {
+        entry,
+        fit,
+        rejected,
+        message: `${because}${andSmaller}. ${fit.message}`,
+      };
+    }
+    rejected.push({ entry, fit });
+  }
+
+  /**
+   * Nothing fits. Which kind of nothing matters: a machine that is merely busy
+   * can be helped by closing something, and a machine that is too small cannot
+   * be helped at all. Telling a person to close applications when it would not
+   * help is worse than saying nothing.
+   */
+  const anyMomentary = rejected.some(({ fit }) => fit.verdict === 'not-right-now');
+  const smallest = rejected[rejected.length - 1];
+  const needed = smallest?.fit.estimatedBytes;
+
+  return {
+    entry: null,
+    fit: smallest?.fit ?? null,
+    rejected,
+    message: anyMomentary
+      ? `Nothing on this drive will start right now. The smallest model needs about ${needed === null || needed === undefined ? 'more memory than is free' : gigabytes(needed)}, and this machine has the memory but is using it. Closing a few things should be enough.`
+      : `This machine does not have the memory for any model on this drive; the smallest needs about ${needed === null || needed === undefined ? 'more than is available' : gigabytes(needed)}. It can still reach a model over the network when there is a connection.`,
+  };
+}

@@ -60,6 +60,8 @@ function platformWith(camera: { available: boolean; reason?: string }): Platform
     },
     getHardwareProfile: async () => ({
       logicalCores: null,
+      operatingSystem: 'unknown',
+      cpuArchitecture: 'unknown',
       totalMemoryBytes: null,
       memoryIsApproximate: false, availableMemoryBytes: null,
       gpuRenderer: null,

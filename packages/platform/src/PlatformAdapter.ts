@@ -53,8 +53,37 @@ export interface PlatformCapabilities {
  * Every field is nullable because a browser host genuinely cannot measure most
  * of them, and reporting `null` is required rather than estimating.
  */
+/**
+ * The operating system family, as far as the host will say.
+ *
+ * Not a brand and not a version. What a caller actually does with this is
+ * choose a binary or a file layout, and those differ by family, not by
+ * edition: Windows 10 and 11 take the same executable.
+ */
+export type OperatingSystem = 'windows' | 'macos' | 'linux' | 'android' | 'ios' | 'unknown';
+
+/**
+ * The CPU instruction set.
+ *
+ * `arm64` and `x64` need different binaries and, on macOS, different builds
+ * entirely. A browser usually cannot tell - Safari on Apple Silicon reports
+ * an Intel platform string on purpose - so this is `unknown` far more often
+ * than the operating system is, and that is the honest answer rather than a
+ * guess from a user-agent string.
+ */
+export type CpuArchitecture = 'x64' | 'arm64' | 'x86' | 'unknown';
+
 export interface HardwareProfile {
   logicalCores: number | null;
+  /**
+   * Which operating system family this is.
+   *
+   * Added for the portable case: a drive carrying builds for three systems has
+   * to know which one it woke up on before it can start anything.
+   */
+  operatingSystem: OperatingSystem;
+  /** Which instruction set. `unknown` from a browser more often than not. */
+  cpuArchitecture: CpuArchitecture;
   /** Total system RAM in bytes. Browsers expose at best a coarse, capped hint. */
   totalMemoryBytes: number | null;
   /** True when `totalMemoryBytes` is an approximation rather than a real reading. */

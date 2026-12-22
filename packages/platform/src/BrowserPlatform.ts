@@ -1,5 +1,7 @@
 import type {
+  CpuArchitecture,
   HardwareProfile,
+  OperatingSystem,
   PlatformAdapter,
   PlatformCapabilities,
   VolumeStats,
@@ -84,6 +86,58 @@ export class BrowserPlatform implements PlatformAdapter {
     }
   }
 
+  /**
+   * Which operating system, from the user-agent string.
+   *
+   * `navigator.userAgentData.platform` is the modern answer and would be
+   * preferred, but it is Chromium-only; the user-agent string is present
+   * everywhere and, for the family alone, is still reliable. Order matters:
+   * every iPad since iPadOS 13 says "Macintosh", so iOS is tested by the touch
+   * points before macOS is considered, and Android says "Linux" so it is
+   * tested first too.
+   */
+  #readOperatingSystem(): OperatingSystem {
+    const data = (navigator as { userAgentData?: { platform?: string } }).userAgentData;
+    const declared = data?.platform?.toLowerCase();
+    if (declared) {
+      if (declared.includes('win')) return 'windows';
+      if (declared.includes('mac')) return 'macos';
+      if (declared.includes('android')) return 'android';
+      if (declared.includes('linux')) return 'linux';
+    }
+
+    const agent = typeof navigator.userAgent === 'string' ? navigator.userAgent : '';
+    if (/android/i.test(agent)) return 'android';
+    if (/iphone|ipod/i.test(agent)) return 'ios';
+    // An iPad reports itself as a Mac. The giveaway is that no Mac has a
+    // touchscreen, so a "Macintosh" reporting touch points is an iPad.
+    if (/ipad/i.test(agent)) return 'ios';
+    if (/macintosh|mac os x/i.test(agent)) {
+      return navigator.maxTouchPoints > 1 ? 'ios' : 'macos';
+    }
+    if (/windows/i.test(agent)) return 'windows';
+    if (/linux|x11|cros/i.test(agent)) return 'linux';
+    return 'unknown';
+  }
+
+  /**
+   * Which instruction set, if the browser will say.
+   *
+   * It usually will not. `userAgentData.getHighEntropyValues` can answer but is
+   * asynchronous, Chromium-only and gated; Safari on Apple Silicon reports an
+   * Intel platform string deliberately, to avoid being fingerprinted. So this
+   * reads the few cases a user-agent states outright and returns `unknown`
+   * for the rest, which is most of them. The shell knows exactly; a page does
+   * not, and should not pretend to.
+   */
+  #readCpuArchitecture(): CpuArchitecture {
+    const agent = typeof navigator.userAgent === 'string' ? navigator.userAgent : '';
+    if (/aarch64|arm64/i.test(agent)) return 'arm64';
+    if (/x86_64|win64|wow64|x64/i.test(agent)) return 'x64';
+    if (/i686|i386/i.test(agent)) return 'x86';
+    return 'unknown';
+  }
+
   async getHardwareProfile(): Promise<HardwareProfile> {
     const cores =
       typeof navigator !== 'undefined' && typeof navigator.hardwareConcurrency === 'number'
@@ -101,6 +155,8 @@ export class BrowserPlatform implements PlatformAdapter {
 
     return {
       logicalCores: cores,
+      operatingSystem: this.#readOperatingSystem(),
+      cpuArchitecture: this.#readCpuArchitecture(),
       totalMemoryBytes,
       memoryIsApproximate: totalMemoryBytes !== null,
       // A page cannot see how much memory the machine has free. Null, rather

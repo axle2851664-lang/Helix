@@ -33,6 +33,7 @@ export default defineConfig({
         new URL('./packages/guardrails/src/index.ts', import.meta.url),
       ),
       '@hx/link': fileURLToPath(new URL('./packages/link/src/index.ts', import.meta.url)),
+      '@hx/modelfit': fileURLToPath(new URL('./packages/modelfit/src/index.ts', import.meta.url)),
       '@core': fileURLToPath(new URL('./src/core', import.meta.url)),
       '@ui': fileURLToPath(new URL('./src/ui', import.meta.url)),
       '@types': fileURLToPath(new URL('./src/types', import.meta.url)),

@@ -4,7 +4,7 @@ import {
   estimateResidentBytes,
   footprintFromName,
   largestComfortableModel,
-} from './resources.js';
+} from '@hx/modelfit';
 
 /** The machine this was written on: 7.8 GB, measured. */
 const thisMachine = { totalMemoryBytes: 7.8 * 1024 ** 3, memoryIsApproximate: false, availableMemoryBytes: null };

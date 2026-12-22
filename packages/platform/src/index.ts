@@ -14,6 +14,8 @@ export type {
   CapabilityStatus,
   PlatformCapabilities,
   HardwareProfile,
+  OperatingSystem,
+  CpuArchitecture,
   PlatformAdapter,
   VolumeStats,
 } from './PlatformAdapter.js';

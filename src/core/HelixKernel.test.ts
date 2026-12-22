@@ -18,6 +18,8 @@ function stubPlatform(overrides: Partial<PlatformAdapter> = {}): PlatformAdapter
     },
     getHardwareProfile: async () => ({
       logicalCores: 8,
+      operatingSystem: 'unknown' as const,
+      cpuArchitecture: 'unknown' as const,
       totalMemoryBytes: null,
       memoryIsApproximate: false,
     availableMemoryBytes: null,

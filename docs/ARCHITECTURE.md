@@ -80,6 +80,12 @@ packages/
 │       ├── validate.ts      ✅ coercion and repair; the schema is an argument
 │       ├── SettingsManager.ts ✅ generic over the schema; each app binds its own
 │       └── index.ts         ✅ the package boundary
+├── modelfit/                   @hx/modelfit — depends on platform
+│   └── src/
+│       ├── resources.ts     ✅ will this model run here: free memory, not total
+│       ├── catalogue.ts     ✅ what a drive carries, and which build runs here
+│       ├── select.ts        ✅ which of several models to start, by specs not brand
+│       └── index.ts         ✅ the package boundary
 ├── guardrails/                 @hx/guardrails — depends on nothing
 │   └── src/
 │       ├── rules.ts         ✅ the Guardrail descriptor and the tally; not the rules

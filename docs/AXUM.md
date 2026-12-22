@@ -279,6 +279,7 @@ helix/                          (the repository root IS the Helix app)
 │   ├── settings/      DONE  the schema machinery (not the schema contents)
 │   ├── guardrails/    DONE  untrusted.ts, rules machinery
 │   ├── link/          DONE  the AXUM <-> Helix protocol, pure and transport-free
+│   ├── modelfit/      DONE  which model fits this machine, and which build
 │   └── axum-persona/  next  the AXUM character
 ├── apps/
 │   └── axum/                AXUM's own kernel wiring, tools, settings, UI
@@ -843,6 +844,99 @@ What will not be claimed: that a flash drive is secure because the files are on
 it. An unencrypted drive is readable by anyone holding it, and a drive encrypted
 with a weak passphrase is readable by anyone patient. Both get said plainly, and
 `guardrails/rules.ts` gets AXUM entries marked `promise` until the code lands.
+
+## 6.6b Three more requirements, and the two that need correcting
+
+Asked on a later call, after the four in 6.6a. Same treatment: what holds, what
+does not, measured where it can be measured.
+
+### "Put the 8B and the 3B on the stick and pick by memory"
+
+**Holds, and most of it was already built.** `@hx/modelfit` now answers exactly
+this. Two corrections to the numbers that were discussed, though.
+
+The threshold that matters is **free** memory, not total, and the difference is
+not small. An 8B model at 4-bit is 4.7 GB of weights and about **5.9 GB
+resident** once context and the runtime are counted. A 16 GB laptop with 5 GB
+free does not run it — the machine could, this moment cannot — and gets the 3B
+instead. A 16 GB laptop with 7 GB free does run it, tightly. A rule written
+against total memory would have offered the 8B to both and to every 8 GB
+machine, which is how a model ends up swapping at a fifth of a token per
+second. That figure is measured, on the machine this was written for.
+
+The second correction: **"about 7 GB in total" is right for the weights and
+wrong for the drive.** 6.7 GB of weights, plus three application builds, plus
+an inference runtime per operating system. The runtimes are the unmeasured term
+and the large one — Ollama's own distributions carry GPU libraries and run to
+roughly a gigabyte each. A 16 GB drive is the floor and 32 GB is the honest
+recommendation, before any of the user's own data.
+
+### "Windows, Mac and Linux builds side by side on one stick"
+
+**Holds, with four limits worth saying out loud before anyone buys a drive.**
+
+**The drive cannot be FAT32.** A FAT32 volume cannot hold a file larger than
+4 GiB, and the 8B model's weights are 4.7 GB. Most USB drives ship formatted
+FAT32. It has to be **exFAT**, which Windows, macOS and Linux all read and
+write. This is a one-line fact that would otherwise be discovered as "the copy
+failed at 4 GB" with no explanation.
+
+**macOS will block it the first time, on every Mac.** An unsigned application
+bundle run from removable media is quarantined by Gatekeeper and refused with a
+message that does not explain itself. The user can allow it — right-click,
+Open, or clear the quarantine attribute — but they have to be told that in
+advance, or they will conclude the drive is broken. Signing and notarising
+removes this and requires a paid Apple Developer account; without one the
+friction is per-Mac and permanent. `BuildEntry.caveat` carries this sentence so
+it reaches the screen rather than staying in a document.
+
+**Apple Silicon and Intel Macs need different code.** A universal binary
+carries both and is the right answer; it is also roughly twice the size. Worth
+noting that a page cannot tell which Mac it is on — Safari reports Intel on
+Apple Silicon deliberately — so the shell has to answer, which is what the new
+`host_platform` command is for.
+
+**The Linux build is the least portable of the three, which is the opposite of
+what one would expect.** The desktop shell is Tauri, and on Linux Tauri renders
+through the host's own WebKitGTK; a machine without `webkit2gtk` installed
+cannot run it, and installing that needs administrator rights, which is exactly
+what a portable drive is meant to avoid. (This container is such a machine, and
+the package was not available to install — the Rust side of this change is
+therefore type-correct and unit-testable but has not been compiled here.) An
+AppImage bundling the libraries is the usual answer and needs measuring rather
+than assuming. Windows and macOS have no equivalent problem: both ship a system
+web view.
+
+**ARM Windows is a fourth build, not a variant.** Snapdragon-based Windows
+laptops are x64-incompatible without emulation. `buildFor` refuses to hand them
+an x64 build rather than let them run one slowly for no stated reason.
+
+### "Make model setups that fit the top five computer brands"
+
+**This one does not hold, and the alternative is better.** Picking by brand
+cannot work, for a reason that has nothing to do with effort: brand does not
+predict the hardware. Every one of the top five sells machines spanning 4 GB to
+128 GB of memory, integrated graphics to discrete, x86 to ARM. Two machines with
+the same badge and the same year routinely differ eightfold in the only figure
+that decides which model runs. A table keyed on make and model would be wrong
+the week a new line ships and could not be corrected from an offline drive.
+
+What those brands' machines have in common is not a brand at all — it is the
+spread of specifications — and that is what `selectModel` reads: free memory,
+then total memory, then the instruction set. A Lenovo with 8 GB and a Dell with
+8 GB get the same answer, which is the correct behaviour and is also why the
+brand list is not needed to produce it.
+
+The market ranking itself is also less settled than it was presented. Gartner's
+preliminary Q3 2026 figures put Lenovo at 27.1%, HP at 18.7%, Dell at 13.7% and
+Apple at 10.5%; the fifth place is genuinely contested between Acer (7.0% in
+secondary reporting of Gartner's own table) and ASUS (9.3% per Omdia, a
+different firm counting differently). Nothing here depends on resolving that,
+which is rather the point.
+
+Where the platform *does* matter is covered: Apple Silicon versus Intel, ARM
+versus x64 Windows, and the three operating systems — all architectural facts,
+all handled by `buildFor`, none of them a brand.
 
 ## 7. Limitations and unresolved choices
 
