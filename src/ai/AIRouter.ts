@@ -131,6 +131,20 @@ export interface AIRouterOptions {
    * failure ("no local model is running") replaces the silent substitution.
    */
   localOnly?: boolean;
+  /**
+   * Answer only on `preferredProvider`, or say why not.
+   *
+   * The mirror of `localOnly`, and a filter for the same reason: a rule
+   * that ranking can outweigh is not a rule. "Run only on Mistral" has to
+   * mean that a Mistral that is missing or failing produces an explanation,
+   * not a quiet handover to whatever else is installed - which is how a
+   * person ends up talking to a 1B model for a week without being told.
+   *
+   * Ignored when no preferred provider is known, because refusing every
+   * model on the strength of a preference nobody has expressed would make
+   * Victor mute for no reason.
+   */
+  chosenProviderOnly?: boolean;
   temperature?: number;
   maxOutputTokens?: number;
 }
@@ -179,7 +193,13 @@ export class AIRouter {
       .filter((entry) => entry.model.status !== 'unavailable')
       // Applied here rather than in the ranking, because a rule that can be
       // outweighed by another score is not a rule.
-      .filter((entry) => !this.#options.localOnly || entry.provider.location === 'local');
+      .filter((entry) => !this.#options.localOnly || entry.provider.location === 'local')
+      .filter(
+        (entry) =>
+          !this.#options.chosenProviderOnly ||
+          this.#options.preferredProvider === undefined ||
+          entry.provider.id === this.#options.preferredProvider,
+      );
 
     return scored.sort((a, b) => this.#rank(a) - this.#rank(b));
   }
@@ -347,6 +367,25 @@ export class AIRouter {
     const relevant = this.#options.localOnly
       ? this.#providers.filter((provider) => provider.location === 'local')
       : this.#providers;
+
+    /*
+      Named, and said first.
+
+      "No language model is available" is true and useless when the cause
+      is one provider the person deliberately chose. They need to hear
+      which one, and that the substitution they might expect is the thing
+      they asked not to happen.
+    */
+    const only = this.#options.chosenProviderOnly ? this.#options.preferredProvider : undefined;
+    if (only !== undefined) {
+      const chosen = this.#providers.find((provider) => provider.id === only);
+      const why = chosen?.isConfigured().reason ?? 'it is not set up';
+      const name = chosen?.name ?? only;
+      return (
+        `Victor is set to answer only on ${name}, and ${name} cannot answer: ${why}. ` +
+        'Add a key in Settings, or turn off "Answer only on my chosen model" to let another model reply.'
+      );
+    }
 
     if (this.#options.localOnly && relevant.every((p) => !p.isConfigured().configured)) {
       const detail = relevant

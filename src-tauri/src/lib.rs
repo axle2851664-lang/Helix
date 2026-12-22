@@ -190,8 +190,25 @@ pub fn run() {
                 if let Some(window) = app.get_webview_window(dock::MAIN) {
                     let _ = window.hide();
                 }
-                let _ = dock::dock_show(app.handle().clone());
             }
+
+            /*
+              The sphere is on the edge of the screen from the moment Victor
+              starts, and stays there.
+
+              It used to appear only in two situations: started by the login
+              entry, or the moment the main window was closed. So anyone who
+              simply ran Victor got a window and no sphere at all, and the
+              one thing asked for - "on the side of my screen, all the time"
+              - was the one arrangement that never happened. It was a
+              replacement for the window rather than a fixture beside it.
+
+              Pressing it no longer opens anything, so it being there while
+              the window is open is not a second way in; it is the
+              microphone, where it can be reached without going and finding
+              a window first.
+            */
+            let _ = dock::dock_show(app.handle().clone());
 
             Ok(())
         })

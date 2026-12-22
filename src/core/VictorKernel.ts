@@ -59,6 +59,7 @@ import {
 import type { SpeechToTextProvider } from '../voice/types.js';
 import { SpeechChain } from '../voice/SpeechChain.js';
 import { AIRouter } from '../ai/AIRouter.js';
+import { ModelRegistry } from '../ai/registry.js';
 import { connectAgent } from '../agent/connect.js';
 import { SYSTEM_PROMPT } from '../persona/systemPrompt.js';
 import { OllamaProvider } from '../ai/OllamaProvider.js';
@@ -123,6 +124,19 @@ const LOCAL_PROBE_INTERVAL_MS = 10_000;
  * settle the brightness and a pause has ten seconds before Victor accepts it
  * has ended - long enough to read a message without the screen flickering.
  */
+/**
+ * The provider that serves a given model id, from the seeded registry.
+ *
+ * Undefined for `local-gguf` and anything the registry does not list, which
+ * the caller treats as "no stated provider" rather than as a provider that
+ * cannot answer.
+ */
+function providerForChosenModel(modelId: string): string | undefined {
+  const seeded = new ModelRegistry().get(modelId);
+  if (!seeded) return undefined;
+  return seeded.inferenceProvider === 'ollama' ? undefined : seeded.inferenceProvider;
+}
+
 const BRIGHTNESS_POLL_MS = 2_000;
 
 /**
@@ -525,6 +539,20 @@ export class VictorKernel {
         new MistralProvider({ transport: inferenceTransport }),
       ],
       preferLocal: settings.get('preferLocalInference'),
+      /*
+        Which provider the chosen cloud model belongs to.
+
+        Read from the seeded registry rather than hardcoded, so choosing a
+        Gemini or Anthropic model in Settings means that provider, not
+        Mistral with a different name. Seeded entries exist from the first
+        moment, so this is known before any network call - which matters,
+        because the rule below refuses everything else and must not refuse
+        everything while waiting for a model list to arrive.
+      */
+      ...(providerForChosenModel(settings.get('languageModel')) !== undefined
+        ? { preferredProvider: providerForChosenModel(settings.get('languageModel')) as string }
+        : {}),
+      chosenProviderOnly: settings.get('answerOnlyOnChosenModel'),
       // A filter rather than a preference: with this on, a cloud provider is
       // not a candidate at all. Preferring local still answers from the cloud
       // the moment Ollama is not running, and nobody who asked for local

@@ -645,6 +645,27 @@ export const SETTINGS_SCHEMA = {
       'Which of your installed local models answers. The smallest runs several times faster than the largest, and for ordinary conversation the difference in the answer is small while the difference in the wait is not.',
     default: 'fast',
   },
+  answerOnlyOnChosenModel: {
+    kind: 'boolean',
+    section: 'providers',
+    label: 'Answer only on my chosen model',
+    description:
+      'Use the cloud model chosen above and nothing else. When it is missing or failing, Victor says so instead of quietly answering on a local model.',
+    /*
+      On, because being quietly handed to another model is what went wrong.
+
+      Victor answered on a 1B local model for days with a paid Mistral key
+      saved in Settings, truthfully reporting the local model when asked,
+      and nothing anywhere said a substitution was happening. Preferring a
+      model is not enough: a preference can be outweighed, and this one was.
+
+      With no key this makes Victor say he cannot answer rather than
+      answering as somebody else, which is the honest failure. The switch
+      is here for anyone who would rather have the fallback.
+    */
+    default: true,
+  },
+
   localInferenceOnly: {
     kind: 'boolean',
     section: 'providers',

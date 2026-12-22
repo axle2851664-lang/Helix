@@ -127,3 +127,58 @@ describe('without a key, nothing changes', () => {
     expect(plan[0]?.provider.location).toBe('local');
   });
 });
+
+describe('answering only on the chosen model', () => {
+  const only = (mistralKey: boolean) =>
+    new AIRouter({
+      registry: new ModelRegistry(MODELS),
+      preferLocal: true,
+      preferredProvider: 'mistral',
+      chosenProviderOnly: true,
+      providers: [provider('ollama', 'local'), provider('mistral', 'cloud', mistralKey)],
+    });
+
+  it('leaves the local models out of the plan entirely', () => {
+    const plan = only(true).plan({ capabilities: ['chat'], reason: 'x' });
+
+    expect(plan).toHaveLength(1);
+    expect(plan[0]?.provider.id).toBe('mistral');
+  });
+
+  /**
+   * The whole point. Preferring a model can be outweighed; this cannot, so
+   * a missing Mistral produces an explanation rather than a quiet handover
+   * to whatever else happens to be installed.
+   */
+  it('refuses rather than handing the conversation to Ollama', async () => {
+    const ai = only(false);
+    expect(ai.plan({ capabilities: ['chat'], reason: 'x' })).toHaveLength(0);
+
+    await expect(ai.generate([{ role: 'user', content: 'hello' }])).rejects.toThrow(/mistral/i);
+  });
+
+  /**
+   * "No language model is available" is true and useless when the cause is
+   * one provider the person chose on purpose. The message has to name it
+   * and say which switch is responsible.
+   */
+  it('names the model and the switch, not just a failure', async () => {
+    await expect(
+      only(false).generate([{ role: 'user', content: 'hello' }]),
+    ).rejects.toThrow(/Answer only on my chosen model/);
+  });
+
+  /**
+   * Refusing every model on the strength of a preference nobody expressed
+   * would make Victor mute for no reason.
+   */
+  it('does not refuse everything when no provider has been chosen', () => {
+    const ai = new AIRouter({
+      registry: new ModelRegistry(MODELS),
+      chosenProviderOnly: true,
+      providers: [provider('ollama', 'local'), provider('mistral', 'cloud', false)],
+    });
+
+    expect(ai.plan({ capabilities: ['chat'], reason: 'x' }).length).toBeGreaterThan(0);
+  });
+});
