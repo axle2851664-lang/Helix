@@ -58,10 +58,21 @@ touches a cloud. The cost is that it cannot put itself on screen when the
 phone unlocks - but as already recorded under item 6, no iPhone app can do
 that either, so nothing is actually lost by not building one.
 
+### Tailscale goes inside Victor, not beside him
+
+Asked for it built in, and it can be - but not in-process. `libtailscale`,
+the obvious route, cannot build for Windows at all: its C shim passes file
+descriptors with `recvmsg`/`SCM_RIGHTS`, which Windows has no equivalent
+for. tsnet as a bundled helper does work, and was built for Windows to
+prove it. Full workings in `docs/TAILSCALE-EMBEDDED.md`.
+
+So there is nothing to install on the PC. The phone still needs the
+Tailscale app, which is ordinary and free.
+
 ### Needs from you
 
-Tailscale installed on the PC and the phone, and a free account. **Not
-done without your say-so** - it is an install and an account on your side.
+A Tailscale account, and whether to sign in once interactively or with an
+auth key. Nothing connects without it. **Not done without your say-so.**
 
 ---
 
