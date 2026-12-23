@@ -97,8 +97,45 @@ export type PinDecision =
   | { kind: 'repin'; id: string }
   /** Asking for a Large the account does not serve at all. */
   | { kind: 'no-large' }
-  /** The chosen model is simply not there, and re-pinning does not cover it. */
+  /** The chosen model is not served, but another Mistral chat model is. */
+  | { kind: 'fallback'; id: string }
+  /** The chosen model is not served and nothing usable is. */
   | { kind: 'unavailable' };
+
+/**
+ * What to fall back to, best first.
+ *
+ * The ids Victor knows how to price and describe, in the order it would
+ * pick them. Anything outside this list is a guess about a model nobody
+ * has looked at, so the list is preferred over the account's own order.
+ */
+const PREFERRED: readonly string[] = ['mistral-5-flash', 'mistral-5-nano', 'mistral-large-4-0'];
+
+/**
+ * Served ids that are not chat models and must never be pinned as the
+ * brain. Answering through an embedding or moderation endpoint fails in a
+ * way that reads like Victor being broken rather than mis-pointed.
+ */
+const NOT_A_BRAIN = /embed|moderation|ocr|rerank|transcrib|voxtral/i;
+
+/** The best Mistral chat model the account actually serves, if any. */
+export function bestServedMistral(served: readonly string[]): string | null {
+  for (const id of PREFERRED) {
+    if (served.includes(id)) return id;
+  }
+
+  const large = newestMistralLarge(served);
+  if (large) return large.id;
+
+  // Anything else the account lists that is plausibly a chat model. Sorted
+  // so the choice is the same on every start rather than however the API
+  // happened to order its response.
+  const rest = served
+    .filter((id) => /^(mistral|magistral|ministral|codestral|devstral|pixtral)/i.test(id))
+    .filter((id) => !NOT_A_BRAIN.test(id))
+    .sort();
+  return rest[0] ?? null;
+}
 
 export function pinDecision(selected: string, served: readonly string[]): PinDecision {
   if (served.includes(selected)) return { kind: 'chosen' };
@@ -116,5 +153,6 @@ export function pinDecision(selected: string, served: readonly string[]): PinDec
     is reachable in ordinary use, and it is the one where Victor would
     otherwise answer on some other model without a word.
   */
-  return { kind: 'unavailable' };
+  const fallback = bestServedMistral(served);
+  return fallback === null ? { kind: 'unavailable' } : { kind: 'fallback', id: fallback };
 }

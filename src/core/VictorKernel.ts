@@ -1014,9 +1014,26 @@ export class VictorKernel {
             } else if (decision.kind === 'no-large') {
               // Said rather than silently downgraded to a medium or a small.
               logger.warn('No Mistral Large is served by this account.', { selected });
+            } else if (decision.kind === 'fallback') {
+              /*
+                Actually pinned, not merely announced.
+
+                This branch used to log that Victor "will answer on another
+                Mistral model" and then pin nothing at all. The router kept
+                pointing at a model the account does not serve, so every
+                request failed and the log said the opposite. A message
+                that describes a fallback which does not happen is worse
+                than no message: it sends you looking anywhere but here.
+              */
+              ai.setPreferredModel(decision.id);
+              chosen = decision.id;
+              logger.warn(
+                'The chosen model is not served by this account. Victor is answering on the closest one it does serve.',
+                { selected, using: decision.id, served },
+              );
             } else if (decision.kind === 'unavailable') {
               logger.warn(
-                'The chosen model is not served by this account. Victor will answer on another Mistral model until you choose one that is.',
+                'The chosen model is not served by this account, and neither is any other Mistral chat model. Check the key and the plan.',
                 { selected, served },
               );
             }

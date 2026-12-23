@@ -109,9 +109,16 @@ describe('pinDecision', () => {
    * would be pinned and Victor would answer on another Mistral model
    * without a word. That is the Ollama failure in a new costume.
    */
-  it('reports a chosen model the account does not serve', () => {
+  /*
+    This asserted `unavailable` when it was written, because that was all
+    the decision could say. Reporting was never the goal though - the goal
+    was that Victor not go quiet - and the account here does serve a Large.
+    So the verdict now names it, and the kernel pins it.
+  */
+  it('falls back to a model the account does serve', () => {
     expect(pinDecision('mistral-5-flash', ['mistral-large-2610', 'mistral-small-2506'])).toEqual({
-      kind: 'unavailable',
+      kind: 'fallback',
+      id: 'mistral-large-2610',
     });
   });
 
@@ -119,5 +126,48 @@ describe('pinDecision', () => {
     const verdict = pinDecision('mistral-5-flash', ['mistral-large-2610']);
     expect(verdict.kind).not.toBe('repin');
     expect(verdict.kind).not.toBe('chosen');
+  });
+});
+
+describe('falling back when the chosen model is not served', () => {
+  /*
+    The bug this was written for: the decision said "unavailable", the
+    kernel logged that Victor would answer on another Mistral model, and
+    nothing was ever pinned. Every request then went to a model the
+    account does not serve.
+  */
+  it('names a model to use instead of the one that is missing', () => {
+    const decision = pinDecision('mistral-5-flash', ['mistral-5-nano', 'mistral-small-latest']);
+    expect(decision).toEqual({ kind: 'fallback', id: 'mistral-5-nano' });
+  });
+
+  it('prefers the models Victor knows, in its own order', () => {
+    const served = ['mistral-small-latest', 'mistral-large-4-0', 'mistral-5-nano'];
+    const decision = pinDecision('mistral-5-flash', served);
+    expect(decision).toEqual({ kind: 'fallback', id: 'mistral-5-nano' });
+  });
+
+  it('never falls back to something that is not a brain', () => {
+    const decision = pinDecision('mistral-5-flash', ['mistral-embed', 'mistral-moderation-latest']);
+    expect(decision).toEqual({ kind: 'unavailable' });
+  });
+
+  it('uses an unfamiliar Mistral chat model rather than nothing', () => {
+    const decision = pinDecision('mistral-5-flash', ['mistral-embed', 'ministral-8b-latest']);
+    expect(decision).toEqual({ kind: 'fallback', id: 'ministral-8b-latest' });
+  });
+
+  it('picks the same one every time, whatever order the API lists them', () => {
+    const one = pinDecision('mistral-5-flash', ['ministral-8b-latest', 'ministral-3b-latest']);
+    const two = pinDecision('mistral-5-flash', ['ministral-3b-latest', 'ministral-8b-latest']);
+    expect(one).toEqual(two);
+  });
+
+  it('still reports unavailable when the account serves nothing at all', () => {
+    expect(pinDecision('mistral-5-flash', [])).toEqual({ kind: 'unavailable' });
+  });
+
+  it('leaves a served choice alone', () => {
+    expect(pinDecision('mistral-5-nano', ['mistral-5-nano'])).toEqual({ kind: 'chosen' });
   });
 });
