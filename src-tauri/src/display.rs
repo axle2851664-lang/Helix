@@ -93,18 +93,57 @@ pub fn display_available() -> bool {
 /// A display that cannot be read is left out rather than reported as zero. An
 /// empty list means "nothing here can be controlled", which the caller treats
 /// as a reason to do nothing at all.
+
+/*
+  Everything below runs off the main thread, and must keep doing so.
+
+  A synchronous `#[tauri::command]` is executed on Tauri's main thread -
+  the same thread that pumps the window's message loop. The work in this
+  module is WMI and Win32 monitor calls, which routinely take seconds and
+  can stall indefinitely when a monitor's driver does not answer; a
+  desktop with an external display that ignores DDC/CI is the ordinary
+  case, not an exotic one.
+
+  Blocking that thread does not slow Victor down. It freezes him: Windows
+  paints "Victor is not responding", keystrokes go nowhere, the passcode
+  cannot be typed, and the close button does nothing, because none of
+  those events are ever delivered. The kernel polls brightness on a timer
+  from startup, so the freeze repeats forever rather than passing.
+
+  `async` alone is not the fix either, because the body would still block
+  whichever runtime thread it landed on. The blocking call has to go to a
+  pool meant for blocking work, which is what `spawn_blocking` is for.
+*/
+async fn off_thread<T, F>(work: F) -> Result<T, DisplayError>
+where
+    F: FnOnce() -> Result<T, DisplayError> + Send + 'static,
+    T: Send + 'static,
+{
+    match tauri::async_runtime::spawn_blocking(work).await {
+        Ok(result) => result,
+        // The pool itself failed or the task panicked. Reported rather
+        // than unwrapped: a panic here would take the whole shell down
+        // over a brightness reading.
+        Err(error) => Err(DisplayError {
+            message: format!("The display check could not be run: {error}"),
+        }),
+    }
+}
+
 #[tauri::command]
-pub fn display_levels() -> Result<Vec<DisplayLevel>, DisplayError> {
-    platform::levels()
+pub async fn display_levels() -> Result<Vec<DisplayLevel>, DisplayError> {
+    off_thread(platform::levels).await
 }
 
 /// Write these brightnesses. Displays not named are left alone.
 #[tauri::command]
-pub fn display_write(levels: Vec<DisplayLevel>) -> Result<(), DisplayError> {
+pub async fn display_write(levels: Vec<DisplayLevel>) -> Result<(), DisplayError> {
+    // Validated here, on the spot: it is pure arithmetic, and a rejected
+    // value should not need a thread to say so.
     for level in &levels {
         check(level.level)?;
     }
-    platform::write(&levels)
+    off_thread(move || platform::write(&levels)).await
 }
 
 /// One sample of what the person appears to be doing: `media`, `game`, `none`.
@@ -113,8 +152,8 @@ pub fn display_write(levels: Vec<DisplayLevel>) -> Result<(), DisplayError> {
 /// holds several agreeing samples before it believes any of them, and putting
 /// that here as well would make the holding invisible and untestable.
 #[tauri::command]
-pub fn display_activity() -> Result<String, DisplayError> {
-    platform::activity()
+pub async fn display_activity() -> Result<String, DisplayError> {
+    off_thread(platform::activity).await
 }
 
 #[cfg(windows)]
