@@ -1109,3 +1109,41 @@ Victor asks which, rather than committing gigabytes on a coin flip.
 When only a local model could answer, Victor says so and says he will
 not switch on his own. "No model is available" would be false in a way
 Vice can see.
+
+## ALL YOUR FILES: TWO SCANS, NOT ONE BIGGER ONE
+
+Vice: "i need him to be able to save ALL my files in its database in
+its galaxy. So if i say 'bring up my passport' he will."
+
+`vault_documents` reads note CONTENT (.md/.txt, under 2MB, UTF-8) for
+the graph's prose and links. `vault_catalogue` reads NO content - name,
+size, type, modified - with **no size limit and no extension filter**.
+
+A passport is a PDF or a photograph. There is no text in it to index,
+and its filename is the only handle anyone has on it. A 40MB scan
+Victor cannot read is still a file he must be able to find.
+
+Keeping them apart is what makes this affordable: names for tens of
+thousands of files cost little; reading all their bytes would cost a
+great deal and would pull private documents into memory for nothing.
+
+**Matching is on words, never fuzzy distance.** Edit distance ranks
+`password` as a near-miss for `passport`. Opening a password export
+when asked for a passport is far worse than finding nothing, so every
+word said must appear in the path.
+
+**A close second stops Victor and makes him ask.** Opening the wrong
+file puts a document on screen, possibly in front of someone else.
+"Tax return" with 2023 and 2024 present gets "which one?".
+
+**A truncated or failed scan is admitted**, because "not found" from a
+partial list is a weaker claim than from a complete one.
+
+**In the galaxy**, files are arranged by FOLDER - files have no links of
+their own, so without the folder tree they would be dust rather than a
+graph. Off by default, capped at 1500, most recent first, and the
+screen says what it is showing against what exists.
+
+**"All my files" is Documents, Desktop, Downloads and Pictures** - one
+button in Settings. Not C:\, which is Windows and every cache on the
+machine. Not AppData, which holds credentials and which nobody means.
