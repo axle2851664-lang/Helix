@@ -94,6 +94,7 @@ import {
 } from '../ai/transport.js';
 import { BrowserSpeechSynthesis } from '../voice/BrowserSpeechSynthesis.js';
 import { CameraManager } from '../camera/CameraManager.js';
+import { cameraActions } from '../actions/camera.js';
 
 /**
  * The Victor service container (spec 19).
@@ -727,6 +728,15 @@ export class VictorKernel {
         google: { gmail: mail, calendar, outbound },
       }),
     );
+    /*
+      Turning the camera on and off by asking.
+
+      Registered separately rather than threaded through
+      `builtinActions`, because the camera is already built above and
+      belongs to the kernel - handing it down only to hand it back would
+      put a second owner on a device that must have exactly one.
+    */
+    actions.registerAll(cameraActions(camera));
     const runner = new ActionRunner({
       registry: actions,
       permissions,

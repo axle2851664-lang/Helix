@@ -247,6 +247,74 @@ function forgetMemory(memory: MemoryManager): ActionDefinition {
  * something a person can judge, and a confirmation nobody can judge is a
  * formality. Nothing restores a deleted note, and the confirmation says so.
  */
+/**
+ * Writing a note, title first.
+ *
+ * You asked for this shape specifically: "If I tell it to write something
+ * in a notepad, it will ask me first what to put in as a caption. And then
+ * as the note."
+ *
+ * Both parameters are required, and the summary says in words to ask for
+ * them one at a time rather than inventing them. That is deliberate: a
+ * model handed an optional title will cheerfully write its own, and a note
+ * filed under a heading you did not choose is harder to find later than no
+ * note at all. Required means it has to come back and ask.
+ *
+ * No confirmation. A note can be deleted, and asking "shall I save this?"
+ * directly after you dictated it is asking whether you meant the thing you
+ * just said.
+ */
+function writeNote(notepad: NotepadManager): ActionDefinition {
+  return {
+    id: 'notepad.write',
+    label: 'Write a note',
+    group: 'notepad',
+    summary:
+      'Save a new note in the Notepad. Ask the person what the title should be ' +
+      'first, then what the note should say, and use their words. Do not invent ' +
+      'either one.',
+    parameters: {
+      title: {
+        type: 'string',
+        description: 'The heading for the note, in the person\'s own words. Ask for it first.',
+        required: true,
+        maxLength: 200,
+      },
+      content: {
+        type: 'string',
+        description: 'What the note says. Ask for it after the title.',
+        required: true,
+        maxLength: 20000,
+      },
+    },
+    permission: null,
+    confirmation: 'none',
+    reversible: true,
+    appliesTo: ['none', 'note'],
+    describe: (params) => `Write a note titled "${readString(params, 'title')}".`,
+    run: async (params) => {
+      const title = readString(params, 'title').trim();
+      const content = readString(params, 'content').trim();
+
+      // Refused rather than saved empty. A note with no body is a title
+      // sitting in a list, and it reads as Victor having lost the contents.
+      if (content === '') {
+        throw new VictorError('VALIDATION_FAILED', 'There is nothing to put in the note yet.', {
+          technical: 'notepad.write called with empty content',
+        });
+      }
+      if (title === '') {
+        throw new VictorError('VALIDATION_FAILED', 'The note needs a title.', {
+          technical: 'notepad.write called with empty title',
+        });
+      }
+
+      const note = await notepad.save({ content, title });
+      return { message: `Saved: "${note.title}"`, data: { id: note.id } };
+    },
+  };
+}
+
 function deleteNote(notepad: NotepadManager): ActionDefinition {
   return {
     id: 'notepad.delete',
@@ -290,7 +358,7 @@ export function builtinActions(services: BuiltinActionServices): ActionDefinitio
     changeSetting(services.settings),
     searchFiles(services.knowledge),
     forgetMemory(services.memory),
-    ...(services.notepad ? [deleteNote(services.notepad)] : []),
+    ...(services.notepad ? [writeNote(services.notepad), deleteNote(services.notepad)] : []),
     ...phoneActions({ settings: services.settings }),
     // Only where there is a computer to act on. In a browser these are absent
     // rather than present and failing, so "what can you do" does not list
