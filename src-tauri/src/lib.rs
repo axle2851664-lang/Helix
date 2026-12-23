@@ -22,6 +22,7 @@
 //! that Victor never writes outside its own folders survives the move only if
 //! this file refuses to offer the means.
 
+mod offload;
 mod computer;
 mod autostart;
 mod display;

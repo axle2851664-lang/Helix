@@ -93,8 +93,9 @@ pub fn screen_available() -> bool {
 /// The cheap question, asked before every capture: what is in front, and is
 /// the caret in a password box?
 #[tauri::command]
-pub fn screen_look() -> Result<Look, ScreenError> {
-    platform::look()
+pub async fn screen_look() -> Result<Look, ScreenError> {
+    // An accessibility query against a hung application hangs US too.
+    crate::offload::off_thread(platform::look).await
 }
 
 /// One frame, already painted over.
@@ -102,8 +103,8 @@ pub fn screen_look() -> Result<Look, ScreenError> {
 /// `Ok(None)` means Victor declined to look - the accessibility query failed,
 /// or the screen could not be read. It is not an error; it is the safe answer.
 #[tauri::command]
-pub fn screen_grab() -> Result<Option<Frame>, ScreenError> {
-    platform::grab()
+pub async fn screen_grab() -> Result<Option<Frame>, ScreenError> {
+    crate::offload::off_thread(platform::grab).await
 }
 
 #[cfg(windows)]

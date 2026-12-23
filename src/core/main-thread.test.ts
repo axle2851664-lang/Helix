@@ -32,6 +32,38 @@ const MUST_BE_ASYNC: ReadonlyArray<readonly [file: string, command: string]> = [
   ['display.rs', 'display_levels'],
   ['display.rs', 'display_write'],
   ['display.rs', 'display_activity'],
+
+  /*
+    Added after the brightness freeze, by looking for the same shape
+    elsewhere rather than waiting for each one to be reported.
+
+    tailscale_address waits for the Tailscale CLI to exit, over several
+    candidate paths in turn. screen_look and screen_grab capture the
+    screen and query accessibility. The computer_* window commands read
+    other windows' titles with GetWindowTextW, which sends WM_GETTEXT to
+    the owning process and waits - so another application being hung
+    would hang Victor. computer_launch and computer_reveal start
+    processes; google_* read and delete a token file.
+  */
+  ['tailscale.rs', 'tailscale_address'],
+  ['screen.rs', 'screen_look'],
+  ['screen.rs', 'screen_grab'],
+  ['computer.rs', 'computer_lock'],
+  ['computer.rs', 'computer_launch'],
+  ['computer.rs', 'computer_reveal'],
+  ['computer.rs', 'computer_focus_window'],
+  ['computer.rs', 'computer_list_windows'],
+  ['computer.rs', 'computer_place_window'],
+  ['computer.rs', 'computer_set_window_state'],
+  ['google.rs', 'google_status'],
+  ['google.rs', 'google_disconnect'],
+];
+
+/** Commands that are allowed to stay synchronous, and why. */
+const MAY_STAY_SYNC: ReadonlyArray<readonly [file: string, command: string, why: string]> = [
+  ['display.rs', 'display_available', 'a compile-time constant'],
+  ['screen.rs', 'screen_available', 'a compile-time constant'],
+  ['computer.rs', 'computer_programs', 'maps a static list, touching nothing'],
 ];
 
 function source(file: string): string {
@@ -69,18 +101,24 @@ describe('commands that reach the platform are off the main thread', () => {
     block from the main thread to a runtime worker. The body has to reach
     a pool meant for blocking work.
   */
-  it('the display commands hand their work to a blocking pool', () => {
-    const text = source('display.rs');
-    expect(text).toContain('spawn_blocking');
-    for (const command of ['display_levels', 'display_write', 'display_activity']) {
+  it('every one of them hands its work to a blocking pool', () => {
+    for (const [file, command] of MUST_BE_ASYNC) {
+      const text = source(file);
       const at = text.indexOf(`fn ${command}(`);
-      const body = text.slice(at, at + 400);
+      const body = text.slice(at, at + 500);
       expect(body, `${command} does not go off-thread`).toContain('off_thread');
     }
   });
 
-  it('display_available stays synchronous, being a compile-time constant', () => {
-    const line = declaration(source('display.rs'), 'display_available');
-    expect(line).not.toContain('async');
+  it('the offload helper really uses a blocking pool', () => {
+    expect(source('offload.rs')).toContain('spawn_blocking');
   });
+
+  for (const [file, command, why] of MAY_STAY_SYNC) {
+    it(`${command} may stay synchronous, being ${why}`, () => {
+      const line = declaration(source(file), command);
+      expect(line, `${command} not found in ${file}`).not.toBeNull();
+      expect(line).not.toContain('async');
+    });
+  }
 });

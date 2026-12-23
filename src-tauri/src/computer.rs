@@ -113,7 +113,11 @@ pub fn within_roots(candidate: &Path, roots: &[PathBuf]) -> bool {
 /// fixed program with fixed arguments. It is also the one whose worst case is
 /// mild - the user types their Windows password - which is why it is the first.
 #[tauri::command]
-pub fn computer_lock() -> Result<(), ComputerError> {
+pub async fn computer_lock() -> Result<(), ComputerError> {
+    crate::offload::off_thread(computer_lock_blocking).await
+}
+
+fn computer_lock_blocking() -> Result<(), ComputerError> {
     #[cfg(target_os = "windows")]
     {
         std::process::Command::new("rundll32.exe")
@@ -135,7 +139,11 @@ pub fn computer_lock() -> Result<(), ComputerError> {
 
 /// Start one of the programs in the table above.
 #[tauri::command]
-pub fn computer_launch(program: String) -> Result<String, ComputerError> {
+pub async fn computer_launch(program: String) -> Result<String, ComputerError> {
+    crate::offload::off_thread(move || computer_launch_blocking(program)).await
+}
+
+fn computer_launch_blocking(program: String) -> Result<String, ComputerError> {
     let resolved = program_for(&program).ok_or_else(|| {
         // Names the refusal rather than the list: what Victor can open is a
         // question for `computer_programs`, and an error is not a menu.
@@ -168,7 +176,11 @@ pub fn computer_launch(program: String) -> Result<String, ComputerError> {
 /// caller passes the roots rather than this module deciding them, so the list
 /// lives with the settings that define it instead of being duplicated here.
 #[tauri::command]
-pub fn computer_reveal(path: String, roots: Vec<String>) -> Result<(), ComputerError> {
+pub async fn computer_reveal(path: String, roots: Vec<String>) -> Result<(), ComputerError> {
+    crate::offload::off_thread(move || computer_reveal_blocking(path, roots)).await
+}
+
+fn computer_reveal_blocking(path: String, roots: Vec<String>) -> Result<(), ComputerError> {
     let target = PathBuf::from(&path);
     let allowed: Vec<PathBuf> = roots.into_iter().map(PathBuf::from).collect();
 
@@ -296,7 +308,12 @@ mod win {
 
 /// Bring a window to the front by part of its title.
 #[tauri::command]
-pub fn computer_focus_window(title: String) -> Result<String, ComputerError> {
+pub async fn computer_focus_window(title: String) -> Result<String, ComputerError> {
+    crate::offload::off_thread(move || computer_focus_window_blocking(title)).await
+}
+
+/// Reads other windows' titles, which waits on those applications.
+fn computer_focus_window_blocking(title: String) -> Result<String, ComputerError> {
     let needle = title.trim();
     // A blank match would take the first visible window on the desktop, which
     // is not a thing anybody asked for.
@@ -587,7 +604,16 @@ mod winctl {
 /// Victor's own windows are left out, and so are tool windows and the many
 /// invisible top-level windows Windows keeps around.
 #[tauri::command]
-pub fn computer_list_windows() -> Result<Vec<DesktopWindow>, ComputerError> {
+pub async fn computer_list_windows() -> Result<Vec<DesktopWindow>, ComputerError> {
+    crate::offload::off_thread(computer_list_windows_blocking).await
+}
+
+/*
+  GetWindowTextW sends WM_GETTEXT to the owning process and waits for
+  the reply. One hung application on the desktop would therefore hang
+  VICTOR, through nothing Victor did wrong.
+*/
+fn computer_list_windows_blocking() -> Result<Vec<DesktopWindow>, ComputerError> {
     #[cfg(target_os = "windows")]
     {
         return Ok(winctl::list());
@@ -603,7 +629,17 @@ pub fn computer_list_windows() -> Result<Vec<DesktopWindow>, ComputerError> {
 
 /// Move and resize one window, by the handle a listing gave.
 #[tauri::command]
-pub fn computer_place_window(
+pub async fn computer_place_window(
+    id: i64,
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+) -> Result<(), ComputerError> {
+    crate::offload::off_thread(move || computer_place_window_blocking(id, x, y, width, height)).await
+}
+
+fn computer_place_window_blocking(
     id: i64,
     x: i32,
     y: i32,
@@ -626,7 +662,11 @@ pub fn computer_place_window(
 
 /// Minimise, maximise or restore one window.
 #[tauri::command]
-pub fn computer_set_window_state(id: i64, state: String) -> Result<(), ComputerError> {
+pub async fn computer_set_window_state(id: i64, state: String) -> Result<(), ComputerError> {
+    crate::offload::off_thread(move || computer_set_window_state_blocking(id, state)).await
+}
+
+fn computer_set_window_state_blocking(id: i64, state: String) -> Result<(), ComputerError> {
     let Some(wanted) = window_state_from(&state) else {
         return Err(ComputerError::from(format!(
             "\"{state}\" is not a window state. Use restored, minimised or maximised."

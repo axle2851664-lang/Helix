@@ -129,7 +129,21 @@ fn run_tailscale() -> Option<String> {
 }
 
 #[tauri::command]
-pub fn tailscale_address() -> TailscaleLookup {
+pub async fn tailscale_address() -> TailscaleLookup {
+    /*
+      The worst offender of the four. `run_tailscale` waits for the CLI
+      to EXIT, and tries several paths in turn - so a tailscale daemon
+      that is slow to answer froze Victor's window for as long as it
+      took.
+    */
+    crate::offload::off_thread_or(
+        tailscale_address_blocking,
+        TailscaleLookup::missing("Victor could not ask Tailscale for its address."),
+    )
+    .await
+}
+
+fn tailscale_address_blocking() -> TailscaleLookup {
     match run_tailscale() {
         None => TailscaleLookup::missing(
             "Victor could not find Tailscale on this machine. Install it, sign in on this computer and on your phone, then try again.",

@@ -247,7 +247,16 @@ pub struct GoogleStatus {
 }
 
 #[tauri::command]
-pub fn google_status() -> GoogleStatus {
+pub async fn google_status() -> GoogleStatus {
+    // Reads the token file from disk.
+    crate::offload::off_thread_or(
+        google_status_blocking,
+        GoogleStatus { connected: false, account: None },
+    )
+    .await
+}
+
+fn google_status_blocking() -> GoogleStatus {
     match load_tokens() {
         Some(tokens) if !tokens.refresh_token.is_empty() => GoogleStatus {
             connected: true,
@@ -266,7 +275,11 @@ pub fn google_status() -> GoogleStatus {
 /// better still and needs the network; this at least means the machine no
 /// longer holds the token.
 #[tauri::command]
-pub fn google_disconnect() -> Result<(), String> {
+pub async fn google_disconnect() -> Result<(), String> {
+    crate::offload::off_thread(google_disconnect_blocking).await
+}
+
+fn google_disconnect_blocking() -> Result<(), String> {
     let path = token_path()?;
     if path.exists() {
         std::fs::remove_file(&path).map_err(|error| format!("Cannot remove {path:?}: {error}"))?;
