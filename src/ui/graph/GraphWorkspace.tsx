@@ -4,7 +4,8 @@ import { Icon } from '../components/Icon.js';
 import { VaultGraph, type VaultDocumentType, type VaultNode } from '../../vault/VaultGraph.js';
 import { generateDemoVault } from '../../vault/demoVault.js';
 import { REAL_VAULT, isDemo, realVaultBlocker } from '../../vault/config.js';
-import { useVictor } from '../VictorProvider.js';
+import { parseFolders } from '../../vault/folders.js';
+import { useSettings, useVictor } from '../VictorProvider.js';
 import type { VaultDocument } from '../../vault/VaultGraph.js';
 
 /**
@@ -46,6 +47,13 @@ const ALL_TYPES: VaultDocumentType[] = [
 
 export function GraphWorkspace() {
   const { platform } = useVictor();
+  /*
+    The folders come from the setting now, not from a constant in
+    source. Read here rather than captured once, so a folder added in
+    Settings is indexed on the next visit instead of the next build.
+  */
+  const settings = useSettings(['vaultFolders']);
+  const roots = parseFolders(settings.vaultFolders);
 
   // In real mode the documents are read from disk, so they arrive after the
   // first render; in demo mode they are synchronous fixtures. Null means "not
@@ -60,7 +68,7 @@ export function GraphWorkspace() {
     let cancelled = false;
     void platform
       .readVaultDocuments({
-        roots: REAL_VAULT.roots,
+        roots,
         maxFileBytes: REAL_VAULT.maxFileBytes,
         ignoredDirectories: REAL_VAULT.ignoredDirectories,
       })
@@ -112,16 +120,16 @@ export function GraphWorkspace() {
     if (isDemo()) {
       return 'Demo fixtures. Invented, seeded, identical every run - safe to record.';
     }
-    const blocker = realVaultBlocker();
+    const blocker = realVaultBlocker(roots);
     if (blocker) return blocker;
     if (!platform.capabilities.filesystem.available) {
       return platform.capabilities.filesystem.reason ?? 'This host cannot read your folders.';
     }
     if (documents === null) return 'Reading your folders...';
     if (documents.length === 0) {
-      return `No documents found in ${REAL_VAULT.roots.join(', ')}. Markdown and text files only.`;
+      return `No documents found in ${roots.join(', ')}. Markdown and text files only.`;
     }
-    return `${documents.length} file${documents.length === 1 ? '' : 's'} from ${REAL_VAULT.roots.join(', ')}.`;
+    return `${documents.length} file${documents.length === 1 ? '' : 's'} from ${roots.join(', ')}.`;
   }, [documents, platform]);
 
   const visible = useMemo(() => {

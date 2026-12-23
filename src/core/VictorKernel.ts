@@ -42,7 +42,8 @@ import { ShellDisplays } from '../platform/display.js';
 import { ScreenMemory } from '../screen/ScreenMemory.js';
 import { ScreenWatch } from '../screen/ScreenWatch.js';
 import { ShellScreen } from '../platform/screen.js';
-import { REAL_VAULT } from '../vault/config.js';
+
+import { parseFolders } from '../vault/folders.js';
 import { Passcode } from '../security/passcode.js';
 import { VoiceIdentity } from '../voice/VoiceIdentity.js';
 import { VoiceWatch } from '../voice/VoiceWatch.js';
@@ -721,7 +722,7 @@ export class VictorKernel {
                 // The same roots the vault indexer is given, so the folders
                 // Victor may *open* are exactly the folders it may *read* -
                 // one list, one decision, no chance of the two disagreeing.
-                roots: () => REAL_VAULT.roots,
+                roots: () => parseFolders(settings.get('vaultFolders')),
               },
             }
           : {}),

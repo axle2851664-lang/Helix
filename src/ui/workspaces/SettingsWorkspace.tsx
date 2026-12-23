@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useVictor, useSettings } from '../VictorProvider.js';
 import { AddDevicePanel } from '../relay/AddDevicePanel.js';
 import { PhoneListenerStatus } from '../relay/PhoneListenerStatus.js';
+import { FoldersPanel } from '../settings/FoldersPanel.js';
 import { LinkPanel } from '../settings/LinkPanel.js';
 import { RelayPanel } from '../relay/RelayPanel.js';
 import { KeysPanel } from '../settings/KeysPanel.js';
@@ -130,6 +131,7 @@ export function SettingsWorkspace() {
         back to a key that never arrived.
       */}
       <KeysPanel />
+      <FoldersPanel />
       <StartupPanel />
       <BrightnessPanel />
       <ScreenPanel />

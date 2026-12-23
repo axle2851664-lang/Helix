@@ -67,9 +67,12 @@ export function isDemo(): boolean {
  * Why real mode cannot run yet, or null when it can.
  * Real indexing also needs filesystem access, which the browser host lacks.
  */
-export function realVaultBlocker(): string | null {
-  if (REAL_VAULT.roots.length === 0) {
-    return 'No folders have been configured to index. Add them to REAL_VAULT.roots in src/vault/config.ts.';
+export function realVaultBlocker(roots: readonly string[]): string | null {
+  if (roots.length === 0) {
+    // Points at Settings, not at this file. The folders moved out of
+    // source and the old message would send someone to edit a constant
+    // that no longer decides anything.
+    return 'Victor has no folders yet. Add them under Settings, "Folders Victor may read".';
   }
   return null;
 }

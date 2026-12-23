@@ -460,6 +460,27 @@ export const SETTINGS_SCHEMA = {
     default: '',
   },
 
+  // --------------------------------------------------------------------- files
+  /**
+   * The folders Victor may read, one per line.
+   *
+   * These were a constant in `src/vault/config.ts`, so giving Victor a
+   * folder meant editing source and rebuilding. One list, governing both
+   * what he indexes and which folders he may open files from - see
+   * `src/vault/folders.ts`, which owns the parsing.
+   *
+   * NOT a secret, and nothing secret belongs in it: paths only.
+   */
+  vaultFolders: {
+    kind: 'string',
+    section: 'storage',
+    label: 'Folders Victor may read',
+    description:
+      'One full path per line. Victor indexes these and may open files inside them, and nowhere else.',
+    maxLength: 4000,
+    default: 'C:/Users/selam/Notes',
+  },
+
   // -------------------------------------------------------------------- camera
   cameraDeviceId: {
     kind: 'string',

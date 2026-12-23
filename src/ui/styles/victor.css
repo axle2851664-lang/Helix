@@ -385,3 +385,42 @@ body {
   font-size: 12px;
   opacity: 0.75;
 }
+
+/* Folders Victor may read. A list with a path and a way out of it. */
+.victor-folders {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.victor-folders__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.victor-folders__path {
+  /* Paths are long and must not be truncated: a half-shown path is one
+     the person cannot check against the folder they meant. */
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+.victor-folders__add {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.victor-folders__add .victor-input {
+  flex: 1 1 auto;
+}
