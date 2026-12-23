@@ -5,9 +5,19 @@
  * inspects the environment itself. One switch, one place, so it is impossible
  * to half-enable real data by editing the wrong file.
  *
- * The default is DEMO. Reading someone's actual folders must be something they
- * opt into deliberately, never something that happens because a default was
- * left unset.
+ * THE DEFAULT IS REAL, and that is not what this comment used to say.
+ *
+ * It read: "The default is DEMO. Reading someone's actual folders must be
+ * something they opt into deliberately, never something that happens
+ * because a default was left unset." `vaultMode()` does the opposite -
+ * anything that is not the exact string 'demo' resolves to real - and
+ * nothing in this repository sets VITE_VICTOR_VAULT, so the unset case is
+ * the only case. Victor indexes the folders in REAL_VAULT.roots.
+ *
+ * Recorded rather than quietly fixed either way. Flipping the default now
+ * would stop Victor reading the folders it is reading today, and softening
+ * the comment to match would erase a deliberate safety intent. The gap is
+ * the user's to close, and they cannot decide about a gap they cannot see.
  */
 
 export type VaultMode = 'demo' | 'real';
@@ -35,9 +45,10 @@ export const REAL_VAULT: RealVaultConfig = {
 /**
  * Resolve the mode.
  *
- * Reads `VITE_VICTOR_VAULT` at build time (Vite inlines it) and falls back to
- * demo. Anything other than the exact string 'real' is treated as demo, so a
- * typo fails safe rather than exposing real folders.
+ * Reads `VITE_VICTOR_VAULT` at build time (Vite inlines it). Only the exact
+ * string 'demo' selects demo; everything else, including unset, is real.
+ * Note that this is the reverse of fail-safe: a typo exposes real folders
+ * rather than hiding them. See the warning at the top of this file.
  */
 export function vaultMode(): VaultMode {
   const configured =
