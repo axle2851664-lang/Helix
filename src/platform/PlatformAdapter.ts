@@ -168,6 +168,16 @@ export interface PlatformAdapter {
    */
   readFileCatalogue(request: CatalogueRequest): Promise<FileCatalogue>;
 
+  /**
+   * This user's home directory, or null where there is none to report.
+   *
+   * Only used to offer Documents, Desktop, Downloads and Pictures. Null
+   * means the offer cannot be made - never a path to fall back on,
+   * because a guessed home directory would point Victor at somebody
+   * else's folders or at nothing.
+   */
+  homeDirectory(): Promise<string | null>;
+
   /** Current connectivity, used to drive ONLINE / OFFLINE / HYBRID (spec 27). */
   isOnline(): boolean;
   onConnectivityChange(handler: (online: boolean) => void): () => void;

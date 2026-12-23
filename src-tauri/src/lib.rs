@@ -283,6 +283,7 @@ pub fn run() {
             listen::phone_reply,
             vault::vault_documents,
             vault::vault_catalogue,
+            vault::vault_home,
             env_file::env_file_report,
             computer::computer_programs,
             computer::computer_lock,

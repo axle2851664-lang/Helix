@@ -127,6 +127,11 @@ export class BrowserPlatform implements PlatformAdapter {
    * would mean a file picker - a different feature with a different consent
    * story, not a silent substitute for indexing a path.
    */
+  /** A browser has no home directory to report. */
+  async homeDirectory(): Promise<string | null> {
+    return null;
+  }
+
   /** No filesystem in a browser, so nothing is catalogued. */
   async readFileCatalogue(): Promise<FileCatalogue> {
     return { files: [], truncated: false };

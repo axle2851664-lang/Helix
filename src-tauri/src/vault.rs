@@ -241,6 +241,23 @@ fn catalogue_walk(
     }
 }
 
+/// Where this user's own files live, for offering the main folders.
+///
+/// Returned rather than guessed at in the front end, which has no way
+/// to know the account name and would have to be told it - and being
+/// told it means hardcoding somebody's username into the app.
+///
+/// Empty string when the system will not say, which the caller must
+/// treat as "cannot offer this" rather than as a path.
+#[tauri::command]
+pub fn vault_home() -> String {
+    // Not a disk walk - one environment variable - so this stays
+    // synchronous. USERPROFILE on Windows, HOME elsewhere.
+    std::env::var("USERPROFILE")
+        .or_else(|_| std::env::var("HOME"))
+        .unwrap_or_default()
+}
+
 /// Every file under the given roots, by name and size, with no content read.
 ///
 /// Deliberately NOT filtered by extension or size. The whole purpose is to

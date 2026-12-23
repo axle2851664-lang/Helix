@@ -68,6 +68,7 @@ function platformWith(camera: { available: boolean; reason?: string }): Platform
     }),
     readVaultDocuments: async () => [],
     readFileCatalogue: async () => ({ files: [], truncated: false }),
+    homeDirectory: async () => null,
     getVolumeStats: async () => null,
     isOnline: () => true,
     onConnectivityChange: () => () => {},

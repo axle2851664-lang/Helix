@@ -121,3 +121,53 @@ export function removeFolder(raw: string, path: string): string {
     ),
   );
 }
+
+/**
+ * The folders "all my files" actually means.
+ *
+ * Not C:\\. A whole drive is Windows, Program Files and every cache on
+ * the machine - hours to scan, your own documents buried under system
+ * noise, and everything Victor may open widened to everything there
+ * is. These four are where a person's own files live.
+ *
+ * AppData is deliberately absent even though it is under the home
+ * folder: it is where applications keep their state, including
+ * credentials, and nobody looking for their passport means it.
+ */
+export const MAIN_FOLDERS = ['Documents', 'Desktop', 'Downloads', 'Pictures'] as const;
+
+/**
+ * Those folders, under a home directory.
+ *
+ * Takes the home path rather than finding it, so this stays a pure
+ * function and the caller - which knows whether it is on Windows and
+ * who is logged in - supplies the one fact it cannot know.
+ */
+export function mainFolders(home: string): string[] {
+  const base = home.trim().replace(/[\\/]+$/, '');
+  if (base === '') return [];
+  const separator = base.includes('\\') ? '\\' : '/';
+  return MAIN_FOLDERS.map((name) => `${base}${separator}${name}`);
+}
+
+/**
+ * Add the main folders to the stored text, skipping any already there.
+ *
+ * Reports which were added so the UI can say what happened. Adding
+ * four folders and saying nothing would leave somebody unsure whether
+ * the button worked.
+ */
+export function addMainFolders(raw: string, home: string): { text: string; added: string[] } {
+  let text = raw;
+  const added: string[] = [];
+
+  for (const folder of mainFolders(home)) {
+    const result = addFolder(text, folder);
+    if ('text' in result) {
+      text = result.text;
+      added.push(folder);
+    }
+  }
+
+  return { text, added };
+}

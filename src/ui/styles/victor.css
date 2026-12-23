@@ -424,3 +424,17 @@ body {
 .victor-folders__add .victor-input {
   flex: 1 1 auto;
 }
+
+/* The one-step way to hand Victor your own folders. */
+.victor-folders__main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 10px 0 2px;
+}
+
+.victor-folders__main .victor-panel__note {
+  margin: 0;
+  flex: 1 1 260px;
+}

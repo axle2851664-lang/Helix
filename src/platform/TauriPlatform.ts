@@ -254,6 +254,18 @@ export class TauriPlatform implements PlatformAdapter {
     }
   }
 
+  async homeDirectory(): Promise<string | null> {
+    if (!this.#invoke) return null;
+    try {
+      const home = await this.#invoke<string>('vault_home');
+      // The shell returns an empty string when it cannot say. Passing
+      // that on as a path would build "\\Documents" and point nowhere.
+      return home.trim() === '' ? null : home;
+    } catch {
+      return null;
+    }
+  }
+
   async readFileCatalogue(request: CatalogueRequest): Promise<FileCatalogue> {
     if (!this.#invoke || request.roots.length === 0) return { files: [], truncated: false };
 

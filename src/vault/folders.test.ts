@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addMainFolders,
+  mainFolders,
   MAX_FOLDERS,
   addFolder,
   folderProblem,
@@ -136,5 +138,67 @@ describe('formatFolders', () => {
   it('round-trips', () => {
     const text = 'C:/a\nC:/b';
     expect(formatFolders(parseFolders(text))).toBe(text);
+  });
+});
+
+describe('the main folders', () => {
+  it('are the ones a person keeps their own files in', () => {
+    expect(mainFolders('C:\\Users\\selam')).toEqual([
+      'C:\\Users\\selam\\Documents',
+      'C:\\Users\\selam\\Desktop',
+      'C:\\Users\\selam\\Downloads',
+      'C:\\Users\\selam\\Pictures',
+    ]);
+  });
+
+  /*
+    AppData is under the home folder and is full of application state
+    and credentials. Nobody looking for their passport means it.
+  */
+  it('do not include AppData', () => {
+    expect(mainFolders('C:\\Users\\selam').join(' ')).not.toContain('AppData');
+  });
+
+  it('are never the whole drive', () => {
+    for (const folder of mainFolders('C:\\Users\\selam')) {
+      expect(folderProblem(folder)).toBeNull();
+    }
+  });
+
+  it('follow the separator the home path uses', () => {
+    expect(mainFolders('/home/sam')[0]).toBe('/home/sam/Documents');
+  });
+
+  it('ignore a trailing separator on the home path', () => {
+    expect(mainFolders('C:\\Users\\selam\\')[0]).toBe('C:\\Users\\selam\\Documents');
+  });
+
+  it('are empty when there is no home path to build on', () => {
+    expect(mainFolders('  ')).toEqual([]);
+  });
+});
+
+describe('addMainFolders', () => {
+  it('adds all four to an empty list', () => {
+    const { text, added } = addMainFolders('', 'C:\\Users\\selam');
+    expect(added).toHaveLength(4);
+    expect(parseFolders(text)).toHaveLength(4);
+  });
+
+  it('keeps a folder already listed, and does not duplicate it', () => {
+    const { text, added } = addMainFolders('C:\\Users\\selam\\Documents', 'C:\\Users\\selam');
+    expect(added).toHaveLength(3);
+    expect(parseFolders(text)).toHaveLength(4);
+  });
+
+  it('leaves unrelated folders alone', () => {
+    const { text } = addMainFolders('D:\\Work', 'C:\\Users\\selam');
+    expect(parseFolders(text)).toContain('D:\\Work');
+  });
+
+  it('reports nothing added when they are all there already', () => {
+    const first = addMainFolders('', 'C:\\Users\\selam');
+    const second = addMainFolders(first.text, 'C:\\Users\\selam');
+    expect(second.added).toEqual([]);
   });
 });

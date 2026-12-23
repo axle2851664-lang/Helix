@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { useSettings, useVictor } from '../VictorProvider.js';
-import { addFolder, parseFolders, removeFolder } from '../../vault/folders.js';
+import { addFolder, addMainFolders, parseFolders, removeFolder } from '../../vault/folders.js';
 
 /**
  * Giving Victor folders, without editing source.
@@ -18,10 +18,40 @@ import { addFolder, parseFolders, removeFolder } from '../../vault/folders.js';
  * learn that here, not discover it later.
  */
 export function FoldersPanel() {
-  const { settings: manager } = useVictor();
+  const { settings: manager, platform } = useVictor();
   const settings = useSettings(['vaultFolders']);
   const [typed, setTyped] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+
+  /*
+    The home directory comes from the shell. Guessing it would mean
+    hardcoding a username, and a wrong guess points Victor at folders
+    that are not there. Null means the offer cannot be made at all,
+    which is why the button is hidden rather than shown and broken.
+  */
+  const [home, setHome] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void platform.homeDirectory().then((found) => {
+      if (!cancelled) setHome(found);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [platform]);
+
+  const addMain = (): void => {
+    if (home === null) return;
+    const { text, added } = addMainFolders(settings.vaultFolders, home);
+    setProblem(null);
+    setNote(
+      added.length === 0
+        ? 'Victor already has all of those.'
+        : `Added ${added.length} folder${added.length === 1 ? '' : 's'}.`,
+    );
+    if (added.length > 0) void manager.set('vaultFolders', text);
+  };
 
   const folders = parseFolders(settings.vaultFolders);
 
@@ -69,6 +99,18 @@ export function FoldersPanel() {
         </ul>
       )}
 
+      {home !== null && (
+        <div className="victor-folders__main">
+          <button className="victor-btn" onClick={addMain} type="button">
+            Add my main folders
+          </button>
+          <span className="victor-panel__note">
+            Documents, Desktop, Downloads and Pictures. Not AppData, which holds
+            application state rather than your files.
+          </span>
+        </div>
+      )}
+
       <div className="victor-folders__add">
         <input
           aria-label="Folder to add"
@@ -76,6 +118,7 @@ export function FoldersPanel() {
           onChange={(event) => {
             setTyped(event.target.value);
             setProblem(null);
+            setNote(null);
           }}
           onKeyDown={(event) => {
             if (event.key === 'Enter') add();
@@ -90,6 +133,12 @@ export function FoldersPanel() {
           Add folder
         </button>
       </div>
+
+      {note !== null && problem === null && (
+        <p className="victor-panel__note" role="status">
+          {note}
+        </p>
+      )}
 
       {problem !== null && (
         <p className="victor-panel__warning" role="alert">
