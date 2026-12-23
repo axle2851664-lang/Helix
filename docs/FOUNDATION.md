@@ -1147,3 +1147,28 @@ screen says what it is showing against what exists.
 **"All my files" is Documents, Desktop, Downloads and Pictures** - one
 button in Settings. Not C:\, which is Windows and every cache on the
 machine. Not AppData, which holds credentials and which nobody means.
+
+## ONE VICTOR, AND A SPHERE SHAPED LIKE A SPHERE
+
+**Single instance** (`src-tauri/src/instance.rs`): a named mutex claimed
+in `run()` before the Tauri builder and before any window, so a second
+instance cannot write to the settings file at all. `Local\` not
+`Global\`, so two users on one machine are independent.
+
+The second instance raises the first window and exits - quitting
+silently would make double-clicking the icon look broken. A check that
+*fails* starts anyway: a duplicate is a smaller harm than a Victor that
+will not open.
+
+**The sphere's corners**: the circle is painted in a 132px square
+window, and the square used to take every click. Transparency is about
+what you SEE; hit testing is separate. An elliptic window region is the
+only level that works - CSS runs after the OS has chosen the window, and
+`set_ignore_cursor_events` would take the sphere with it.
+
+**THE TRAP**: the dock window GROWS to 368x236 for the right-click menu.
+A region cut for the sphere clips that menu out of existence. The shape
+is dropped before the window grows and restored when the menu closes;
+`src/core/dock-shape.test.ts` fails if that order is reversed. The
+region is built from the PHYSICAL inner size, never the logical
+constant, or it clips the sphere on any scaled display.

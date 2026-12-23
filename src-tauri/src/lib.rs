@@ -234,13 +234,19 @@ pub fn run() {
             /*
               An escape hatch, for when Victor cannot be reached at all.
 
-              The sphere is a transparent, always-on-top window. It takes
-              clicks across its whole square rather than just its circle,
-              it is drawn over whatever is beneath it, and several copies
-              of Victor mean several of them. That is a plausible way to
+              The sphere is a transparent, always-on-top window drawn
+              over whatever is beneath it. That is a plausible way to
               end up unable to click, type or close anything - and the
-              only ways to turn it off are inside an interface you cannot
-              reach.
+              only ways to turn it off are inside an interface you
+              cannot reach.
+
+              Two of the three reasons this was written are now fixed:
+              the window is cut to its circle, so the corners no longer
+              swallow clicks, and a single-instance mutex means there
+              is never more than one sphere. The hatch stays, because
+              what it guards against is being unable to reach the
+              interface at all, and the fixes it no longer needs are
+              not the only way that happens.
 
               So: VICTOR_NO_DOCK=1 starts Victor without it. Nothing else
               changes, and the setting is not remembered.
