@@ -38,6 +38,12 @@ export interface GraphCanvasProps {
   focusedId: string | null;
   /** Node ids on the traced shortest path, if any. */
   pathIds: readonly string[];
+  /**
+   * Node ids Victor's last search found. Drawn with a ring and lit while
+   * everything else dims, so "where are the files he found" is answered
+   * by looking rather than by reading a list.
+   */
+  markedIds: readonly string[];
   onFocus: (id: string | null) => void;
   /** Shift-click: trace a path from the focused node to this one. */
   onTrace: (id: string) => void;
@@ -50,6 +56,7 @@ export function GraphCanvas({
   edges,
   focusedId,
   pathIds,
+  markedIds,
   onFocus,
   onTrace,
   forces,
@@ -70,8 +77,8 @@ export function GraphCanvas({
   const needsFitRef = useRef(true);
 
   // Latest props for the draw loop, without restarting it each render.
-  const propsRef = useRef({ nodes, edges, focusedId, pathIds });
-  propsRef.current = { nodes, edges, focusedId, pathIds };
+  const propsRef = useRef({ nodes, edges, focusedId, pathIds, markedIds });
+  propsRef.current = { nodes, edges, focusedId, pathIds, markedIds };
 
   // --- layout ---
   useEffect(() => {
@@ -112,7 +119,7 @@ export function GraphCanvas({
 
     const draw = () => {
       const layout = layoutRef.current;
-      const { nodes: currentNodes, edges: currentEdges, focusedId: focus, pathIds: path } =
+      const { nodes: currentNodes, edges: currentEdges, focusedId: focus, pathIds: path, markedIds: marks } =
         propsRef.current;
 
       // Keep breathing: the layout never fully stops, so the graph feels alive.
@@ -157,7 +164,10 @@ export function GraphCanvas({
           if (edge.target === hovered) lit.add(edge.source);
         }
       }
-      const dimming = hovered !== null || pathSet.size > 0;
+      const markSet = new Set(marks);
+      // Found files dim everything else, the same way a traced path does:
+      // the point of marking is that the rest recedes.
+      const dimming = hovered !== null || pathSet.size > 0 || markSet.size > 0;
 
       const screen = (x: number, y: number) => ({
         x: x * view.scale + view.x,
@@ -165,7 +175,7 @@ export function GraphCanvas({
       });
 
       const isLit = (id: string) =>
-        !dimming || lit.has(id) || pathSet.has(id) || id === focus;
+        !dimming || lit.has(id) || pathSet.has(id) || markSet.has(id) || id === focus;
 
       // --- edges ---
       context.lineCap = 'round';
@@ -270,6 +280,34 @@ export function GraphCanvas({
           context.globalAlpha = active ? 0.9 : DIMMED_ALPHA;
           context.strokeStyle = '#0b0708';
           context.lineWidth = 2;
+          context.stroke();
+        }
+
+        /*
+          A found file wears a crimson ring. Drawn outside the node
+          rather than recolouring it, because the fill is the file's
+          type and losing that would trade one fact for another.
+        */
+        if (markSet.has(node.id)) {
+          context.globalAlpha = 1;
+
+          /*
+            A dark gap first. A client node is already crimson, so a
+            crimson ring laid straight against it nearly disappears -
+            which is the one case where the mark matters as much as any
+            other. The gap gives the ring an edge to read against on
+            every node colour.
+          */
+          context.strokeStyle = '#0b0708';
+          context.lineWidth = 3;
+          context.beginPath();
+          context.arc(point.x, point.y, radius + 3, 0, Math.PI * 2);
+          context.stroke();
+
+          context.strokeStyle = '#e0243c';
+          context.lineWidth = 2.5;
+          context.beginPath();
+          context.arc(point.x, point.y, radius + 5.5, 0, Math.PI * 2);
           context.stroke();
         }
 

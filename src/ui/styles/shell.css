@@ -568,3 +568,30 @@
 .hx-mismatch__detail {
   opacity: 0.92;
 }
+
+/* What Victor's last search found, above the galaxy. */
+.hx-graph__found {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 14px;
+  border: 1px solid rgba(224, 36, 60, 0.4);
+  border-radius: 999px;
+  background: rgba(20, 8, 11, 0.88);
+  font-size: 13px;
+  color: #f3eef0;
+}
+
+.hx-graph__found button {
+  border: 0;
+  background: none;
+  color: #e0243c;
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+}

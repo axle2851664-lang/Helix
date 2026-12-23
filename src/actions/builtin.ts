@@ -1,4 +1,5 @@
 import type { KnowledgeIndex } from '../knowledge/KnowledgeIndex.js';
+import type { FoundFiles } from '../vault/FoundFiles.js';
 import { VictorError } from '../core/VictorError.js';
 import type { MemoryManager } from '../memory/MemoryManager.js';
 import type { NotepadManager } from '../notepad/NotepadManager.js';
@@ -77,6 +78,12 @@ export interface BuiltinActionServices {
    * rather than registered and failing when used.
    */
   computer?: ComputerActionServices;
+  /**
+   * Where a search writes down what it found, so the galaxy can mark it.
+   * Absent in tests that do not exercise the graph; absent means a search
+   * still works and simply marks nothing.
+   */
+  found?: FoundFiles;
   /** Absent in tests that do not exercise Google Docs. */
   docs?: DocsProvider;
   /** Absent in tests that do not exercise mail or calendar. */
@@ -139,7 +146,7 @@ function changeSetting(settings: SettingsManager): ActionDefinition {
   };
 }
 
-function searchFiles(knowledge: KnowledgeIndex): ActionDefinition {
+function searchFiles(knowledge: KnowledgeIndex, found: FoundFiles | undefined): ActionDefinition {
   return {
     id: 'knowledge.search',
     label: 'Search files',
@@ -180,6 +187,13 @@ function searchFiles(knowledge: KnowledgeIndex): ActionDefinition {
         ...(limit !== undefined ? { limit } : {}),
         ...(typeof projectId === 'string' ? { projectId } : {}),
       });
+
+      /*
+        Written down so the Graph screen can light up what was found.
+        Recorded even when nothing matched: leaving the previous search
+        lit would answer a question that was not asked.
+      */
+      found?.record(query, hits.map((hit) => hit.fileName));
 
       return {
         // Says what was searched, so an empty result is not read as "you have
@@ -356,7 +370,7 @@ function deleteNote(notepad: NotepadManager): ActionDefinition {
 export function builtinActions(services: BuiltinActionServices): ActionDefinition[] {
   return [
     changeSetting(services.settings),
-    searchFiles(services.knowledge),
+    searchFiles(services.knowledge, services.found),
     forgetMemory(services.memory),
     ...(services.notepad ? [writeNote(services.notepad), deleteNote(services.notepad)] : []),
     ...phoneActions({ settings: services.settings }),

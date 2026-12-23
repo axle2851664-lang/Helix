@@ -43,6 +43,7 @@ import { ScreenMemory } from '../screen/ScreenMemory.js';
 import { ScreenWatch } from '../screen/ScreenWatch.js';
 import { ShellScreen } from '../platform/screen.js';
 
+import { FoundFiles } from '../vault/FoundFiles.js';
 import { parseFolders } from '../vault/folders.js';
 import { Passcode } from '../security/passcode.js';
 import { VoiceIdentity } from '../voice/VoiceIdentity.js';
@@ -185,6 +186,8 @@ export interface KernelServices {
   readonly voiceIdentity: VoiceIdentity;
   readonly voiceWatch: VoiceWatch;
   readonly knowledge: KnowledgeIndex;
+  /** What the last file search found, for the galaxy to mark. */
+  readonly found: FoundFiles;
   readonly storage: StorageManager;
   readonly backup: BackupManager;
   readonly ai: AIRouter;
@@ -410,6 +413,13 @@ export class VictorKernel {
     }
 
     const knowledge = new KnowledgeIndex({ store, projects, logger, bus });
+    /*
+      What the last search found, so the galaxy can mark it. Held here
+      rather than emitted as an event because the Graph screen is
+      usually opened AFTER the search, and an event it was not mounted
+      to hear is an event it never gets.
+    */
+    const found = new FoundFiles();
 
 
     // Built after the subsystems it measures, then attached to the import
@@ -708,6 +718,7 @@ export class VictorKernel {
         settings,
         knowledge,
         memory,
+        found,
         notepad,
         images: { search: images, results: imageResults },
         /**
@@ -1394,6 +1405,7 @@ export class VictorKernel {
       voiceIdentity,
       voiceWatch,
       knowledge,
+      found,
       storage,
       ai,
       backup,

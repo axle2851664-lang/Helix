@@ -4,6 +4,7 @@ import { Icon } from '../components/Icon.js';
 import { VaultGraph, type VaultDocumentType, type VaultNode } from '../../vault/VaultGraph.js';
 import { generateDemoVault } from '../../vault/demoVault.js';
 import { REAL_VAULT, isDemo, realVaultBlocker } from '../../vault/config.js';
+import { markedNodeIds, type FoundSet } from '../../vault/FoundFiles.js';
 import { parseFolders } from '../../vault/folders.js';
 import { useSettings, useVictor } from '../VictorProvider.js';
 import type { VaultDocument } from '../../vault/VaultGraph.js';
@@ -46,7 +47,7 @@ const ALL_TYPES: VaultDocumentType[] = [
 ];
 
 export function GraphWorkspace() {
-  const { platform } = useVictor();
+  const { platform, found } = useVictor();
   /*
     The folders come from the setting now, not from a constant in
     source. Read here rather than captured once, so a folder added in
@@ -54,6 +55,18 @@ export function GraphWorkspace() {
   */
   const settings = useSettings(['vaultFolders']);
   const roots = parseFolders(settings.vaultFolders);
+
+  /*
+    What Victor's last search found. Read on mount as well as
+    subscribed, because the usual order is "find X" and THEN open the
+    galaxy - a screen that only listened would show nothing.
+  */
+  const [foundSet, setFoundSet] = useState<FoundSet | null>(found?.current ?? null);
+  useEffect(() => {
+    if (!found) return;
+    setFoundSet(found.current);
+    return found.subscribe(setFoundSet);
+  }, [found]);
 
   // In real mode the documents are read from disk, so they arrive after the
   // first render; in demo mode they are synchronous fixtures. Null means "not
@@ -138,6 +151,12 @@ export function GraphWorkspace() {
     const edges = graph.edges.filter((edge) => ids.has(edge.source) && ids.has(edge.target));
     return { nodes, edges };
   }, [graph, hidden]);
+
+  /* Paths from the search resolved to nodes actually on screen. */
+  const marked = useMemo(
+    () => (foundSet === null ? [] : markedNodeIds(visible.nodes, foundSet.paths)),
+    [foundSet, visible.nodes],
+  );
 
   const focused = focusedId ? graph.get(focusedId) : undefined;
 
@@ -299,11 +318,31 @@ export function GraphWorkspace() {
 
       {/* ---------------- centre: the graph ---------------- */}
       <div className="hx-graph__stage">
+        {/*
+          What the rings mean. A ring with nothing explaining it is a
+          decoration; this says which search put them there, and how
+          many of the found files are actually on this screen - a file
+          Victor found that is not in your indexed folders cannot be
+          marked, and silently marking fewer would look like a bug.
+        */}
+        {foundSet !== null && (
+          <div className="hx-graph__found" role="status">
+            <span>
+              {marked.length === 0
+                ? `Nothing Victor found for "${foundSet.query}" is in this view.`
+                : `${marked.length} file${marked.length === 1 ? '' : 's'} Victor found for "${foundSet.query}".`}
+            </span>
+            <button onClick={() => found?.clear()} type="button">
+              Clear
+            </button>
+          </div>
+        )}
         <GraphCanvas
           nodes={visible.nodes}
           edges={visible.edges}
           focusedId={focusedId}
           pathIds={pathIds}
+          markedIds={marked}
           onFocus={focus}
           onTrace={trace}
           forces={forces}
