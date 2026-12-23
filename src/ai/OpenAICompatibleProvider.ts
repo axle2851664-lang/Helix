@@ -48,6 +48,50 @@ interface ModelListResponse {
   data?: Array<{ id?: unknown; context_length?: unknown }>;
 }
 
+/**
+ * The answer text, whether the model sent a string or a list of chunks.
+ *
+ * A reasoning model does not return `content` as a string. Mistral's own
+ * documentation: "When reasoning_effort is set to high, the response
+ * message.content is a list of chunks instead of a plain string." The
+ * chunks are `{type: "thinking", thinking: [...]}` for the reasoning
+ * trace and `{type: "text", text: "..."}` for the answer.
+ *
+ * Victor accepted only a string, so a perfectly good reply arrived and
+ * was reported as "a response with no text in it" - which reads as the
+ * model having failed, when in fact it had answered and Victor could not
+ * read the envelope.
+ *
+ * The thinking trace is deliberately dropped. It is the model working
+ * out loud, not its answer, and showing it would put a page of
+ * deliberation where a reply belongs.
+ *
+ * Returns null, not an empty string, when there is no answer text at
+ * all - a model that spent its whole output budget thinking has not
+ * answered, and the caller's existing error is the honest response.
+ */
+export function readAnswer(content: unknown): string | null {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return null;
+
+  let text = '';
+  for (const chunk of content) {
+    // Tolerated: a provider that puts bare strings in the list.
+    if (typeof chunk === 'string') {
+      text += chunk;
+      continue;
+    }
+    if (typeof chunk !== 'object' || chunk === null) continue;
+
+    const part = chunk as { type?: unknown; text?: unknown };
+    // Only the answer. `thinking`, `reference`, `image_url` and the rest
+    // are skipped rather than guessed at.
+    if (part.type === 'text' && typeof part.text === 'string') text += part.text;
+  }
+
+  return text === '' ? null : text;
+}
+
 function asNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
@@ -232,7 +276,7 @@ export abstract class OpenAICompatibleProvider implements InferenceProvider {
     })) as ChatCompletionResponse;
 
     const choice = response.choices?.[0];
-    const content = choice?.message?.content;
+    const content = readAnswer(choice?.message?.content);
     const toolCalls = readToolCalls(choice?.message?.tool_calls);
 
     // A model that is calling a tool usually returns no text at all, so an
