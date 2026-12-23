@@ -53,8 +53,10 @@ export function GraphWorkspace() {
     source. Read here rather than captured once, so a folder added in
     Settings is indexed on the next visit instead of the next build.
   */
-  const settings = useSettings(['vaultFolders']);
+  const settings = useSettings(['vaultFolders', 'vaultMode']);
   const roots = parseFolders(settings.vaultFolders);
+  /* A setting now, not a build-time variable. Changing it takes effect here. */
+  const demo = isDemo(settings.vaultMode);
 
   /*
     What Victor's last search found. Read on mount as well as
@@ -68,20 +70,39 @@ export function GraphWorkspace() {
     return found.subscribe(setFoundSet);
   }, [found]);
 
-  // In real mode the documents are read from disk, so they arrive after the
-  // first render; in demo mode they are synchronous fixtures. Null means "not
-  // read yet", which is what separates loading from a genuinely empty vault.
-  const [documents, setDocuments] = useState<readonly VaultDocument[] | null>(
-    isDemo() ? generateDemoVault() : null
-  );
+  // Null means "not read yet", which is what separates loading from a
+  // genuinely empty vault.
+  const [documents, setDocuments] = useState<readonly VaultDocument[] | null>(null);
+
+  /*
+    Loading, for either mode.
+
+    The demo vault used to be a useState initialiser, which runs once -
+    so switching the mode did nothing until the screen was remounted.
+    Now that the mode is a setting somebody can change while looking at
+    this screen, it has to be an effect.
+
+    Depends on the stored folder TEXT, not on the parsed array: parsing
+    produces a new array every render, and an array in the dependencies
+    would restart the read forever. Adding a folder in Settings now
+    re-indexes here, which it also did not do before.
+  */
+  const folderText = settings.vaultFolders;
 
   useEffect(() => {
-    if (isDemo()) return;
+    if (demo) {
+      setDocuments(generateDemoVault());
+      return;
+    }
+
+    // Back to "not read yet", so the screen says it is loading rather
+    // than showing the other mode's documents while the disk is read.
+    setDocuments(null);
 
     let cancelled = false;
     void platform
       .readVaultDocuments({
-        roots,
+        roots: parseFolders(folderText),
         maxFileBytes: REAL_VAULT.maxFileBytes,
         ignoredDirectories: REAL_VAULT.ignoredDirectories,
       })
@@ -101,7 +122,7 @@ export function GraphWorkspace() {
     return () => {
       cancelled = true;
     };
-  }, [platform]);
+  }, [platform, demo, folderText]);
 
   // Rebuilt only when the documents change: rebuilding on every render would
   // restart the layout.
@@ -130,7 +151,7 @@ export function GraphWorkspace() {
    * without saying which is the state this screen was worst at.
    */
   const vaultNote = useMemo(() => {
-    if (isDemo()) {
+    if (demo) {
       return 'Demo fixtures. Invented, seeded, identical every run - safe to record.';
     }
     const blocker = realVaultBlocker(roots);

@@ -471,6 +471,24 @@ export const SETTINGS_SCHEMA = {
    *
    * NOT a secret, and nothing secret belongs in it: paths only.
    */
+  /**
+   * Whether Victor reads your real folders or a built-in sample.
+   *
+   * Was a build-time environment variable whose default contradicted
+   * its own documentation. Real is still the default, because it is the
+   * right one - but it is a decision you can see and change now, rather
+   * than a fallback nobody chose. See src/vault/config.ts.
+   */
+  vaultMode: {
+    kind: 'enum',
+    section: 'storage',
+    label: 'What the Graph reads',
+    description:
+      'Real reads the folders listed below. Sample shows a made-up vault, useful for seeing how the Graph works without pointing it at anything of yours.',
+    options: ['real', 'demo'] as const,
+    default: 'real',
+  },
+
   vaultFolders: {
     kind: 'string',
     section: 'storage',
