@@ -1010,3 +1010,70 @@ sphere's window takes clicks across its whole 132-pixel square rather
 than just the circle. Two copies can therefore eat each other's clicks.
 The fix is a single-instance check and a click-through region; neither
 is written yet.
+
+## FOLDERS ARE A SETTING NOW, NOT A CONSTANT
+
+Victor's readable folders used to live in `REAL_VAULT.roots` in
+`src/vault/config.ts`. They are the `vaultFolders` setting, edited under
+Settings, "Folders Victor may read". One list governs both what he
+indexes and which folders he may open files from, deliberately: the
+folders he can read and the folders he can reach must not drift apart.
+
+A whole drive is refused. Indexing `C:\` would take hours, bury real
+files under system folders, and widen what Victor may open to
+everything.
+
+**The vault mode default contradicts its own documentation.** The header
+of `config.ts` used to say "The default is DEMO" and that reading real
+folders must never happen "because a default was left unset".
+`vaultMode()` returns real for anything that is not the exact string
+`demo`, and nothing sets `VITE_VICTOR_VAULT`, so unset is the only case.
+Recorded rather than resolved: flipping the default would stop Victor
+reading the folder he reads today, and softening the comment would erase
+a deliberate safety intent. **Vice's call.**
+
+## THE MAIN THREAD IS NOT A PLACE TO DO WORK
+
+A synchronous `#[tauri::command]` runs on the thread that pumps the
+Windows message loop. Blocking it freezes the window - no keys, no close
+button, "Victor is not responding". This froze Victor on every launch
+once, via a WMI brightness query polled from startup.
+
+Everything that reaches the platform now goes through
+`src-tauri/src/offload.rs`. `src/core/main-thread.test.ts` holds the
+list, and records which three commands may stay synchronous and why.
+
+Non-obvious members of the list: `GetWindowTextW` against another
+process's window sends it a message and waits for the reply, so reading
+window titles hangs Victor for as long as some *other* application is
+hung. `tailscale_address` waits for the CLI to exit, over several paths
+in turn.
+
+## WHAT VICTOR MAY READ, AND WHAT HE MAY NOT
+
+File content reaching the model goes through `src/core/readRedacted.ts`.
+Credential values are replaced by `[set, 51 characters]` or `[not set]`
+- the name and whether it is filled survive, the value does not. Victor
+says out loud when something was hidden, because redaction you cannot
+see looks exactly like Victor having missed it.
+
+`credentials.status` reports which providers have a key. It is handed a
+yes/no question and nothing else, so a key cannot leak through an
+interface that cannot express one.
+
+**This is not a guarantee.** The detector is a list of shapes, and an
+unlabelled password in prose looks like a word. Not indexing folders
+full of credentials is still the protection that actually holds.
+
+## BACKGROUND WORK IS PULLED, NEVER PUSHED
+
+`src/agent/BackgroundWork.ts`. A job finishing does not write into the
+conversation, open a screen or speak - it changes state and stops.
+`work.list` and `work.show` are how a result is seen. Failures are quiet
+too: a quiet mode that only holds while things go well is no use.
+
+A job cannot ask a question, so anything needing confirmation is refused
+by the runner and reported as `needs-you`, not as a failure.
+
+The only visible part is a count in the top bar: jobs running, and
+finished jobs not yet seen. No titles, no results.
