@@ -342,6 +342,43 @@ describe('the local-only inference setting, and getting out of it', () => {
     expect(manager.get('theme')).toBe('midnight');
   });
 
+  /*
+    The same story for prefer-local, and the reason this one matters:
+    without it, changing the default is purely decorative for anyone
+    who already has Victor. Their record says true, Ollama goes on
+    answering, and they are told the behaviour changed when it did not.
+  */
+  it('clears a stored prefer-local, so Victor stops using Ollama unasked', async () => {
+    const store = new MemoryKeyValueStore();
+    await store.set('settings', 'current', {
+      version: 2,
+      values: { preferLocalInference: true, theme: 'midnight' },
+    });
+
+    const manager = makeManager(store);
+    await manager.load();
+
+    expect(manager.get('preferLocalInference')).toBe(false);
+    expect(manager.get('theme')).toBe('midnight');
+  });
+
+  it('defaults prefer-local to off for a fresh install', () => {
+    expect(getDefaultSettings().preferLocalInference).toBe(false);
+  });
+
+  /* Turning it back on is a choice, and a migration must not undo it. */
+  it('respects prefer-local once it has been turned on again', async () => {
+    const store = new MemoryKeyValueStore();
+    const first = makeManager(store);
+    await first.load();
+    await first.set('preferLocalInference', true);
+
+    const second = makeManager(store);
+    await second.load();
+
+    expect(second.get('preferLocalInference')).toBe(true);
+  });
+
   /**
    * Once. Somebody who turns it back on after the migration means it, and
    * a migration that fired every load would overrule them forever.

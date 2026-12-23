@@ -728,13 +728,26 @@ export const SETTINGS_SCHEMA = {
     */
     default: false,
   },
+  /**
+   * OFF by default, and that is the switch that decides it.
+   *
+   * Vice: "make the ollama models available for usage now. But he does
+   * not use them unless I ask." This setting IS the asking. With it on
+   * by default, Ollama won every time it was running - which is the
+   * "I connected Mistral but it's still on Ollama" complaint, and the
+   * reason a model pin had to be invented to outrank it.
+   *
+   * Turning it on still works exactly as it reads. The router treats
+   * local models as candidates only when this is on, when local-only
+   * is on, or when a local model is named outright.
+   */
   preferLocalInference: {
     kind: 'boolean',
     section: 'providers',
     label: 'Prefer local inference',
     description:
-      'Use a local model when one is configured, whatever else is available. Your words stay on this machine.',
-    default: true,
+      'Use a local model when one is running, instead of the cloud. Your words stay on this machine. Off means Victor only uses a local model when you ask for one by name.',
+    default: false,
   },
   temperature: {
     kind: 'number',

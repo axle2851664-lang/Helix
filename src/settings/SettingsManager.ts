@@ -14,7 +14,7 @@ import {
 const NAMESPACE = 'settings';
 const RECORD_KEY = 'current';
 /** Bump when a stored shape needs migrating; see #migrate. */
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 /**
  * Version 2 stops refusing the cloud model you connected and chose.
@@ -33,6 +33,15 @@ const SCHEMA_VERSION = 2;
  * else stuck; the switch is still in Providers and is respected from here on.
  */
 const LOCAL_ONLY_RELEASED_IN = 2;
+/**
+ * When `preferLocalInference` stopped defaulting to on.
+ *
+ * Changing a default does nothing for anyone who already has Victor:
+ * their stored record still says true, and they would go on talking to
+ * Ollama while being told the default had changed. The stored value is
+ * dropped once, exactly as the local-only setting was.
+ */
+const PREFER_LOCAL_RELEASED_IN = 3;
 
 interface StoredSettings {
   version: number;
@@ -277,6 +286,14 @@ export class SettingsManager {
         { was: values.localInferenceOnly },
       );
       delete values.localInferenceOnly;
+    }
+
+    if (stored.version < PREFER_LOCAL_RELEASED_IN && 'preferLocalInference' in values) {
+      this.#logger.info(
+        'Clearing the stored prefer-local setting, so Victor uses a local model only when asked.',
+        { was: values.preferLocalInference },
+      );
+      delete values.preferLocalInference;
     }
 
     return { version: SCHEMA_VERSION, values };

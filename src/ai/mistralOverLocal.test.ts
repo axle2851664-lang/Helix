@@ -120,6 +120,10 @@ describe('without a key, nothing changes', () => {
       // - so this ordering is what makes the test able to fail.
       registry: new ModelRegistry([model('shared-id', 'mistral'), model('shared-id', 'ollama')]),
       providers: [provider('ollama', 'local'), provider('mistral', 'cloud')],
+      // Needed now that local models are candidates only when asked for.
+      // Without it there is no local entry to rank at all, and the test
+      // would pass for the wrong reason.
+      preferLocal: true,
     });
     ai.setPreferredLocalModel('shared-id');
 
@@ -174,9 +178,17 @@ describe('answering only on the chosen model', () => {
    */
   it('does not refuse everything when no provider has been chosen', () => {
     const ai = new AIRouter({
-      registry: new ModelRegistry(MODELS),
+      // A configured CLOUD provider, because the point being made is
+      // about chosenProviderOnly and nothing else. This used to lean on
+      // Ollama answering, which is no longer something that happens
+      // unasked - the test would have been measuring the wrong rule.
+      registry: new ModelRegistry([...MODELS, model('gemini-2.5', 'gemini')]),
       chosenProviderOnly: true,
-      providers: [provider('ollama', 'local'), provider('mistral', 'cloud', false)],
+      providers: [
+        provider('ollama', 'local'),
+        provider('mistral', 'cloud', false),
+        provider('gemini', 'cloud'),
+      ],
     });
 
     expect(ai.plan({ capabilities: ['chat'], reason: 'x' }).length).toBeGreaterThan(0);

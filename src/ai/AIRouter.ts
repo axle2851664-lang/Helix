@@ -194,6 +194,33 @@ export class AIRouter {
       // Applied here rather than in the ranking, because a rule that can be
       // outweighed by another score is not a rule.
       .filter((entry) => !this.#options.localOnly || entry.provider.location === 'local')
+      /*
+        LOCAL MODELS ARE AVAILABLE, BUT NEVER AUTOMATIC.
+
+        Vice: "make the ollama models available for usage now. But he
+        does not use them unless I ask." So a local model is offered
+        only when it was asked for - named outright, or wanted in
+        general through preferLocal or localOnly. Otherwise it is not a
+        candidate at all.
+
+        A filter rather than a score, for the reason the line above
+        says: a rule that another score can outweigh is not a rule.
+        Ranking local last would still hand the conversation to a local
+        model the moment the cloud failed, which is exactly the silent
+        swap being ruled out - someone ends up talking to a 1B model
+        for a week without being told.
+
+        preferredLocalModel is deliberately NOT a way in. It answers
+        "which local model fits this machine", which is a sizing
+        answer, not a request to use one.
+      */
+      .filter(
+        (entry) =>
+          entry.provider.location !== 'local' ||
+          this.#options.preferLocal === true ||
+          this.#options.localOnly === true ||
+          entry.model.id === this.#options.preferredModel,
+      )
       .filter(
         (entry) =>
           !this.#options.chosenProviderOnly ||
@@ -376,6 +403,34 @@ export class AIRouter {
       which one, and that the substitution they might expect is the thing
       they asked not to happen.
     */
+    /*
+      The case this rule creates, and therefore the case it has to
+      explain. Local models are held back unless asked for, so a
+      machine with Ollama running and no cloud key has candidates it is
+      deliberately not using. Saying "no language model is available"
+      would be false in a way the person can see is false - Ollama is
+      right there - and they would reasonably conclude Victor is
+      broken.
+    */
+    if (
+      this.#options.preferLocal !== true &&
+      this.#options.localOnly !== true &&
+      this.#providers.some(
+        (provider) => provider.location === 'local' && provider.isConfigured().configured,
+      )
+    ) {
+      const cloud = this.#providers
+        .filter((provider) => provider.location !== 'local')
+        .map((provider) => `${provider.name}: ${provider.isConfigured().reason ?? 'not set up'}`)
+        .join('; ');
+      return (
+        'No cloud model can answer right now' +
+        (cloud === '' ? '' : ` (${cloud})`) +
+        '. A local model is running and Victor will not switch to it on his own - ' +
+        'ask for it by name, or turn on "Prefer local inference" in Settings.'
+      );
+    }
+
     const only = this.#options.chosenProviderOnly ? this.#options.preferredProvider : undefined;
     if (only !== undefined) {
       const chosen = this.#providers.find((provider) => provider.id === only);
