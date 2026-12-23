@@ -13,8 +13,35 @@ import { OpenAICompatibleProvider } from './OpenAICompatibleProvider.js';
  * Sending the wrong one is not an error - the provider ignores it, and the
  * first sign is a reply far longer than it was asked for.
  */
+/**
+ * Whether this Mistral model decides its own sampling.
+ *
+ * The Mistral 5 family (Flash, Nano) sets temperature from its reasoning
+ * effort, and sending one anyway is refused outright:
+ *
+ *   400 invalid_request, code 3051
+ *   "Temperature is controlled by reasoning effort for this model.
+ *    Omit it or use 1.0."
+ *
+ * Refused, note - not ignored. Every message failed, which read as the
+ * brain being broken rather than one field too many. Omitting is the
+ * documented remedy and the honest one: sending 1.0 would claim a
+ * sampling choice Victor is not making.
+ *
+ * Deliberately narrow. `mistral-5-flash`, `mistral-5-nano` and their
+ * dated forms match; a future `mistral-50-something` does not, because
+ * guessing a rule for a model nobody has tried is how this started.
+ */
+export function controlsItsOwnTemperature(model: string): boolean {
+  return /^mistral-5(?![0-9])/i.test(model.trim());
+}
+
 export class MistralProvider extends OpenAICompatibleProvider {
   readonly id = 'mistral';
   readonly name = 'Mistral';
   protected readonly maxTokensParam = 'max_tokens';
+
+  protected override acceptsTemperature(model: string): boolean {
+    return !controlsItsOwnTemperature(model);
+  }
 }

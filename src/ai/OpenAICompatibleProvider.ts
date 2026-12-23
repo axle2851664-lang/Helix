@@ -112,6 +112,16 @@ export abstract class OpenAICompatibleProvider implements InferenceProvider {
    */
   protected abstract readonly maxTokensParam: string;
 
+  /**
+   * Whether this model accepts a `temperature` at all.
+   *
+   * True for the ordinary case. Overridden by a provider that serves
+   * models governing their own sampling. See `MistralProvider`.
+   */
+  protected acceptsTemperature(_model: string): boolean {
+    return true;
+  }
+
   readonly #transport: InferenceTransport;
 
   constructor(options: OpenAICompatibleOptions) {
@@ -202,7 +212,17 @@ export abstract class OpenAICompatibleProvider implements InferenceProvider {
         // Omitted rather than sent empty: some providers refuse a request
         // that declares tools and offers none.
         ...(request.tools && request.tools.length > 0 ? { tools: request.tools } : {}),
-        ...(request.temperature !== undefined ? { temperature: request.temperature } : {}),
+        /*
+          Sent only where the model takes it.
+
+          Not every OpenAI-compatible model accepts `temperature`. A model
+          whose sampling is governed by a reasoning-effort setting rejects
+          the whole request rather than ignoring the field, so one extra
+          parameter is the difference between an answer and a 400.
+        */
+        ...(request.temperature !== undefined && this.acceptsTemperature(request.model)
+          ? { temperature: request.temperature }
+          : {}),
         ...(request.maxOutputTokens !== undefined
           ? { [this.maxTokensParam]: request.maxOutputTokens }
           : {}),
