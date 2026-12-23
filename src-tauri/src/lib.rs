@@ -210,7 +210,25 @@ pub fn run() {
               microphone, where it can be reached without going and finding
               a window first.
             */
-            let _ = dock::dock_show(app.handle().clone());
+            /*
+              An escape hatch, for when Victor cannot be reached at all.
+
+              The sphere is a transparent, always-on-top window. It takes
+              clicks across its whole square rather than just its circle,
+              it is drawn over whatever is beneath it, and several copies
+              of Victor mean several of them. That is a plausible way to
+              end up unable to click, type or close anything - and the
+              only ways to turn it off are inside an interface you cannot
+              reach.
+
+              So: VICTOR_NO_DOCK=1 starts Victor without it. Nothing else
+              changes, and the setting is not remembered.
+            */
+            if std::env::var("VICTOR_NO_DOCK").is_ok() {
+                eprintln!("VICTOR_NO_DOCK is set: starting without the sphere.");
+            } else {
+                let _ = dock::dock_show(app.handle().clone());
+            }
 
             Ok(())
         })
