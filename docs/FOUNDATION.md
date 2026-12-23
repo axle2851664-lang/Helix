@@ -1077,3 +1077,35 @@ by the runner and reported as `needs-you`, not as a failure.
 
 The only visible part is a count in the top bar: jobs running, and
 finished jobs not yet seen. No titles, no results.
+
+## LOCAL MODELS: AVAILABLE, NEVER AUTOMATIC
+
+Vice: "make the ollama models available for usage now. But he does not
+use them unless I ask."
+
+Three parts, and all three are needed:
+
+1. **`preferLocalInference` defaults to OFF.** It shipped on, which is
+   why Ollama won whenever it was running - the "I connected Mistral but
+   it's still on Ollama" complaint.
+2. **A migration clears the stored value** (schema version 3). Changing a
+   default does nothing for an existing install; the record still says
+   true. Precedent: `localInferenceOnly` at version 2.
+3. **The router EXCLUDES local models rather than ranking them last.**
+   Ranked last, a local model still answers the moment the cloud fails,
+   and the handover is invisible.
+
+A local model is a candidate only when prefer-local is on, local-only is
+on, or it is named outright. `preferredLocalModel` is deliberately not a
+way in - it answers "which local model fits this machine", a sizing
+question, not a request.
+
+**Asking by name**: "use llama", "use deepseek 7b". Matching runs
+backwards from the usual: `src/models/localNames.ts` asks whether what
+was said picks out exactly one *installed* model, because which models
+exist is a runtime fact. **Ambiguity is a refusal** - two llamas means
+Victor asks which, rather than committing gigabytes on a coin flip.
+
+When only a local model could answer, Victor says so and says he will
+not switch on his own. "No model is available" would be false in a way
+Vice can see.
