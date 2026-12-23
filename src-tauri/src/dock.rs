@@ -346,8 +346,14 @@ pub fn dock_menu(app: AppHandle, open: bool) -> Result<String, String> {
 
     if !open {
         place(&app, &window).map_err(|error| error.to_string())?;
+        // Back to the circle now the window is sphere-sized again.
+        round_the_window(&window);
         return Ok("left".to_string());
     }
+
+    // Before any resize: a region cut for the old size would clip the
+    // menu the moment the window grows past it.
+    unround_the_window(&window);
 
     let Some(corner) = compact_corner(&app, &window) else {
         // No monitor information: widen in place rather than compute a
@@ -425,12 +431,102 @@ fn ensure(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
         .build()?;
 
     place(app, &window)?;
+    round_the_window(&window);
     Ok(window)
 }
+
+/*
+  Cut the window down to the circle that is drawn in it.
+
+  The sphere is painted inside a 132px square window, and until now the
+  whole square belonged to Victor. The corners are transparent, so
+  nothing appears there - but a click still landed on the window rather
+  than on whatever is behind it, which means four invisible dead spots
+  following the sphere around the screen. Transparency is about what
+  you SEE; hit testing is a separate question and had never been
+  answered.
+
+  A window region answers it at the only level that works. CSS cannot:
+  the operating system has already decided which window the click
+  belongs to before the page is consulted. `set_ignore_cursor_events`
+  cannot either - that makes the whole window click-through, sphere
+  included, so the sphere would stop working entirely.
+
+  Best effort. A sphere with square hit testing is the behaviour of
+  every previous version; failing to start over it would be worse than
+  the problem.
+*/
+#[cfg(windows)]
+fn round_the_window(window: &tauri::WebviewWindow) {
+    use windows::Win32::Graphics::Gdi::CreateEllipticRgn;
+    use windows::Win32::Graphics::Gdi::SetWindowRgn;
+
+    let Ok(handle) = window.hwnd() else { return };
+
+    // In physical pixels, which is what the region wants - the size
+    // above is logical, so on a scaled display the two differ and a
+    // region built from the logical size would clip the sphere.
+    let Ok(size) = window.inner_size() else { return };
+    let width = size.width as i32;
+    let height = size.height as i32;
+    if width <= 0 || height <= 0 {
+        return;
+    }
+
+    unsafe {
+        // +1 on each far edge: CreateEllipticRgn treats them as
+        // exclusive, so without it the circle is a pixel short and the
+        // sphere's own edge falls outside its window.
+        let region = CreateEllipticRgn(0, 0, width + 1, height + 1);
+        if region.is_invalid() {
+            return;
+        }
+        // The window owns the region once this succeeds, so it must
+        // not be deleted here.
+        // Tauri hands back an HWND from its own copy of the windows
+        // crate, which is a different type to ours even when the
+        // numbers are identical. Rebuilt from the raw pointer.
+        let hwnd = windows::Win32::Foundation::HWND(handle.0 as *mut core::ffi::c_void);
+        SetWindowRgn(hwnd, region, true);
+    }
+}
+
+#[cfg(not(windows))]
+fn round_the_window(_window: &tauri::WebviewWindow) {}
+
+/*
+  Give the whole window back, for as long as the menu is open.
+
+  The window GROWS to hold the right-click menu, and a region cut to
+  the sphere would clip the menu out of existence - invisible and
+  unclickable, which is worse than the dead corners this was meant to
+  fix. So the shape is only worn while the menu is shut; while it is
+  open the window is an ordinary rectangle, which is what a menu needs
+  and is over in two seconds.
+*/
+#[cfg(windows)]
+fn unround_the_window(window: &tauri::WebviewWindow) {
+    use windows::Win32::Graphics::Gdi::{HRGN, SetWindowRgn};
+
+    let Ok(handle) = window.hwnd() else { return };
+    unsafe {
+        let hwnd = windows::Win32::Foundation::HWND(handle.0 as *mut core::ffi::c_void);
+        // A null region means "no region": the window is its full
+        // rectangle again.
+        SetWindowRgn(hwnd, HRGN(std::ptr::null_mut()), true);
+    }
+}
+
+#[cfg(not(windows))]
+fn unround_the_window(_window: &tauri::WebviewWindow) {}
 
 #[tauri::command]
 pub fn dock_show(app: AppHandle) -> Result<(), String> {
     let window = ensure(&app).map_err(|error| error.to_string())?;
+    // Reapplied on every show, not only at creation: ensure() returns
+    // the existing window untouched, and a display scale change
+    // between shows leaves a region cut for the wrong size.
+    round_the_window(&window);
     window.show().map_err(|error| error.to_string())
 }
 

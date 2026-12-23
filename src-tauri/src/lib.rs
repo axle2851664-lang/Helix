@@ -22,6 +22,7 @@
 //! that Victor never writes outside its own folders survives the move only if
 //! this file refuses to offer the means.
 
+mod instance;
 mod offload;
 mod computer;
 mod autostart;
@@ -154,6 +155,25 @@ pub fn run() {
     // once and only has to happen first. A variable already in the
     // environment always wins - see env_file.
     env_file::load();
+
+    /*
+      Only one Victor.
+
+      Before the builder, before any window, before the settings file
+      is opened - a second instance must not get far enough to write
+      anything, because two processes writing one settings file is how
+      a setting silently stops staying changed.
+
+      Exiting quietly would make double-clicking the icon look broken,
+      so the second instance raises the first and leaves. That is what
+      the person wanted when they clicked.
+    */
+    let found = instance::claim("victor-single-instance");
+    if !instance::should_start(&found) {
+        eprintln!("Victor is already running; bringing the existing window to the front.");
+        instance::raise_existing(instance::MAIN_WINDOW_TITLE);
+        return;
+    }
 
     tauri::Builder::default()
         /*
