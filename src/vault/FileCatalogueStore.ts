@@ -28,6 +28,15 @@ export class FileCatalogueStore {
   #files: readonly CatalogueFile[] = [];
   #truncated = false;
   #scannedAt: number | null = null;
+  /**
+   * The folder list the current catalogue was built from.
+   *
+   * Without this `ensure` meant "scanned once, ever", so adding a
+   * folder in Settings left Victor unable to find anything in it -
+   * and the failure looks exactly like the file not existing, which
+   * is the kind of wrong answer somebody acts on.
+   */
+  #scannedRoots: string | null = null;
   #scanning = false;
   #inFlight: Promise<void> | null = null;
 
@@ -78,12 +87,15 @@ export class FileCatalogueStore {
     this.#scanning = true;
     this.#announce();
 
+    const roots = [...this.#roots()];
+
     const run = this.#platform
-      .readFileCatalogue({ roots: this.#roots(), ignoredDirectories: this.#ignored })
+      .readFileCatalogue({ roots, ignoredDirectories: this.#ignored })
       .then((catalogue) => {
         this.#files = catalogue.files;
         this.#truncated = catalogue.truncated;
         this.#scannedAt = this.#now();
+        this.#scannedRoots = roots.join('\u0000');
       })
       .catch(() => {
         /*
@@ -103,10 +115,23 @@ export class FileCatalogueStore {
     return run;
   }
 
-  /** Scan only if it has never been done. */
+  /**
+   * Scan if it has never been done, or if the folders have changed
+   * since the last one.
+   *
+   * Joined with a NUL to compare, because that cannot appear in a
+   * path - comparing with a comma or a newline would call ["a,b"] and
+   * ["a","b"] the same list.
+   */
   async ensure(): Promise<void> {
-    if (this.#scannedAt !== null) return;
+    const wanted = [...this.#roots()].join('\u0000');
+    if (this.#scannedAt !== null && this.#scannedRoots === wanted) return;
     await this.refresh();
+  }
+
+  /** The folders the current catalogue covers. */
+  get coveredRoots(): string[] {
+    return this.#scannedRoots === null ? [] : this.#scannedRoots.split('\u0000').filter(Boolean);
   }
 
   #announce(): void {

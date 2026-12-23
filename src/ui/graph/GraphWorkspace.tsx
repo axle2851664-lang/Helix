@@ -48,7 +48,7 @@ const ALL_TYPES: VaultDocumentType[] = [
 ];
 
 export function GraphWorkspace() {
-  const { platform, found, fileCatalogue } = useVictor();
+  const { platform, found, fileCatalogue, runner } = useVictor();
   /*
     The folders come from the setting now, not from a constant in
     source. Read here rather than captured once, so a folder added in
@@ -212,17 +212,64 @@ export function GraphWorkspace() {
     [foundSet, visible.nodes],
   );
 
-  const focused = focusedId ? graph.get(focusedId) : undefined;
+  /*
+    The focused node has to come from whichever graph is drawn.
+    Reading it off the note graph while showing files meant clicking a
+    file did nothing at all: the inspector sat on "click a document"
+    while a document was plainly selected.
+  */
+  const focused = useMemo(() => {
+    if (focusedId === null) return undefined;
+    if (fileGraph !== null) return fileGraph.nodes.find((node) => node.id === focusedId);
+    return graph.get(focusedId);
+  }, [focusedId, fileGraph, graph]);
+
+  /* A catalogued file: no content to show, but something to open. */
+  /*
+    While files are drawn, nothing in the inspector may read the note
+    graph: a folder node is not in it either, so the link lists said
+    "Nothing" about a graph the person is not looking at.
+  */
+  const inFileGraph = fileGraph !== null;
+  /*
+    The button appears only where opening can actually happen. The
+    file actions are registered in the shell and nowhere else, so in a
+    browser this offered a button whose only possible outcome was
+    "Victor has no action called files.openPath" - a dead control that
+    looks like a broken one.
+  */
+  const canOpen = platform.capabilities.filesystem.available;
+  const openable = inFileGraph && focused?.path !== undefined;
+  const [opening, setOpening] = useState<string | null>(null);
+
+  const openFocused = (): void => {
+    if (focused?.path === undefined) return;
+    setOpening(null);
+    void runner
+      .run('files.openPath', { path: focused.path })
+      .then((result) => {
+        // Said either way. A button that does nothing visible when it
+        // fails is one you press again, and again.
+        setOpening(result.status === 'ok' ? 'Opened.' : (result.message ?? 'That did not open.'));
+      })
+      .catch((error: unknown) => {
+        setOpening(error instanceof Error ? error.message : 'That did not open.');
+      });
+  };
 
   /** Title search. Empty query means no list, not every document. */
   const matches = useMemo(() => {
     const needle = query.trim().toLowerCase();
     if (needle === '') return [];
-    return graph.nodes
+    // Searches whichever graph is drawn. Searching the note graph
+    // while showing files found nothing, for every term, with no
+    // explanation - the box simply appeared not to work.
+    const pool = fileGraph === null ? graph.nodes : fileGraph.nodes;
+    return pool
       .filter((node) => node.title.toLowerCase().includes(needle))
       .sort((a, b) => b.degree - a.degree || a.title.localeCompare(b.title))
       .slice(0, 12);
-  }, [graph, query]);
+  }, [graph, query, fileGraph]);
 
   /** Most-connected documents, the fastest way into an unfamiliar vault. */
   /*
@@ -360,6 +407,24 @@ export function GraphWorkspace() {
                 <p className="hx-muted">
                   This document is linked to but has never been written.
                 </p>
+              ) : openable ? (
+                <>
+                  <p className="hx-graph__path">{focused.path}</p>
+                  {canOpen && (
+                    <button className="hx-btn" onClick={openFocused} type="button">
+                      Open this file
+                    </button>
+                  )}
+                  {opening !== null && (
+                    <p className="hx-muted" role="status">
+                      {opening}
+                    </p>
+                  )}
+                </>
+              ) : inFileGraph ? (
+                <p className="hx-muted">
+                  A folder. Click one of the files around it to open that file.
+                </p>
               ) : (
                 <>
                   <p className="hx-graph__path">{focused.path}</p>
@@ -367,19 +432,31 @@ export function GraphWorkspace() {
                 </>
               )}
 
-              <h3 className="hx-panel__title">Links out</h3>
-              <NodeList
-                nodes={graph.outgoing(focused.id)}
-                empty="Nothing."
-                onSelect={focus}
-              />
+              {/*
+                Both link lists are hidden for a catalogued file. They
+                read the note graph, which does not contain it, so
+                they would always say "Nothing" - a true statement
+                about the wrong graph, which reads as "this file is
+                connected to nothing" rather than "links are not a
+                thing files have".
+              */}
+              {!inFileGraph && (
+                <>
+                  <h3 className="hx-panel__title">Links out</h3>
+                  <NodeList
+                    nodes={graph.outgoing(focused.id)}
+                    empty="Nothing."
+                    onSelect={focus}
+                  />
 
-              <h3 className="hx-panel__title">Links in</h3>
-              <NodeList
-                nodes={graph.incoming(focused.id)}
-                empty="Nothing."
-                onSelect={focus}
-              />
+                  <h3 className="hx-panel__title">Links in</h3>
+                  <NodeList
+                    nodes={graph.incoming(focused.id)}
+                    empty="Nothing."
+                    onSelect={focus}
+                  />
+                </>
+              )}
             </>
           ) : (
             <p className="hx-muted">

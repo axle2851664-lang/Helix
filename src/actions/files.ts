@@ -135,6 +135,38 @@ export function fileActions(services: FileActionServices): ActionDefinition[] {
     },
 
     {
+      id: 'files.openPath',
+      label: 'Open a file by its exact path',
+      group: 'files',
+      summary:
+        'Open a file whose full path is already known, for example one that files.find just reported. Use files.open instead when working from a description.',
+      parameters: {
+        path: { type: 'string', required: true, description: 'The full path of the file.' },
+      },
+      permission: 'FILES_READ',
+      confirmation: 'none',
+      reversible: true,
+      appliesTo: ['none', 'panel'],
+      describe: (params) => `Open ${readString(params, 'path')}.`,
+      run: async (params) => {
+        const path = readString(params, 'path').trim();
+        if (path === '') {
+          throw new VictorError('VALIDATION_FAILED', 'There is no path to open.');
+        }
+
+        /*
+          No root check here, deliberately. The shell does it, against
+          the same folder list, and it is the only check that cannot
+          be bypassed by whoever calls this. Repeating it here would
+          be a second copy of a rule that must never disagree with
+          itself.
+        */
+        await open(path);
+        return { message: `Opening ${path.split(/[\\/]/).pop() ?? path}.`, data: { path } };
+      },
+    },
+
+    {
       id: 'files.rescan',
       label: 'Look for new files',
       group: 'files',

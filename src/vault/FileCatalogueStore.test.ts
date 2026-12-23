@@ -67,6 +67,67 @@ describe('FileCatalogueStore', () => {
     expect(platform.readFileCatalogue).toHaveBeenCalledTimes(1);
   });
 
+  /*
+    The gap this closes: `ensure` used to mean "scanned once, ever", so
+    a folder added in Settings was invisible until a manual rescan -
+    and "not found" looks exactly like the file not existing, which is
+    a wrong answer somebody acts on.
+  */
+  it('scans again when a folder has been added', async () => {
+    const { catalogue, platform, setRoots } = store(ok([]));
+    await catalogue.ensure();
+    setRoots(['C:/a', 'C:/newly-added']);
+    await catalogue.ensure();
+    expect(platform.readFileCatalogue).toHaveBeenCalledTimes(2);
+  });
+
+  it('scans again when a folder has been removed', async () => {
+    const { catalogue, platform, setRoots } = store(ok([]));
+    await catalogue.ensure();
+    setRoots([]);
+    await catalogue.ensure();
+    expect(platform.readFileCatalogue).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not scan again when the folders are unchanged', async () => {
+    const { catalogue, platform, setRoots } = store(ok([]));
+    await catalogue.ensure();
+    setRoots(['C:/a']);
+    await catalogue.ensure();
+    expect(platform.readFileCatalogue).toHaveBeenCalledTimes(1);
+  });
+
+  /* Joined with NUL, so ["a,b"] and ["a","b"] are not confused. */
+  it('tells a one-folder list from a two-folder list that reads the same', async () => {
+    const { catalogue, platform, setRoots } = store(ok([]));
+    setRoots(['C:/a,C:/b']);
+    await catalogue.ensure();
+    setRoots(['C:/a', 'C:/b']);
+    await catalogue.ensure();
+    expect(platform.readFileCatalogue).toHaveBeenCalledTimes(2);
+  });
+
+  it('reports which folders the catalogue covers', async () => {
+    const { catalogue, setRoots } = store(ok([]));
+    setRoots(['C:/a', 'C:/b']);
+    await catalogue.refresh();
+    expect(catalogue.coveredRoots).toEqual(['C:/a', 'C:/b']);
+  });
+
+  it('covers nothing before the first scan', () => {
+    const { catalogue } = store(ok([]));
+    expect(catalogue.coveredRoots).toEqual([]);
+  });
+
+  /* A failed scan must not claim to cover the folders it never read. */
+  it('does not claim coverage after a scan that failed', async () => {
+    const { catalogue } = store(async () => {
+      throw new Error('disk gone');
+    });
+    await catalogue.refresh();
+    expect(catalogue.coveredRoots).toEqual([]);
+  });
+
   it('scans again when told to refresh', async () => {
     const { catalogue, platform } = store(ok([]));
     await catalogue.ensure();

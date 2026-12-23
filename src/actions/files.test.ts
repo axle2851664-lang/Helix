@@ -146,3 +146,40 @@ describe('files.rescan', () => {
     expect(platform.readFileCatalogue).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('files.openPath', () => {
+  it('opens exactly the path it was given', async () => {
+    const { by, open } = setup(DOCS);
+    await by('files.openPath').run({ path: 'C:/Users/selam/Documents/Passport scan 2023.pdf' });
+    expect(open).toHaveBeenCalledWith('C:/Users/selam/Documents/Passport scan 2023.pdf');
+  });
+
+  it('names the file rather than echoing the whole path back', async () => {
+    const { by } = setup(DOCS);
+    const result = await by('files.openPath').run({ path: 'C:/a/b/report.pdf' });
+    expect(result.message).toBe('Opening report.pdf.');
+  });
+
+  it('handles a Windows path', async () => {
+    const { by } = setup(DOCS);
+    const result = await by('files.openPath').run({ path: 'C:\\Users\\x\\scan.pdf' });
+    expect(result.message).toBe('Opening scan.pdf.');
+  });
+
+  it('refuses an empty path rather than opening something', async () => {
+    const { by, open } = setup(DOCS);
+    await expect(by('files.openPath').run({ path: '   ' })).rejects.toThrow(/no path/i);
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  /*
+    It opens what it is told, including a path not in the catalogue -
+    the shell checks it against the folder list, and that is the check
+    that cannot be bypassed. A second copy here could disagree.
+  */
+  it('does not require the path to be in the catalogue', async () => {
+    const { by, open } = setup(DOCS);
+    await by('files.openPath').run({ path: 'C:/Users/selam/Documents/brand-new.pdf' });
+    expect(open).toHaveBeenCalledWith('C:/Users/selam/Documents/brand-new.pdf');
+  });
+});
