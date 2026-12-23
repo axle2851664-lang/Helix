@@ -34,6 +34,7 @@ mod google;
 mod web;
 mod inference;
 mod link;
+mod stamp;
 mod listen;
 mod tailscale;
 mod voice;
@@ -280,6 +281,7 @@ pub fn run() {
             voice::elevenlabs_voices,
             voice::elevenlabs_transcribe,
             voice::elevenlabs_speak,
+            stamp::shell_commit,
             link::link_start,
             link::link_status,
             link::link_stop,

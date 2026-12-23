@@ -531,3 +531,40 @@
     width: 100%;
   }
 }
+
+/*
+  A build mismatch, said plainly.
+
+  Deliberately not glass: this appears when the application cannot be
+  trusted to be the application, so it must be legible even if the rest of
+  the interface is drawing wrongly. Fixed, on top of everything, and it
+  does not take clicks away from what is underneath.
+*/
+.hx-mismatch {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 16px;
+  background: #3a0a0a;
+  border-bottom: 1px solid var(--hx-red, #c81e3c);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.45;
+  pointer-events: none;
+}
+
+.hx-mismatch__title {
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  color: var(--hx-red, #ff6b81);
+}
+
+.hx-mismatch__detail {
+  opacity: 0.92;
+}

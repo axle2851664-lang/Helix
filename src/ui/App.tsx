@@ -23,6 +23,7 @@ import { CoreDock } from './hero/CoreDock.js';
 import { TimeOverlay } from './time/TimeOverlay.js';
 import type { VictorResponse } from '../core/VictorOrchestrator.js';
 import { useAmbientLight } from './glass/useAmbientLight.js';
+import { BuildMismatch } from './BuildMismatch.js';
 
 /**
  * Width at or below which the sidebar becomes an overlay drawer. Mirrors the
@@ -50,9 +51,16 @@ const FULL_BLEED: ReadonlySet<WorkspaceId> = new Set<WorkspaceId>(['home', 'note
  */
 export function App() {
   return (
-    <VictorProvider>
-      <VictorShell />
-    </VictorProvider>
+    <>
+      {/*
+        Outside the provider on purpose: a build mismatch can stop the
+        kernel starting, and this is the one message that explains why.
+      */}
+      <BuildMismatch />
+      <VictorProvider>
+        <VictorShell />
+      </VictorProvider>
+    </>
   );
 }
 

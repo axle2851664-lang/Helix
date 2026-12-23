@@ -1,6 +1,24 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath, URL } from 'node:url';
+import { execSync } from 'node:child_process';
+
+/**
+ * The commit this interface was built from, or null if git cannot say.
+ *
+ * Read once, when this config is evaluated - which for a dev server is the
+ * moment it starts. That timing is the whole point: a dev server left
+ * running from before a `git reset` keeps serving the commit it started
+ * with, and reports it honestly here. See `platform/mismatch.ts`.
+ */
+function headCommit(): string | null {
+  try {
+    return execSync('git rev-parse HEAD', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    // No git, or not a checkout. Unknown is a fine answer; a guess is not.
+    return null;
+  }
+}
 
 /**
  * Victor build configuration.
@@ -25,6 +43,7 @@ export default defineConfig({
    */
   define: {
     __VICTOR_BUILT_AT__: JSON.stringify(new Date().toISOString()),
+    __VICTOR_COMMIT__: JSON.stringify(headCommit()),
   },
   plugins: [react()],
   resolve: {
