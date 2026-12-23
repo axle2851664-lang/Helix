@@ -179,3 +179,33 @@ describe('the exception: one specific thing, because a person asked', () => {
     expect(refusalOf(book.redeem('ticket-1', 'notes.read', 'note-42', NOW))).toBe('wrong-item');
   });
 });
+
+describe('the scope Exit asks for, and does not get', () => {
+  /**
+   * Exit offers conversations as well as notes. `memory.write` exists so that
+   * asking is possible and refusing is possible; it is in no standing grant,
+   * so the honest consequence is that conversations stay where they are until
+   * the person who owns both sides decides otherwise.
+   */
+  it('names depositing conversations without granting it', () => {
+    expect(LINK_SCOPES).toContain('memory.write');
+    expect(authorise('memory.write', standingGrantFor('helix')).granted).toBe(false);
+    expect(authorise('memory.write', standingGrantFor('axum')).granted).toBe(false);
+  });
+
+  /** And the one thing that is granted stays granted. */
+  it('still lets notes through', () => {
+    expect(authorise('notes.write', standingGrantFor('helix')).granted).toBe(true);
+  });
+
+  /**
+   * A scope only earns its place if it can be refused, which means it must
+   * not be reachable by default anywhere.
+   */
+  it('grants nothing by default on either side', () => {
+    const everywhere = [standingGrantFor('helix'), standingGrantFor('axum')];
+    for (const grant of everywhere) {
+      expect(authorise('memory.write', grant).granted).toBe(false);
+    }
+  });
+});

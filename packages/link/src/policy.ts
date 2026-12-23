@@ -44,6 +44,12 @@ const STANDING: Readonly<Record<LinkIdentity, readonly LinkScope[]>> = {
    * `notes.write` only. Not `notes.read`: the portable side has no business
    * reading the host's notes, and granting it "so it is there if needed" is
    * exactly the standing permission this design exists to avoid.
+   *
+   * Not `memory.write` either, though Exit asks for it. Exit offers
+   * conversations as well as notes, and the honest consequence of this line is
+   * that the conversations are refused and stay where they are until someone
+   * decides otherwise. Widening it here so that a feature would work is the
+   * thing this list exists to make hard.
    */
   'helix': ['notes.write'],
 

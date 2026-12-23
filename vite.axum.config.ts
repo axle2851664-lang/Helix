@@ -29,6 +29,10 @@ export default defineConfig({
       '@hx/settings': fileURLToPath(new URL('./packages/settings/src/index.ts', import.meta.url)),
       '@hx/guardrails': fileURLToPath(new URL('./packages/guardrails/src/index.ts', import.meta.url)),
       '@hx/link': fileURLToPath(new URL('./packages/link/src/index.ts', import.meta.url)),
+      // Listed before the bare specifier: Vite matches aliases by prefix,
+      // so the more specific path has to come first or it is never reached.
+      '@hx/wire/node': fileURLToPath(new URL('./packages/wire/src/node.ts', import.meta.url)),
+      '@hx/wire': fileURLToPath(new URL('./packages/wire/src/index.ts', import.meta.url)),
       '@hx/modelfit': fileURLToPath(new URL('./packages/modelfit/src/index.ts', import.meta.url)),
       '@hx/portable': fileURLToPath(new URL('./packages/portable/src/index.ts', import.meta.url)),
       '@hx/persona': fileURLToPath(new URL('./packages/persona/src/index.ts', import.meta.url)),

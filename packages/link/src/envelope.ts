@@ -36,6 +36,21 @@ export const LINK_SCOPES = [
   'notes.read',
   'notes.write',
   'memory.read',
+  /**
+   * Depositing conversation history on the host side.
+   *
+   * Added because Exit needs a name for what it is doing, and `notes.write`
+   * was not it: a scope is what a person reads in a permission list before
+   * agreeing to it, and carrying conversations under a scope that says "notes"
+   * would be a mislabelled permission, which is worse than a missing one.
+   *
+   * **It is in no standing grant, deliberately.** The host side still accepts
+   * notes and nothing else. Naming the scope makes it something that can be
+   * asked for and refused; granting it is a separate decision for the person
+   * who owns both sides, and making it here would be exactly the invisible
+   * widening the standing grants exist to prevent.
+   */
+  'memory.write',
   'files.summarise',
   'task.analyse',
   'settings.read',

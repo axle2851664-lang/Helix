@@ -244,7 +244,17 @@ describe('source hygiene', () => {
       const withoutComments = readFileSync(file, 'utf8')
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/\/\/[^\n]*/g, '');
-      const isProtocol = relative.startsWith('packages/link/');
+      /**
+       * The packages that carry the protocol itself.
+       *
+       * `link` defines the envelope and `wire` carries it, and neither can
+       * address a message without naming the two endpoints: `LinkIdentity`
+       * *is* `'axum' | 'helix'`. The exemption stays as narrow as it was —
+       * only the exact literals are removed, so a sentence, a file name or an
+       * id that happens to contain a product name still fails below.
+       */
+      const isProtocol =
+        relative.startsWith('packages/link/') || relative.startsWith('packages/wire/');
 
       for (const rawLine of withoutComments.split('\n')) {
         // In the protocol package only, the two identities are wire values.

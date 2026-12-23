@@ -1857,6 +1857,65 @@ beginning of the content. A preview exists to say what is inside beyond the
 heading, so it now begins where the title stops — and a one-line note shows
 none at all.
 
+### 6.6q The transport, and the first thing that actually crossed
+
+`@hx/link` had every part of a link except the wire. It could sign, verify,
+remember nonces, check scopes and turn a verdict into an answer — but nothing
+could carry an envelope from one machine to another, so nothing had ever
+crossed. `@hx/wire` is that step, and with it **a note written in AXUM now
+reaches Helix over a real socket and the local copy is deleted**, proven by a
+test that stubs nothing.
+
+```
+note written    -> signed -> TCP -> verified -> stored at Helix
+                                                     |
+local copy deleted <-- acknowledged <----------------+
+```
+
+#### `ok: true` means stored, not received
+
+The worst defect this repository could have: AXUM deletes an item only on an
+acknowledgement, so an acknowledgement that raced the write would delete the
+user's only copy of something Helix had not yet saved. The handler awaits the
+store before composing its answer, and a store that throws produces a refusal.
+A test holds the store open and asserts the request has not answered.
+
+#### The answer is still not an oracle
+
+Every refusal is one word and every protocol outcome is **200**, so the status
+code cannot reinstate what the one-word answer was designed to withhold. A
+test sends five different refusals and asserts the responses are
+byte-identical, while the local log still tells all five apart.
+
+#### What this found: there is no honest scope for conversations
+
+Helix's standing grant is `notes.write` **and nothing else** — a deliberate,
+tested decision. Exit also offers conversations, and `notes.write` would have
+been the wrong name for them: a scope is what a person reads in a permission
+list before agreeing, and carrying conversations under one that says "notes"
+is a mislabelled permission, which is worse than a missing one.
+
+So `memory.write` now exists in the vocabulary — and is **in no standing
+grant**. Naming it makes it something that can be asked for and refused;
+granting it is a separate decision for the person who owns both sides, and
+making it here so a feature would work is exactly the invisible widening those
+grants exist to prevent.
+
+The honest consequence, which Exit states: **notes cross and are cleared;
+conversations are refused and stay.** A test proves both, and another proves
+they cross the moment the scope is granted.
+
+#### Still not connected to the user's Helix
+
+The transport is real and tested between two real processes. It has **not**
+been pointed at Vice's own Helix, which needs their machine, their link key
+and a reachable address — so nothing here should be read as the two systems
+being live with each other yet.
+
+One limit worth recording for the browser build: its CSP `connect-src` lists
+the origins it may reach, so a tailnet address has to be allowed there before
+the browser can talk to Helix. The desktop build has no such restriction.
+
 ### Still to come in AXUM core
 
 The settings schema, the event catalogue, and the interface itself.

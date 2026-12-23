@@ -7,6 +7,7 @@
     { "path": "./packages/settings" },
     { "path": "./packages/guardrails" },
     { "path": "./packages/link" },
+    { "path": "./packages/wire" },
     { "path": "./packages/modelfit" },
     { "path": "./packages/portable" },
     { "path": "./packages/persona" },

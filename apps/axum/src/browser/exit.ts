@@ -1,4 +1,5 @@
-import type { CleanupPlan } from '@hx/portable';
+import type { LinkClient } from '@hx/wire';
+import type { CleanupPlan, HandoffItem } from '@hx/portable';
 
 import type { ClosingWords, ExitEffects, HandoffOutcome } from '../exit.js';
 import { noTransport } from '../exit.js';
@@ -75,6 +76,70 @@ export function browserExit(options: BrowserExitOptions): ExitEffects {
      * so this reports true rather than pretending to do work.
      */
     flush: async () => true,
+  };
+}
+
+/**
+ * The real handoff, over the link.
+ *
+ * One envelope per item, because the ledger records acceptance per item and a
+ * batch in one envelope could only ever be all or nothing.
+ *
+ * ## Two scopes, and only one of them is granted
+ *
+ * Notes go under `notes.write`, which the host side grants. Conversations go
+ * under `memory.write`, which it does **not** — naming them both honestly was
+ * the point, since carrying conversations under a scope a person reads as
+ * "notes" would be a mislabelled permission, and widening the standing grant
+ * so the feature works is exactly what that grant exists to prevent.
+ *
+ * The consequence, plainly: **conversations are refused and stay here** until
+ * someone who owns both sides decides otherwise. Exit says so rather than
+ * quietly leaving them.
+ *
+ * ## Sent and acknowledged are recorded separately
+ *
+ * An item counts as sent once the far side answered at all, and acknowledged
+ * only on an explicit yes. A request that got no answer is neither: it may
+ * have arrived, so nothing may be deleted, and the retry is a fresh envelope
+ * carrying the same payload — which is why payload ids have to be stable.
+ */
+export function linkHandOff(options: {
+  client: LinkClient;
+  journal: Journal;
+  notes: Notes;
+}): (items: readonly HandoffItem[], signal: AbortSignal) => Promise<HandoffOutcome> {
+  return async (items, signal) => {
+    const sent: string[] = [];
+    const acknowledged: string[] = [];
+
+    for (const item of items) {
+      if (signal.aborted) break;
+
+      const isNote = item.id.startsWith(NOTE_ID_PREFIX);
+      const record = isNote
+        ? await options.notes.load(item.id)
+        : await options.journal.load(item.id);
+      // Gone between listing and sending. Nothing to hand over, and nothing to
+      // delete either — it is already not there.
+      if (record === null) continue;
+
+      const outcome = await options.client.send(
+        isNote ? 'notes.write' : 'memory.write',
+        'data',
+        record,
+        signal,
+      );
+
+      if (outcome.state === 'cancelled') break;
+      if (outcome.state === 'unreachable') continue;
+
+      // An answer came back, so it reached the far side's endpoint.
+      sent.push(item.id);
+      if (outcome.state === 'acknowledged') acknowledged.push(item.id);
+    }
+
+    return { sent, acknowledged };
   };
 }
 

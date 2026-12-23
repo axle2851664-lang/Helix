@@ -13,6 +13,7 @@
     "@hx/platform": "*",
     "@hx/portable": "*",
     "@hx/link": "*",
+    "@hx/wire": "*",
     "@hx/ollama": "*"
   }
 }

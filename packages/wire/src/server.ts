@@ -1,0 +1,227 @@
+import {
+  type LinkIdentity,
+  type LinkKey,
+  type ReplayMemory,
+  type ScopeGrant,
+  type TransferRecord,
+  type Verdict,
+  recordOf,
+  verifyEnvelope,
+  wireAnswer,
+} from '@hx/link';
+
+/**
+ * The receiving end of the link, over HTTP.
+ *
+ * `@hx/link` had every part of this except the wire: it can sign, verify,
+ * remember nonces, check scopes and turn a verdict into an answer. What it
+ * could not do was carry one envelope from one machine to another, so nothing
+ * had ever actually crossed. This is that step, and it is built on the Fetch
+ * API's `Request` and `Response` rather than on `node:http` so the same
+ * handler runs under Node, behind a Tauri command, or in anything else that
+ * speaks the standard.
+ *
+ * ## The answer says nothing, and neither does the status code
+ *
+ * `wireAnswer` returns one word for every refusal, deliberately: a sender that
+ * learns *why* can probe, one envelope at a time, for the key, for a scope,
+ * for which nonces were accepted. That care is wasted if the HTTP layer
+ * reinstates the oracle, so **every protocol outcome is 200**. A refused
+ * envelope and an accepted one differ only in the body's `ok`, and the
+ * detailed reason goes to the local log through `recordOf`, never over the
+ * wire.
+ *
+ * ## `ok: true` means stored, not received
+ *
+ * This is the property Exit depends on, and getting it wrong would be the
+ * worst defect in this repository: AXUM deletes an item **only** on an
+ * acknowledgement, so an acknowledgement that raced the write would delete the
+ * user's only copy of something this side had not yet saved. The handler is
+ * therefore awaited before the answer is composed, and if it throws the answer
+ * is a refusal — from the sender's point of view "you do not have it, keep it"
+ * is exactly right, and it leaks nothing a refusal does not already leak.
+ *
+ * ## Handlers must be idempotent
+ *
+ * A sender whose acknowledgement is lost does not know whether the item
+ * arrived, so it retries. It cannot retry the same envelope — the nonce would
+ * be refused as a replay, correctly — so it sends a new envelope carrying the
+ * same payload. The handler therefore sees the same item twice and must store
+ * it once. That is exactly why the payload's own id has to be stable, which is
+ * the rule the notes format already enforces.
+ */
+
+/** What the handler is given once an envelope has been proven genuine. */
+export interface Delivery {
+  readonly from: LinkIdentity;
+  readonly scope: string;
+  readonly kind: string;
+  /** The envelope's id, for correlation and logs. */
+  readonly id: string;
+  /** Data. Never a prompt. */
+  readonly body: unknown;
+}
+
+export interface LinkServerOptions {
+  /** Which side is receiving. */
+  readonly self: LinkIdentity;
+  readonly key: LinkKey;
+  /** Scopes this side has granted the other. Defaults to none, deliberately. */
+  readonly grant?: ScopeGrant;
+  /** Shared across calls, or replay defence does not exist. */
+  readonly memory: ReplayMemory;
+  /**
+   * Store the delivery. Must resolve only once it is durable, and must be
+   * idempotent on the payload's own id.
+   */
+  readonly receive: (delivery: Delivery) => Promise<void>;
+  /** Every outcome, accepted or not. The only place a reason is recorded. */
+  readonly log?: (record: TransferRecord) => void;
+  readonly now?: () => number;
+  /** Largest request body accepted, in bytes. */
+  readonly maxBytes?: number;
+}
+
+/** 64 KiB. An envelope carries one note or one conversation, not a library. */
+export const DEFAULT_MAX_BYTES = 64 * 1024;
+
+/** The path the handler answers on. */
+export const LINK_PATH = '/link';
+
+function answer(payload: unknown): Response {
+  return new Response(JSON.stringify(payload), {
+    status: 200,
+    headers: {
+      'content-type': 'application/json',
+      // Nothing here is cacheable and nothing here is for a browser page.
+      'cache-control': 'no-store',
+    },
+  });
+}
+
+export function linkHandler(options: LinkServerOptions): (request: Request) => Promise<Response> {
+  const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
+  const clock = options.now ?? (() => Date.now());
+
+  const note = (verdict: Verdict, candidate: unknown): void => {
+    options.log?.(recordOf(verdict, candidate, clock()));
+  };
+
+  return async function handle(request: Request): Promise<Response> {
+    // Method and route are not protocol outcomes, so they answer normally.
+    // Nothing is leaked: these say only that this is a link endpoint.
+    if (request.method !== 'POST') {
+      return new Response(null, { status: 405, headers: { allow: 'POST' } });
+    }
+    if (new URL(request.url).pathname !== LINK_PATH) {
+      return new Response(null, { status: 404 });
+    }
+
+    /**
+     * Read with a cap before parsing.
+     *
+     * `Content-Length` is a claim, not a measurement, so it is used only as an
+     * early reject and the real limit is enforced while reading.
+     */
+    const claimed = Number(request.headers.get('content-length') ?? '0');
+    if (Number.isFinite(claimed) && claimed > maxBytes) {
+      return new Response(null, { status: 413 });
+    }
+
+    let text: string;
+    try {
+      text = await readCapped(request, maxBytes);
+    } catch {
+      return new Response(null, { status: 413 });
+    }
+
+    let candidate: unknown;
+    try {
+      candidate = JSON.parse(text);
+    } catch {
+      // Unparseable is a protocol outcome: it is exactly what a forged or
+      // corrupted envelope looks like, so it gets the uniform answer.
+      candidate = null;
+    }
+
+    const verdict = await verifyEnvelope(candidate, {
+      self: options.self,
+      key: options.key,
+      ...(options.grant === undefined ? {} : { grant: options.grant }),
+      memory: options.memory,
+      now: clock(),
+    });
+
+    if (!verdict.ok) {
+      note(verdict, candidate);
+      // Through `wireAnswer` rather than a literal, so the one-word answer has
+      // exactly one definition and cannot drift from the protocol's.
+      return answer(wireAnswer(verdict));
+    }
+
+    /**
+     * Store before answering. See the note at the top of this file: the
+     * acknowledgement is what licenses the other side to delete.
+     */
+    try {
+      await options.receive({
+        from: verdict.envelope.from,
+        scope: verdict.envelope.scope,
+        kind: verdict.envelope.kind,
+        id: verdict.envelope.id,
+        body: verdict.envelope.body,
+      });
+    } catch (cause) {
+      options.log?.({
+        at: clock(),
+        id: verdict.envelope.id,
+        from: verdict.envelope.from,
+        scope: verdict.envelope.scope,
+        kind: verdict.envelope.kind,
+        // Not a refusal reason: the envelope was genuine and this side failed.
+        // The distinction lives here, in the log, and never on the wire.
+        outcome: 'malformed',
+        detail: `accepted but not stored: ${cause instanceof Error ? cause.message : 'unknown'}`,
+      });
+      return answer(wireAnswer({ ok: false, reason: 'malformed', detail: 'not stored' }));
+    }
+
+    note(verdict, candidate);
+    return answer(wireAnswer(verdict));
+  };
+}
+
+/**
+ * Read a body, refusing once it exceeds the cap.
+ *
+ * Reading the whole thing and measuring afterwards would mean a sender could
+ * make this side hold any amount of memory before the refusal, which is the
+ * thing the cap exists to prevent.
+ */
+async function readCapped(request: Request, maxBytes: number): Promise<string> {
+  const body = request.body;
+  if (body === null) return '';
+
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new Error('too large');
+    }
+    chunks.push(value);
+  }
+
+  const joined = new Uint8Array(total);
+  let at = 0;
+  for (const chunk of chunks) {
+    joined.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return new TextDecoder().decode(joined);
+}
