@@ -97,6 +97,7 @@ import {
 import { BrowserSpeechSynthesis } from '../voice/BrowserSpeechSynthesis.js';
 import { CameraManager } from '../camera/CameraManager.js';
 import { cameraActions } from '../actions/camera.js';
+import { credentialActions } from '../actions/credentials.js';
 import { workspaceActions } from '../actions/workspace.js';
 
 /**
@@ -756,6 +757,23 @@ export class VictorKernel {
       still holds no reference to the interface.
     */
     actions.registerAll(workspaceActions({ bus }));
+    /*
+      So Victor can answer "is my Mistral key set?" without trying a
+      request and reading the failure - a failure means "no key" and
+      "wrong key" and "no network" all at once. Built from the
+      transport's yes/no check; no value is read here or reachable from
+      the action.
+    */
+    actions.registerAll(
+      credentialActions({
+        providers: [
+          { id: 'mistral', name: 'Mistral' },
+          { id: 'gemini', name: 'Gemini' },
+          { id: 'cerebras', name: 'Cerebras' },
+        ],
+        has: (id) => inferenceTransport.hasCredential(id),
+      }),
+    );
     const runner = new ActionRunner({
       registry: actions,
       permissions,

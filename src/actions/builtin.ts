@@ -1,5 +1,6 @@
 import type { KnowledgeIndex } from '../knowledge/KnowledgeIndex.js';
 import type { FoundFiles } from '../vault/FoundFiles.js';
+import { describeRedactions, readRedacted } from '../core/readRedacted.js';
 import { VictorError } from '../core/VictorError.js';
 import type { MemoryManager } from '../memory/MemoryManager.js';
 import type { NotepadManager } from '../notepad/NotepadManager.js';
@@ -195,14 +196,35 @@ function searchFiles(knowledge: KnowledgeIndex, found: FoundFiles | undefined): 
       */
       found?.record(query, hits.map((hit) => hit.fileName));
 
+      /*
+        Credentials in the matched passages are replaced by a note
+        saying whether they are filled in, before the passages go
+        anywhere near the model. Victor can still say "your API key is
+        set" or "you have not set it"; he cannot say what it is.
+
+        This narrows the exposure, it does not close it: the detector
+        is a list of shapes, and an unlabelled password in prose looks
+        like a word. Not indexing folders full of credentials is still
+        the protection that actually holds.
+      */
+      const safeHits = hits.map((hit) => {
+        const { text, redactions } = readRedacted(hit.snippet);
+        return redactions.length === 0 ? hit : { ...hit, snippet: text };
+      });
+      const hidden = describeRedactions(
+        hits.flatMap((hit) => readRedacted(hit.snippet).redactions),
+      );
+
       return {
         // Says what was searched, so an empty result is not read as "you have
         // no files" when it means "nothing indexed matched".
         message:
           hits.length === 0
             ? `Nothing in your indexed files matches "${query}".`
-            : `${hits.length} passage${hits.length === 1 ? '' : 's'} in your indexed files match "${query}".`,
-        data: hits,
+            : `${hits.length} passage${hits.length === 1 ? '' : 's'} in your indexed files match "${query}".${
+                hidden === null ? '' : ` ${hidden}`
+              }`,
+        data: safeHits,
       };
     },
   };
