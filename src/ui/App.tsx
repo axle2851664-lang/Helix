@@ -15,7 +15,7 @@ import { WeatherPanel } from './panels/WeatherPanel.js';
 export type PanelName = 'system' | 'weather';
 import { VictorProvider, useVictor, useVictorState, useSettings } from './VictorProvider.js';
 import { WorkspaceView } from './workspaces/index.js';
-import { WORKSPACES, type WorkspaceId } from './workspaces/registry.js';
+import { WORKSPACES, isWorkspaceId, type WorkspaceId } from './workspaces/registry.js';
 import { useTurn } from './chat/useTurn.js';
 import { hideMainWindow, openMainWindow } from '../platform/dock.js';
 import { PanelLayout } from '../windows/PanelLayout.js';
@@ -341,6 +341,24 @@ function VictorWorkspaceShell() {
     },
     [bus],
   );
+
+  /*
+    Victor asking to open a screen.
+
+    Subscribed here because this is where `workspace` lives and where
+    `navigate` already handles the overlay sidebar - a second path that
+    set the state directly would skip that and leave the sidebar covering
+    the screen it had just opened.
+
+    The name is resolved before the event is emitted, so anything
+    arriving here is already a real workspace id; an unknown one is
+    ignored rather than guessed at.
+  */
+  useEffect(() => {
+    return bus.on('WORKSPACE_REQUESTED', ({ workspace: wanted }) => {
+      if (isWorkspaceId(wanted)) navigate(wanted);
+    });
+  }, [bus, navigate]);
 
   const newConversation = useCallback(() => {
     // Reset to a blank slate; the conversation itself is created on first send.

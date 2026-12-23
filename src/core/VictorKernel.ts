@@ -95,6 +95,7 @@ import {
 import { BrowserSpeechSynthesis } from '../voice/BrowserSpeechSynthesis.js';
 import { CameraManager } from '../camera/CameraManager.js';
 import { cameraActions } from '../actions/camera.js';
+import { workspaceActions } from '../actions/workspace.js';
 
 /**
  * The Victor service container (spec 19).
@@ -737,6 +738,12 @@ export class VictorKernel {
       put a second owner on a device that must have exactly one.
     */
     actions.registerAll(cameraActions(camera));
+    /*
+      Opening and closing Victor's own screens. These only ask - the
+      shell listens for WORKSPACE_REQUESTED and decides - so the kernel
+      still holds no reference to the interface.
+    */
+    actions.registerAll(workspaceActions({ bus }));
     const runner = new ActionRunner({
       registry: actions,
       permissions,

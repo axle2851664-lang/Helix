@@ -146,6 +146,16 @@ export interface VictorEventMap {
 
   // --- Navigation (spec 3) ---
   WORKSPACE_CHANGED: { workspace: string; previous: string | null };
+  /**
+   * Somewhere outside the interface asking to go to a screen.
+   *
+   * The counterpart of WORKSPACE_CHANGED, which reports a move that has
+   * already happened. This one requests it, so an action running in the
+   * kernel can open a screen without the kernel holding a reference to
+   * the interface. The shell is the only thing that may actually move,
+   * and it still decides whether to.
+   */
+  WORKSPACE_REQUESTED: { workspace: string };
 
   /**
    * A request to change the interface itself, in the same shape a response's
