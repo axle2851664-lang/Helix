@@ -57,6 +57,14 @@ const MUST_BE_ASYNC: ReadonlyArray<readonly [file: string, command: string]> = [
   ['computer.rs', 'computer_set_window_state'],
   ['google.rs', 'google_status'],
   ['google.rs', 'google_disconnect'],
+
+  /*
+    Both walk the disk. vault_documents was synchronous and I missed
+    it in the first sweep - a small notes folder scans fast enough to
+    hide it, and pointing Victor at Documents would not have.
+  */
+  ['vault.rs', 'vault_documents'],
+  ['vault.rs', 'vault_catalogue'],
 ];
 
 /** Commands that are allowed to stay synchronous, and why. */

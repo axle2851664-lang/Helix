@@ -12,9 +12,25 @@
 //!   vault reaches nothing.
 //! - **Text only, and bounded.** Anything over the caller's size limit, and
 //!   anything that is not valid UTF-8, is skipped rather than guessed at.
+//!
+//! There are TWO scans here, and the difference between them is the point.
+//!
+//! `vault_documents` reads note CONTENT, for the graph's prose and links.
+//! `vault_catalogue` reads no content at all - only each file's name, size
+//! and type. A passport scan is a PDF or a photograph: there is no text in
+//! it to index, and its filename is the only handle anyone has on it. So
+//! the catalogue has no size limit and no extension filter, because a 40MB
+//! scan you cannot read is still a file you must be able to FIND, and
+//! refusing to list it would be refusing to answer "where is my passport".
+//!
+//! Keeping them apart is also what makes cataloguing everything affordable:
+//! names and sizes for tens of thousands of files cost very little, while
+//! reading all their bytes would cost a great deal and would pull private
+//! documents into memory for no benefit.
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
 
 use serde::Serialize;
 
@@ -126,28 +142,172 @@ fn walk(
     }
 }
 
+/// One file, as the catalogue knows it: no content, ever.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogueEntry {
+    pub path: String,
+    pub file_name: String,
+    /// Lowercased, without the dot. Empty when the file has none.
+    pub extension: String,
+    pub size_bytes: u64,
+    /// Milliseconds since the epoch, or 0 when the system will not say.
+    pub modified_ms: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Catalogue {
+    pub files: Vec<CatalogueEntry>,
+    /// True when the cap was reached and this is not the whole picture.
+    pub truncated: bool,
+}
+
+/// The most files one scan will list.
+///
+/// A limit exists because someone will point this at a folder holding a
+/// node_modules tree or a photo library, and an unbounded walk would spend
+/// minutes building a list nobody can use. It is reported rather than
+/// silently applied: a partial catalogue presented as complete would make
+/// "I could not find your passport" a lie.
+const MAX_CATALOGUE_ENTRIES: usize = 50_000;
+
+fn catalogue_walk(
+    directory: &Path,
+    root: &Path,
+    ignored: &[String],
+    found: &mut Vec<CatalogueEntry>,
+) {
+    if found.len() >= MAX_CATALOGUE_ENTRIES {
+        return;
+    }
+
+    let entries = match fs::read_dir(directory) {
+        Ok(entries) => entries,
+        Err(_) => return,
+    };
+
+    for entry in entries.flatten() {
+        if found.len() >= MAX_CATALOGUE_ENTRIES {
+            return;
+        }
+
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().to_string();
+
+        let file_type = match entry.file_type() {
+            Ok(file_type) => file_type,
+            Err(_) => continue,
+        };
+
+        if file_type.is_dir() {
+            if is_ignored(&name, ignored) || !within_root(&path, root) {
+                continue;
+            }
+            catalogue_walk(&path, root, ignored, found);
+            continue;
+        }
+
+        // Hidden files stay hidden. Someone who prefixed a file with a dot
+        // meant it to be out of the way, and a catalogue is not a reason to
+        // overrule that.
+        if name.starts_with('.') || !within_root(&path, root) {
+            continue;
+        }
+
+        let metadata = match entry.metadata() {
+            Ok(metadata) => metadata,
+            Err(_) => continue,
+        };
+
+        let modified_ms = metadata
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+            .map(|since| since.as_millis() as u64)
+            .unwrap_or(0);
+
+        found.push(CatalogueEntry {
+            extension: path
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .map(|ext| ext.to_lowercase())
+                .unwrap_or_default(),
+            path: path.to_string_lossy().to_string(),
+            file_name: name,
+            size_bytes: metadata.len(),
+            modified_ms,
+        });
+    }
+}
+
+/// Every file under the given roots, by name and size, with no content read.
+///
+/// Deliberately NOT filtered by extension or size. The whole purpose is to
+/// know that a file exists so it can be found and opened; excluding the
+/// large ones, or the ones Victor cannot read, would exclude exactly the
+/// documents people go looking for.
+#[tauri::command]
+pub async fn vault_catalogue(roots: Vec<String>, ignored_directories: Vec<String>) -> Catalogue {
+    crate::offload::off_thread_or(
+        move || {
+            let mut found = Vec::new();
+            for root in roots {
+                let path = PathBuf::from(&root);
+                if !path.is_dir() {
+                    continue;
+                }
+                catalogue_walk(&path, &path, &ignored_directories, &mut found);
+            }
+
+            let truncated = found.len() >= MAX_CATALOGUE_ENTRIES;
+            found.sort_by(|left, right| left.path.cmp(&right.path));
+            Catalogue { files: found, truncated }
+        },
+        Catalogue { files: Vec::new(), truncated: false },
+    )
+    .await
+}
+
 /// Every indexable note under the given roots.
 ///
 /// Returns what it could read rather than failing on the first problem: a
 /// vault with one unreadable file should still produce a graph. Roots that do
 /// not exist are skipped, which is the ordinary case before the user has
 /// created the folder.
+/// Async because it walks the disk.
+///
+/// This was synchronous, which means it ran on the thread that pumps the
+/// Windows message loop - the same mistake that froze Victor through the
+/// brightness probe. It went unnoticed because a small notes folder scans
+/// quickly; pointed at Documents it would not.
 #[tauri::command]
-pub fn vault_documents(roots: Vec<String>, max_file_bytes: u64, ignored_directories: Vec<String>) -> Vec<VaultFile> {
-    let mut found = Vec::new();
+pub async fn vault_documents(
+    roots: Vec<String>,
+    max_file_bytes: u64,
+    ignored_directories: Vec<String>,
+) -> Vec<VaultFile> {
+    crate::offload::off_thread_or(
+        move || {
+            let mut found = Vec::new();
 
-    for root in roots {
-        let path = PathBuf::from(&root);
-        if !path.is_dir() {
-            continue;
-        }
-        walk(&path, &path, max_file_bytes, &ignored_directories, &mut found);
-    }
+            for root in roots {
+                let path = PathBuf::from(&root);
+                if !path.is_dir() {
+                    continue;
+                }
+                walk(&path, &path, max_file_bytes, &ignored_directories, &mut found);
+            }
 
-    // Sorted by path so the graph's node order - and therefore its layout - is
-    // the same on every run, rather than following directory order.
-    found.sort_by(|left, right| left.path.cmp(&right.path));
-    found
+            // Sorted by path so the graph's node order - and therefore its
+            // layout - is the same on every run, rather than following
+            // directory order.
+            found.sort_by(|left, right| left.path.cmp(&right.path));
+            found
+        },
+        Vec::new(),
+    )
+    .await
 }
 
 #[cfg(test)]

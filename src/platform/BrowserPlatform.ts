@@ -3,6 +3,7 @@ import type {
   PlatformAdapter,
   PlatformCapabilities,
   VolumeStats,
+  FileCatalogue,
   VaultFile,
 } from './PlatformAdapter.js';
 
@@ -126,6 +127,11 @@ export class BrowserPlatform implements PlatformAdapter {
    * would mean a file picker - a different feature with a different consent
    * story, not a silent substitute for indexing a path.
    */
+  /** No filesystem in a browser, so nothing is catalogued. */
+  async readFileCatalogue(): Promise<FileCatalogue> {
+    return { files: [], truncated: false };
+  }
+
   async readVaultDocuments(): Promise<VaultFile[]> {
     return [];
   }

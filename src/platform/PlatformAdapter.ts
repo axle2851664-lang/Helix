@@ -92,6 +92,35 @@ export interface VaultFile {
   sizeBytes: number;
 }
 
+export interface CatalogueRequest {
+  /** Folders to catalogue. Nothing outside these is listed. */
+  roots: readonly string[];
+  /** Directory names never descended into, alongside hidden ones. */
+  ignoredDirectories: readonly string[];
+}
+
+/** One file, as the catalogue knows it. There is no content field. */
+export interface CatalogueFile {
+  path: string;
+  fileName: string;
+  /** Lowercased, no dot. Empty when the file has none. */
+  extension: string;
+  sizeBytes: number;
+  /** Milliseconds since the epoch, or 0 when unknown. */
+  modifiedMs: number;
+}
+
+export interface FileCatalogue {
+  files: readonly CatalogueFile[];
+  /**
+   * True when the scan hit its limit, so this is not everything.
+   *
+   * Reported rather than swallowed: a partial catalogue presented as
+   * complete turns "I could not find your passport" into a lie.
+   */
+  truncated: boolean;
+}
+
 export interface VaultReadRequest {
   /** Folders to index. Nothing outside these is opened. */
   roots: readonly string[];
@@ -123,6 +152,21 @@ export interface PlatformAdapter {
    * caller can ask without first checking which host it is on.
    */
   readVaultDocuments(request: VaultReadRequest): Promise<VaultFile[]>;
+
+  /**
+   * Every file under `roots`, by name and size, with no content read.
+   *
+   * The counterpart to `readVaultDocuments`, and deliberately a separate
+   * capability rather than an option on it. That one reads prose out of
+   * notes; this one only establishes that a file exists and where. A
+   * passport scan has no prose in it, and its name is the only handle
+   * anyone has on it.
+   *
+   * Unfiltered by size or type on purpose: excluding the big ones and
+   * the unreadable ones would exclude exactly the documents people go
+   * looking for.
+   */
+  readFileCatalogue(request: CatalogueRequest): Promise<FileCatalogue>;
 
   /** Current connectivity, used to drive ONLINE / OFFLINE / HYBRID (spec 27). */
   isOnline(): boolean;

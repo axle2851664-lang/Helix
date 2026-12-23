@@ -3,6 +3,8 @@ import type {
   HardwareProfile,
   PlatformAdapter,
   PlatformCapabilities,
+  CatalogueRequest,
+  FileCatalogue,
   VaultFile,
   VaultReadRequest,
   VolumeStats,
@@ -249,6 +251,21 @@ export class TauriPlatform implements PlatformAdapter {
       });
     } catch {
       return [];
+    }
+  }
+
+  async readFileCatalogue(request: CatalogueRequest): Promise<FileCatalogue> {
+    if (!this.#invoke || request.roots.length === 0) return { files: [], truncated: false };
+
+    try {
+      return await this.#invoke<FileCatalogue>('vault_catalogue', {
+        roots: [...request.roots],
+        ignoredDirectories: [...request.ignoredDirectories],
+      });
+    } catch {
+      // Empty AND not truncated: a scan that failed found nothing, and
+      // claiming it was cut short would describe a different problem.
+      return { files: [], truncated: false };
     }
   }
 

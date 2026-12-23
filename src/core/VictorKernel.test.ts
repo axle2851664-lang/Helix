@@ -26,6 +26,7 @@ function stubPlatform(overrides: Partial<PlatformAdapter> = {}): PlatformAdapter
       vramBytes: null,
     }),
     readVaultDocuments: async () => [],
+    readFileCatalogue: async () => ({ files: [], truncated: false }),
     getVolumeStats: async () => null,
     isOnline: () => true,
     onConnectivityChange: () => () => {},

@@ -44,6 +44,7 @@ import { ScreenWatch } from '../screen/ScreenWatch.js';
 import { ShellScreen } from '../platform/screen.js';
 
 import { FoundFiles } from '../vault/FoundFiles.js';
+import { REAL_VAULT } from '../vault/config.js';
 import { parseFolders } from '../vault/folders.js';
 import { Passcode } from '../security/passcode.js';
 import { VoiceIdentity } from '../voice/VoiceIdentity.js';
@@ -67,6 +68,8 @@ import { AIRouter } from '../ai/AIRouter.js';
 import { ModelRegistry } from '../ai/registry.js';
 import { backgroundActions } from '../actions/background.js';
 import { BackgroundWork } from '../agent/BackgroundWork.js';
+import { fileActions } from '../actions/files.js';
+import { FileCatalogueStore } from '../vault/FileCatalogueStore.js';
 import { connectAgent } from '../agent/connect.js';
 import { SYSTEM_PROMPT } from '../persona/systemPrompt.js';
 import { OllamaProvider } from '../ai/OllamaProvider.js';
@@ -193,6 +196,8 @@ export interface KernelServices {
   readonly found: FoundFiles;
   /** Work running out of sight. */
   readonly background: BackgroundWork;
+  /** What files exist on this machine, by name. */
+  readonly fileCatalogue: FileCatalogueStore;
   readonly storage: StorageManager;
   readonly backup: BackupManager;
   readonly ai: AIRouter;
@@ -427,6 +432,16 @@ export class VictorKernel {
     const found = new FoundFiles();
     /* Work Victor does out of sight; results are pulled, never pushed. */
     const background = new BackgroundWork();
+    /*
+      What files exist on this machine, by name only - no content.
+      Given the same folder list as everything else, through a function
+      so a folder added in Settings counts on the next scan.
+    */
+    const fileCatalogue = new FileCatalogueStore({
+      platform,
+      roots: () => parseFolders(settings.get('vaultFolders')),
+      ignoredDirectories: REAL_VAULT.ignoredDirectories,
+    });
 
 
     // Built after the subsystems it measures, then attached to the import
@@ -763,6 +778,28 @@ export class VictorKernel {
       still holds no reference to the interface.
     */
     actions.registerAll(workspaceActions({ bus }));
+
+    /*
+      Finding a file by describing it, and opening it. Only in the
+      shell: there is no filesystem in a browser, and registering these
+      there would offer an ability that cannot work.
+    */
+    if (platform.kind === 'tauri' && typeof window !== 'undefined') {
+      const invoke = tauriInvoke();
+      if (invoke) actions.registerAll(
+        fileActions({
+          catalogue: fileCatalogue,
+          open: async (path) => {
+            // The same root check as every other file action: the
+            // folders Victor may open are the folders he may read.
+            await invoke<void>('computer_reveal', {
+              path,
+              roots: parseFolders(settings.get('vaultFolders')),
+            });
+          },
+        }),
+      );
+    }
     /*
       So Victor can answer "is my Mistral key set?" without trying a
       request and reading the failure - a failure means "no key" and
@@ -1467,6 +1504,7 @@ export class VictorKernel {
       knowledge,
       found,
       background,
+      fileCatalogue,
       storage,
       ai,
       backup,
