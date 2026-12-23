@@ -5,6 +5,7 @@ import { VaultGraph, type VaultDocumentType, type VaultNode } from '../../vault/
 import { generateDemoVault } from '../../vault/demoVault.js';
 import { REAL_VAULT, isDemo, realVaultBlocker } from '../../vault/config.js';
 import { markedNodeIds, type FoundSet } from '../../vault/FoundFiles.js';
+import { buildFileGraph } from '../../vault/fileGraph.js';
 import { parseFolders } from '../../vault/folders.js';
 import { useSettings, useVictor } from '../VictorProvider.js';
 import type { VaultDocument } from '../../vault/VaultGraph.js';
@@ -47,7 +48,7 @@ const ALL_TYPES: VaultDocumentType[] = [
 ];
 
 export function GraphWorkspace() {
-  const { platform, found } = useVictor();
+  const { platform, found, fileCatalogue } = useVictor();
   /*
     The folders come from the setting now, not from a constant in
     source. Read here rather than captured once, so a folder added in
@@ -126,6 +127,29 @@ export function GraphWorkspace() {
 
   // Rebuilt only when the documents change: rebuilding on every render would
   // restart the layout.
+  /*
+    Every file, not only the linked notes.
+
+    Off by default: the note graph is about how your writing connects,
+    and dropping a few thousand unlinked files into it would bury that
+    under the folder tree. On, it is the whole machine.
+  */
+  const [showAllFiles, setShowAllFiles] = useState(false);
+  const [catalogue, setCatalogue] = useState(() => fileCatalogue?.state ?? null);
+
+  useEffect(() => {
+    if (!fileCatalogue || !showAllFiles) return;
+    setCatalogue(fileCatalogue.state);
+    const stop = fileCatalogue.subscribe(setCatalogue);
+    void fileCatalogue.ensure();
+    return stop;
+  }, [fileCatalogue, showAllFiles]);
+
+  const fileGraph = useMemo(
+    () => (showAllFiles && catalogue ? buildFileGraph(catalogue.files) : null),
+    [showAllFiles, catalogue],
+  );
+
   const graph = useMemo(() => VaultGraph.build(documents ?? []), [documents]);
 
   const [hidden, setHidden] = useState<Set<VaultDocumentType>>(new Set());
@@ -167,11 +191,20 @@ export function GraphWorkspace() {
   }, [documents, platform]);
 
   const visible = useMemo(() => {
+    /*
+      When showing every file the type filters do not apply: they name
+      note kinds (client, invoice, meeting) that a catalogue knows
+      nothing about, and filtering by them would hide almost
+      everything for no reason the person could see.
+    */
+    if (fileGraph !== null) {
+      return { nodes: fileGraph.nodes, edges: fileGraph.edges };
+    }
     const nodes = graph.nodes.filter((node) => !hidden.has(node.type));
     const ids = new Set(nodes.map((node) => node.id));
     const edges = graph.edges.filter((edge) => ids.has(edge.source) && ids.has(edge.target));
     return { nodes, edges };
-  }, [graph, hidden]);
+  }, [graph, hidden, fileGraph]);
 
   /* Paths from the search resolved to nodes actually on screen. */
   const marked = useMemo(
@@ -192,7 +225,18 @@ export function GraphWorkspace() {
   }, [graph, query]);
 
   /** Most-connected documents, the fastest way into an unfamiliar vault. */
-  const hubs = useMemo(() => graph.hubs(8), [graph]);
+  /*
+    The hubs have to describe what is on screen. Reading them off the
+    note graph while the file graph was drawn produced "Nothing linked
+    yet" over a screenful of obvious hubs - the panel contradicting the
+    picture beside it.
+  */
+  const hubs = useMemo(() => {
+    if (fileGraph === null) return graph.hubs(8);
+    return [...fileGraph.nodes]
+      .sort((a, b) => b.degree - a.degree || a.title.localeCompare(b.title))
+      .slice(0, 8);
+  }, [graph, fileGraph]);
 
   const toggleType = (type: VaultDocumentType) => {
     setHidden((current) => {
@@ -235,6 +279,33 @@ export function GraphWorkspace() {
           />
           {query.trim() !== '' && (
             <NodeList nodes={matches} empty="No document by that name." onSelect={focus} />
+          )}
+
+          {fileCatalogue && (
+            <label className="hx-graph__allfiles">
+              <input
+                checked={showAllFiles}
+                onChange={(event) => setShowAllFiles(event.target.checked)}
+                type="checkbox"
+              />
+              <span>Show every file</span>
+            </label>
+          )}
+
+          {/*
+            What is actually on screen, said plainly. A graph showing
+            1500 of 40000 files and not saying so would have somebody
+            concluding a file is missing when it is merely not drawn.
+          */}
+          {fileGraph !== null && (
+            <p className="hx-graph__count" role="status">
+              {catalogue?.scanning === true
+                ? 'Looking through your folders...'
+                : fileGraph.shown < fileGraph.total
+                  ? `Showing the ${fileGraph.shown} most recent of ${fileGraph.total} files.`
+                  : `${fileGraph.total} file${fileGraph.total === 1 ? '' : 's'}.`}
+              {catalogue?.truncated === true && ' The scan hit its limit, so there may be more.'}
+            </p>
           )}
         </section>
 
@@ -321,7 +392,7 @@ export function GraphWorkspace() {
         <section className="hx-panel">
           <h2 className="hx-panel__title">Top hubs</h2>
           <ol className="hx-hublist">
-            {graph.hubs(10).map((node) => (
+            {hubs.map((node) => (
               <li key={node.id}>
                 <button type="button" className="hx-hublist__row" onClick={() => focus(node.id)}>
                   <span
@@ -416,7 +487,12 @@ export function GraphWorkspace() {
           <div className="hx-row">
             <span className="hx-row__label">Showing</span>
             <span className="hx-row__value">
-              {visible.nodes.length} of {stats.nodes}
+              {/*
+                Counted against whichever graph is drawn. Reading the
+                total off the note graph while showing files produced
+                "45 of 0", which is not a number anyone can act on.
+              */}
+              {visible.nodes.length} of {fileGraph === null ? stats.nodes : fileGraph.nodes.length}
             </span>
           </div>
           <div className="hx-row">
@@ -425,7 +501,10 @@ export function GraphWorkspace() {
           </div>
           <div className="hx-row">
             <span className="hx-row__label">Orphans</span>
-            <span className="hx-row__value">{stats.orphans}</span>
+            <span className="hx-row__value">
+              {/* Every catalogued file hangs off its folder, so there are none. */}
+              {fileGraph === null ? stats.orphans : 0}
+            </span>
           </div>
           <p className="hx-settings__note">{vaultNote}</p>
         </section>
