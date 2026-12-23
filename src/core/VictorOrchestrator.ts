@@ -7,6 +7,7 @@ import type { ConversationStore } from '../conversations/ConversationStore.js';
 import { resolveWorkspace, type WorkspaceId } from '../ui/workspaces/registry.js';
 import { ProjectManager } from '../projects/ProjectManager.js';
 import { getModelOrDefault, resolveModel } from '../models/catalog.js';
+import { explainLocalMiss, matchLocalModel, splitModelId } from '../models/localNames.js';
 import type { MemoryManager } from '../memory/MemoryManager.js';
 import type { NotepadManager } from '../notepad/NotepadManager.js';
 import {
@@ -2498,6 +2499,11 @@ ${lines}`,
    * confident wrong answer does real harm is the one question Victor never
    * asks a model to answer.
    */
+  /** Local model ids this machine actually has, as the probe found them. */
+  #localModelIds(): string[] {
+    return (this.#ai?.registry.byProvider('ollama') ?? []).map((model) => model.id);
+  }
+
   #describeRunningModel(): string {
     const selection = this.#ai?.describeSelection();
 
@@ -2564,7 +2570,10 @@ ${lines}`,
       matches: (request) => {
         const lower = request.text.toLowerCase();
         if (askPhrases.some((phrase) => lower.includes(phrase))) return true;
-        return switchVerbs.some((verb) => lower.includes(verb)) && resolveModel(lower) !== null;
+        if (!switchVerbs.some((verb) => lower.includes(verb))) return false;
+        if (resolveModel(lower) !== null) return true;
+        // A local model named by someone who has it installed.
+        return this.#localModelIds().some((id) => lower.includes(splitModelId(id).family));
       },
       unavailableReason: () => null,
       execute: async (request) => {
@@ -2574,7 +2583,36 @@ ${lines}`,
           return { text: this.#describeRunningModel(), handled: true };
         }
 
+        /*
+          A local model, asked for by name.
+
+          Tried before the cloud catalogue because the two name
+          different things: the catalogue is a fixed list of cloud
+          models, while which local models exist is whatever Ollama has
+          pulled on this machine. The router keeps local models out of
+          the running unless they are asked for, and this is the asking.
+        */
+        const installed = this.#localModelIds();
+        const local = matchLocalModel(lower, installed);
+        if (local !== null) {
+          this.#ai?.setPreferredModel(local);
+          return {
+            text: `${confirm(`I've switched to ${local}`)} It runs on this machine, so nothing you say to me is sent anywhere.`,
+            handled: true,
+          };
+        }
+
         const target = resolveModel(lower);
+
+        /*
+          Said rather than ignored. If the request mentioned a local
+          family at all, falling through to "not handled" would leave
+          Victor silent about a model the person can see is installed.
+        */
+        if (!target && installed.some((id) => lower.includes(splitModelId(id).family))) {
+          return { text: regret(explainLocalMiss(lower, installed)), handled: true };
+        }
+
         if (!target) return null;
         const current = getModelOrDefault(this.#settings.get('languageModel'));
 
