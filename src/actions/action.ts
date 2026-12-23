@@ -92,6 +92,8 @@ export type ActionGroup =
   | 'workspace'
   | 'settings'
   | 'media'
+  /** Work Victor is doing in the background, out of sight until asked. */
+  | 'work'
   | 'system';
 
 /** What a successful run reports back. */

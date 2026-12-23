@@ -65,6 +65,8 @@ import type { SpeechToTextProvider } from '../voice/types.js';
 import { SpeechChain } from '../voice/SpeechChain.js';
 import { AIRouter } from '../ai/AIRouter.js';
 import { ModelRegistry } from '../ai/registry.js';
+import { backgroundActions } from '../actions/background.js';
+import { BackgroundWork } from '../agent/BackgroundWork.js';
 import { connectAgent } from '../agent/connect.js';
 import { SYSTEM_PROMPT } from '../persona/systemPrompt.js';
 import { OllamaProvider } from '../ai/OllamaProvider.js';
@@ -189,6 +191,8 @@ export interface KernelServices {
   readonly knowledge: KnowledgeIndex;
   /** What the last file search found, for the galaxy to mark. */
   readonly found: FoundFiles;
+  /** Work running out of sight. */
+  readonly background: BackgroundWork;
   readonly storage: StorageManager;
   readonly backup: BackupManager;
   readonly ai: AIRouter;
@@ -421,6 +425,8 @@ export class VictorKernel {
       to hear is an event it never gets.
     */
     const found = new FoundFiles();
+    /* Work Victor does out of sight; results are pulled, never pushed. */
+    const background = new BackgroundWork();
 
 
     // Built after the subsystems it measures, then attached to the import
@@ -840,6 +846,42 @@ export class VictorKernel {
       runner,
       systemPrompt: SYSTEM_PROMPT,
     });
+
+    /*
+      Background work. Registered here rather than with the other
+      actions because a job needs an agent of its own: each one carries
+      its own AbortSignal, so stopping one job does not stop the rest
+      or the conversation.
+
+      The background prompt differs in one way that matters. A job runs
+      with nobody watching, so it cannot ask a question and wait - and
+      the action runner already refuses anything needing confirmation
+      when there is no one to ask. The job reports that as `needs-you`
+      rather than as a failure, because nothing broke: it reached
+      something that is yours to decide.
+    */
+    actions.registerAll(
+      backgroundActions({
+        work: background,
+        perform: async (instruction, signal) => {
+          const worker = connectAgent({
+            router: ai,
+            registry: actions,
+            runner,
+            systemPrompt: `${SYSTEM_PROMPT}\n\nYou are working in the background. Nobody is watching, so you cannot ask a question and wait for an answer. Finish what you can, and if something genuinely needs their decision, stop and say exactly what you need.`,
+            signal,
+          });
+
+          const turn = await worker.turn(instruction);
+          const blocked = turn.reports.some(
+            (report) =>
+              report.result.status === 'refused' && report.result.reason === 'not-confirmed',
+          );
+
+          return { text: turn.text, ...(blocked ? { blocked: true } : {}) };
+        },
+      }),
+    );
 
     const orchestrator = new VictorOrchestrator({
       research,
@@ -1424,6 +1466,7 @@ export class VictorKernel {
       voiceWatch,
       knowledge,
       found,
+      background,
       storage,
       ai,
       backup,

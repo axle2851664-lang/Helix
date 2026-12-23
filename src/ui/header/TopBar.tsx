@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { BackgroundBadge } from '../components/BackgroundBadge.js';
 import { Icon } from '../components/Icon.js';
 import { useVictor, useSettings } from '../VictorProvider.js';
 import type { CameraSnapshot } from '../../camera/CameraManager.js';
@@ -100,6 +101,12 @@ export function TopBar({
       </div>
 
       <div className="hx-topbar__right">
+        {/*
+          Background work, as a count only. It renders nothing at all
+          when there is none, so the quiet case stays quiet.
+        */}
+        <BackgroundBadge />
+
         <button type="button" className="hx-topbtn" onClick={onOpenHistory}>
           <Icon name="clock" size={16} />
           <span>History</span>

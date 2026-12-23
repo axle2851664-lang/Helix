@@ -595,3 +595,38 @@
   font: inherit;
   padding: 0;
 }
+
+/* Background work: a count, never a result. */
+.hx-bgwork {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border: 1px solid rgba(224, 36, 60, 0.3);
+  border-radius: 999px;
+  font-size: 12px;
+  color: #cfc7ca;
+  white-space: nowrap;
+}
+
+.hx-bgwork__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #6c6468;
+}
+
+.hx-bgwork__dot--live {
+  background: #e0243c;
+  animation: hx-bgwork-pulse 2s ease-in-out infinite;
+}
+
+@keyframes hx-bgwork-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+/* A still dot for anyone who would rather things did not move. */
+@media (prefers-reduced-motion: reduce) {
+  .hx-bgwork__dot--live { animation: none; }
+}
