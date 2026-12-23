@@ -972,3 +972,41 @@ the sentence is the command and nothing else.
 **Still true: Mistral only.** Nothing here reinstates a fallback to another
 provider, and `answerOnlyOnChosenModel` still defaults on. The Ollama rule
 above is unchanged.
+
+## THE WINDOW CAN RUN CODE THAT WAS NEVER BUILT
+
+This has now cost two long debugging sessions and it looks like a bug in
+Victor every time.
+
+`src-tauri/tauri.conf.json` hard-codes the desktop window to load
+`http://localhost:5173`. In development that address is a Vite dev
+server. A dev server left running from an earlier session keeps the
+port and keeps serving the commit it started with. `strictPort` is set,
+so the new dev server refuses to start rather than quietly moving to
+5174 - which is correct, but it means the window silently loads the old
+server instead.
+
+The result is a frontend from one commit running against a Rust shell
+compiled from another. The window opens. It looks right. The login will
+not take, buttons do nothing, the whole thing feels glitchy. Every
+symptom points at the application and none of it is the application.
+**The code being read is not the code being run.** No test can catch
+this, because nothing is wrong with the code.
+
+Victor now detects it himself. `vite.config.ts` stamps the frontend with
+`git rev-parse HEAD` when the server starts; `src-tauri/build.rs` stamps
+the shell when it compiles; `src/platform/mismatch.ts` compares them and
+a red banner at the top of the window says so, above the lock screen,
+because a mismatch can stop Victor starting at all.
+
+When Victor misbehaves after a pull, look at the top of the window
+first. If there is no banner, it is a real bug. To clear a stuck port:
+
+    Get-NetTCPConnection -LocalPort 5173 -State Listen | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }
+
+STILL OPEN: Victor has no single-instance guard. Nothing stops several
+copies running at once, each with its own always-on-top sphere, and the
+sphere's window takes clicks across its whole 132-pixel square rather
+than just the circle. Two copies can therefore eat each other's clicks.
+The fix is a single-instance check and a click-through region; neither
+is written yet.
