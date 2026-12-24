@@ -172,6 +172,39 @@ const VOICE_SPIN = 1.8;
 const VOICE_CHURN = 1.1;
 const VOICE_GLOW = 0.95;
 
+/**
+ * How the sphere moves while a conversation is happening, when the
+ * voice itself cannot be measured.
+ *
+ * The orbits used to appear to stop the moment anyone spoke. They did
+ * not actually stop - but every lively thing about speech was wired
+ * to the MEASURED level, and a synthesiser that cannot report one
+ * leaves that at zero. No swell, no extra spin, no extra light: a
+ * sphere that looks frozen at exactly the moment it is busiest.
+ *
+ * So there is a floor now. A breath, driven by the clock, used ONLY
+ * while listening or speaking and ONLY when nothing is being
+ * measured. That last condition is the important one: a real signal
+ * is never mixed with an invented one, because the two cannot be told
+ * apart afterwards. Where the voice can be measured, the words still
+ * drive everything exactly as before.
+ */
+const BREATH_MS = 1500;
+
+/**
+ * How far the sphere swells on the breath: all the way.
+ *
+ * SWELL was tuned to be "visible across the room" at full swell, and
+ * an active conversation is exactly the moment that is meant for.
+ * Tried at 0.55 first and measured the result - the sphere grew about
+ * three per cent, which is real but not something you would notice
+ * from a metre away, and noticing is the entire point.
+ */
+const BREATH_DEPTH = 1;
+
+/** Below this, there is no measurement worth calling one. */
+const MEASURED_AT = 0.02;
+
 /** How strongly the surface points show over the solid body. */
 const GRAIN = 0.45;
 
@@ -181,7 +214,7 @@ export const MOTION: Readonly<Record<CoreState, StateMotion>> = {
   idle: { aura: 0.74, pulse: 9000, depth: 0.2, spin: 1, lit: 1, heat: 0.62, density: 0.7, churn: 0.6 },
   // Open and waiting. Denser and brighter than idle, so a microphone that is
   // live is never mistaken for one that is not.
-  listening: { aura: 0.95, pulse: null, depth: 0, spin: 1, lit: 1, heat: 0.82, density: 0.88, churn: 0.95 },
+  listening: { aura: 0.95, pulse: null, depth: 0, spin: 2.2, lit: 1, heat: 0.82, density: 0.88, churn: 1.4 },
   // Working it out: a slow, deep swell through the whole field. Unhurried on
   // purpose - a fast pulse reads as urgency, and thinking is not urgent.
   thinking: { aura: 0.88, pulse: 2600, depth: 0.45, spin: 1.6, lit: 1, heat: 0.74, density: 0.82, churn: 1.3 },
@@ -192,7 +225,7 @@ export const MOTION: Readonly<Record<CoreState, StateMotion>> = {
   // Talking. The rhythm comes from the words, so the field does not pulse
   // underneath them - a pulse mixed into a measured swell is an invented
   // signal the user cannot separate from the real one.
-  speaking: { aura: 1.1, pulse: null, depth: 0, spin: 1.2, lit: 1, heat: 1, density: 1, churn: 1.1 },
+  speaking: { aura: 1.1, pulse: null, depth: 0, spin: 2.6, lit: 1, heat: 1, density: 1, churn: 1.6 },
   // Stopped, and waiting on an answer. Held bright and completely still. The
   // stillness is what separates it from thinking, which is the distinction
   // that matters: one of them will carry on by itself and one will not.
@@ -667,8 +700,18 @@ export function Core({
        * a sine wave - the core is already shrinking by the time the word lands.
        * Rising in two frames and falling over ten makes each word a beat.
        */
-      const target =
-        phase === 'listening' || phase === 'speaking' ? Math.min(1, Math.max(0, measured)) : 0;
+      const talking = phase === 'listening' || phase === 'speaking';
+      const level = Math.min(1, Math.max(0, measured));
+
+      /*
+        Measured words win outright. The breath only fills in when
+        there is nothing to measure, so a real signal and an invented
+        one are never mixed - which matters because afterwards nobody
+        could tell which they were looking at.
+      */
+      const breath = (Math.sin((now / BREATH_MS) * Math.PI * 2) + 1) / 2;
+      const target = !talking ? 0 : level > MEASURED_AT ? level : breath * BREATH_DEPTH;
+
       swell += (target - swell) * (target > swell ? 0.4 : 0.08);
 
       /**

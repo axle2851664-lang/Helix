@@ -45,8 +45,23 @@ export const STATUS_MOTION: Readonly<Record<StatusCode, SphereStatusMotion>> = {
   white: { pulse: 9000, depth: 0.2, aura: 0.74 },
 };
 
+/**
+ * Victor's own colour, worn whenever nothing has happened.
+ *
+ * White is the operational code, and the brief calls for a soft white
+ * aura. Tried that way and changed on Vice's call: crimson is Victor's
+ * colour, and a sphere that looks unusual ONLY when something has
+ * actually happened is a stronger signal than one that looks unusual
+ * all the time. White as a resting glow spends the signal on nothing.
+ *
+ * The other seven codes are unaffected - they still each paint their
+ * own colour, which is where the meaning lives.
+ */
+const RESTING: [number, number, number] = [224, 36, 60];
+
 /** The code's colour as RGB, for the aura. */
 export function tintFor(code: StatusCode): [number, number, number] {
+  if (code === 'white') return [...RESTING];
   const hex = CODE_COLOUR[code];
   return [
     parseInt(hex.slice(1, 3), 16),

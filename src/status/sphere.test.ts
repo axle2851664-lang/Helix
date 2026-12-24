@@ -53,6 +53,21 @@ describe('tintFor', () => {
     expect(tintFor('red')).toEqual([224, 36, 60]);
   });
 
+  /*
+    Victor at rest looks like Victor. A sphere that looks unusual only
+    when something has happened says more than one that looks unusual
+    always, and white as a resting glow spends that signal on nothing.
+  */
+  it('wears crimson at rest rather than white', () => {
+    expect(tintFor('white')).toEqual([224, 36, 60]);
+  });
+
+  it('leaves the other seven codes their own colours', () => {
+    for (const code of ALL.filter((c) => c !== 'white' && c !== 'red')) {
+      expect(tintFor(code)).not.toEqual([224, 36, 60]);
+    }
+  });
+
   it('gives all eight a tint', () => {
     for (const code of ALL) {
       const tint = tintFor(code);
@@ -65,7 +80,9 @@ describe('tintFor', () => {
     }
   });
 
-  it('gives every code a different tint', () => {
-    expect(new Set(ALL.map((code) => tintFor(code).join(','))).size).toBe(ALL.length);
+  /* White and red now share the resting crimson, deliberately. */
+  it('gives every code but white its own tint', () => {
+    const others = ALL.filter((code) => code !== 'white');
+    expect(new Set(others.map((code) => tintFor(code).join(','))).size).toBe(others.length);
   });
 });
