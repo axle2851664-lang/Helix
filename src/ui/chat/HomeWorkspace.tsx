@@ -7,7 +7,11 @@ import { describeReasoning, reactorSegments } from '../hero/capabilities.js';
 import { rotateWindow, suggestedPrompts } from '../hero/prompts.js';
 import { toUserMessage } from '@hx/core';
 import type { VoiceSnapshot } from '../../voice/VoiceManager.js';
-import type { Conversation, ConversationMessage } from '../../conversations/ConversationStore.js';
+import type {
+  Conversation,
+  ConversationMessage,
+  MessageRole,
+} from '../../conversations/ConversationStore.js';
 import type { WorkspaceId } from '../workspaces/registry.js';
 
 /**
@@ -301,11 +305,25 @@ export function HomeWorkspace({
   );
 }
 
+/**
+ * Who a message is shown as being from.
+ *
+ * Explicit rather than "user or else Helix", which is what this was. That
+ * shape silently put Helix's name on every role added later, and the first
+ * one added was the portable assistant's.
+ */
+const ROLE_LABEL: Readonly<Record<MessageRole, string>> = {
+  user: 'You',
+  helix: 'Helix',
+  system: 'System',
+  axum: 'AXUM',
+};
+
 function MessageBubble({ message }: { message: ConversationMessage }) {
   const failed = message.failure !== undefined;
   return (
     <div className={`hx-msg hx-msg--${message.role}`}>
-      <div className="hx-msg__role">{message.role === 'user' ? 'You' : 'Helix'}</div>
+      <div className="hx-msg__role">{ROLE_LABEL[message.role] ?? 'Helix'}</div>
       <div className={`hx-msg__body${failed ? ' hx-msg__body--failed' : ''}`}>
         {message.text}
         {failed && (

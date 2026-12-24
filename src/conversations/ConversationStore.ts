@@ -17,7 +17,20 @@ import type { ToolCard } from '../tools/cards.js';
  * never promoted into anything permanent without an explicit user action.
  */
 
-export type MessageRole = 'user' | 'helix' | 'system';
+/**
+ * Who said it.
+ *
+ * `axum` exists because transcripts arrive over the link from the portable
+ * assistant, and recording its replies as `helix` would put Helix's name on
+ * words Helix never said. That is a small lie that gets read back later as
+ * fact — the user asks "when did you tell me that?" and the transcript agrees
+ * with a thing that never happened.
+ *
+ * A fourth role costs one label in the chat view and one line in the
+ * orchestrator's context mapping. Attributing one assistant's words to the
+ * other costs the truth of the record.
+ */
+export type MessageRole = 'user' | 'helix' | 'system' | 'axum';
 
 export interface ConversationMessage {
   id: string;

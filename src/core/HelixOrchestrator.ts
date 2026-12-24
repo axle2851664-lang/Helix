@@ -266,10 +266,17 @@ export class HelixOrchestrator {
       // knows which project was just opened.
       const conversation = await this.#conversations.get(request.conversationId);
       const history = (conversation?.messages ?? [])
-        .filter((message) => message.role === 'user' || message.role === 'helix')
+        .filter(
+          (message) =>
+            message.role === 'user' || message.role === 'helix' || message.role === 'axum',
+        )
         .slice(-12)
         .map((message) => ({
-          role: message.role === 'helix' ? ('assistant' as const) : ('user' as const),
+          // An imported turn from the portable assistant is a prior assistant
+          // turn as far as the model's view of the conversation goes. That is
+          // conversation structure, not attribution: the transcript still
+          // records who actually said it, and the chat view still shows it.
+          role: message.role === 'user' ? ('user' as const) : ('assistant' as const),
           content: message.text,
         }));
 
