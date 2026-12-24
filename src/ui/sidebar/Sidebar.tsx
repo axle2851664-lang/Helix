@@ -34,6 +34,7 @@ const ICONS: Record<WorkspaceId, IconName> = {
   models: 'chip',
   settings: 'gear',
   system: 'activity',
+  status: 'activity',
 };
 
 interface SidebarProps {

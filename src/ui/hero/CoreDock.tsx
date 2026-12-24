@@ -3,6 +3,8 @@ import { Core } from './Core.js';
 import { coreStateFor } from './coreState.js';
 import { useVictor, useSettings } from '../VictorProvider.js';
 import { endsTheCall } from '../../voice/goodbye.js';
+import { tintFor } from '../../status/sphere.js';
+import type { StatusCode } from '../../status/codes.js';
 import { toUserMessage } from '../../core/VictorError.js';
 import { reportVoice } from '../../platform/dock.js';
 import type { VoiceSnapshot } from '../../voice/VoiceManager.js';
@@ -54,6 +56,17 @@ function coreSizeFor(width: number, height: number, aside: boolean): number {
 }
 
 export function CoreDock({ turn, aside = true }: { turn: Turn; aside?: boolean }) {
+  /* The sphere's aura follows whatever the status engine says. */
+  const { status } = useVictor();
+  const [code, setCode] = useState<StatusCode>('white');
+  useEffect(() => {
+    if (!status) return;
+    const refresh = () => setCode(status.current());
+    refresh();
+    return status.subscribe(refresh);
+  }, [status]);
+  const statusTint = tintFor(code);
+
   const { activity, voice, bus } = useVictor();
   const config = useSettings(['reduceMotion']);
 
@@ -332,6 +345,12 @@ export function CoreDock({ turn, aside = true }: { turn: Turn; aside?: boolean }
     <div className={`hx-dock${aside ? '' : ' hx-dock--centre'}`}>
       <Core
         state={coreState}
+        /*
+          The aura carries the status code. White is the resting
+          state, so an untroubled Victor looks exactly as he always
+          did - the colour only means something when it is not white.
+        */
+        tint={statusTint}
         level={level}
         reduceMotion={config.reduceMotion === true}
         size={coreSize}

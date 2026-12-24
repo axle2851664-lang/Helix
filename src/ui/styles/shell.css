@@ -647,3 +647,139 @@
   color: #a8a0a4;
   line-height: 1.45;
 }
+
+/* The status code, announced. A circle, the words, the colour around them. */
+.hx-code {
+  position: fixed;
+  /*
+    Below the top bar, not across it. At 18px it sat on top of the
+    History and Voice buttons - an alert that covers the controls is
+    worse than one you have to glance down for.
+  */
+  top: 84px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9000;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 18px;
+  border: 1px solid;
+  border-radius: 999px;
+  background: rgba(12, 8, 10, 0.92);
+  color: #f3eef0;
+  font-size: 14px;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+}
+
+.hx-code__dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.hx-code__text {
+  /* The whole message. Nothing is truncated, because there is almost
+     nothing to truncate. */
+  white-space: nowrap;
+}
+
+.hx-code__more {
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+/* The status screen: every code Victor has raised. */
+.hx-codes__now,
+.hx-codes__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 14px;
+  border: 1px solid;
+  border-radius: 999px;
+}
+
+.hx-codes__now {
+  margin-bottom: 14px;
+  font-size: 15px;
+}
+
+.hx-codes__tally {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.hx-codes__chip {
+  padding: 5px 11px;
+  font-size: 12px;
+}
+
+.hx-codes__list {
+  list-style: none;
+  margin: 8px 0 22px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hx-codes__row {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  /* The code's colour as a spine down the left, so a list of rows is
+     scannable by colour without each row being tinted all over. */
+  border-left-width: 3px;
+  border-left-style: solid;
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.hx-codes__head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+
+.hx-codes__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.hx-codes__meaning,
+.hx-codes__sub,
+.hx-codes__when {
+  font-size: 12px;
+  color: #a8a0a4;
+}
+
+.hx-codes__what {
+  margin: 8px 0 4px;
+  font-size: 14px;
+}
+
+.hx-codes__when {
+  margin: 0;
+}
+
+.hx-codes__diag {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.35);
+  font-size: 12px;
+  overflow-x: auto;
+}
+
+.hx-codes__acts {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}

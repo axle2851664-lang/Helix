@@ -40,6 +40,7 @@ describe('workspace registry', () => {
       'graph',
       'models',
       'settings',
+      'status',
     ]);
   });
 
@@ -69,6 +70,7 @@ describe('workspace registry', () => {
       'portable',
       'settings',
       'spatial',
+      'status',
       'storage',
       'system',
       'upload-project',

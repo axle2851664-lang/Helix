@@ -32,6 +32,7 @@ export const WORKSPACE_IDS = [
   'models',
   'settings',
   'system',
+  'status',
 ] as const;
 
 export type WorkspaceId = (typeof WORKSPACE_IDS)[number];
@@ -72,6 +73,16 @@ export interface WorkspaceDescriptor {
 }
 
 export const WORKSPACES: Readonly<Record<WorkspaceId, WorkspaceDescriptor>> = {
+  status: {
+    id: 'status',
+    group: 'machine',
+    title: 'Status',
+    subtitle: 'Every code Victor has raised, and what is still live.',
+    aliases: ['codes', 'alerts', 'health', 'incidents', 'system health'],
+    phase: 3,
+    implemented: true,
+    inSidebar: true,
+  },
   home: {
     id: 'home',
     title: 'Victor',

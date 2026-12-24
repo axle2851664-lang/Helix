@@ -19,6 +19,7 @@ import { ModelsWorkspace } from '../ai/ModelsWorkspace.js';
 import { CameraWorkspace } from '../camera/CameraWorkspace.js';
 import { SpatialWorkspace } from '../spatial/SpatialWorkspace.js';
 import { GraphWorkspace } from '../graph/GraphWorkspace.js';
+import { StatusWorkspace } from './StatusWorkspace.js';
 import { WORKSPACES, type WorkspaceId } from './registry.js';
 import type { Turn } from '../chat/useTurn.js';
 import type { PanelLayout } from '../../windows/PanelLayout.js';
@@ -102,6 +103,8 @@ export function WorkspaceView({
       return <ModelsWorkspace />;
     case 'graph':
       return <GraphWorkspace />;
+    case 'status':
+      return <StatusWorkspace />;
     default: {
       const never: never = workspace;
       void never;

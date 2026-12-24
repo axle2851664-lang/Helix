@@ -68,6 +68,8 @@ import { AIRouter } from '../ai/AIRouter.js';
 import { ModelRegistry } from '../ai/registry.js';
 import { backgroundActions } from '../actions/background.js';
 import { BackgroundWork } from '../agent/BackgroundWork.js';
+import { StatusEngine } from '../status/StatusEngine.js';
+import { reportStatus } from '../status/StatusReporter.js';
 import { fileActions } from '../actions/files.js';
 import { FileCatalogueStore } from '../vault/FileCatalogueStore.js';
 import { connectAgent } from '../agent/connect.js';
@@ -198,6 +200,8 @@ export interface KernelServices {
   readonly background: BackgroundWork;
   /** What files exist on this machine, by name. */
   readonly fileCatalogue: FileCatalogueStore;
+  /** What colour Victor is, and why. */
+  readonly status: StatusEngine;
   readonly storage: StorageManager;
   readonly backup: BackupManager;
   readonly ai: AIRouter;
@@ -432,6 +436,15 @@ export class VictorKernel {
     const found = new FoundFiles();
     /* Work Victor does out of sight; results are pulled, never pushed. */
     const background = new BackgroundWork();
+
+    /*
+      The status engine, and the reporter that feeds it from real
+      events. Created early so that a condition raised during startup
+      - no usable model, settings that will not save - is on the
+      record rather than lost because nothing was listening yet.
+    */
+    const status = new StatusEngine();
+    reportStatus({ bus, engine: status });
     /*
       What files exist on this machine, by name only - no content.
       Given the same folder list as everything else, through a function
@@ -1505,6 +1518,7 @@ export class VictorKernel {
       found,
       background,
       fileCatalogue,
+      status,
       storage,
       ai,
       backup,

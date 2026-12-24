@@ -24,6 +24,7 @@ import { TimeOverlay } from './time/TimeOverlay.js';
 import type { VictorResponse } from '../core/VictorOrchestrator.js';
 import { useAmbientLight } from './glass/useAmbientLight.js';
 import { BuildMismatch } from './BuildMismatch.js';
+import { StatusAlert } from './status/StatusAlert.js';
 
 /**
  * Width at or below which the sidebar becomes an overlay drawer. Mirrors the
@@ -455,6 +456,12 @@ function VictorWorkspaceShell() {
       data-reduce-motion={appearance.reduceMotion ? 'true' : 'false'}
       style={{ ['--hx-accent-strength' as string]: String(appearance.accentIntensity / 100) }}
     >
+      {/*
+        The code, announced and nothing more. Pressing it opens the
+        screen where there is something to do about it.
+      */}
+      <StatusAlert onOpen={() => navigate('status')} />
+
       {/*
         Navigation, while it is asked for.
 
