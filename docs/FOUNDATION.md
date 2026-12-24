@@ -1205,3 +1205,46 @@ and renaming any of it would break something silently:
 **Outside this repository**, and Vice's to do: the Windows folder
 `C:\Users\selam\Helix`, and the GitHub repository name. Renaming the
 folder breaks the clone path until the shortcut is re-pointed.
+
+## THE EIGHT CODES ARE AN OPERATIONAL LANGUAGE, NOT A THEME
+
+`src/status/` — the engine, the reporter, the codes and the sphere
+motion. Every subsystem reports conditions to one engine; nothing else
+computes or displays a status.
+
+**Priority**: red, purple, orange, black, yellow, green, blue, white.
+Not severity order. Orange outranks black and yellow because it is the
+only state that never clears on its own — Victor is stopped, waiting
+for a person, and burying that under a warning means waiting forever.
+
+**Three rules the engine exists to enforce:**
+
+1. **Acknowledging is not resolving.** Reading an alert records that
+   you looked. The condition stays live and the sphere stays coloured.
+   Only whatever raised it can say it is over.
+2. **Lower-priority events do not disappear.** The sphere shows one
+   colour; everything else stays live and returns to the sphere when
+   the louder thing clears.
+3. **White is an absence, not an event.** Nothing raises it. There is
+   no call that produces it, which is what makes it impossible to
+   display falsely.
+
+**Conditions versus incidents.** A condition has an inverse event
+(offline → online) and clears itself. An incident happened once and
+has none, so it waits for a person to mark it *dealt with* — which is
+a different statement from *seen*.
+
+**Seven codes have live sources.** Green comes only from genuine
+detected ambiguity (Victor refusing to choose between matching files).
+Blue comes from a generation finishing — never from background work,
+because Vice asked for that to run "without showing me". Nothing
+raises white.
+
+**The sphere's AURA carries the colour; the body keeps its 3D look.**
+Each code also has a distinct motion, because colour alone fails for a
+colour-blind person. Orange and black hold completely still — both
+mean Victor has stopped.
+
+**The alert says only "We have a code X."** No explanation, by design:
+an alert that explains itself is read instead of opened. Victor speaks
+it once, never for white, never over a reply in progress.

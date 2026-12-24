@@ -54,6 +54,21 @@ export function StatusAlert({ onOpen }: { onOpen: () => void }) {
       if (code === 'white') lastSpoken.current = 'white';
       return;
     }
+    /*
+      Never over the top of Victor mid-sentence. Speech from two
+      places at once either truncates a reply or queues behind it and
+      arrives detached from what caused it, and both are worse than
+      not saying it: the alert is already on screen and the code
+      stays live, so nothing is lost by staying quiet.
+
+      The code is still marked as spoken. Saying it later, out of
+      context, would be the detached announcement this avoids.
+    */
+    if (voice.state === 'speaking') {
+      lastSpoken.current = code;
+      return;
+    }
+
     lastSpoken.current = code;
     // Speaking is best effort: no text-to-speech must never stop the
     // alert appearing, which is the part that always works.
