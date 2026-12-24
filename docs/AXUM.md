@@ -2068,6 +2068,57 @@ media has been through a filesystem that may not have flushed and a copy that
 may not have finished — a model entry claiming zero bytes is a copy that
 stopped, and believing it means trying to load a model that is not there.
 
+### 6.6t Putting the models on an actual drive
+
+```
+npm run pack:drive -- --to /Volumes/AXUM --label AXUM
+```
+
+Run end to end against a local host: three models fetched, verified, the
+config written with **measured** sizes, and a second run skipping all three.
+
+The manifest's sizes are planning figures and already known to be
+approximate — one listing gives the 9B at 6.6 GB where the file is 5.68 GB.
+So the config written to the drive records what actually arrived, byte for
+byte, and the manifest's numbers never reach a stick. Models the run did not
+cover are left out of the catalogue entirely, rather than having the drive
+advertise what it lacks.
+
+#### The magic bytes are not enough
+
+An HTML error page saved as `.gguf` is a valid file that is not a model, so
+every download is checked for the GGUF magic. **That check alone was the
+first version, and the test caught it:** a truncated download keeps its first
+four bytes, so a connection dropping at 2 GB produced a file that passed and
+was renamed into place as finished. The drive would have carried a third of a
+model and called it whole.
+
+The length is now checked against what the host said it was sending. The two
+checks catch different lies — the magic catches a file that was never a
+model, the length catches a model that never finished arriving.
+
+#### It can be run again
+
+11 GB over a home connection will be interrupted. A short file stays a
+`.part` so the next run continues it with a range request; a finished file is
+renamed into place only once complete, so an interrupted run never leaves
+something at the real path that later looks done. Both have tests, and the
+resume test drops a real socket mid-transfer rather than serving a short
+file — an earlier version did the latter, which is a host serving a small
+file rather than a transfer that failed, and the script was right to accept
+it.
+
+Re-running also keeps the drive's label. Having to repeat `--label` to avoid
+erasing it would be a trap on a command whose whole purpose is being run
+twice, and the first version had exactly that trap.
+
+#### Two paths out of three are inferences
+
+The 9B filename was confirmed against the host's own listing. The 0.8B and 4B
+follow its naming pattern and are **not confirmed** — recorded as such in the
+source, and named in the error when a fetch fails, so whoever runs this knows
+which lines were a guess before they read a 404.
+
 ### Still to come in AXUM core
 
 The settings schema, the event catalogue, and the interface itself.

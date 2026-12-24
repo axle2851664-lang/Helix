@@ -25,7 +25,8 @@
     "fetch:models": "node scripts/fetch-models.mjs",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
-    "tauri:build": "tauri build"
+    "tauri:build": "tauri build",
+    "pack:drive": "vite build --config vite.pack.config.ts && node dist-pack/run-pack.js"
   },
   "dependencies": {
     "@huggingface/transformers": "4.3.1",

@@ -76,3 +76,4 @@ npm-debug.log*
 
 # The AXUM browser build output.
 /dist-axum/
+/dist-pack/
