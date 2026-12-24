@@ -136,11 +136,27 @@ describe('speak', () => {
    * ids are account-specific, so there is no sensible default to fall back on.
    */
   it('refuses rather than choosing a voice on the user\'s behalf', async () => {
-    const invoke = vi.fn();
+    /*
+      The account has to ANSWER for this to be the voice's fault. An
+      empty list means the key could not be used, which is a
+      different failure with a different message - so this serves a
+      voice list, to test the case it is named for.
+    */
+    const invoke = vi.fn(async (command: string) =>
+      command === 'elevenlabs_voices' ? { voices: [{ voice_id: 'abc', name: 'Someone' }] } : {},
+    );
     await expect(
       provider(invoke as unknown as ShellInvoke).speak('hello'),
     ).rejects.toThrow(/voice is chosen/i);
-    expect(invoke).not.toHaveBeenCalled();
+
+    /*
+      It used to assert that NOTHING was called. Working out which
+      failure this is costs one voice-list request, which is the
+      point of making it. What must never be spent is a SYNTHESIS
+      request - that is the expensive one, and the one that would
+      charge somebody for a reply they never heard.
+    */
+    expect(invoke).not.toHaveBeenCalledWith('elevenlabs_speak', expect.anything());
   });
 
   it('says nothing for empty text, and spends no request on it', async () => {
@@ -402,5 +418,49 @@ describe('the voice that belongs to the live key', () => {
     expect(
       await new ElevenLabsTextToSpeech({ voices: () => ['voice-one'] }).preferredVoiceId(),
     ).toBeNull();
+  });
+});
+
+/**
+ * Two failures that arrive looking the same.
+ *
+ * A voice is only used if it appears in the list fetched from the
+ * account. A wrong key returns an EMPTY list, so a perfectly good
+ * voice id matches nothing - and the old message told the person to
+ * go and choose a voice they had already chosen. That is how an hour
+ * gets spent on the voice field while the key is the problem.
+ */
+describe('why ElevenLabs could not speak', () => {
+  const shellThat = (voices: unknown) =>
+    (async (command: string) => {
+      if (command === 'elevenlabs_voices') return voices;
+      throw new Error(`unexpected command ${command}`);
+    }) as never;
+
+  it('blames the key when no voices can be read at all', async () => {
+    const tts = new ElevenLabsTextToSpeech({ invoke: shellThat({ voices: [] }) });
+    await expect(tts.speak('hello', {})).rejects.toThrow(/API key is probably wrong/i);
+  });
+
+  it('blames the key when the account cannot be reached', async () => {
+    const tts = new ElevenLabsTextToSpeech({
+      invoke: (async () => {
+        throw new Error('network down');
+      }) as never,
+    });
+    await expect(tts.speak('hello', {})).rejects.toThrow(/could not read any voices/i);
+  });
+
+  /* Only when the account DOES answer is the voice field the problem. */
+  it('blames the voice only when voices exist but none was picked', async () => {
+    const tts = new ElevenLabsTextToSpeech({
+      invoke: shellThat({ voices: [{ voice_id: 'abc', name: 'Someone' }] }),
+    });
+    await expect(tts.speak('hello', {})).rejects.toThrow(/No ElevenLabs voice is chosen/i);
+  });
+
+  it('does not blame the voice when the key is the problem', async () => {
+    const tts = new ElevenLabsTextToSpeech({ invoke: shellThat({ voices: [] }) });
+    await expect(tts.speak('hello', {})).rejects.not.toThrow(/No ElevenLabs voice is chosen/i);
   });
 });

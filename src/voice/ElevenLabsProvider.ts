@@ -466,6 +466,28 @@ export class ElevenLabsTextToSpeech implements TextToSpeechProvider {
 
     const voiceId = options?.voiceId?.trim();
     if (!voiceId) {
+      /*
+        Two very different failures arrive here looking identical, and
+        saying the wrong one sends somebody to fix what is not broken.
+
+        A voice is only accepted if it appears in the list fetched from
+        the account. When the key is wrong, or ElevenLabs cannot be
+        reached, that list comes back EMPTY - so a perfectly good voice
+        id matches nothing and this throws "no voice is chosen" at
+        somebody who has just chosen one. That is how an hour gets
+        spent on the voice field while the key is the problem.
+
+        So ask which it is. An empty list after a key has been entered
+        means the account could not be read, and that is what gets
+        said.
+      */
+      const reachable = await this.listVoices().catch(() => []);
+      if (reachable.length === 0) {
+        throw new Error(
+          'Victor could not read any voices from your ElevenLabs account. ' +
+            'The API key is probably wrong, or ElevenLabs could not be reached.',
+        );
+      }
       // Named rather than defaulted to one of ElevenLabs' stock voices: a
       // voice silently chosen for the user is a voice they did not pick, and
       // the ids are account-specific anyway.
