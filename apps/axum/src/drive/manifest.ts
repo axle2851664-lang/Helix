@@ -22,11 +22,11 @@ import type { HardwareProfile } from '@hx/platform';
  * express a distinction no one can feel; these three land on genuinely
  * different machines:
  *
- * | rung | resident | the machine it is for |
- * |---|---|---|
- * | 0.8B | ~1.6 GB | a thin or old laptop, 8 GB |
- * | 4B   | ~4.1 GB | an ordinary laptop, 16 GB |
- * | 9B   | ~8.3 GB | a good laptop or a desktop, 16–32 GB |
+ * | rung | on disk | resident | the machine it is for |
+ * |---|---|---|---|
+ * | 0.8B | 0.50 GB | ~0.6 GB | a thin or old laptop |
+ * | 4B   | 2.55 GB | ~3.2 GB | an ordinary laptop |
+ * | 9B   | 5.29 GB | ~6.6 GB | a good laptop or a desktop |
  *
  * ## What is deliberately not carried
  *
@@ -41,10 +41,18 @@ import type { HardwareProfile } from '@hx/platform';
  *
  * ## The sizes
  *
- * Read from the publisher's pages on 2026-12-24 rather than recalled, and
- * they will go stale. `assessBudget` is what catches it if they grow: the
- * test alongside asserts the whole catalogue still fits a 20 GB drive, so a
- * figure revised upwards fails the build rather than filling someone's stick.
+ * Measured against the publisher's own files on 2026-12-24, by asking the
+ * host how large each one is — not read off a listing and not recalled.
+ *
+ * That distinction earned its keep immediately. The first version of this
+ * file took its figures from third-party listings and **every one of them
+ * was too high**: 1.3 against 0.50, 3.3 against 2.55, 6.6 against 5.29, for a
+ * catalogue of 11.2 GB that is really 8.34. The numbers were not wild, which
+ * is what made them worth checking rather than trusting.
+ *
+ * They will still go stale when the publisher re-quantises. `assessBudget` is
+ * what catches a figure revised upwards, and the pack script verifies each
+ * file's SHA-256, which catches one revised at all.
  */
 
 const GB = 1024 ** 3;
@@ -103,7 +111,7 @@ export const CARRIED_MODELS = [
     label: 'Qwen3.5 0.8B',
     parameters: 0.8,
     quantisation: 'q4' as const,
-    diskBytes: Math.round(1.3 * GB),
+    diskBytes: 532_517_120,
     path: `${MODELS_DIR}/qwen3.5-0.8b-q4_k_m.gguf`,
   },
   {
@@ -111,7 +119,7 @@ export const CARRIED_MODELS = [
     label: 'Qwen3.5 4B',
     parameters: 4.21,
     quantisation: 'q4' as const,
-    diskBytes: Math.round(3.3 * GB),
+    diskBytes: 2_740_937_888,
     path: `${MODELS_DIR}/qwen3.5-4b-q4_k_m.gguf`,
   },
   {
@@ -119,7 +127,7 @@ export const CARRIED_MODELS = [
     label: 'Qwen3.5 9B',
     parameters: 9,
     quantisation: 'q4' as const,
-    diskBytes: Math.round(6.6 * GB),
+    diskBytes: 5_680_522_464,
     path: `${MODELS_DIR}/qwen3.5-9b-q4_k_m.gguf`,
   },
 ] as const;

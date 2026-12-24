@@ -33,8 +33,9 @@ import { assessFit, largestComfortableModel } from './resources.js';
  *
  * ## These figures move
  *
- * Every number here was read off a model's own page rather than remembered,
- * and every one of them will go stale. `checkedOn` says when, so a reader can
+ * Every number here was measured against the publisher's own file rather
+ * than read off a listing, after a listing-derived figure for this very model
+ * turned out to be 3.3 GB against a real 2.55, and every one will go stale. `checkedOn` says when, so a reader can
  * weigh it rather than trust it, and the test alongside asserts the shape
  * rather than the rankings — a benchmark score baked into a test is a test
  * that fails for being out of date rather than for being wrong.
@@ -74,7 +75,7 @@ export const SHORTLIST: readonly RecommendedModel[] = [
     tag: 'qwen3.5:4b',
     label: 'Qwen3.5 4B',
     parameters: 4.21,
-    diskBytes: Math.round(3.3 * GB),
+    diskBytes: 2_740_937_888,
     visionBytes: Math.round(2.6 * GB),
     licence: 'Apache-2.0',
     redistributable: true,

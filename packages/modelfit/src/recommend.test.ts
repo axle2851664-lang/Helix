@@ -161,19 +161,26 @@ describe('what the shortlist has to say about itself', () => {
   });
 
   /**
-   * And does not suggest it on 8 GB, which is the correction this file
-   * produced.
+   * It does fit an 8 GB machine, and getting here took two corrections.
    *
-   * An estimate from the parameter count alone put a "4B" at 2.6 GB resident
-   * and comfortable on an 8 GB machine. The measured download is 3.3 GB,
-   * which is 4.1 GB resident, and an 8 GB machine keeps 4.5 GB back for the
-   * system — so it does not fit, and no amount of closing things changes
-   * that. Measured sizes beat estimates wherever they exist, and this is what
-   * that is worth.
+   * An estimate from the parameter count put a 4B at 2.6 GB resident and
+   * comfortable on 8 GB. A third-party listing then said the download was
+   * 3.3 GB, which is 4.1 GB resident against a 3.5 GB ceiling, so this test
+   * was written to assert it did *not* fit. Asking the publisher's own host
+   * how big the file is gives 2.55 GB — so the first estimate was close and
+   * the listing was wrong, and the model fits after all.
+   *
+   * The lesson is not "trust estimates". It is that a number copied from
+   * somewhere is not a measurement however precise it looks, and this is the
+   * test that now holds the measured answer.
    */
-  it('does not suggest it on 8 GB, where the real download will not fit', () => {
+  it('suggests it on an 8 GB machine, where it genuinely fits', () => {
     const suggestion = recommendFor(machine(8, 5));
-    expect(suggestion.model).toBeNull();
-    expect(suggestion.message).toContain('Nothing here is small enough');
+    expect(suggestion.model?.label).toBe('Qwen3.5 4B');
+  });
+
+  /** A busy 8 GB machine is a different question from a small one. */
+  it('still suggests it when the same machine is busy, because it runs', () => {
+    expect(recommendFor(machine(8, 4)).model?.label).toBe('Qwen3.5 4B');
   });
 });

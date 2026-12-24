@@ -102,8 +102,19 @@ describe('it fits on the drive', () => {
 describe('each machine gets the rung it can actually run', () => {
   /** The whole point of carrying a ladder rather than one model. */
   it('gives a thin laptop the smallest, and a desktop the largest', () => {
-    expect(selectModel(carriedCatalogue(), machine(8, 5)).entry?.id).toBe('qwen3.5-0.8b');
+    expect(selectModel(carriedCatalogue(), machine(8, 3)).entry?.id).toBe('qwen3.5-0.8b');
     expect(selectModel(carriedCatalogue(), machine(32, 22)).entry?.id).toBe('qwen3.5-9b');
+  });
+
+  /**
+   * An ordinary 8 GB laptop with room to spare gets the middle rung, not the
+   * smallest. It reads oddly only if you remember the figures this file had
+   * before they were measured: a third-party listing put the 4B at 3.3 GB,
+   * which did not fit 8 GB, and the publisher's own file is 2.55 GB, which
+   * does.
+   */
+  it('gives a quiet 8 GB laptop the middle rung', () => {
+    expect(selectModel(carriedCatalogue(), machine(8, 5)).entry?.id).toBe('qwen3.5-4b');
   });
 
   /**
@@ -111,17 +122,19 @@ describe('each machine gets the rung it can actually run', () => {
    * manage, it takes the one that leaves the owner's laptop usable.
    */
   it('leaves room on a machine that is not yours', () => {
-    const polite = planForThisMachine(machine(16, 11));
+    // A 16 GB laptop with most of its memory already spoken for.
+    const polite = planForThisMachine(machine(16, 4));
     expect(polite.fit?.verdict).toBe('comfortable');
-    expect(polite.model?.id).toBe('qwen3.5-4b');
+    expect(polite.model?.id).toBe('qwen3.5-0.8b');
 
-    // Where the default would have taken the whole machine.
-    expect(selectModel(carriedCatalogue(), machine(16, 11)).fit?.verdict).toBe('tight');
+    // Where the default would have taken what was left.
+    const greedy = selectModel(carriedCatalogue(), machine(16, 4));
+    expect(greedy.entry?.id).toBe('qwen3.5-4b');
+    expect(greedy.fit?.verdict).toBe('tight');
   });
 
   it('still speaks on a machine where nothing is comfortable', () => {
-    const plan = planForThisMachine(machine(8, 5));
-    expect(plan.model).not.toBeNull();
+    expect(planForThisMachine(machine(8, 2.3)).model).not.toBeNull();
   });
 
   it('never chooses one the machine cannot run', () => {

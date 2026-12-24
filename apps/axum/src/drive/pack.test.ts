@@ -6,6 +6,8 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { createHash } from 'node:crypto';
+
 import { CARRIED_MODELS } from './manifest.js';
 import { GGUF_MAGIC, SOURCES, looksLikeGguf, packDrive, urlFor } from './pack.js';
 import type { Source } from './pack.js';
@@ -99,8 +101,19 @@ afterEach(async () => {
   await new Promise<void>((resolve) => server.close(() => resolve()));
 });
 
-const pack = () =>
-  packDrive({ destination: drive, appVersion: '0.1.0', driveLabel: 'AXUM', baseUrl });
+/**
+ * The sources as these tests use them: the real repositories and filenames,
+ * with the published hashes removed.
+ *
+ * The local host serves stand-ins rather than the publisher's files, so the
+ * real hashes would fail every case here and prove nothing about the logic.
+ * Hash checking gets its own tests below, against a hash of what is actually
+ * being served.
+ */
+const unhashed: readonly Source[] = SOURCES.map((source) => ({ ...source, sha256: null }));
+
+const pack = (sources: readonly Source[] = unhashed) =>
+  packDrive({ destination: drive, appVersion: '0.1.0', driveLabel: 'AXUM', baseUrl, sources });
 
 describe('packing a drive', () => {
   it('fetches every model and writes a config', async () => {
@@ -200,13 +213,26 @@ describe('what it refuses to believe', () => {
     await expect(pack()).rejects.toThrow(/404/);
   });
 
-  it('names the inference in the message when the file is wrong', async () => {
+  /**
+   * The fixtures here are not the published files, so the real hashes would
+   * fail every test. The sources are reduced to unconfirmed, hashless ones
+   * for these cases — which is also the shape a newly added model has before
+   * anyone has checked it.
+   */
+  it('still rejects a wrong file when no hash is published', async () => {
     served.set('Qwen3.5-4B-Q4_K_M.gguf', Buffer.from('nope'));
-    await expect(pack()).rejects.toThrow(/was an inference, not confirmed/);
+    await expect(pack()).rejects.toThrow(/not a GGUF file/);
   });
 
   it('refuses a source that the manifest has no place for', async () => {
-    const stray: Source = { id: 'not-carried', repo: 'x/y', file: 'z.gguf', confirmed: false };
+    const stray: Source = {
+      id: 'not-carried',
+      repo: 'x/y',
+      file: 'z.gguf',
+      confirmed: false,
+      sha256: null,
+      bytes: 1,
+    };
     await expect(
       packDrive({ destination: drive, appVersion: '0.1.0', baseUrl, sources: [stray] }),
     ).rejects.toThrow(/not in the manifest/);
@@ -228,20 +254,38 @@ describe('running it a second time', () => {
    * be a trap, and the first version had it.
    */
   it('keeps the label when the second run does not give one', async () => {
-    await packDrive({ destination: drive, appVersion: '0.1.0', driveLabel: 'AXUM', baseUrl });
-    const again = await packDrive({ destination: drive, appVersion: '0.1.0', baseUrl });
+    await packDrive({
+      destination: drive,
+      appVersion: '0.1.0',
+      driveLabel: 'AXUM',
+      baseUrl,
+      sources: unhashed,
+    });
+    const again = await packDrive({
+      destination: drive,
+      appVersion: '0.1.0',
+      baseUrl,
+      sources: unhashed,
+    });
 
     const config = JSON.parse(await readFile(again.configPath, 'utf8')) as { driveLabel: string };
     expect(config.driveLabel).toBe('AXUM');
   });
 
   it('changes the label when the second run does give one', async () => {
-    await packDrive({ destination: drive, appVersion: '0.1.0', driveLabel: 'AXUM', baseUrl });
+    await packDrive({
+      destination: drive,
+      appVersion: '0.1.0',
+      driveLabel: 'AXUM',
+      baseUrl,
+      sources: unhashed,
+    });
     const again = await packDrive({
       destination: drive,
       appVersion: '0.1.0',
       driveLabel: 'SPARE',
       baseUrl,
+      sources: unhashed,
     });
 
     const config = JSON.parse(await readFile(again.configPath, 'utf8')) as { driveLabel: string };
@@ -249,12 +293,19 @@ describe('running it a second time', () => {
   });
 
   it('clears it when asked to explicitly', async () => {
-    await packDrive({ destination: drive, appVersion: '0.1.0', driveLabel: 'AXUM', baseUrl });
+    await packDrive({
+      destination: drive,
+      appVersion: '0.1.0',
+      driveLabel: 'AXUM',
+      baseUrl,
+      sources: unhashed,
+    });
     const again = await packDrive({
       destination: drive,
       appVersion: '0.1.0',
       driveLabel: null,
       baseUrl,
+      sources: unhashed,
     });
 
     const config = JSON.parse(await readFile(again.configPath, 'utf8')) as {
@@ -266,7 +317,7 @@ describe('running it a second time', () => {
 
 describe('the config describes the drive, not the plan', () => {
   it('lists only what was actually packed', async () => {
-    const one = SOURCES.filter((source) => source.id === 'qwen3.5-4b');
+    const one = unhashed.filter((source) => source.id === 'qwen3.5-4b');
     const result = await packDrive({
       destination: drive,
       appVersion: '0.1.0',
@@ -286,9 +337,54 @@ describe('the config describes the drive, not the plan', () => {
     );
   });
 
-  /** The 9B path was checked against the host's listing; the others were not. */
-  it('records which paths were confirmed', () => {
-    expect(SOURCES.find((source) => source.id === 'qwen3.5-9b')?.confirmed).toBe(true);
-    expect(SOURCES.filter((source) => !source.confirmed).length).toBeGreaterThan(0);
+  /** All three were checked against the host's own listing in the end. */
+  it('records that every path was confirmed, and carries its hash', () => {
+    for (const source of SOURCES) {
+      expect(source.confirmed).toBe(true);
+      expect(source.sha256).toMatch(/^[0-9a-f]{64}$/);
+      expect(source.bytes).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('the published hash', () => {
+  const hashOf = (body: Buffer) => createHash('sha256').update(body).digest('hex');
+
+  it('accepts a file that matches', async () => {
+    const source = { ...SOURCES[0]!, sha256: hashOf(served.get(SOURCES[0]!.file)!) };
+    const result = await packDrive({
+      destination: drive,
+      appVersion: '0.1.0',
+      baseUrl,
+      sources: [source],
+    });
+    expect(result.models[0]?.action).toBe('downloaded');
+  });
+
+  /**
+   * The strongest of the three checks. The magic catches a file that was
+   * never a model, the length catches one that stopped arriving; a hash
+   * catches both, plus a file that changed under us.
+   */
+  it('refuses a file that does not match, however plausible it looks', async () => {
+    const source = { ...SOURCES[0]!, sha256: 'f'.repeat(64) };
+    await expect(
+      packDrive({ destination: drive, appVersion: '0.1.0', baseUrl, sources: [source] }),
+    ).rejects.toThrow(/does not match the published hash/);
+  });
+
+  /** A file that rotted on the drive is what a second run should find. */
+  it('re-fetches when what is already there no longer matches', async () => {
+    const source = { ...SOURCES[0]!, sha256: hashOf(served.get(SOURCES[0]!.file)!) };
+    const options = { destination: drive, appVersion: '0.1.0', baseUrl, sources: [source] };
+    await packDrive(options);
+
+    const target = join(drive, CARRIED_MODELS[0]!.path);
+    const rotted = gguf(SIZES[SOURCES[0]!.file]!);
+    rotted.write('XX', 100, 'latin1');
+    await writeFile(target, rotted);
+
+    const again = await packDrive(options);
+    expect(again.models[0]?.action).toBe('downloaded');
   });
 });

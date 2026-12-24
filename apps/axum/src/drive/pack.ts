@@ -1,4 +1,5 @@
-import { createWriteStream } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, open, readFile, rename, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -38,6 +39,15 @@ import { CARRIED_MODELS, driveConfigJson } from './manifest.js';
  * different lies: the magic catches a file that was never a model, the length
  * catches a model that never finished arriving.
  *
+ * ## The download leaves the host it was asked for
+ *
+ * The listing and the metadata come from the publisher's own domain, and the
+ * file itself is a redirect to a separate CDN host — `us.aws.cdn.hf.co` at
+ * the time of writing. Anywhere with a restrictive outbound policy has to
+ * allow both, and a policy that allows only the first fails at the redirect
+ * with a 403 rather than at the request, which reads as a broken script
+ * rather than a blocked host.
+ *
  * ## It can be run again
  *
  * Interrupted at 9 GB, running it again resumes rather than restarts: a
@@ -56,12 +66,24 @@ export interface Source {
   /**
    * Whether this exact path was confirmed against the host's own listing.
    *
-   * The 9B was; the others follow its naming pattern and are an inference.
-   * Recorded rather than smoothed over, because a wrong path fails as a 404
-   * and the person running this should know which lines are a guess before
-   * they read the error.
+   * All three now are. It was two out of three until the host was actually
+   * asked, and the field stays because the next model added will start as an
+   * inference too — a wrong path fails as a 404, and whoever runs this should
+   * know which lines were a guess before they read the error.
    */
   readonly confirmed: boolean;
+  /**
+   * The file's SHA-256, as the host reports it.
+   *
+   * The strongest of the three checks by a long way. The magic bytes catch a
+   * file that was never a model and the length catches one that stopped
+   * arriving; a hash catches both, plus a file that changed under us and a
+   * byte that flipped on the way. Null when the host does not publish one,
+   * in which case the weaker checks still apply.
+   */
+  readonly sha256: string | null;
+  /** Size the host reports, for a progress figure before anything is fetched. */
+  readonly bytes: number;
 }
 
 export const DEFAULT_BASE_URL = 'https://huggingface.co';
@@ -71,19 +93,25 @@ export const SOURCES: readonly Source[] = [
     id: 'qwen3.5-0.8b',
     repo: 'unsloth/Qwen3.5-0.8B-GGUF',
     file: 'Qwen3.5-0.8B-Q4_K_M.gguf',
-    confirmed: false,
+    confirmed: true,
+    sha256: 'bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517',
+    bytes: 532_517_120,
   },
   {
     id: 'qwen3.5-4b',
     repo: 'unsloth/Qwen3.5-4B-GGUF',
     file: 'Qwen3.5-4B-Q4_K_M.gguf',
-    confirmed: false,
+    confirmed: true,
+    sha256: '00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4',
+    bytes: 2_740_937_888,
   },
   {
     id: 'qwen3.5-9b',
     repo: 'unsloth/Qwen3.5-9B-GGUF',
     file: 'Qwen3.5-9B-Q4_K_M.gguf',
     confirmed: true,
+    sha256: '03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8',
+    bytes: 5_680_522_464,
   },
 ];
 
@@ -169,9 +197,14 @@ export async function packDrive(options: PackOptions): Promise<PackResult> {
 
     if (await looksLikeGguf(target)) {
       const { size } = await stat(target);
-      log(`${entry.label}: already there (${gigabytes(size)})`);
-      packed.push({ id: source.id, path: entry.path, diskBytes: size, action: 'already-there' });
-      continue;
+      // Checked on every run, not only after a download. A file that rotted
+      // on the drive is exactly what a second run should find.
+      if (source.sha256 === null || (await sha256Of(target)) === source.sha256) {
+        log(`${entry.label}: already there (${gigabytes(size)})`);
+        packed.push({ id: source.id, path: entry.path, diskBytes: size, action: 'already-there' });
+        continue;
+      }
+      log(`${entry.label}: what is on the drive does not match the published hash, fetching again`);
     }
 
     const action = await download(target, urlFor(source, options.baseUrl), fetcher, log, entry.label);
@@ -189,6 +222,17 @@ export async function packDrive(options: PackOptions): Promise<PackResult> {
           source.confirmed ? '' : ' — this path was an inference, not confirmed'
         }: ${urlFor(source, options.baseUrl)}`,
       );
+    }
+
+    if (source.sha256 !== null) {
+      const got = await sha256Of(target);
+      if (got !== source.sha256) {
+        throw new Error(
+          `${entry.label}: the file does not match the published hash. ` +
+            `Expected ${source.sha256.slice(0, 12)}…, got ${got.slice(0, 12)}…. ` +
+            'Delete it and run this again.',
+        );
+      }
     }
 
     const { size } = await stat(target);
@@ -310,6 +354,12 @@ async function existingLabel(configPath: string): Promise<string | null> {
   } catch {
     return null;
   }
+}
+
+async function sha256Of(path: string): Promise<string> {
+  const hash = createHash('sha256');
+  await pipeline(createReadStream(path), hash);
+  return hash.digest('hex');
 }
 
 async function sizeOf(path: string): Promise<number> {

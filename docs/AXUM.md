@@ -2112,12 +2112,41 @@ Re-running also keeps the drive's label. Having to repeat `--label` to avoid
 erasing it would be a trap on a command whose whole purpose is being run
 twice, and the first version had exactly that trap.
 
-#### Two paths out of three are inferences
+#### All three paths verified, and every size was wrong
 
-The 9B filename was confirmed against the host's own listing. The 0.8B and 4B
-follow its naming pattern and are **not confirmed** — recorded as such in the
-source, and named in the error when a fetch fails, so whoever runs this knows
-which lines were a guess before they read a 404.
+The two inferred filenames were checked against the publisher's own API. Both
+exist, both are exactly as inferred, and all three are Apache-2.0. The
+`resolve` endpoint also reports each file's size and SHA-256, which turned
+out to matter more than the names:
+
+| rung | listing said | actually |
+|---|---|---|
+| 0.8B | 1.30 GB | **0.50 GB** |
+| 4B   | 3.30 GB | **2.55 GB** |
+| 9B   | 6.60 GB | **5.29 GB** |
+| total | 11.20 GB | **8.34 GB** |
+
+Every third-party figure was too high, none of them wildly — which is what
+made them worth checking rather than trusting. The manifest now carries the
+measured bytes and the ladder shifted accordingly: a quiet 8 GB laptop gets
+the 4B rather than the 0.8B, and the drive has 9.56 GB spare instead of 6.7.
+
+**And it reverses an earlier correction of mine.** I had said a 4B needs
+16 GB, correcting an estimate-from-parameters of 2.6 GB with a listing's
+3.3 GB. The publisher's own file is 2.55 GB. The first estimate was close and
+the correction was wrong. The lesson is not "trust estimates" — it is that a
+number copied from somewhere is not a measurement however precise it looks.
+
+The script now verifies each file's **SHA-256**, published by the host. The
+magic bytes catch a file that was never a model and the length catches one
+that stopped arriving; a hash catches both, plus a file that changed under us
+and a byte that flipped on the way. It is checked on every run, so a file
+that rotted on the drive is re-fetched rather than trusted.
+
+One thing to know before packing behind a firewall: the metadata comes from
+the publisher's domain and the file itself redirects to a separate CDN host.
+Allowing only the first fails at the redirect with a 403, which reads as a
+broken script rather than a blocked host.
 
 ### Still to come in AXUM core
 
