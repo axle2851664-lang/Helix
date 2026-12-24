@@ -180,32 +180,40 @@ describe('the exception: one specific thing, because a person asked', () => {
   });
 });
 
-describe('the scope Exit asks for, and does not get', () => {
+describe('depositing conversations, granted deliberately', () => {
   /**
-   * Exit offers conversations as well as notes. `memory.write` exists so that
-   * asking is possible and refusing is possible; it is in no standing grant,
-   * so the honest consequence is that conversations stay where they are until
-   * the person who owns both sides decides otherwise.
+   * Granted by the decision of the person who owns both sides, after being
+   * shown that Exit could not hand conversations over without it. The history
+   * is worth keeping in the test: the scope was asked for, refused by
+   * default, and then granted on purpose.
    */
-  it('names depositing conversations without granting it', () => {
+  it('lets the portable side deposit conversations on the host', () => {
     expect(LINK_SCOPES).toContain('memory.write');
-    expect(authorise('memory.write', standingGrantFor('helix')).granted).toBe(false);
-    expect(authorise('memory.write', standingGrantFor('axum')).granted).toBe(false);
+    expect(authorise('memory.write', standingGrantFor('helix')).granted).toBe(true);
   });
 
-  /** And the one thing that is granted stays granted. */
   it('still lets notes through', () => {
     expect(authorise('notes.write', standingGrantFor('helix')).granted).toBe(true);
   });
 
   /**
-   * A scope only earns its place if it can be refused, which means it must
-   * not be reachable by default anywhere.
+   * Both granted scopes are deposits. Neither lets the portable side *take*
+   * anything, and this is the test that keeps that true: adding a read scope
+   * to the host's standing grant would have to break this line first.
    */
-  it('grants nothing by default on either side', () => {
-    const everywhere = [standingGrantFor('helix'), standingGrantFor('axum')];
-    for (const grant of everywhere) {
-      expect(authorise('memory.write', grant).granted).toBe(false);
+  it('grants only deposits, never a read', () => {
+    const atHost = standingGrantFor('helix');
+    for (const scope of LINK_SCOPES) {
+      if (scope === 'notes.write' || scope === 'memory.write') continue;
+      expect(authorise(scope, atHost).granted).toBe(false);
     }
+    expect(authorise('memory.read', atHost).granted).toBe(false);
+    expect(authorise('notes.read', atHost).granted).toBe(false);
+  });
+
+  /** The portable side still accepts nothing at all, including this. */
+  it('grants the host nothing on the portable side', () => {
+    expect(authorise('memory.write', standingGrantFor('axum')).granted).toBe(false);
+    expect(standingGrantFor('axum').size).toBe(0);
   });
 });

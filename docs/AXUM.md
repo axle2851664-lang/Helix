@@ -1887,23 +1887,51 @@ code cannot reinstate what the one-word answer was designed to withhold. A
 test sends five different refusals and asserts the responses are
 byte-identical, while the local log still tells all five apart.
 
-#### What this found: there is no honest scope for conversations
+#### What this found: there was no honest scope for conversations
 
-Helix's standing grant is `notes.write` **and nothing else** — a deliberate,
+Helix's standing grant was `notes.write` **and nothing else** — a deliberate,
 tested decision. Exit also offers conversations, and `notes.write` would have
 been the wrong name for them: a scope is what a person reads in a permission
 list before agreeing, and carrying conversations under one that says "notes"
 is a mislabelled permission, which is worse than a missing one.
 
-So `memory.write` now exists in the vocabulary — and is **in no standing
-grant**. Naming it makes it something that can be asked for and refused;
-granting it is a separate decision for the person who owns both sides, and
-making it here so a feature would work is exactly the invisible widening those
-grants exist to prevent.
+So `memory.write` was added to the vocabulary **ungranted**, and the feature
+shipped with conversations refused. Naming a scope makes it something that can
+be asked for and refused; granting it was left as a separate decision for the
+person who owns both sides, because making it here so a feature would work is
+exactly the invisible widening those grants exist to prevent.
 
-The honest consequence, which Exit states: **notes cross and are cleared;
-conversations are refused and stay.** A test proves both, and another proves
-they cross the moment the scope is granted.
+It was then granted, deliberately, by that person. **That order is the point
+of having scopes at all**, and it is recorded in the code rather than only
+here: the permission exists because someone chose it, not because a feature
+needed it to work.
+
+#### Both sides now, and what is still out of reach
+
+```
+BEFORE   1 note, 1 conversation on the AXUM side
+
+WHAT CROSSED (over TCP, signed, verified)
+  scope memory.write   when is the ferry
+                         "when is the ferry"
+                         "The ferry leaves at 06:40, sir."
+  scope notes.write    Ferry leaves 06:40 from the north quay.
+
+AFTER    0 notes, 0 conversations
+         profile intact : true
+         what is left   : conversations/index.json, notes/index.json,
+                          profile/profile.json
+```
+
+The two scopes stay separate rather than collapsing into one, so either can be
+withdrawn alone — a test revokes `memory.write` and checks that conversations
+are kept while notes still clear.
+
+And both granted scopes are **deposits**. Neither lets the portable side take
+anything: `notes.read` and `memory.read` remain ungranted, a test walks every
+scope in the vocabulary to keep it that way, and another checks that a
+`memory.read` request over the real socket comes back refused. The portable
+side's own grant is still empty, so nothing arrives at AXUM unasked either.
 
 #### Still not connected to the user's Helix
 

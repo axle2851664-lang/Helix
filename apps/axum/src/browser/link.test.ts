@@ -142,42 +142,59 @@ describe('notes really do cross, and really are cleared', () => {
   });
 });
 
-describe('conversations are offered, refused, and kept', () => {
-  /**
-   * The host side grants `notes.write` and nothing else. Conversations ask for
-   * `memory.write`, which is named so it can be refused and is in no standing
-   * grant, so the honest outcome is that they stay here.
-   */
-  it('keeps conversations because the scope is not granted', async () => {
+describe('conversations cross too, under their own scope', () => {
+  it('hands over notes and conversations, and clears both', async () => {
     await aConversation('when is the ferry');
     await notes.save(composeNote({ content: 'Roof before March.' }));
 
     const report = await runExit();
 
-    expect(atHelix).toHaveLength(1);
-    expect(atHelix[0]?.scope).toBe('notes.write');
+    expect(atHelix).toHaveLength(2);
+    expect(atHelix.map((held) => held.scope).sort()).toEqual(['memory.write', 'notes.write']);
+    expect(report.cleared).toBe(2);
+    expect(report.keptUnsent).toBe(0);
+    expect(await journal.list()).toEqual([]);
+    expect(await notes.list()).toEqual([]);
+    expect(log.every((entry) => entry.outcome === 'accepted')).toBe(true);
+  });
+
+  /** The whole conversation arrives, not a summary of it. */
+  it('sends the turns, not just the title', async () => {
+    await aConversation('when is the ferry');
+    await runExit();
+
+    const body = atHelix[0]?.body as { turns: Array<{ text: string }> };
+    expect(body.turns[0]?.text).toBe('when is the ferry');
+  });
+
+  /**
+   * The two permissions stay separate so either can be withdrawn alone. If
+   * `memory.write` were revoked, conversations are refused and kept, and notes
+   * are unaffected.
+   */
+  it('keeps conversations and still clears notes if the scope is withdrawn', async () => {
+    await aConversation('when is the ferry');
+    await notes.save(composeNote({ content: 'Roof before March.' }));
+
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await helixListening(new Set(['notes.write'] as const));
+
+    const report = await runExit();
+
     expect(report.cleared).toBe(1);
     expect(report.keptUnsent).toBe(1);
     expect(await journal.list()).toHaveLength(1);
     expect(await notes.list()).toEqual([]);
-
     expect(log.map((entry) => entry.outcome).sort()).toEqual(['accepted', 'scope-not-granted']);
   });
 
-  /** And they do cross the moment that scope is granted. */
-  it('hands conversations over once memory.write is granted', async () => {
-    key = await importLinkKey(new Uint8Array(32).fill(7));
+  /** Depositing is not reading: the host's own memory stays out of reach. */
+  it('does not let the portable side read anything back', async () => {
     await aConversation('when is the ferry');
+    await runExit();
 
-    const report = await runExit();
-    expect(report.cleared).toBe(0);
-
-    await new Promise<void>((resolve) => server.close(() => resolve()));
-    await helixListening(new Set(['notes.write', 'memory.write'] as const));
-
-    const second = await runExit();
-    expect(second.cleared).toBe(1);
-    expect(await journal.list()).toEqual([]);
+    const asked = await axumClient().send('memory.read', 'task', { want: 'everything' });
+    expect(asked).toEqual({ state: 'refused' });
   });
 });
 

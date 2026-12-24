@@ -39,19 +39,29 @@ import { NO_SCOPES } from './authorise.js';
 // as a product name in shared code and is refused, which is the scan working.
 const STANDING: Readonly<Record<LinkIdentity, readonly LinkScope[]>> = {
   /**
-   * The host side accepts notes being written to it, and nothing else.
+   * The host side accepts notes and conversations being deposited on it.
    *
-   * `notes.write` only. Not `notes.read`: the portable side has no business
-   * reading the host's notes, and granting it "so it is there if needed" is
-   * exactly the standing permission this design exists to avoid.
+   * `memory.write` was added by the decision of the person who owns both
+   * sides, after being shown that Exit could not hand conversations over
+   * without it. That is the right way for this list to grow: asked for,
+   * refused by default, and granted deliberately — not widened by whoever was
+   * implementing the feature that wanted it.
    *
-   * Not `memory.write` either, though Exit asks for it. Exit offers
-   * conversations as well as notes, and the honest consequence of this line is
-   * that the conversations are refused and stay where they are until someone
-   * decides otherwise. Widening it here so that a feature would work is the
-   * thing this list exists to make hard.
+   * The two scopes are both **deposits**, and the shape of that matters more
+   * than the count. Each says "I will accept this being put here". Neither
+   * lets the portable side take anything:
+   *
+   * - Not `notes.read`. The portable side has no business reading the host's
+   *   notes, and granting it "so it is there if needed" is exactly the
+   *   standing permission this design exists to avoid.
+   * - Not `memory.read`. Writing a conversation to the host is a different
+   *   act from reading the host's memory, and granting one has never implied
+   *   the other.
+   *
+   * So the link remains one-directional by default: things arrive here, and
+   * nothing leaves on a standing permission.
    */
-  'helix': ['notes.write'],
+  'helix': ['notes.write', 'memory.write'],
 
   /**
    * The portable side accepts nothing at all.

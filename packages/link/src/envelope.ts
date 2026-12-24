@@ -44,11 +44,14 @@ export const LINK_SCOPES = [
    * agreeing to it, and carrying conversations under a scope that says "notes"
    * would be a mislabelled permission, which is worse than a missing one.
    *
-   * **It is in no standing grant, deliberately.** The host side still accepts
-   * notes and nothing else. Naming the scope makes it something that can be
-   * asked for and refused; granting it is a separate decision for the person
-   * who owns both sides, and making it here would be exactly the invisible
-   * widening the standing grants exist to prevent.
+   * It was introduced ungranted and granted afterwards, by the person who owns
+   * both sides, once they had seen what it was for. That order is the point of
+   * having scopes at all, and it is worth recording here because the comment
+   * outlives the conversation: this permission exists because someone chose
+   * it, not because a feature needed it to work.
+   *
+   * A deposit, not a read — see `memory.read`, which remains separate and
+   * ungranted.
    */
   'memory.write',
   'files.summarise',

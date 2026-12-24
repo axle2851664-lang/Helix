@@ -85,17 +85,18 @@ export function browserExit(options: BrowserExitOptions): ExitEffects {
  * One envelope per item, because the ledger records acceptance per item and a
  * batch in one envelope could only ever be all or nothing.
  *
- * ## Two scopes, and only one of them is granted
+ * ## Two scopes, because they are two different permissions
  *
- * Notes go under `notes.write`, which the host side grants. Conversations go
- * under `memory.write`, which it does **not** — naming them both honestly was
- * the point, since carrying conversations under a scope a person reads as
- * "notes" would be a mislabelled permission, and widening the standing grant
- * so the feature works is exactly what that grant exists to prevent.
+ * Notes go under `notes.write` and conversations under `memory.write`. Both
+ * are granted, and they stay separate rather than collapsing into one: a
+ * scope is what a person reads before agreeing to it, so carrying
+ * conversations under a name that says "notes" would be a mislabelled
+ * permission — and it would mean revoking one could not be done without
+ * revoking the other.
  *
- * The consequence, plainly: **conversations are refused and stay here** until
- * someone who owns both sides decides otherwise. Exit says so rather than
- * quietly leaving them.
+ * `memory.write` was introduced ungranted and granted afterwards, deliberately.
+ * If it is ever revoked, nothing here breaks: the conversations are refused,
+ * Exit keeps them, and says so.
  *
  * ## Sent and acknowledged are recorded separately
  *
