@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { LinkClient } from '@hx/wire';
-import { importLinkKey } from '@hx/link';
-
-import { decodeKey, encodeKey, fingerprint, newLinkKey, readOrigin } from '../link/pairing.js';
+import { decodeKey, encodeKey, fingerprint, importLinkKey, newLinkKey, readOrigin } from '@hx/link';
 import type { Profile } from '../startup.js';
 
 /**
@@ -92,7 +90,7 @@ export function Pairing({
 
   const saveAddress = useCallback(async () => {
     if (profile === null) return;
-    const read = readOrigin(address);
+    const read = readOrigin(address, 'Helix');
     setSaid(read.message);
     if (read.origin !== null) await onSave({ ...profile, helixOrigin: read.origin });
   }, [address, onSave, profile]);

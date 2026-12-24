@@ -1,6 +1,11 @@
 /**
  * Giving the two assistants the same secret, by hand.
  *
+ * In the protocol package because **both sides have to agree**, and not only
+ * on the key: a fingerprint computed differently on each machine would
+ * disagree for two identical keys, which is precisely the alarm it exists to
+ * raise. One definition, imported twice.
+ *
  * The link authenticates every message with an HMAC, which means both sides
  * must hold the same key. Nothing can establish that for them: there is no
  * third party to ask, no account to log into, and deliberately so — a key
@@ -74,15 +79,17 @@ async function digest(label: string, bytes: Uint8Array): Promise<Uint8Array> {
  *
  * Hashed with its own label so this value cannot be confused with, or
  * substituted for, the checksum below — they are derived from the same key
- * and must not collide in meaning.
+ * and must not collide in meaning. Neither label names a side, because both
+ * sides compute both values and a label that named one would be a lie on the
+ * other.
  */
 export async function fingerprint(key: Uint8Array): Promise<string> {
-  const hash = await digest('axum:link:fingerprint:', key);
+  const hash = await digest('link:pairing:fingerprint:', key);
   return toBase64Url(hash).slice(0, FINGERPRINT_CHARS).toUpperCase();
 }
 
 async function checksumOf(key: Uint8Array): Promise<string> {
-  const hash = await digest('axum:link:checksum:', key);
+  const hash = await digest('link:pairing:checksum:', key);
   return toBase64Url(hash).slice(0, CHECKSUM_CHARS);
 }
 
@@ -160,10 +167,19 @@ export async function decodeKey(text: string): Promise<Decoded> {
  * Checked before it is stored rather than at the first transfer, because a
  * typed address that is wrong fails identically to a machine that is off, and
  * the two want different responses from the person.
+ *
+ * `peer` is required and not defaulted. Each side calls the other something
+ * different, and a sentence naming one of them would be wrong on the other
+ * — the same reason the register's vocabulary is passed in rather than
+ * assumed. There is no neutral default that reads well: "the other side" is
+ * what you write when you have not decided who is reading.
  */
-export function readOrigin(text: string): { origin: string | null; message: string } {
+export function readOrigin(
+  text: string,
+  peer: string,
+): { origin: string | null; message: string } {
   const trimmed = text.trim();
-  if (trimmed === '') return { origin: null, message: 'Give the address Helix is listening on.' };
+  if (trimmed === '') return { origin: null, message: `Give the address ${peer} is listening on.` };
 
   let url: URL;
   try {
@@ -182,5 +198,5 @@ export function readOrigin(text: string): { origin: string | null; message: stri
    * `/link` already on the end would otherwise become `/link/link`. Someone
    * pasting what they see in a browser is doing the reasonable thing.
    */
-  return { origin: url.origin, message: `Helix at ${url.origin}.` };
+  return { origin: url.origin, message: `${peer} at ${url.origin}.` };
 }

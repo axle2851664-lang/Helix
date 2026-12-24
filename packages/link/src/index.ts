@@ -56,3 +56,15 @@ export { standingGrantFor, TicketBook, TICKET_LIFETIME_MS } from './policy.js';
 
 export type { SharedNote, NoteCheck, NoteRejection } from './notes.js';
 export { checkBatch, acceptReturned, RETURN_TAG } from './notes.js';
+
+export type { PairingFault, Decoded } from './pairing.js';
+export {
+  KEY_BYTES,
+  CHECKSUM_CHARS,
+  FINGERPRINT_CHARS,
+  newLinkKey,
+  fingerprint,
+  encodeKey,
+  decodeKey,
+  readOrigin,
+} from './pairing.js';

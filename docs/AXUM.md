@@ -2214,6 +2214,56 @@ network does not. That is said on screen rather than left to be discovered as
 a connection that silently never works. Widening it further would spend the
 protection it exists for; the desktop build has no such limit.
 
+### 6.6v Helix's side of the pairing
+
+Both machines now have a pairing screen. Deliberately **not the same code**:
+the primitives are shared because both sides must compute identical values,
+and the words are not, because they belong to whichever assistant is
+speaking. A panel that read the same on both would be one of them borrowing
+the other's voice.
+
+`newLinkKey`, `encodeKey`, `decodeKey` and `fingerprint` moved into
+`@hx/link`, which is where they belong — a fingerprint computed differently
+on each machine would disagree for two *identical* keys, which is precisely
+the alarm it exists to raise. There is a test asserting both sides derive the
+same six characters, and another that the stored key actually verifies an
+envelope the other side signed.
+
+#### The guard caught the move
+
+Putting the primitives in a shared package made its sentences shared too, and
+one of them named Helix: *"Give the address Helix is listening on."* The
+source-hygiene scan refused it, correctly. The peer's name is now a required
+argument — each side calls the other something different, and there is no
+neutral default that reads well, because "the other side" is what you write
+when you have not decided who is reading.
+
+The domain labels in the hashes were renamed for the same reason. They named
+one side and both sides compute them.
+
+#### Where Helix keeps the key, and where it should
+
+`src/settings/schema.ts` says in capitals that secrets are never added to it.
+`relaySecret` is there under a reasoned exception, and a second exception is
+how a rule stops being one — so the link key goes in its own namespace in the
+same store. The practical trust boundary is identical, a file on this disk
+readable by this user's account; what differs is that nothing here appears in
+the settings screen, the settings export, or anything iterating the schema
+expecting preferences. A test keeps it out of that namespace.
+
+Stated plainly rather than left as an aspiration: **this is a file on disk,
+not a keychain entry.** `docs/SECURITY.md` says keys belong in OS credential
+storage and that remains right; reaching the keychain means a command in the
+Rust shell, so the better home is a change of implementation rather than of
+design.
+
+#### What the panel will not claim
+
+Holding a key means the two sides can prove who each other is. It does not
+mean anything is listening, and the panel says so — the listener is a
+separate switch, and on Helix's side it is still the Rust binding that has
+not been wired.
+
 ### Still to come in AXUM core
 
 The settings schema, the event catalogue, and the interface itself.

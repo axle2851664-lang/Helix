@@ -1,4 +1,5 @@
-import { importLinkKey, signEnvelope, LINK_VERSION, macIsValid } from '@hx/link';
+import { LINK_VERSION } from './envelope.js';
+import { importLinkKey, macIsValid, signEnvelope } from './sign.js';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -178,26 +179,39 @@ describe('a key that is carried across actually signs', () => {
   });
 });
 
-describe('where Helix is', () => {
+describe('where the other side is', () => {
+  /** A name belonging to nobody, so this file does not adopt either side's. */
+  const PEER = 'the other one';
+
   it('takes an address with or without a scheme', () => {
-    expect(readOrigin('100.64.1.2:8765').origin).toBe('http://100.64.1.2:8765');
-    expect(readOrigin('https://helix.example:8765').origin).toBe('https://helix.example:8765');
+    expect(readOrigin('100.64.1.2:8765', PEER).origin).toBe('http://100.64.1.2:8765');
+    expect(readOrigin('https://example.test:8765', PEER).origin).toBe('https://example.test:8765');
   });
 
   /** The link appends its own endpoint, so a pasted one would be doubled. */
   it('drops a path rather than doubling the endpoint', () => {
-    expect(readOrigin('http://100.64.1.2:8765/link').origin).toBe('http://100.64.1.2:8765');
+    expect(readOrigin('http://100.64.1.2:8765/link', PEER).origin).toBe('http://100.64.1.2:8765');
   });
 
   it('refuses something that is not an address', () => {
-    expect(readOrigin('not an address').origin).toBeNull();
-    expect(readOrigin('').message).toContain('listening on');
+    expect(readOrigin('not an address', PEER).origin).toBeNull();
+    expect(readOrigin('', PEER).message).toContain('listening on');
   });
 
   it('refuses a scheme it cannot speak', () => {
-    const read = readOrigin('ftp://100.64.1.2');
+    const read = readOrigin('ftp://100.64.1.2', PEER);
     expect(read.origin).toBeNull();
     expect(read.message).toContain('http');
+  });
+
+  /**
+   * Each side calls the other something different, so the name is the
+   * caller's to give. A sentence naming one of them would be wrong on the
+   * other.
+   */
+  it('speaks of whichever side it was told about', () => {
+    expect(readOrigin('', 'Thing One').message).toContain('Thing One');
+    expect(readOrigin('1.2.3.4', 'Thing Two').message).toContain('Thing Two');
   });
 });
 
