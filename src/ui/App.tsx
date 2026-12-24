@@ -22,6 +22,7 @@ import { PanelLayout } from '../windows/PanelLayout.js';
 import { CoreDock } from './hero/CoreDock.js';
 import { TimeOverlay } from './time/TimeOverlay.js';
 import { TimeRail } from './time/TimeRail.js';
+import { StopSpeaking } from './voice/StopSpeaking.js';
 import type { VictorResponse } from '../core/VictorOrchestrator.js';
 import { useAmbientLight } from './glass/useAmbientLight.js';
 import { BuildMismatch } from './BuildMismatch.js';
@@ -465,6 +466,9 @@ function VictorWorkspaceShell() {
 
       {/* Anything running, down the right side where the sphere is. */}
       <TimeRail />
+
+      {/* A way to cut Victor off, while he is speaking and only then. */}
+      <StopSpeaking />
 
       {/*
         Navigation, while it is asked for.

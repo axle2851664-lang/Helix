@@ -831,3 +831,34 @@
 .hx-rail__item--ringing .hx-rail__time {
   color: #e0243c;
 }
+
+/* Cutting Victor off. Present only while he is actually speaking. */
+.hx-hush {
+  position: fixed;
+  /*
+    Clear of the message box, which starts about 76px up. At 22px
+    this sat directly on top of it - the same mistake the status
+    alert made against the top bar, in the other corner.
+  */
+  bottom: 96px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9000;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 16px;
+  border: 1px solid rgba(224, 36, 60, 0.45);
+  border-radius: 999px;
+  background: rgba(14, 9, 11, 0.92);
+  color: #f3eef0;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.hx-hush__bar {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: #e0243c;
+}
