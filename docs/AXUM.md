@@ -1944,6 +1944,58 @@ One limit worth recording for the browser build: its CSP `connect-src` lists
 the origins it may reach, so a tailnet address has to be allowed there before
 the browser can talk to Helix. The desktop build has no such restriction.
 
+### 6.6r Choosing the 4B
+
+**Qwen3.5 4B**, Apache-2.0, ~3.3 GB, 4.21B parameters, tools and vision,
+256K context. Checked against the publisher's own pages on 2026-12-24, not
+recalled.
+
+It was chosen on the criteria the brief names rather than on size alone.
+Licensing decides whether weights can be carried on a drive handed to someone
+else, and Apache-2.0 says yes where several alternatives are unclear.
+Tool-calling matters because routing simple commands to native tools is only
+half the design — the other half needs a model that can ask for a tool, and
+models this size differ enormously there. Qwen3.5 4B scores highest of its
+class on the tool-calling leaderboards I could find.
+
+#### It is a suggestion, not a default
+
+Nothing in the engine is bound to it. The runtime takes whatever model it is
+given, the interface lets a person pick any model they have, and deleting
+`recommend.ts` would cost a suggestion and nothing else. That is the line the
+brief draws, and a recommendation stays on the right side of it for exactly as
+long as it can be ignored.
+
+It replaced something worse: the "no models pulled" sentence had
+`ollama pull llama3.2:3b` written into it, which was one model hard-coded in
+prose and the same advice for a 4 GB netbook and a 64 GB desktop. The sentence
+now names a model chosen against the machine's measured memory, and says less
+rather than guessing when nothing fits.
+
+#### A correction, and where it came from
+
+An earlier answer in this project said a 4B model was comfortable on an 8 GB
+laptop. **It is not.** That figure came from estimating resident memory from
+the parameter count — 2.6 GB. The measured download is 3.3 GB, which is
+4.1 GB resident, and an 8 GB machine keeps 4.5 GB back for the system. So it
+does not fit, and closing things will not help.
+
+Qwen3.5 4B wants **16 GB**. There is a test asserting it is not suggested on
+8 GB, so the correction cannot quietly revert.
+
+#### And a composition bug, the sixth
+
+`largestComfortableModel` reports in buckets — 1, 2, 3, 4, 7, 8 — because it
+exists to phrase "this machine suits about a 4B model". The shortlist records
+what publishers state, and Qwen3.5 4B states 4.21B. The first version of
+`recommendFor` compared the two, so `4.21 <= 4` was false and the only model
+on the list was never suggested to the machines it was picked for.
+
+Both functions were correct. Comparing their outputs was not. It now judges
+candidates with `assessFit` against measured download sizes, which is the
+same "measured beats estimated" rule `selectModel` already states — and which
+is also what produced the correction above.
+
 ### Still to come in AXUM core
 
 The settings schema, the event catalogue, and the interface itself.

@@ -6,6 +6,9 @@ import type { ChatMessage, InstalledModel, Reachability } from '@hx/ollama';
 
 import { Journal, titleFrom } from '../browser/journal.js';
 import type { ConversationSummary, JournalTurn } from '../browser/journal.js';
+import { BrowserPlatform } from '@hx/platform';
+import { fetchCommand, recommendFor } from '@hx/modelfit';
+
 import { describeChatFailure, describeRuntime } from './localModel.js';
 
 interface Turn {
@@ -33,6 +36,7 @@ export function Conversation({ journal }: { journal: Journal | null }): React.Re
   const [turns, setTurns] = useState<readonly Turn[]>([]);
   const [draft, setDraft] = useState('');
   const [thinking, setThinking] = useState(false);
+  const [suggestion, setSuggestion] = useState<{ label: string; command: string } | null>(null);
   const [saved, setSaved] = useState<readonly ConversationSummary[]>([]);
   const [id, setId] = useState(() => crypto.randomUUID());
   const abort = useRef<AbortController | null>(null);
@@ -45,6 +49,30 @@ export function Conversation({ journal }: { journal: Journal | null }): React.Re
   useEffect(() => {
     void refreshSaved();
   }, [refreshSaved]);
+
+  /**
+   * Work out what to suggest, from this machine rather than from a constant.
+   *
+   * Read once: memory headroom moves, but not enough to be worth re-reading
+   * behind someone's back, and a suggestion that changes while being read is
+   * worse than a slightly stale one.
+   */
+  useEffect(() => {
+    let current = true;
+    void (async () => {
+      const hardware = await new BrowserPlatform({ appName: 'axum' }).getHardwareProfile();
+      const recommended = recommendFor(hardware);
+      if (!current) return;
+      setSuggestion(
+        recommended.model === null
+          ? null
+          : { label: recommended.model.label, command: fetchCommand(recommended.model) },
+      );
+    })();
+    return () => {
+      current = false;
+    };
+  }, []);
 
   /**
    * Write the conversation after every turn, not on some later signal.
@@ -188,7 +216,7 @@ export function Conversation({ journal }: { journal: Journal | null }): React.Re
         <p className="caveat">
           {reachability === null
             ? 'Looking for a local model runtime.'
-            : describeRuntime(reachability, models.length, DEFAULT_ORIGIN)}
+            : describeRuntime(reachability, models.length, DEFAULT_ORIGIN, suggestion)}
         </p>
         <div className="runtime-controls">
           <button type="button" onClick={() => void look()}>

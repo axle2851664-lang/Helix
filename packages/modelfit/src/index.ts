@@ -27,3 +27,6 @@ export { assessBudget } from './budget.js';
 
 export type { ModelChoice, HostPlan } from './select.js';
 export { selectModel, planForHost } from './select.js';
+
+export type { RecommendedModel, Recommendation } from './recommend.js';
+export { SHORTLIST, recommendFor, fetchCommand, carriedBytes } from './recommend.js';

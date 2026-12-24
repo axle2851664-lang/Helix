@@ -17,12 +17,27 @@ export function describeRuntime(
   reachability: Reachability,
   modelCount: number,
   origin: string,
+  /**
+   * What to suggest fetching when nothing is installed.
+   *
+   * Passed in rather than named here. This sentence used to end
+   * "`ollama pull llama3.2:3b` will get a small one", which was a single
+   * model hard-coded into a sentence and was the same advice for a 4 GB
+   * netbook and a 64 GB desktop. The suggestion now comes from the vetted
+   * shortlist, judged against this machine's measured memory — and when
+   * there is nothing honest to suggest, the sentence says less rather than
+   * guessing.
+   */
+  suggestion?: { label: string; command: string } | null,
 ): string {
   switch (reachability) {
     case 'reachable':
-      return modelCount === 0
-        ? 'Ollama is running here but has no models pulled. `ollama pull llama3.2:3b` will get a small one.'
-        : `Ollama is running here with ${modelCount} model${modelCount === 1 ? '' : 's'}.`;
+      if (modelCount > 0) {
+        return `Ollama is running here with ${modelCount} model${modelCount === 1 ? '' : 's'}.`;
+      }
+      return suggestion == null
+        ? 'Ollama is running here but has no models pulled.'
+        : `Ollama is running here but has no models pulled. \`${suggestion.command}\` will get ${suggestion.label}, which suits this machine.`;
     case 'blocked':
       // The sentence this whole probe exists for. Reporting "not running" here
       // sends someone to start a service that is already running.
