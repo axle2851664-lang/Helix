@@ -5,6 +5,11 @@ import { AXUM_SYSTEM_PROMPT, axumRegister } from '@hx/axum-persona';
 import { Conversation } from './Conversation.js';
 import type { Journal } from '../browser/journal.js';
 import { NotesPanel } from './Notes.js';
+import { Pairing } from './Pairing.js';
+import { LinkClient } from '@hx/wire';
+import { importLinkKey } from '@hx/link';
+import { linkHandOff } from '../browser/exit.js';
+import type { Profile } from '../startup.js';
 import type { Notes } from '../browser/notes.js';
 
 import { AxumStartup } from '../startup.js';
@@ -80,15 +85,40 @@ export function App(): React.ReactElement {
 
     setExiting(true);
     try {
-      const sequence = new ExitSequence(browserExit({ journal, notes }), {
-        closing: BROWSER_CLOSING,
-      });
+      /**
+       * The real transport when paired, and the stand-in when not.
+       *
+       * Both an address and a key are required. Either alone reaches nothing
+       * — a key with nowhere to send it, or an address that refuses
+       * everything — and trying anyway would turn a missing setting into a
+       * network failure, which reads as a broken Helix rather than an
+       * unfinished setup.
+       */
+      const profile = state?.profile ?? null;
+      const transport =
+        profile?.linkKey != null && profile.helixOrigin !== null
+          ? linkHandOff({
+              client: new LinkClient({
+                origin: profile.helixOrigin,
+                self: 'axum',
+                peer: 'helix',
+                key: await importLinkKey(profile.linkKey),
+              }),
+              journal,
+              notes,
+            })
+          : undefined;
+
+      const sequence = new ExitSequence(
+        { ...browserExit({ journal, notes }), ...(transport === undefined ? {} : { handOff: transport }) },
+        { closing: BROWSER_CLOSING },
+      );
       setReport(await sequence.run(await itemsToHandOff({ journal, notes })));
     } finally {
       setExiting(false);
       lock();
     }
-  }, [host, lock]);
+  }, [host, lock, state]);
 
   /**
    * Lock after a spell of inactivity, but only while actually unlocked.
@@ -259,7 +289,22 @@ export function App(): React.ReactElement {
 
       {startup.running ? (
         <>
-          <Running journal={host.journal()} notes={host.notes()} />
+          <Running
+            journal={host.journal()}
+            notes={host.notes()}
+            pairing={
+              <Pairing
+                profile={state?.profile ?? null}
+                onSave={async (next: Profile) => {
+                  const saved = await host.saveProfile(next);
+                  // The sequence's state is what the rest of the page reads,
+                  // so it is updated only once the write succeeded.
+                  if (saved) setState((previous) => (previous === null ? previous : { ...previous, profile: next }));
+                  return saved;
+                }}
+              />
+            }
+          />
           <div className="runtime-controls">
             <button type="button" onClick={lock}>
               Lock
@@ -284,9 +329,11 @@ export function App(): React.ReactElement {
 function Running({
   journal,
   notes,
+  pairing,
 }: {
   journal: Journal | null;
   notes: Notes | null;
+  pairing: React.ReactNode;
 }): React.ReactElement {
   const greeting = axumRegister.repair('Profile open. Everything is local to this machine.');
 
@@ -308,6 +355,7 @@ function Running({
       </details>
       <Conversation journal={journal} />
       <NotesPanel notes={notes} />
+      {pairing}
     </section>
   );
 }

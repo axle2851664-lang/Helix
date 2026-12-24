@@ -34,7 +34,12 @@ describe('a first unlock creates the profile', () => {
     const state = await startup.unlock('correct horse battery staple');
 
     expect(state.reached).toBe('start-engine');
-    expect(state.profile).toEqual({ preferences: {}, linkKey: null, tailnetAuthKey: null });
+    expect(state.profile).toEqual({
+      preferences: {},
+      linkKey: null,
+      tailnetAuthKey: null,
+      helixOrigin: null,
+    });
 
     const stored = storage.files.get(PROFILE_PATH);
     expect(stored).toBeDefined();
@@ -342,4 +347,82 @@ describe('the config is read, not assumed', () => {
     });
     expect((await startupWith(storage).open()).failure).toBe('config-unsupported-version');
   });
+});
+
+describe('changing the profile after it is open', () => {
+  /**
+   * Until pairing needed somewhere to put a key, the profile could only be
+   * created and read. That was a real gap rather than a simplification: a
+   * profile that cannot be written is one whose preferences, persona and
+   * keys can never change.
+   */
+  it('writes a pairing back and reads it again on the next launch', async () => {
+    const storage = memoryStorage();
+    const first = startupWith(storage);
+    await first.open();
+    const opened = await first.unlock('correct horse battery staple');
+
+    const host = browserEffects({ storage, appVersion: '0.1.0' });
+    const key = await host.deriveKey('correct horse battery staple', 'opfs:/axum');
+    await host.saveProfile('opfs:/axum', key, {
+      ...(opened.profile as NonNullable<typeof opened.profile>),
+      linkKey: new Uint8Array([1, 2, 3, 4]),
+      helixOrigin: 'http://127.0.0.1:8765',
+    });
+
+    const next = startupWith(storage);
+    await next.open();
+    const reopened = await next.unlock('correct horse battery staple');
+
+    expect(reopened.profile?.linkKey).toEqual(new Uint8Array([1, 2, 3, 4]));
+    expect(reopened.profile?.helixOrigin).toBe('http://127.0.0.1:8765');
+  }, 180_000);
+
+  /**
+   * The key has to survive JSON. A `Uint8Array` serialises to an object with
+   * numeric keys and reads back as nothing, which would look like a pairing
+   * that did not take rather than a bug.
+   */
+  it('keeps the key as bytes rather than losing it to JSON', async () => {
+    const storage = memoryStorage();
+    const first = startupWith(storage);
+    await first.open();
+    const opened = await first.unlock('correct horse battery staple');
+
+    const host = browserEffects({ storage, appVersion: '0.1.0' });
+    const key = await host.deriveKey('correct horse battery staple', 'opfs:/axum');
+    const linkKey = crypto.getRandomValues(new Uint8Array(32));
+    await host.saveProfile('opfs:/axum', key, {
+      ...(opened.profile as NonNullable<typeof opened.profile>),
+      linkKey,
+    });
+
+    const reopened = await startupWith(storage).open();
+    const unlocked = await startupWith(storage);
+    await unlocked.open();
+    expect((await unlocked.unlock('correct horse battery staple')).profile?.linkKey).toEqual(
+      linkKey,
+    );
+    expect(reopened.failure).toBeNull();
+  }, 180_000);
+
+  /** The passphrase still opens it afterwards: the salt was not reshuffled. */
+  it('does not make the profile unopenable by re-sealing it', async () => {
+    const storage = memoryStorage();
+    const first = startupWith(storage);
+    await first.open();
+    const opened = await first.unlock('correct horse battery staple');
+
+    const host = browserEffects({ storage, appVersion: '0.1.0' });
+    const key = await host.deriveKey('correct horse battery staple', 'opfs:/axum');
+    await host.saveProfile('opfs:/axum', key, {
+      ...(opened.profile as NonNullable<typeof opened.profile>),
+      helixOrigin: 'http://127.0.0.1:8765',
+    });
+
+    const next = startupWith(storage);
+    await next.open();
+    expect((await next.unlock('correct horse battery staple')).failure).toBeNull();
+    expect((await startupWith(storage).open()).failure).toBeNull();
+  }, 180_000);
 });

@@ -2148,6 +2148,72 @@ the publisher's domain and the file itself redirects to a separate CDN host.
 Allowing only the first fails at the redirect with a 403, which reads as a
 broken script rather than a blocked host.
 
+### 6.6u Pairing, and the first handover from the interface
+
+Everything was built and nothing could use it: there was no way to tell AXUM
+where Helix is, and no shared key. Now there is, and a note written in the
+browser reaches Helix and is cleared.
+
+```
+1. paired          : Paired · 6C-XJH
+2. reachability    : Helix answered.
+3. exit report     : 1 item handed to Helix and cleared.
+                     Signed out, and AXUM is locked.
+
+what reached Helix : { scope: notes.write,
+                       content: "Ferry leaves 06:40 from the north quay." }
+```
+
+The key cannot be established for them — a key that arrived over the network
+is a key the network could have supplied — so a person carries it across.
+That makes the human factors the security factors, and both failure modes
+are quiet ones:
+
+- **A mistyped code** would become a key that fails every transfer with the
+  same one word a forgery gets, so a typo and an attack look identical. The
+  code carries a checksum and is refused before it is stored. Verified in a
+  browser: one changed character is rejected and the stored key is untouched.
+- **Two different keys** each pass their own checksum, so nothing notices
+  until a transfer fails. Both sides show a six-character **fingerprint** of
+  what they hold. It is a hash, not a prefix: showing part of the key to
+  confirm the key is a trade nobody needs.
+
+#### The profile could not be written
+
+Pairing needed somewhere to put a key and found that the profile could only
+be created and read. That was a gap, not a simplification — preferences, the
+persona and both keys could never have changed. `saveProfile` re-seals with
+the **same** salt and iteration count, because those are inputs to the key
+and new ones would produce a file that never opens again, silently, at the
+next launch.
+
+The key goes back as an array of numbers: a `Uint8Array` serialises to an
+object with numeric keys and reads back empty, which would look like a
+pairing that did not take.
+
+#### CORS, and why it costs nothing here
+
+The first live attempt failed with "nothing answered" while the listener was
+demonstrably up. The page is served from one address and the link listens on
+another, so the request is cross-origin — the browser sends a preflight
+`OPTIONS` first, the handler answered 405, and a correctly signed envelope
+never left the page.
+
+Both listeners now answer the preflight and allow any origin. **This does not
+weaken the authentication**: CORS governs whether a browser delivers a
+response to the script that asked, and has never been what stops a request
+being made. Every envelope still carries a MAC a forger cannot produce, and
+there is no cookie or session here to be ridden. Who may *connect* is a
+separate question, answered a layer below by the listener's address check.
+
+#### What a browser honestly cannot do
+
+The page's security policy lists the origins it may reach, and it now lists
+loopback — so Helix on the same machine works and Helix across a private
+network does not. That is said on screen rather than left to be discovered as
+a connection that silently never works. Widening it further would spend the
+protection it exists for; the desktop build has no such limit.
+
 ### Still to come in AXUM core
 
 The settings schema, the event catalogue, and the interface itself.

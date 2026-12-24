@@ -57,7 +57,8 @@ const PROFILE: Profile = {
   preferences: { theme: 'dark' },
   linkKey: null,
   tailnetAuthKey: 'tskey-auth-fixture',
-};
+    helixOrigin: null,
+  };
 
 function hardware(totalGb: number, freeGb: number, os: HardwareProfile['operatingSystem'], arch: HardwareProfile['cpuArchitecture']): HardwareProfile {
   return {
@@ -94,6 +95,7 @@ function effects(overrides: Partial<StartupEffects> = {}): StartupEffects {
     readConfig: async () => CONFIG,
     deriveKey: async () => ({}) as CryptoKey,
     loadProfile: async () => PROFILE,
+    saveProfile: async () => {},
     startInterface: async () => true,
     readHardware: async () => hardware(32, 20, 'macos', 'arm64'),
     planEngine: drivePlanEngine,
@@ -346,6 +348,7 @@ describe('the two secrets are kept apart', () => {
           preferences: {},
           linkKey: new Uint8Array([1, 2, 3]),
           tailnetAuthKey: 'tskey-auth-xyz',
+          helixOrigin: 'http://100.64.1.2:8765',
         }),
       }),
     );
@@ -358,8 +361,8 @@ describe('the two secrets are kept apart', () => {
   /** A drive paired with the other assistant but given no network, and the reverse. */
   it('allows either secret to be absent independently', async () => {
     for (const profile of [
-      { preferences: {}, linkKey: new Uint8Array([1]), tailnetAuthKey: null },
-      { preferences: {}, linkKey: null, tailnetAuthKey: 'tskey-auth-xyz' },
+      { preferences: {}, linkKey: new Uint8Array([1]), tailnetAuthKey: null, helixOrigin: null },
+      { preferences: {}, linkKey: null, tailnetAuthKey: 'tskey-auth-xyz', helixOrigin: null },
     ]) {
       const startup = new AxumStartup(effects({ loadProfile: async () => profile }));
       await startup.open();

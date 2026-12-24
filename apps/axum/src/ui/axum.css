@@ -216,3 +216,8 @@ textarea {
 .note.open .note-open { border-color: var(--accent); }
 .note-open span { color: var(--dim); font-size: 0.85rem; }
 .note-open em { color: var(--accent); font-size: 0.75rem; font-style: normal; }
+
+.pairing { margin-top: 1.25rem; border-top: 1px solid var(--edge); padding-top: 1rem; }
+.pairing label { display: block; margin: 0.6rem 0 0.35rem; }
+.pairing input { flex: 1; min-width: 0; }
+.pairing code { color: var(--accent); letter-spacing: 0.12em; font-size: 1.05rem; }

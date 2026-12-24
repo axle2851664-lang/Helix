@@ -124,6 +124,20 @@ export interface Profile {
    */
   readonly linkKey: Uint8Array | null;
   /**
+   * Where the other assistant listens, e.g. `http://100.64.1.2:8765`.
+   *
+   * Kept beside the key and not in `preferences`, because the two are one
+   * fact: a key with no address reaches nothing and an address with no key is
+   * refused by it. Separate fields that must be set together are a pair of
+   * fields that will one day be set apart.
+   *
+   * Inside the encrypted profile, like the key — an address on a private
+   * network is not a secret in the way a key is, but it does say which
+   * machines exist and where, which is not something a lost drive should
+   * volunteer.
+   */
+  readonly helixOrigin: string | null;
+  /**
    * Authenticates *joining the private network*. Present once the drive has
    * been given a key for one.
    *
@@ -205,6 +219,15 @@ export interface StartupEffects {
   deriveKey(passphrase: string, root: string): Promise<CryptoKey>;
   /** Null when the profile will not decrypt, which includes a wrong passphrase. */
   loadProfile(root: string, key: CryptoKey): Promise<Profile | null>;
+  /**
+   * Write the profile back, re-sealed.
+   *
+   * Added when pairing needed somewhere to put a key, and its absence until
+   * then was a real gap rather than a simplification: a profile that can only
+   * be created and read is a profile whose preferences, persona and keys can
+   * never change.
+   */
+  saveProfile(root: string, key: CryptoKey, profile: Profile): Promise<void>;
   startInterface(profile: Profile): Promise<boolean>;
   readHardware(): Promise<HardwareProfile>;
   /**

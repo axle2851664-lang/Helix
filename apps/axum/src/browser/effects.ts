@@ -75,19 +75,39 @@ export interface BrowserHost {
   journal(): Journal | null;
   /** Null until the profile has been unlocked. */
   notes(): Notes | null;
+  /**
+   * Write a changed profile back.
+   *
+   * Takes the profile and not the key, for the same reason `journal()` hands
+   * out a store rather than a key: the interface has to be able to save a
+   * pairing without ever being able to name the secret that protects it.
+   * Resolves false before unlock, when there is no key to seal with.
+   */
+  saveProfile(profile: Profile): Promise<boolean>;
 }
 
 export function createBrowserHost(options: BrowserEffectsOptions): BrowserHost {
   const storage = options.storage ?? browserStorage();
   let journal: Journal | null = null;
   let notes: Notes | null = null;
+  let profileKey: CryptoKey | null = null;
 
   const effects = browserEffects({ ...options, storage }, (key) => {
     journal = new Journal(storage, key);
     notes = new Notes(storage, key);
+    profileKey = key;
   });
 
-  return { effects, journal: () => journal, notes: () => notes };
+  return {
+    effects,
+    journal: () => journal,
+    notes: () => notes,
+    saveProfile: async (profile) => {
+      if (profileKey === null) return false;
+      await effects.saveProfile(BROWSER_ROOT, profileKey, profile);
+      return true;
+    },
+  };
 }
 
 export function browserEffects(
@@ -216,7 +236,12 @@ export function browserEffects(
       const envelope = raw === null ? null : parseEnvelope(raw);
 
       if (envelope === null) {
-        const fresh: Profile = { preferences: {}, linkKey: null, tailnetAuthKey: null };
+        const fresh: Profile = {
+          preferences: {},
+          linkKey: null,
+          tailnetAuthKey: null,
+          helixOrigin: null,
+        };
         const sealed = await seal(
           JSON.stringify(fresh),
           key,
@@ -255,6 +280,7 @@ export function browserEffects(
             typeof preferences === 'object' && preferences !== null
               ? (preferences as Readonly<Record<string, unknown>>)
               : {},
+          helixOrigin: typeof record['helixOrigin'] === 'string' ? record['helixOrigin'] : null,
           linkKey: Array.isArray(record['linkKey'])
             ? new Uint8Array(record['linkKey'] as number[])
             : null,
@@ -268,6 +294,36 @@ export function browserEffects(
         // the interface claim to know more than it does.
         return null;
       }
+    },
+
+    /**
+     * Write the profile back, sealed with the same parameters it was opened
+     * with.
+     *
+     * Deliberately not fresh ones. The salt and iteration count are inputs to
+     * the key, so re-sealing under new ones with the old key produces a file
+     * that will never open again — and it would fail silently, at the next
+     * launch, long after the write that caused it.
+     *
+     * `linkKey` becomes an array of numbers because that is what survives
+     * `JSON.stringify`; a `Uint8Array` serialises to an object with numeric
+     * keys and reads back as an empty key, which is the kind of loss that
+     * looks like a pairing that did not take.
+     */
+    async saveProfile(_root, key, profile) {
+      const parameters = derivedFrom ?? { salt: newSalt(), iterations: DEFAULT_ITERATIONS };
+      const sealed = await seal(
+        JSON.stringify({
+          preferences: profile.preferences,
+          helixOrigin: profile.helixOrigin,
+          linkKey: profile.linkKey === null ? null : [...profile.linkKey],
+          tailnetAuthKey: profile.tailnetAuthKey,
+        }),
+        key,
+        parameters.salt,
+        parameters.iterations,
+      );
+      await storage.write(PROFILE_PATH, JSON.stringify(sealed, null, 2));
     },
 
     async startInterface() {

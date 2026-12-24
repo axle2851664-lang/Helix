@@ -41,6 +41,30 @@ import {
  * is a refusal — from the sender's point of view "you do not have it, keep it"
  * is exactly right, and it leaks nothing a refusal does not already leak.
  *
+ * ## A browser has to be allowed to deliver the request
+ *
+ * When the portable side runs as a page rather than a process, the request
+ * is cross-origin: the page is served from one address and the link listens
+ * on another. The browser then sends a preflight `OPTIONS` first and refuses
+ * to hand over the answer unless the response says it may — so without CORS
+ * headers a correctly signed envelope never leaves the page at all, and the
+ * sender reports it as unreachable, which looks exactly like the far side
+ * being switched off.
+ *
+ * **This does not weaken the authentication**, and it is worth being precise
+ * about why. CORS governs whether a browser *delivers* a response to the
+ * script that asked for it; it has never been what stops a request being
+ * made. Every envelope still has to carry a MAC produced with the shared
+ * key, and a hostile page cannot produce one. What CORS would have
+ * protected here is nothing: there is no cookie, no session, and no
+ * ambient authority to be ridden — the key travels in the body's signature
+ * and nowhere else.
+ *
+ * The request is allowed from any origin because restricting it would
+ * protect nothing and would break the ordinary case of a page served from a
+ * different port on the same machine. Who may *connect* is a separate
+ * question, answered a layer below by the listener's address check.
+ *
  * ## Handlers must be idempotent
  *
  * A sender whose acknowledgement is lost does not know whether the item
@@ -88,14 +112,25 @@ export const DEFAULT_MAX_BYTES = 64 * 1024;
 /** The path the handler answers on. */
 export const LINK_PATH = '/link';
 
+/**
+ * Headers every answer carries.
+ *
+ * `no-store` because nothing here is cacheable. The three CORS headers
+ * because the portable side may be a page, and without them its signed
+ * envelope is never delivered — see the note at the top of this file for why
+ * that costs no security.
+ */
+const COMMON_HEADERS: Readonly<Record<string, string>> = {
+  'cache-control': 'no-store',
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'POST, OPTIONS',
+  'access-control-allow-headers': 'content-type',
+};
+
 function answer(payload: unknown): Response {
   return new Response(JSON.stringify(payload), {
     status: 200,
-    headers: {
-      'content-type': 'application/json',
-      // Nothing here is cacheable and nothing here is for a browser page.
-      'cache-control': 'no-store',
-    },
+    headers: { ...COMMON_HEADERS, 'content-type': 'application/json' },
   });
 }
 
@@ -108,13 +143,30 @@ export function linkHandler(options: LinkServerOptions): (request: Request) => P
   };
 
   return async function handle(request: Request): Promise<Response> {
+    /**
+     * The preflight, answered before anything else.
+     *
+     * A browser sends this on its own, before the real request, and will not
+     * send the real one unless it is answered. It carries no envelope and
+     * proves nothing, so it is answered without reference to the protocol —
+     * and it is deliberately answered for any path, because a preflight for
+     * a path that does not exist should fail as a 404 on the request itself
+     * rather than as a CORS error, which is far harder to read.
+     */
+    if (request.method === 'OPTIONS') {
+      return new Response(null, {
+        status: 204,
+        headers: { ...COMMON_HEADERS, 'access-control-max-age': '600' },
+      });
+    }
+
     // Method and route are not protocol outcomes, so they answer normally.
     // Nothing is leaked: these say only that this is a link endpoint.
     if (request.method !== 'POST') {
-      return new Response(null, { status: 405, headers: { allow: 'POST' } });
+      return new Response(null, { status: 405, headers: { ...COMMON_HEADERS, allow: 'POST' } });
     }
     if (new URL(request.url).pathname !== LINK_PATH) {
-      return new Response(null, { status: 404 });
+      return new Response(null, { status: 404, headers: COMMON_HEADERS });
     }
 
     /**
@@ -125,14 +177,14 @@ export function linkHandler(options: LinkServerOptions): (request: Request) => P
      */
     const claimed = Number(request.headers.get('content-length') ?? '0');
     if (Number.isFinite(claimed) && claimed > maxBytes) {
-      return new Response(null, { status: 413 });
+      return new Response(null, { status: 413, headers: COMMON_HEADERS });
     }
 
     let text: string;
     try {
       text = await readCapped(request, maxBytes);
     } catch {
-      return new Response(null, { status: 413 });
+      return new Response(null, { status: 413, headers: COMMON_HEADERS });
     }
 
     let candidate: unknown;

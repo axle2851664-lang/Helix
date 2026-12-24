@@ -141,14 +141,44 @@ pub fn read_head(reader: &mut impl BufRead) -> Option<Head> {
 /// The one-word refusal, as the protocol defines it.
 pub const REFUSED: &str = "{\"ok\":false,\"answer\":\"refused\"}";
 
+/// Headers every answer carries.
+///
+/// The CORS three are here because the portable side may be a page rather
+/// than a process, and a browser will not deliver a cross-origin response to
+/// the script that asked without them — so a correctly signed envelope never
+/// leaves the page, and the sender reports it as unreachable, which looks
+/// exactly like this machine being switched off.
+///
+/// It costs no security. CORS governs whether a browser hands a response
+/// back; it has never been what stops a request being made. Every envelope
+/// still carries a MAC that a forger cannot produce, there is no cookie and
+/// no session here to be ridden, and who may *connect* at all is already
+/// answered above by the address check.
+const CORS: &str = "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: POST, OPTIONS\r\nAccess-Control-Allow-Headers: content-type\r\n";
+
 fn write_response(stream: &mut TcpStream, status: &str, body: &str) {
     let _ = stream.write_all(
         format!(
-            "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nCache-Control: no-store\r\n{CORS}Content-Length: {}\r\nConnection: close\r\n\r\n{}",
             body.len(),
             body
         )
         .as_bytes(),
+    );
+    let _ = stream.flush();
+    let _ = stream.shutdown(Shutdown::Both);
+}
+
+/// The preflight a browser sends before the real request.
+///
+/// Carries no envelope and proves nothing, so it is answered without
+/// reference to the protocol — and for any path, so that a preflight for a
+/// path that does not exist fails as a 404 on the request itself rather than
+/// as a CORS error, which is far harder to read.
+fn write_preflight(stream: &mut TcpStream) {
+    let _ = stream.write_all(
+        format!("HTTP/1.1 204 No Content\r\n{CORS}Access-Control-Max-Age: 600\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            .as_bytes(),
     );
     let _ = stream.flush();
     let _ = stream.shutdown(Shutdown::Both);
@@ -187,6 +217,10 @@ where
         None => return,
     };
 
+    if head.method == "OPTIONS" {
+        write_preflight(&mut stream);
+        return;
+    }
     if head.method != "POST" {
         write_response(&mut stream, "405 Method Not Allowed", REFUSED);
         return;
@@ -309,5 +343,23 @@ mod tests {
     #[test]
     fn the_refusal_is_the_protocols_own_words() {
         assert_eq!(REFUSED, r#"{"ok":false,"answer":"refused"}"#);
+    }
+
+    /// A page cannot deliver its envelope without these.
+    #[test]
+    fn the_cors_headers_say_what_a_browser_needs_to_hear() {
+        assert!(CORS.contains("Access-Control-Allow-Origin: *"));
+        assert!(CORS.contains("POST"));
+        assert!(CORS.contains("content-type"));
+        // Each header on its own line, terminated, or the response is malformed.
+        assert!(CORS.ends_with("\r\n"));
+        assert_eq!(CORS.matches("\r\n").count(), 3);
+    }
+
+    #[test]
+    fn a_preflight_is_recognised_as_its_own_method() {
+        let raw = "OPTIONS /link HTTP/1.1\r\nOrigin: http://localhost:4341\r\n\r\n";
+        let head = read_head(&mut Cursor::new(raw)).expect("a head");
+        assert_eq!(head.method, "OPTIONS");
     }
 }

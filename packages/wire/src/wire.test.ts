@@ -388,3 +388,61 @@ function post(envelope: LinkEnvelope): Promise<Response> {
     body: JSON.stringify(envelope),
   });
 }
+
+describe('a page has to be allowed to deliver its envelope', () => {
+  /**
+   * When the portable side is a page rather than a process the request is
+   * cross-origin, and the browser sends a preflight before it will send
+   * anything real. Answering that with 405 — which this did — means a
+   * correctly signed envelope never leaves the page, and the sender reports
+   * it as unreachable, which looks exactly like the far side being off.
+   */
+  it('answers the preflight a browser sends first', async () => {
+    await listen();
+    const answer = await fetch(new URL(LINK_PATH, origin), {
+      method: 'OPTIONS',
+      headers: {
+        origin: 'http://localhost:4341',
+        'access-control-request-method': 'POST',
+        'access-control-request-headers': 'content-type',
+      },
+    });
+
+    expect(answer.status).toBe(204);
+    expect(answer.headers.get('access-control-allow-origin')).toBe('*');
+    expect(answer.headers.get('access-control-allow-methods')).toContain('POST');
+    expect(answer.headers.get('access-control-allow-headers')).toContain('content-type');
+  });
+
+  it('lets the real answer be read by the page that asked', async () => {
+    await listen();
+    const answer = await post(await signed({ id: 'a' }));
+    expect(answer.headers.get('access-control-allow-origin')).toBe('*');
+    expect(await answer.json()).toEqual({ ok: true });
+  });
+
+  /** A refusal has to be readable too, or it reads as the host being absent. */
+  it('lets a refusal be read as well', async () => {
+    await listen();
+    const answer = await post(await signed({ id: 'a' }, undefined, wrongKey));
+    expect(answer.headers.get('access-control-allow-origin')).toBe('*');
+    expect(await answer.json()).toEqual({ ok: false, answer: 'refused' });
+  });
+
+  /**
+   * Allowing any origin costs nothing here. CORS decides whether a browser
+   * hands a response back to the script that asked; it never stopped the
+   * request being made. The MAC is what a forger cannot produce, and there
+   * is no cookie or session to be ridden.
+   */
+  it('still refuses an unsigned request from anywhere', async () => {
+    await listen();
+    const answer = await fetch(new URL(LINK_PATH, origin), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'https://somewhere.invalid' },
+      body: JSON.stringify({ v: 1, id: 'a', from: 'axum', to: 'helix', mac: 'nope' }),
+    });
+    expect(await answer.json()).toEqual({ ok: false, answer: 'refused' });
+    expect(stored).toEqual([]);
+  });
+});
