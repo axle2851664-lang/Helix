@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------
-# Helix — secrets and credentials. Keep this block first.
+# Victor — secrets and credentials. Keep this block first.
 # ---------------------------------------------------------------
 .env
 .env.*
@@ -15,7 +15,7 @@ Config/secrets.*
 Config/providers.local.*
 
 # ---------------------------------------------------------------
-# Helix portable data directories (never committed)
+# Victor portable data directories (never committed)
 # ---------------------------------------------------------------
 /Models/
 /Memory/
@@ -27,6 +27,9 @@ Config/providers.local.*
 /Logs/
 /Backups/
 /Config/
+/VictorData/
+# Kept after the rename: an old folder on someone's disk must stay
+# ignored rather than suddenly becoming tracked.
 /HelixData/
 
 # ---------------------------------------------------------------

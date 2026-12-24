@@ -162,7 +162,7 @@ mod tests {
     const RUNNING: &str = r#"{
         "BackendState": "Running",
         "Self": {
-            "DNSName": "helix-desktop.tail1234.ts.net.",
+            "DNSName": "victor-desktop.tail1234.ts.net.",
             "TailscaleIPs": ["100.101.102.103", "fd7a:115c:a1e0::1"]
         },
         "Peer": { "other": { "DNSName": "someone-else.tail1234.ts.net." } }
@@ -170,7 +170,7 @@ mod tests {
 
     #[test]
     fn prefers_the_name_that_does_not_change() {
-        assert_eq!(parse_status(RUNNING).unwrap(), "helix-desktop.tail1234.ts.net");
+        assert_eq!(parse_status(RUNNING).unwrap(), "victor-desktop.tail1234.ts.net");
     }
 
     #[test]

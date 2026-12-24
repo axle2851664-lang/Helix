@@ -360,7 +360,7 @@ mod tests {
 
     /// Builds a small vault on disk and returns its root.
     fn fixture(name: &str) -> PathBuf {
-        let root = std::env::temp_dir().join(format!("helix-vault-test-{name}"));
+        let root = std::env::temp_dir().join(format!("victor-vault-test-{name}"));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(root.join("projects")).unwrap();
         fs::create_dir_all(root.join(".hidden")).unwrap();
@@ -402,7 +402,7 @@ mod tests {
     #[test]
     fn a_missing_root_yields_nothing_rather_than_failing() {
         let files = vault_documents(
-            vec![std::env::temp_dir().join("helix-no-such-vault").to_string_lossy().to_string()],
+            vec![std::env::temp_dir().join("victor-no-such-vault").to_string_lossy().to_string()],
             1024,
             vec![],
         );
@@ -413,7 +413,7 @@ mod tests {
     #[test]
     fn a_symlink_pointing_out_of_the_vault_is_not_followed() {
         let root = fixture("symlink");
-        let outside = std::env::temp_dir().join("helix-outside-the-vault");
+        let outside = std::env::temp_dir().join("victor-outside-the-vault");
         let _ = fs::remove_dir_all(&outside);
         fs::create_dir_all(&outside).unwrap();
         fs::write(outside.join("private.md"), "not part of the vault").unwrap();
@@ -433,7 +433,7 @@ mod tests {
     #[test]
     fn unresolvable_paths_are_refused_rather_than_allowed() {
         let root = std::env::temp_dir();
-        let missing = root.join("helix-does-not-exist-9d15e56");
+        let missing = root.join("victor-does-not-exist-9d15e56");
         assert!(!within_root(&missing, &root));
     }
 }

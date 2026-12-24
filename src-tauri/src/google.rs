@@ -690,7 +690,7 @@ mod tests {
     /// The first wall. Without it the page names a path and this file attaches
     /// a credential to whatever it says.
     #[test]
-    fn rejects_paths_outside_what_helix_uses() {
+    fn rejects_paths_outside_what_victor_uses() {
         assert!(allowed("/gmail/v1/users/me/messages?q=is:unread"));
         assert!(allowed("/calendar/v3/users/me/calendarList"));
 

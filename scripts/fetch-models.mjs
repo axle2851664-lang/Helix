@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
- * Fetch the local assets Helix needs for on-device hand tracking.
+ * Fetch the local assets Victor needs for on-device hand tracking.
  *
  * Two things are installed into `public/`:
  *
  *   models/hand_landmarker.task   the MediaPipe hand model (~7.5 MB)
  *   mediapipe/wasm/*              the MediaPipe vision WASM runtime
  *
- * Both are served from Helix's own origin rather than a CDN. That is required
+ * Both are served from Victor's own origin rather than a CDN. That is required
  * by the application's content security policy, which permits no external
  * origins, and it is what keeps camera frames on the machine.
  *
@@ -109,7 +109,7 @@ async function fetchModel() {
  * Only needed for documents using predefined CMaps - CJK text, mostly. Without
  * them those PDFs extract as nothing useful, and pdf.js would otherwise fetch
  * them from a CDN, which the content policy refuses. The standard font data is
- * deliberately not copied: it exists to make a PDF look right, and Helix only
+ * deliberately not copied: it exists to make a PDF look right, and Victor only
  * reads their text.
  */
 async function copyCmaps() {

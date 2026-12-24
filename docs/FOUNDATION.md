@@ -1172,3 +1172,36 @@ is dropped before the window grows and restored when the menu closes;
 `src/core/dock-shape.test.ts` fails if that order is reversed. The
 region is built from the PHYSICAL inner size, never the logical
 constant, or it clips the sphere on any scaled display.
+
+## WHAT STILL SAYS HELIX, AND WHY IT MUST
+
+The rename sweep is done. Everything cosmetic now says Victor: prose,
+test fixture names, temp directories, the launch config, the env
+example. What is left is **every occurrence that is load-bearing**,
+and renaming any of it would break something silently:
+
+- **`src/relay/protocol.ts` and `relayDirectiveMarker`** — `helix-do:`
+  is matched by an iOS Shortcut Vice built BY HAND. Renaming it makes
+  the automation stop firing with no error, no bounce, and nothing on
+  either device saying why. Change the Shortcut first, then the
+  setting. This is the one rename Victor cannot perform for you.
+- **`portable.rs`** — the `Helix` and `Havoc` literals are the old
+  folder names a test proves are IGNORED. Renaming them would make the
+  test assert that a *Victor* folder is ignored.
+- **`backup.test.ts`** — asserts a `helix.backup` archive is refused
+  rather than half-read.
+- **`ConversationStore` / orchestrator message tests** — assert that
+  messages stored under the old `helix` and `havoc` roles still read
+  back.
+- **`KeyValueStore.test.ts`** — drops the old `havoc` and `helix`
+  databases. Renaming would stop them being cleaned up.
+- **`.gitignore`** — `/HelixData/` is kept alongside `/VictorData/`, so
+  an old folder still on disk stays ignored instead of suddenly
+  becoming tracked.
+- **This document** — the record of the rename, including a verbatim
+  quote of Vice's own words. Altering a quote to match a later
+  decision would be falsifying it.
+
+**Outside this repository**, and Vice's to do: the Windows folder
+`C:\Users\selam\Helix`, and the GitHub repository name. Renaming the
+folder breaks the clone path until the shortcut is re-pointed.

@@ -57,7 +57,7 @@ export const useVictor = () => ({
     },
   },
   backup: {
-    export: async () => ({ text: '{"format":"helix-archive","sections":[]}', fileName: 'x.json' }),
+    export: async () => ({ text: '{"format":"victor.backup","sections":[]}', fileName: 'x.json' }),
   },
   outbound: {
     subscribe: (l: () => void) => {
