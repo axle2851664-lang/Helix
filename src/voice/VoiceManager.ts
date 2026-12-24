@@ -1,4 +1,5 @@
 import type { ActivityManager, ActivityToken } from '../core/ActivityManager.js';
+import { readRedacted } from '../core/readRedacted.js';
 import type { EventBus } from '../core/EventBus.js';
 import { VictorError } from '../core/VictorError.js';
 import type { Logger } from '../core/Logger.js';
@@ -375,7 +376,24 @@ export class VoiceManager {
       });
     } catch (error) {
       this.#logger.warn('Speech synthesis failed.', error);
-      this.#error = 'Victor could not speak the response, but it is shown above.';
+
+      /*
+        The REASON, not just the fact.
+
+        This said only "Victor could not speak the response" - which,
+        when ElevenLabs was selected without a voice id, left somebody
+        with a silent assistant and nothing to act on. The provider
+        already knew: it throws "No ElevenLabs voice is chosen". That
+        sentence was being thrown away one line before it reached the
+        person who could fix it.
+
+        Run through the secret redactor first. A failure from a
+        provider can carry a response body, and a response body can
+        carry the key that was sent with it.
+      */
+      const raw = error instanceof Error ? error.message : '';
+      const why = raw.trim() === '' ? '' : ` ${readRedacted(raw).text.slice(0, 200)}`;
+      this.#error = `Victor could not speak the response, but it is shown above.${why}`;
     } finally {
       offLevel?.();
       this.#level = 0;

@@ -63,6 +63,8 @@ class FakeSynthesis implements TextToSpeechProvider {
   spoken: string[] = [];
   cancelled = 0;
   shouldFail = false;
+  /** What the failure says, when the reason itself is what is being tested. */
+  failWith = 'synthesis exploded';
 
   isAvailable() {
     return this.available ? { available: true } : { available: false, reason: 'no synthesis' };
@@ -80,7 +82,7 @@ class FakeSynthesis implements TextToSpeechProvider {
   }
 
   async speak(text: string, options: { voiceId?: string; rate?: number } = {}): Promise<void> {
-    if (this.shouldFail) throw new Error('synthesis exploded');
+    if (this.shouldFail) throw new Error(this.failWith);
     this.speaking = true;
     this.spoken.push(text);
     this.options.push(options);
@@ -473,5 +475,46 @@ describe('VoiceManager: state and shutdown', () => {
     expect(stt.listening).toBe(false);
     expect(tts.cancelled).toBeGreaterThan(0);
     expect(voice.state).toBe('idle');
+  });
+});
+
+/**
+ * A silent Victor has to say why he is silent.
+ *
+ * Selecting ElevenLabs without a voice id produced a completely
+ * silent assistant and a message that said only "could not speak" -
+ * while the provider had thrown the actual answer, "No ElevenLabs
+ * voice is chosen", one line earlier. That sentence was being
+ * discarded before it reached the person who could act on it.
+ */
+describe('why speech failed', () => {
+  it('passes the provider reason through to the error', async () => {
+    const tts = new FakeSynthesis();
+    tts.shouldFail = true;
+    tts.failWith = 'No ElevenLabs voice is chosen. Pick one in settings.';
+    const { voice } = await makeVoice({ tts });
+
+    await voice.speak('hello');
+    expect(voice.snapshot.error).toContain('No ElevenLabs voice is chosen');
+  });
+
+  it('still says the reply is shown as text', async () => {
+    const tts = new FakeSynthesis();
+    tts.shouldFail = true;
+    const { voice } = await makeVoice({ tts });
+
+    await voice.speak('hello');
+    expect(voice.snapshot.error).toContain('shown above');
+  });
+
+  /* A provider failure can carry a response body, and a body can carry a key. */
+  it('redacts a credential that arrives inside the failure', async () => {
+    const tts = new FakeSynthesis();
+    tts.shouldFail = true;
+    tts.failWith = 'rejected: api_key=sk-ant-abcdefghijklmnopqrst';
+    const { voice } = await makeVoice({ tts });
+
+    await voice.speak('hello');
+    expect(voice.snapshot.error).not.toContain('sk-ant-abcdefghijklmnopqrst');
   });
 });
