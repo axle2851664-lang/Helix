@@ -215,3 +215,120 @@ describe('several at once', () => {
     expect(map.get('voice identity')).toBe('red');
   });
 });
+
+describe('green: review required', () => {
+  /*
+    The only honest green source. Victor found several files that
+    match closely enough that choosing would be a coin flip, and said
+    so - which is exactly what "review required" means.
+  */
+  it('raises when Victor refuses to choose between matches', () => {
+    const { bus, engine } = setup();
+    bus.emit('REVIEW_REQUIRED', { subsystem: 'files', what: 'more than one file matches "tax"', options: 2 });
+    expect(engine.current()).toBe('green');
+    expect(engine.currentEvent()?.description).toContain('will not choose for you');
+  });
+
+  it('keeps how many options there were', () => {
+    const { bus, engine } = setup();
+    bus.emit('REVIEW_REQUIRED', { subsystem: 'files', what: 'x', options: 3 });
+    expect(engine.currentEvent()?.diagnostics).toEqual({ options: '3' });
+  });
+
+  it('sits below a warning, being the quieter of the two', () => {
+    const { bus, engine } = setup();
+    bus.emit('REVIEW_REQUIRED', { subsystem: 'files', what: 'x', options: 2 });
+    bus.emit('CONNECTIVITY_CHANGED', { mode: 'offline' });
+    expect(engine.current()).toBe('yellow');
+    expect(engine.live().map((e) => e.code)).toContain('green');
+  });
+});
+
+describe('blue: something finished', () => {
+  it('raises when a generation completes', () => {
+    const { bus, engine } = setup();
+    bus.emit('MODEL_GENERATION_COMPLETED', { jobId: 'j1', outputPath: '/out.glb' });
+    expect(engine.current()).toBe('blue');
+  });
+
+  /*
+    Finishing is news; starting is not. Something beginning is
+    Victor getting on with what he was told to do, and a code for
+    that would fire constantly and mean nothing.
+  */
+  it('says nothing when a job merely starts', () => {
+    const { bus, engine } = setup();
+    bus.emit('MODEL_GENERATION_STARTED', { jobId: 'j1', sourceFile: '/in.png' });
+    expect(engine.current()).toBe('white');
+  });
+
+  /*
+    Background work is deliberately absent from this list. Vice asked
+    for it to run "without showing me", and an alert when one finishes
+    is showing them.
+  */
+  it('is not raised by background work finishing', () => {
+    const { engine } = setup();
+    expect(engine.live().some((e) => e.subsystem.includes('background'))).toBe(false);
+  });
+
+  it('is the quietest thing live', () => {
+    const { bus, engine } = setup();
+    bus.emit('MODEL_GENERATION_COMPLETED', { jobId: 'j1', outputPath: '/out.glb' });
+    bus.emit('REVIEW_REQUIRED', { subsystem: 'files', what: 'x', options: 2 });
+    expect(engine.current()).toBe('green');
+  });
+});
+
+/*
+  The transitions named in the brief, asserted as sequences rather
+  than as single states. A code that arrives correctly but never
+  leaves is a different fault from one that never arrives, and only
+  a sequence catches it.
+*/
+describe('status transitions', () => {
+  const sequence = (e: ReturnType<typeof setup>['engine']) => e.current();
+
+  it('white to blue to white', () => {
+    const { bus, engine } = setup();
+    expect(sequence(engine)).toBe('white');
+    bus.emit('MODEL_GENERATION_COMPLETED', { jobId: 'j', outputPath: '/x' });
+    expect(sequence(engine)).toBe('blue');
+    engine.resolve(engine.currentEvent()!.id);
+    expect(sequence(engine)).toBe('white');
+  });
+
+  it('white to yellow to white, cleared by the condition ending', () => {
+    const { bus, engine } = setup();
+    bus.emit('CONNECTIVITY_CHANGED', { mode: 'offline' });
+    expect(sequence(engine)).toBe('yellow');
+    bus.emit('CONNECTIVITY_CHANGED', { mode: 'online' });
+    expect(sequence(engine)).toBe('white');
+  });
+
+  it('white to purple to white', () => {
+    const { bus, engine } = setup();
+    bus.emit('AI_MODELS_REGISTERED', { provider: 'mistral', usable: 0, chosen: null });
+    expect(sequence(engine)).toBe('purple');
+    bus.emit('AI_MODELS_REGISTERED', { provider: 'mistral', usable: 2, chosen: 'x' });
+    expect(sequence(engine)).toBe('white');
+  });
+
+  it('white to orange to white', () => {
+    const { bus, engine } = setup();
+    bus.emit('CONSENT_PENDING', { pending: true, what: 'deleting' });
+    expect(sequence(engine)).toBe('orange');
+    bus.emit('CONSENT_PENDING', { pending: false, what: 'deleting' });
+    expect(sequence(engine)).toBe('white');
+  });
+
+  it('white to red, and NOT back to white on acknowledgement alone', () => {
+    const { bus, engine } = setup();
+    bus.emit('VOICE_CHALLENGED', { reason: 'pitch' });
+    expect(sequence(engine)).toBe('red');
+    engine.acknowledge(engine.currentEvent()!.id);
+    expect(sequence(engine)).toBe('red');
+    engine.resolve(engine.live()[0]!.id);
+    expect(sequence(engine)).toBe('white');
+  });
+});

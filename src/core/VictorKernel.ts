@@ -802,6 +802,7 @@ export class VictorKernel {
       if (invoke) actions.registerAll(
         fileActions({
           catalogue: fileCatalogue,
+          bus,
           open: async (path) => {
             // The same root check as every other file action: the
             // folders Victor may open are the folders he may read.

@@ -137,6 +137,16 @@ export interface VictorEventMap {
    * which is exactly the invented telemetry the interface is built to avoid.
    */
   CONSENT_PENDING: { pending: boolean; what: string };
+
+  /**
+   * Victor found more than one answer and will not pick between them.
+   *
+   * Emitted where genuine ambiguity is DETECTED, not guessed at - the
+   * only honest source for a "review required" status. Today that is
+   * a file request matching several files closely enough that
+   * choosing would be a coin flip.
+   */
+  REVIEW_REQUIRED: { subsystem: string; what: string; options: number };
   PERMISSION_CHANGED: { permission: string; state: string };
 
   // --- Settings (spec 15) ---

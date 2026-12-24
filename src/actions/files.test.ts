@@ -183,3 +183,49 @@ describe('files.openPath', () => {
     expect(open).toHaveBeenCalledWith('C:/Users/selam/Documents/brand-new.pdf');
   });
 });
+
+describe('telling the status engine about a real ambiguity', () => {
+  function withBus(files: readonly CatalogueFile[]) {
+    const emitted: Array<{ what: string; options: number }> = [];
+    const platform = {
+      readFileCatalogue: vi.fn(async () => ({ files, truncated: false })),
+    } as unknown as PlatformAdapter;
+    const catalogue = new FileCatalogueStore({
+      platform,
+      roots: () => ['C:/Users/selam'],
+      ignoredDirectories: [],
+    });
+    const actions = fileActions({
+      catalogue,
+      open: vi.fn(async () => {}),
+      bus: { emit: (_name, payload) => emitted.push(payload) },
+    });
+    return { by: (id: string) => actions.find((a) => a.id === id)!, emitted };
+  }
+
+  /* Ambiguity detected, not guessed: this is the only honest green. */
+  it('reports a review when it refuses to choose', async () => {
+    const { by, emitted } = withBus(DOCS);
+    await by('files.open').run({ description: 'tax return' });
+    expect(emitted).toHaveLength(1);
+    expect(emitted[0]?.options).toBeGreaterThan(1);
+  });
+
+  it('reports nothing when it opened something confidently', async () => {
+    const { by, emitted } = withBus(DOCS);
+    await by('files.open').run({ description: 'passport' });
+    expect(emitted).toEqual([]);
+  });
+
+  it('reports nothing when it found nothing at all', async () => {
+    const { by, emitted } = withBus(DOCS);
+    await expect(by('files.open').run({ description: 'birth certificate' })).rejects.toThrow();
+    expect(emitted).toEqual([]);
+  });
+
+  it('still works with no bus to tell', async () => {
+    const { by } = setup(DOCS);
+    const result = await by('files.open').run({ description: 'tax return' });
+    expect(result.message).toContain('Which one?');
+  });
+});

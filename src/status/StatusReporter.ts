@@ -177,6 +177,46 @@ export function reportStatus({ bus, engine }: ReporterOptions): () => void {
       }
     }),
 
+    // --- GREEN: something needs your eye --------------------------------
+    /*
+      Raised only where ambiguity was genuinely DETECTED. Victor found
+      several files that match closely enough that choosing would be a
+      coin flip, and said so rather than guessing - which is exactly
+      "review required".
+
+      This is the only green source there is. Nothing else in Victor
+      detects conflicting information, and inventing a second one so
+      the code fires more often would make the code mean less.
+    */
+    bus.on('REVIEW_REQUIRED', ({ subsystem, what, options }) => {
+      engine.raise({
+        code: 'green',
+        subsystem,
+        description: `${what}. Victor will not choose for you.`,
+        severity: 'low',
+        diagnostics: { options: String(options) },
+      });
+    }),
+
+    // --- BLUE: something finished ---------------------------------------
+    /*
+      A real completion worth knowing about.
+
+      Deliberately NOT wired to background jobs. You asked for those
+      to run "without showing me, unless i ask it to", and an alert
+      when one finishes is showing you. They stay behind the quiet
+      count in the top bar, which is where you said to put them.
+    */
+    bus.on('MODEL_GENERATION_COMPLETED', ({ jobId, outputPath }) => {
+      engine.raise({
+        code: 'blue',
+        subsystem: 'model generation',
+        description: 'A model finished generating.',
+        severity: 'low',
+        diagnostics: { jobId, outputPath },
+      });
+    }),
+
     // --- YELLOW: developing problems ------------------------------------
     bus.on('DISK_PRESSURE', ({ level, message, cleared }) => {
       engine.raise({

@@ -19,6 +19,11 @@ import { findFiles, isConfident } from '../vault/findFile.js';
  */
 export interface FileActionServices {
   catalogue: FileCatalogueStore;
+  /**
+   * Told when Victor refuses to choose, so the status engine can
+   * raise a review. Absent in tests that do not exercise it.
+   */
+  bus?: { emit: (name: 'REVIEW_REQUIRED', payload: { subsystem: string; what: string; options: number }) => void };
   /** Opens a path with the system's default application. */
   open: (path: string) => Promise<void>;
 }
@@ -30,7 +35,7 @@ function describeSize(bytes: number): string {
 }
 
 export function fileActions(services: FileActionServices): ActionDefinition[] {
-  const { catalogue, open } = services;
+  const { catalogue, open, bus } = services;
 
   return [
     {
@@ -117,6 +122,17 @@ export function fileActions(services: FileActionServices): ActionDefinition[] {
           happened.
         */
         if (!isConfident(matches)) {
+          /*
+            A real ambiguity, detected rather than assumed: several
+            files match closely enough that picking one would be a
+            coin flip. This is the honest source for a review code.
+          */
+          bus?.emit('REVIEW_REQUIRED', {
+            subsystem: 'files',
+            what: `more than one file matches "${description}"`,
+            options: matches.length,
+          });
+
           return {
             message:
               `More than one of your files matches "${description}". Which one?\n` +
