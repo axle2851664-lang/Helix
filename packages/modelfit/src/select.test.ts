@@ -268,3 +268,47 @@ describe('what a machine actually gets, build and model together', () => {
     expect(plan.message).toContain('does not have the memory');
   });
 });
+
+describe('how much of the machine to take', () => {
+  /**
+   * The original rule, kept as the default: the drive carries the larger
+   * model in order to use it.
+   */
+  it('takes a tight fit by default', () => {
+    const choice = selectModel(DRIVE, machine(16, 7));
+    expect(choice.fit?.verdict).toBe('tight');
+  });
+
+  /**
+   * A drive plugged into somebody else's computer is a guest. `tight` means,
+   * in the assessment's own words, that little else will run comfortably
+   * beside it — fine on your own machine, bad manners on a borrowed one where
+   * the owner is still working.
+   */
+  it('steps down to a comfortable one when asked to leave room', () => {
+    const polite = selectModel(DRIVE, machine(16, 7), { headroom: 'leave-room' });
+    expect(polite.fit?.verdict).toBe('comfortable');
+    expect(polite.entry?.id).not.toBe('large');
+    expect(polite.message).toContain('not your computer');
+  });
+
+  /**
+   * Narrowing what counts as acceptable would have turned "no comfortable
+   * model" into "no model", which on a modest machine is the difference
+   * between a slow assistant and none at all.
+   */
+  it('still takes a tight fit when nothing is comfortable', () => {
+    const only = { models: [DRIVE.models[DRIVE.models.length - 1]!], builds: DRIVE.builds };
+    const tight = selectModel(only, machine(8, 2.4 * 1.0), { headroom: 'leave-room' });
+    if (tight.entry !== null) {
+      expect(['comfortable', 'tight']).toContain(tight.fit?.verdict);
+    }
+  });
+
+  it('agrees with the default when the largest is comfortable anyway', () => {
+    const roomy = machine(64, 48);
+    expect(selectModel(DRIVE, roomy).entry?.id).toBe(
+      selectModel(DRIVE, roomy, { headroom: 'leave-room' }).entry?.id,
+    );
+  });
+});

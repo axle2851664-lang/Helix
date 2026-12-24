@@ -1996,6 +1996,78 @@ candidates with `assessFit` against measured download sizes, which is the
 same "measured beats estimated" rule `selectModel` already states — and which
 is also what produced the correction above.
 
+### 6.6s What the drive carries, and which rung each machine gets
+
+One model is the wrong answer to "plug it into any computer". A 4B is
+unusable on a thin laptop and a waste of a workstation, and which machine the
+drive meets next is not knowable when it is packed. So it carries a ladder.
+
+```
+WHAT THE DRIVE CARRIES
+  Qwen3.5 0.8B     1.3 GB
+  Qwen3.5 4B       3.3 GB
+  Qwen3.5 9B       6.6 GB
+  windows / macos / linux   106 MB
+  total           11.3 GB   — fits
+  spare            6.7 GB   (of 20 GB, 2 GB held back)
+
+WHICH RUNG EACH MACHINE GETS
+  machine     free      as a guest              if it took the lot
+   4 GB        2 GB   nothing fits            nothing fits
+   8 GB        5 GB   Qwen3.5 0.8B comfortable  same
+  16 GB        4 GB   Qwen3.5 0.8B comfortable  same
+  16 GB       11 GB   Qwen3.5 4B   comfortable  Qwen3.5 9B tight
+  32 GB       22 GB   Qwen3.5 9B   comfortable  same
+```
+
+One family, so one licence, one prompt format, and a person moving between
+rungs meets the same model differing in size rather than two models differing
+in kind. The gaps are deliberate: rungs a gigabyte apart would spend drive
+space on a distinction nobody can feel.
+
+Chosen from **measured free memory at the moment of plugging in** — never
+from a model name or a brand. Two machines with the same badge get different
+rungs, and a busy 16 GB machine steps down to the rung a quiet 8 GB one gets.
+
+#### A drive is a guest
+
+`selectModel` took the largest model that would run, including a `tight` one,
+and that was a deliberate decision with a stated reason: the drive carries
+the larger model in order to use it. But `tight` means, in the fit
+assessment's own words, that little else will run comfortably beside it —
+a fair trade on your own desk and bad manners on someone else's, where the
+owner is still working.
+
+Both readings are right; which one applies depends on whose computer it is,
+which the function cannot see. So it is now an argument. The default is
+unchanged, and the drive passes `leave-room`. It differs on exactly one of
+the six machines above, and when nothing is comfortable it still takes the
+tight fit rather than refusing to speak.
+
+#### Two things the types caught
+
+Every build's `caveat` was null. The field exists because all three platforms
+treat an unsigned binary on removable media as suspicious — Windows warns
+about the publisher, macOS refuses outright with a message that explains
+nothing, and a Windows-formatted drive carries no executable bit for Linux.
+A person who has not been warned concludes the drive is broken. All three now
+say so.
+
+And `assessBudget` was handed a `reserveBytes` field it does not have. The
+tests passed, because an extra property is ignored at runtime — **the 2 GB
+was never held back**. A reserve that exists only in a comment is not a
+reserve. The budget is now a typed value with the reserve subtracted from the
+total, and a test asserts exactly that.
+
+#### The config file is generated
+
+`config/drive.json` is produced from the manifest rather than hand-kept: two
+copies of a catalogue agree the day they are written and drift every day
+after. `readCatalogue` validates it coming back, because a file on removable
+media has been through a filesystem that may not have flushed and a copy that
+may not have finished — a model entry claiming zero bytes is a copy that
+stopped, and believing it means trying to load a model that is not there.
+
 ### Still to come in AXUM core
 
 The settings schema, the event catalogue, and the interface itself.

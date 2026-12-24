@@ -65,6 +65,30 @@ export interface ModelChoice {
  */
 const ACCEPTABLE: readonly FitVerdict[] = ['comfortable', 'tight'];
 
+/**
+ * How much of the machine to take.
+ *
+ * `use-what-fits` is the original behaviour and the default: the drive
+ * carries the larger model in order to use it, so a machine that can just
+ * about manage it gets it rather than being quietly stepped down.
+ *
+ * `leave-room` prefers the largest **comfortable** model and only accepts a
+ * tight one when nothing comfortable exists. It is for the case the first
+ * rule was not written against: a drive plugged into somebody else's
+ * computer. `tight` means, in the assessment's own words, that little else
+ * will run comfortably beside it — which is a reasonable trade on your own
+ * machine and bad manners on a borrowed one, where the owner is still using
+ * it for something.
+ *
+ * Neither is right in general, which is why this is an argument rather than a
+ * revised default. The caller is the only one that knows whose computer it is.
+ */
+export type Headroom = 'use-what-fits' | 'leave-room';
+
+export interface SelectOptions {
+  readonly headroom?: Headroom;
+}
+
 function gigabytes(bytes: number): string {
   return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 }
@@ -76,7 +100,11 @@ function gigabytes(bytes: number): string {
  * with parameter count and there is no reason to run a smaller model on a
  * machine that can hold a bigger one.
  */
-export function selectModel(catalogue: DriveCatalogue, hardware: HardwareProfile): ModelChoice {
+export function selectModel(
+  catalogue: DriveCatalogue,
+  hardware: HardwareProfile,
+  options: SelectOptions = {},
+): ModelChoice {
   const bySize = [...catalogue.models].sort((a, b) => b.parameters - a.parameters);
 
   if (bySize.length === 0) {
@@ -89,6 +117,28 @@ export function selectModel(catalogue: DriveCatalogue, hardware: HardwareProfile
   }
 
   const rejected: Array<{ entry: CatalogueEntry; fit: FitAssessment }> = [];
+
+  /**
+   * With `leave-room`, take comfortable over large.
+   *
+   * Done as a first pass rather than by narrowing `ACCEPTABLE`, so that when
+   * nothing is comfortable the loop below still finds a tight fit. Narrowing
+   * would have turned "no comfortable model" into "no model", which on a
+   * modest machine is the difference between a slow assistant and none.
+   */
+  if (options.headroom === 'leave-room') {
+    for (const entry of bySize) {
+      const fit = assessFit(footprintOf(entry), hardware);
+      if (fit.verdict === 'comfortable') {
+        const larger = bySize.indexOf(entry);
+        const because =
+          larger === 0
+            ? `${entry.label} is the largest model on this drive`
+            : `${entry.label} is the largest that runs here with room to spare, and this is not your computer`;
+        return { entry, fit, rejected: [], message: `${because}. ${fit.message}` };
+      }
+    }
+  }
 
   for (const entry of bySize) {
     const fit = assessFit(footprintOf(entry), hardware);
@@ -151,7 +201,11 @@ export interface HostPlan {
   readonly message: string;
 }
 
-export function planForHost(catalogue: DriveCatalogue, hardware: HardwareProfile): HostPlan {
+export function planForHost(
+  catalogue: DriveCatalogue,
+  hardware: HardwareProfile,
+  options: SelectOptions = {},
+): HostPlan {
   const build = buildFor(catalogue, hardware);
 
   if (build === null) {
@@ -172,7 +226,7 @@ export function planForHost(catalogue: DriveCatalogue, hardware: HardwareProfile
     };
   }
 
-  const choice = selectModel(catalogue, hardware);
+  const choice = selectModel(catalogue, hardware, options);
   return {
     build,
     model: choice.entry,
