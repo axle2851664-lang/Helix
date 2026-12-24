@@ -230,10 +230,37 @@ export const MOTION: Readonly<Record<CoreState, StateMotion>> = {
  * whole rest of the draw. If the accent changes it changes in both places,
  * which is two lines and is why they say so.
  */
-export function fire(t: number, heat: number): [number, number, number] {
+/**
+ * Three stops built from one colour: light, the colour, dark.
+ *
+ * The aura carries the status code, and the eight codes are eight
+ * colours - so the ramp cannot stay a hardcoded red. The proportions
+ * are taken from the red ramp below, which was tuned by eye, so every
+ * other colour inherits the same relationship between its hot centre
+ * and its rim rather than being invented separately.
+ *
+ * The body of the sphere does NOT use this. Its 3D appearance is meant
+ * to stay as it is; only the field around it changes colour.
+ */
+export function rampFor(base: readonly [number, number, number]): Array<[number, number, number]> {
+  const [r, g, b] = base;
+  const lift = (v: number) => Math.round(v + (255 - v) * 0.55);
+  const drop = (v: number) => Math.round(v * 0.42);
+  return [
+    [lift(r), lift(g), lift(b)],
+    [r, g, b],
+    [drop(r), drop(g), drop(b)],
+  ];
+}
+
+export function fire(
+  t: number,
+  heat: number,
+  tint?: readonly [number, number, number],
+): [number, number, number] {
   const held = Math.min(1, Math.max(0, t));
   // Three stops, interpolated. More would not be visible at this size.
-  const stops: Array<[number, number, number]> = [
+  const stops: Array<[number, number, number]> = tint ? rampFor(tint) : [
     /*
       The hot centre.
 
@@ -542,6 +569,15 @@ export interface CoreProps {
   /** What pressing the core does, for anyone who cannot see it. */
   label: string;
   size?: number;
+  /**
+   * The status code's colour, carried by the AURA only.
+   *
+   * The sphere's own body keeps its appearance; the brief asks for the
+   * aura to communicate the eight codes and for the 3D look to stay.
+   * Omitted means the sphere's own red, which is also what code red
+   * paints - the two agreeing is deliberate, not an accident.
+   */
+  tint?: readonly [number, number, number];
 }
 
 export function Core({
@@ -551,6 +587,7 @@ export function Core({
   onActivate,
   label,
   size = 560,
+  tint,
 }: CoreProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -587,9 +624,17 @@ export function Core({
     // dark; the tight one sits on the sphere and is what makes the core read
     // as the source of the energy rather than a hole in the middle of it.
     // The three lights the field is drawn with, warmest at the smallest.
-    const halo = glowSprite(Math.round(size), [168, 14, 38]);
-    const heart = glowSprite(Math.round(size / 2), [224, 40, 72]);
-    const spark = glowSprite(20, [255, 176, 190]);
+    /*
+      Built from the status colour when there is one, so the glow
+      around the sphere is the code's colour rather than always red.
+      Rebuilt when the tint changes - these are canvases baked once,
+      so a changed colour that did not rebuild them would leave the
+      old glow sitting under the new field.
+    */
+    const glow = tint ? rampFor(tint) : null;
+    const halo = glowSprite(Math.round(size), glow?.[2] ?? [168, 14, 38]);
+    const heart = glowSprite(Math.round(size / 2), glow?.[1] ?? [224, 40, 72]);
+    const spark = glowSprite(20, glow?.[0] ?? [255, 176, 190]);
 
     // Scratch, reused every frame. Allocating these per frame is the one thing
     // here that would actually show up as jank.
@@ -749,7 +794,7 @@ export function Core({
           const p = particles[i] as Particle;
           // Colour by how far out it is: white-gold at the surface, deep
           // orange at the edge.
-          const shade = fire((p.radius - 1.04) / (FIELD_REACH - 1.04), motion.heat);
+          const shade = fire((p.radius - 1.04) / (FIELD_REACH - 1.04), motion.heat, tint);
           const dot = ss[i]!;
 
           // A flaring particle gets a blitted glow; an ordinary one is a
@@ -1062,7 +1107,7 @@ export function Core({
 
     frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
-  }, [size]);
+  }, [size, tint]);
 
   return (
     <button
