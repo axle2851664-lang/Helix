@@ -278,7 +278,33 @@ pub fn dock_remember(app: AppHandle) -> Result<(), String> {
     }
 
     let position = window.outer_position().map_err(|error| error.to_string())?;
-    remember(Spot { x: position.x, y: position.y });
+
+    /*
+      Settled before it is saved, and moved if settling changed it.
+
+      This used to store exactly where the sphere was dropped. Drag it
+      past the edge of the screen and that is what got written down -
+      so the sphere sat as an unreachable sliver for the rest of the
+      session, too small to grab and too small to right-click. Only
+      the next launch fixed it, because `place` settles a remembered
+      spot on the way in.
+
+      Correcting it here closes that window entirely: there is no
+      moment, not even a brief one, when the sphere is somewhere you
+      cannot reach it. The snap back is visible on purpose - a sphere
+      that silently refuses to go where you put it is confusing, but
+      one that springs back from the edge explains itself.
+    */
+    let width = (DOCK_WIDTH * scale) as i32;
+    let height = (DOCK_HEIGHT * scale) as i32;
+    let dropped = Spot { x: position.x, y: position.y };
+    let settled = on_screen(&app, dropped, width, height);
+
+    if settled.x != dropped.x || settled.y != dropped.y {
+        let _ = window.set_position(PhysicalPosition::new(settled.x, settled.y));
+    }
+
+    remember(settled);
     Ok(())
 }
 
