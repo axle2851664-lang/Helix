@@ -21,6 +21,7 @@ import { hideMainWindow, openMainWindow } from '../platform/dock.js';
 import { PanelLayout } from '../windows/PanelLayout.js';
 import { CoreDock } from './hero/CoreDock.js';
 import { TimeOverlay } from './time/TimeOverlay.js';
+import { TimeRail } from './time/TimeRail.js';
 import type { VictorResponse } from '../core/VictorOrchestrator.js';
 import { useAmbientLight } from './glass/useAmbientLight.js';
 import { BuildMismatch } from './BuildMismatch.js';
@@ -461,6 +462,9 @@ function VictorWorkspaceShell() {
         screen where there is something to do about it.
       */}
       <StatusAlert onOpen={() => navigate('status')} />
+
+      {/* Anything running, down the right side where the sphere is. */}
+      <TimeRail />
 
       {/*
         Navigation, while it is asked for.
