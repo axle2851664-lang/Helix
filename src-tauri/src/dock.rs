@@ -484,6 +484,10 @@ fn ensure(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
 */
 #[cfg(windows)]
 fn round_the_window(window: &tauri::WebviewWindow) {
+    // The frame first: cutting a window that still has one is what makes
+    // Windows draw it. See `frameless`.
+    strip_the_frame(window);
+
     use windows::Win32::Graphics::Gdi::CreateEllipticRgn;
     use windows::Win32::Graphics::Gdi::SetWindowRgn;
 
@@ -520,6 +524,62 @@ fn round_the_window(window: &tauri::WebviewWindow) {
 #[cfg(not(windows))]
 fn round_the_window(_window: &tauri::WebviewWindow) {}
 
+/// The window style with every trace of a title bar taken out.
+///
+/// `decorations(false)` does not do this. The windowing library keeps the
+/// caption, the system menu and the minimise and maximise buttons on every
+/// top-level window, and hides them by answering a sizing message - which
+/// works for as long as the desktop compositor draws the frame. Giving a
+/// window a region hands that job back to the window itself, and it draws the
+/// title bar it still has: a strip with - [] x across the top of the sphere,
+/// cut to the same circle. Calling `set_decorations(false)` again changes
+/// nothing, because as far as the library knows it is already off.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn frameless(style: u32) -> u32 {
+    const POPUP: u32 = 0x8000_0000;
+    const CAPTION: u32 = 0x00C0_0000;
+    const SYSTEM_MENU: u32 = 0x0008_0000;
+    const SIZING_BORDER: u32 = 0x0004_0000;
+    const MINIMISE: u32 = 0x0002_0000;
+    const MAXIMISE: u32 = 0x0001_0000;
+
+    (style & !(CAPTION | SYSTEM_MENU | SIZING_BORDER | MINIMISE | MAXIMISE)) | POPUP
+}
+
+/// Take the title bar off for real. Best effort, like the shape.
+#[cfg(windows)]
+fn strip_the_frame(window: &tauri::WebviewWindow) {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWL_STYLE, SWP_FRAMECHANGED,
+        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+    };
+
+    let Ok(handle) = window.hwnd() else { return };
+    let hwnd = windows::Win32::Foundation::HWND(handle.0 as *mut core::ffi::c_void);
+
+    unsafe {
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
+        let bare = frameless(style);
+        if bare == style {
+            return;
+        }
+        SetWindowLongPtrW(hwnd, GWL_STYLE, bare as isize);
+        // Windows caches the frame until it is told the style changed.
+        let _ = SetWindowPos(
+            hwnd,
+            windows::Win32::Foundation::HWND::default(),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+        );
+    }
+}
+
+#[cfg(not(windows))]
+fn strip_the_frame(_window: &tauri::WebviewWindow) {}
+
 /*
   Give the whole window back, for as long as the menu is open.
 
@@ -550,26 +610,14 @@ fn unround_the_window(_window: &tauri::WebviewWindow) {}
 pub fn dock_show(app: AppHandle) -> Result<(), String> {
     let window = ensure(&app).map_err(|error| error.to_string())?;
 
-    /*
-      Decorations off on every show, not only at creation.
-
-      They are already off in the builder, and a title bar still
-      appeared above the sphere on a running Victor. I could not
-      reproduce it from here, so rather than guess at the cause this
-      asserts the state every time the sphere is shown: a window that
-      somehow acquired a frame loses it again, and a window that
-      never had one is unaffected.
-
-      Cheap, idempotent, and it removes a whole class of "it came
-      back" without needing to know which path put it there.
-    */
-    let _ = window.set_decorations(false);
-    let _ = window.set_skip_taskbar(true);
     // Reapplied on every show, not only at creation: ensure() returns
     // the existing window untouched, and a display scale change
     // between shows leaves a region cut for the wrong size.
     round_the_window(&window);
-    window.show().map_err(|error| error.to_string())
+    window.show().map_err(|error| error.to_string())?;
+    // Again after showing, because showing puts the frame styles back.
+    strip_the_frame(&window);
+    Ok(())
 }
 
 #[tauri::command]
@@ -776,7 +824,17 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
 
 #[cfg(test)]
 mod tests {
-    use super::{settle, Screen, Spot};
+    use super::{frameless, settle, Screen, Spot};
+
+    /// The style the windowing library really gives an "undecorated" window:
+    /// caption, system menu, minimise and maximise, all still there.
+    #[test]
+    fn nothing_is_left_that_windows_could_draw_a_title_bar_from() {
+        const VISIBLE: u32 = 0x1000_0000;
+        let bare = frameless(VISIBLE | 0x00C0_0000 | 0x0008_0000 | 0x0002_0000 | 0x0001_0000);
+        assert_eq!(bare, VISIBLE | 0x8000_0000);
+        assert_eq!(frameless(bare), bare);
+    }
 
     const W: i32 = 132;
     const H: i32 = 132;

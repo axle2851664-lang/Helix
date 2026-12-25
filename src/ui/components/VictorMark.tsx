@@ -7,11 +7,11 @@ interface VictorMarkProps {
 }
 
 /**
- * The Victor H: the central identity and status indicator (spec 25).
+ * The Victor V: the same letter the sphere wears, for the places the sphere
+ * is not - starting up, and failing to.
  *
- * An original mark - two vertical strands joined by a crossbar, with the
- * strands bowed into a helical curve. Status is conveyed by colour and motion
- * rather than by adding chrome around it.
+ * Status is conveyed by colour and motion rather than by adding chrome
+ * around it.
  */
 export function VictorMark({ status, size = 96 }: VictorMarkProps) {
   return (
@@ -30,30 +30,21 @@ export function VictorMark({ status, size = 96 }: VictorMarkProps) {
         </linearGradient>
       </defs>
 
-      {/* Left strand, bowed */}
       <path
         className="victor-mark__strand"
-        d="M30 14 C 22 38, 38 62, 30 86"
+        d="M24 20 L50 82"
         fill="none"
         stroke="url(#victor-strand)"
-        strokeWidth="7"
+        strokeWidth="11"
         strokeLinecap="round"
       />
-      {/* Right strand, bowed in mirror */}
-      <path
-        className="victor-mark__strand victor-mark__strand--mirror"
-        d="M70 14 C 78 38, 62 62, 70 86"
-        fill="none"
-        stroke="url(#victor-strand)"
-        strokeWidth="7"
-        strokeLinecap="round"
-      />
-      {/* Crossbar completing the H */}
+      {/* The arm that carries the status colour. */}
       <path
         className="victor-mark__bar"
-        d="M31 50 L69 50"
+        d="M76 20 L50 82"
+        fill="none"
         stroke="var(--victor-accent)"
-        strokeWidth="7"
+        strokeWidth="11"
         strokeLinecap="round"
       />
     </svg>

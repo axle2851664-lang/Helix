@@ -305,26 +305,32 @@ pub async fn vault_documents(
     ignored_directories: Vec<String>,
 ) -> Vec<VaultFile> {
     crate::offload::off_thread_or(
-        move || {
-            let mut found = Vec::new();
-
-            for root in roots {
-                let path = PathBuf::from(&root);
-                if !path.is_dir() {
-                    continue;
-                }
-                walk(&path, &path, max_file_bytes, &ignored_directories, &mut found);
-            }
-
-            // Sorted by path so the graph's node order - and therefore its
-            // layout - is the same on every run, rather than following
-            // directory order.
-            found.sort_by(|left, right| left.path.cmp(&right.path));
-            found
-        },
+        move || collect_documents(roots, max_file_bytes, &ignored_directories),
         Vec::new(),
     )
     .await
+}
+
+/// The scan itself, apart from which thread it runs on.
+fn collect_documents(
+    roots: Vec<String>,
+    max_file_bytes: u64,
+    ignored_directories: &[String],
+) -> Vec<VaultFile> {
+    let mut found = Vec::new();
+
+    for root in roots {
+        let path = PathBuf::from(&root);
+        if !path.is_dir() {
+            continue;
+        }
+        walk(&path, &path, max_file_bytes, ignored_directories, &mut found);
+    }
+
+    // Sorted by path so the graph's node order - and therefore its layout -
+    // is the same on every run, rather than following directory order.
+    found.sort_by(|left, right| left.path.cmp(&right.path));
+    found
 }
 
 #[cfg(test)]
@@ -385,10 +391,10 @@ mod tests {
     #[test]
     fn reads_notes_and_leaves_everything_else_alone() {
         let root = fixture("basic");
-        let files = vault_documents(
+        let files = collect_documents(
             vec![root.to_string_lossy().to_string()],
             1024,
-            vec!["node_modules".to_string()],
+            &["node_modules".to_string()],
         );
 
         // Present: markdown and text, at any depth. Absent: hidden folders,
@@ -401,10 +407,10 @@ mod tests {
 
     #[test]
     fn a_missing_root_yields_nothing_rather_than_failing() {
-        let files = vault_documents(
+        let files = collect_documents(
             vec![std::env::temp_dir().join("victor-no-such-vault").to_string_lossy().to_string()],
             1024,
-            vec![],
+            &[],
         );
         assert!(files.is_empty());
     }
@@ -420,7 +426,7 @@ mod tests {
 
         std::os::unix::fs::symlink(&outside, root.join("escape")).unwrap();
 
-        let files = vault_documents(vec![root.to_string_lossy().to_string()], 1024, vec![]);
+        let files = collect_documents(vec![root.to_string_lossy().to_string()], 1024, &[]);
         assert!(
             !files.iter().any(|f| f.file_name == "private.md"),
             "a symlink out of the vault was followed"
