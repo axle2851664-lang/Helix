@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { decodeKey, encodeKey, fingerprint, newLinkKey } from '@hx/link';
 
-import type { LinkKeys } from '../../link/LinkKeys.js';
+import { useHelix, useSettings } from '../HelixProvider.js';
 
 /**
  * Pairing with the portable assistant, from this side.
@@ -27,7 +27,11 @@ import type { LinkKeys } from '../../link/LinkKeys.js';
  * authenticate each other; whether anything is listening is a separate
  * question, and this panel says so rather than implying otherwise.
  */
-export function LinkPairingPanel({ keys }: { keys: LinkKeys | null }) {
+export function LinkPairingPanel() {
+  const { link, linkListener } = useHelix();
+  const { keys } = link;
+  const privacy = useSettings(['allowLongTermMemory', 'saveConversationHistory']);
+  const [listening, setListening] = useState(linkListener?.status ?? null);
   const [mark, setMark] = useState<string | null>(null);
   const [paired, setPaired] = useState(false);
   const [code, setCode] = useState('');
@@ -36,7 +40,6 @@ export function LinkPairingPanel({ keys }: { keys: LinkKeys | null }) {
   const [problem, setProblem] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
-    if (keys === null) return;
     const key = await keys.get();
     setPaired(key !== null);
     setMark(key === null ? null : await fingerprint(key));
@@ -46,8 +49,12 @@ export function LinkPairingPanel({ keys }: { keys: LinkKeys | null }) {
     void refresh();
   }, [refresh]);
 
+  useEffect(
+    () => linkListener?.subscribe(() => setListening(linkListener.status)),
+    [linkListener],
+  );
+
   const make = useCallback(async () => {
-    if (keys === null) return;
     const key = newLinkKey();
     await keys.set(key);
     setCode(await encodeKey(key));
@@ -57,7 +64,6 @@ export function LinkPairingPanel({ keys }: { keys: LinkKeys | null }) {
   }, [keys, refresh]);
 
   const accept = useCallback(async () => {
-    if (keys === null) return;
     const decoded = await decodeKey(typed);
     if (decoded.key === null) {
       setMessage(null);
@@ -73,15 +79,12 @@ export function LinkPairingPanel({ keys }: { keys: LinkKeys | null }) {
   }, [keys, refresh, typed]);
 
   const forget = useCallback(async () => {
-    if (keys === null) return;
     await keys.forget();
     setCode('');
     setProblem(null);
     setMessage('Forgotten. Nothing from the portable assistant will be accepted until it is paired again.');
     await refresh();
   }, [keys, refresh]);
-
-  if (keys === null) return null;
 
   return (
     <div className="helix-settings__note">
@@ -109,6 +112,7 @@ export function LinkPairingPanel({ keys }: { keys: LinkKeys | null }) {
         <p>
           <input
             readOnly
+            className="helix-input"
             aria-label="Pairing code"
             value={code}
             onFocus={(event) => event.target.select()}
@@ -118,6 +122,7 @@ export function LinkPairingPanel({ keys }: { keys: LinkKeys | null }) {
 
       <p>
         <input
+          className="helix-input"
           aria-label="Pairing code from the portable assistant"
           placeholder="paste a code"
           value={typed}
@@ -147,9 +152,25 @@ export function LinkPairingPanel({ keys }: { keys: LinkKeys | null }) {
       {message === null ? null : <p>{message}</p>}
 
       <p>
-        Holding a key means we can prove who each other is. It does not mean anything is
-        listening yet — that is the listener, and it is a separate switch.
+        {listening === null
+          ? 'Listening needs the desktop shell, sir. Paired or not, nothing can reach me in a browser.'
+          : listening.state === 'listening'
+            ? `Listening on port ${listening.port}.`
+            : listening.state === 'failed'
+              ? `I could not start listening. ${listening.reason}`
+              : 'Not listening. The switch above starts it.'}
       </p>
+
+      {/* Said here because the other side is only ever told "refused". */}
+      {privacy.allowLongTermMemory ? null : (
+        <p>Long-term memory is off, so notes will be declined and will stay with AXUM.</p>
+      )}
+      {privacy.saveConversationHistory ? null : (
+        <p>
+          Conversation history is not being kept, so conversations will be declined and will stay
+          with AXUM. Accepting one would mean losing it when I next close.
+        </p>
+      )}
     </div>
   );
 }

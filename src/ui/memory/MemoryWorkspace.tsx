@@ -17,7 +17,7 @@ import {
  * confirmation.
  */
 export function MemoryWorkspace() {
-  const { memory, settings } = useHelix();
+  const { memory, settings, link } = useHelix();
   const privacy = useSettings(['allowLongTermMemory']);
 
   const [records, setRecords] = useState<MemoryRecord[]>([]);
@@ -26,6 +26,22 @@ export function MemoryWorkspace() {
   const [category, setCategory] = useState<MemoryCategory>('fact');
   const [error, setError] = useState<string | null>(null);
   const [confirmingClear, setConfirmingClear] = useState(false);
+
+  const [paired, setPaired] = useState(false);
+  const [lent, setLent] = useState<ReadonlySet<string>>(new Set());
+
+  useEffect(() => {
+    void link.keys.paired().then(setPaired);
+    const read = () => setLent(new Set(link.outbox.waiting().map((entry) => entry.memoryId)));
+    read();
+    // A release lapses on its own, and nothing announces that it has.
+    const timer = setInterval(read, 15_000);
+    const stop = link.outbox.subscribe(read);
+    return () => {
+      clearInterval(timer);
+      stop();
+    };
+  }, [link]);
 
   const refresh = useCallback(() => {
     void memory.list().then(setRecords);
@@ -162,6 +178,20 @@ export function MemoryWorkspace() {
                       <span>saved {new Date(record.createdAt).toLocaleDateString()}</span>
                     </div>
                   </div>
+                  {paired && (
+                    <button
+                      type="button"
+                      className="hx-btn hx-btn--quiet"
+                      title="AXUM may collect this once, within five minutes"
+                      onClick={() =>
+                        lent.has(record.id)
+                          ? link.outbox.withdraw(record.id)
+                          : link.outbox.release(record.id)
+                      }
+                    >
+                      {lent.has(record.id) ? 'Waiting for AXUM' : 'Lend to AXUM'}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="hx-iconbtn"

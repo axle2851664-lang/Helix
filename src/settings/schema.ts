@@ -42,6 +42,7 @@ export type SettingsSection =
   | 'gestures'
   | 'providers'
   | 'relay'
+  | 'link'
   | 'storage'
   | 'privacy'
   | 'advanced';
@@ -324,6 +325,25 @@ export const SETTINGS_SCHEMA = {
     placeholder: '100.64.0.0/10, fd7a:115c::/32',
     maxLength: 400,
     default: '100.64.0.0/10, fd7a:115c::/32',
+  },
+
+  linkListenerEnabled: {
+    kind: 'boolean',
+    section: 'link',
+    label: 'Listen for AXUM',
+    description: 'Accept notes and conversations from the portable assistant. Needs the desktop shell and a pairing.',
+    default: false,
+  },
+  /** Not 8765, which is the phone's. Two listeners cannot share a port. */
+  linkListenerPort: {
+    kind: 'number',
+    section: 'link',
+    label: 'Port',
+    description: 'The port AXUM connects to. Changing it takes effect after a restart.',
+    min: 1024,
+    max: 65535,
+    step: 1,
+    default: 8766,
   },
 
   /**

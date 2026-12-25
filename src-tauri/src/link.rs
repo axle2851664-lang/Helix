@@ -17,14 +17,13 @@
 //! removes the entire class of "someone else on this network" before any
 //! cryptography is involved. Defence in depth, not the main defence.
 //!
-//! **This file deliberately depends on nothing but `std`.** The Tauri crate
-//! cannot be compiled in every environment this repository is worked on, and a
-//! transport nobody can check is a transport nobody should trust. Everything
-//! here is checkable and tested on its own; the only part that needs Tauri is
-//! the closure handed to `serve`, which is a dozen lines in `lib.rs`.
+//! **This file depends on nothing but `std`,** so it can be tested over a real
+//! socket without starting the application. The part that needs Tauri is the
+//! closure handed to `serve`, which is in `link_bridge.rs`.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, Shutdown, TcpListener, TcpStream};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// Largest envelope accepted. One note or one conversation, not a library.
@@ -257,21 +256,22 @@ where
 }
 
 /// Listen until the process ends. Blocking; call it on its own thread.
-pub fn serve<F>(port: u16, ranges_spec: &str, deliver: F) -> std::io::Result<()>
+///
+/// Takes a listener that is already bound, so a port that is in use is an
+/// error the caller can report rather than one lost on a background thread.
+/// Each connection gets its own thread: one that stalls must not stop the
+/// next from being answered.
+pub fn serve<F>(listener: TcpListener, ranges: Vec<Cidr>, deliver: F)
 where
-    F: Fn(String) -> Option<String>,
+    F: Fn(String) -> Option<String> + Send + Sync + 'static,
 {
-    let ranges = parse_ranges(ranges_spec);
-    let listener = TcpListener::bind(("0.0.0.0", port))?;
-
-    for stream in listener.incoming() {
-        match stream {
-            Ok(stream) => handle(stream, &ranges, &deliver),
-            // One bad accept must not end the listener.
-            Err(_) => continue,
-        }
+    let ranges = Arc::new(ranges);
+    let deliver = Arc::new(deliver);
+    for stream in listener.incoming().flatten() {
+        let ranges = Arc::clone(&ranges);
+        let deliver = Arc::clone(&deliver);
+        std::thread::spawn(move || handle(stream, &ranges, &*deliver));
     }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -361,5 +361,40 @@ mod tests {
         let raw = "OPTIONS /link HTTP/1.1\r\nOrigin: http://localhost:4341\r\n\r\n";
         let head = read_head(&mut Cursor::new(raw)).expect("a head");
         assert_eq!(head.method, "OPTIONS");
+    }
+
+    fn post(port: u16, body: &str) -> String {
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream
+            .write_all(
+                format!("POST {PATH} HTTP/1.1\r\nContent-Length: {}\r\n\r\n{body}", body.len())
+                    .as_bytes(),
+            )
+            .unwrap();
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).unwrap();
+        answer
+    }
+
+    /// One connection that says nothing must not keep the next one waiting.
+    #[test]
+    fn a_stalled_connection_does_not_hold_up_the_next() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || serve(listener, Vec::new(), |body| Some(format!("got {body}"))));
+
+        let _stalled = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        let started = std::time::Instant::now();
+        assert!(post(port, "hello").ends_with("got hello"));
+        assert!(started.elapsed() < Duration::from_secs(2));
+    }
+
+    /// No answer from the web view is a refusal, so the sender keeps its copy.
+    #[test]
+    fn silence_from_the_web_view_is_a_refusal() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || serve(listener, Vec::new(), |_| None));
+        assert!(post(port, "hello").ends_with(REFUSED));
     }
 }

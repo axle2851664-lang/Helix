@@ -1,11 +1,15 @@
 import {
+  LINK_VERSION,
+  type LinkEnvelope,
   type LinkIdentity,
   type LinkKey,
+  type LinkScope,
   type ReplayMemory,
   type ScopeGrant,
   type TransferRecord,
   type Verdict,
   recordOf,
+  signEnvelope,
   verifyEnvelope,
   wireAnswer,
 } from '@hx/link';
@@ -65,6 +69,21 @@ import {
  * different port on the same machine. Who may *connect* is a separate
  * question, answered a layer below by the listener's address check.
  *
+ * ## A reply is a signed envelope, not a payload bolted onto an answer
+ *
+ * The portable side cannot listen — a page has no port to listen on — so
+ * anything going the other way has to come back on a connection it opened.
+ * The obvious shortcut is to put data in the one-word answer; the reason not
+ * to is that the answer is not authenticated. It is JSON over a socket, and
+ * whatever sits between the two machines could have written it.
+ *
+ * So a handler that has something to send returns a body, and this side
+ * signs it: a fresh `result` envelope, addressed back to the sender, carrying
+ * the id of the request it answers. The other side verifies it with exactly
+ * the machinery this side used on the request. Authentication then runs in
+ * both directions, and the one-word answer still says nothing — a reply
+ * appears only alongside an acceptance, never with a refusal.
+ *
  * ## Handlers must be idempotent
  *
  * A sender whose acknowledgement is lost does not know whether the item
@@ -86,19 +105,47 @@ export interface Delivery {
   readonly body: unknown;
 }
 
+/**
+ * Something to send back, in answer to a request that asked for it.
+ *
+ * Returned only by a handler that has already decided the request may have
+ * it. This file signs whatever it is given and has no opinion on whether it
+ * should have been given — authorisation lives with the handler, which knows
+ * what was asked for.
+ */
+export interface Reply {
+  readonly scope: LinkScope;
+  readonly body: unknown;
+}
+
+/** What a reply envelope carries, so the asker can bind it to its question. */
+export interface ReplyBody {
+  /** The request envelope's id. A reply to another question is not this one. */
+  readonly inReplyTo: string;
+  readonly data: unknown;
+}
+
 export interface LinkServerOptions {
   /** Which side is receiving. */
   readonly self: LinkIdentity;
   readonly key: LinkKey;
-  /** Scopes this side has granted the other. Defaults to none, deliberately. */
-  readonly grant?: ScopeGrant;
+  /**
+   * Scopes this side has granted the other. Defaults to none, deliberately.
+   *
+   * May be a function, asked afresh for each request, for a permission that
+   * exists only while a person has something waiting to be collected.
+   */
+  readonly grant?: ScopeGrant | (() => ScopeGrant);
   /** Shared across calls, or replay defence does not exist. */
   readonly memory: ReplayMemory;
   /**
    * Store the delivery. Must resolve only once it is durable, and must be
    * idempotent on the payload's own id.
+   *
+   * May return a reply, for a request that asked for something. Returning
+   * nothing is the ordinary case: a deposit has nothing to say back.
    */
-  readonly receive: (delivery: Delivery) => Promise<void>;
+  readonly receive: (delivery: Delivery) => Promise<Reply | void>;
   /** Every outcome, accepted or not. The only place a reason is recorded. */
   readonly log?: (record: TransferRecord) => void;
   readonly now?: () => number;
@@ -196,10 +243,11 @@ export function linkHandler(options: LinkServerOptions): (request: Request) => P
       candidate = null;
     }
 
+    const grant = typeof options.grant === 'function' ? options.grant() : options.grant;
     const verdict = await verifyEnvelope(candidate, {
       self: options.self,
       key: options.key,
-      ...(options.grant === undefined ? {} : { grant: options.grant }),
+      ...(grant === undefined ? {} : { grant }),
       memory: options.memory,
       now: clock(),
     });
@@ -215,14 +263,32 @@ export function linkHandler(options: LinkServerOptions): (request: Request) => P
      * Store before answering. See the note at the top of this file: the
      * acknowledgement is what licenses the other side to delete.
      */
+    let reply: LinkEnvelope | undefined;
     try {
-      await options.receive({
+      const answered = await options.receive({
         from: verdict.envelope.from,
         scope: verdict.envelope.scope,
         kind: verdict.envelope.kind,
         id: verdict.envelope.id,
         body: verdict.envelope.body,
       });
+      if (answered !== undefined) {
+        const body: ReplyBody = { inReplyTo: verdict.envelope.id, data: answered.body };
+        reply = await signEnvelope(
+          {
+            v: LINK_VERSION,
+            id: crypto.randomUUID(),
+            from: options.self,
+            to: verdict.envelope.from,
+            issued: clock(),
+            nonce: crypto.randomUUID(),
+            scope: answered.scope,
+            kind: 'result',
+            body,
+          },
+          options.key,
+        );
+      }
     } catch (cause) {
       options.log?.({
         at: clock(),
@@ -239,7 +305,7 @@ export function linkHandler(options: LinkServerOptions): (request: Request) => P
     }
 
     note(verdict, candidate);
-    return answer(wireAnswer(verdict));
+    return answer(reply === undefined ? wireAnswer(verdict) : { ...wireAnswer(verdict), reply });
   };
 }
 

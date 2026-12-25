@@ -34,7 +34,8 @@ export function Pairing({
   onSave,
 }: {
   profile: Profile | null;
-  onSave: (profile: Profile) => Promise<boolean>;
+  /** Takes only what changed, so one save cannot undo another. */
+  onSave: (change: Partial<Profile>) => Promise<boolean>;
 }): React.ReactElement | null {
   const [code, setCode] = useState('');
   const [typed, setTyped] = useState('');
@@ -45,20 +46,26 @@ export function Pairing({
 
   const paired = profile?.linkKey != null;
 
+  const origin = profile?.helixOrigin ?? '';
+  const linkKey = profile?.linkKey ?? null;
+
+  // Only when the saved address changes. Following the whole profile meant
+  // that finishing the pairing cleared an address being typed.
+  useEffect(() => setAddress(origin), [origin]);
+
   useEffect(() => {
-    setAddress(profile?.helixOrigin ?? '');
-    if (profile?.linkKey == null) {
+    if (linkKey === null) {
       setMark(null);
       return;
     }
     let current = true;
-    void fingerprint(profile.linkKey).then((shown) => {
+    void fingerprint(linkKey).then((shown) => {
       if (current) setMark(shown);
     });
     return () => {
       current = false;
     };
-  }, [profile]);
+  }, [linkKey]);
 
   /**
    * Make a key here and show it for carrying across.
@@ -72,7 +79,7 @@ export function Pairing({
     if (profile === null) return;
     const key = newLinkKey();
     setCode(await encodeKey(key));
-    await onSave({ ...profile, linkKey: key });
+    await onSave({ linkKey: key });
     setSaid('Carry this code to the other machine. It is the only copy.');
   }, [onSave, profile]);
 
@@ -83,7 +90,7 @@ export function Pairing({
       setSaid(decoded.message);
       return;
     }
-    await onSave({ ...profile, linkKey: decoded.key });
+    await onSave({ linkKey: decoded.key });
     setTyped('');
     setSaid('Paired. Check the six characters below match the other machine.');
   }, [onSave, profile, typed]);
@@ -92,15 +99,15 @@ export function Pairing({
     if (profile === null) return;
     const read = readOrigin(address, 'Helix');
     setSaid(read.message);
-    if (read.origin !== null) await onSave({ ...profile, helixOrigin: read.origin });
+    if (read.origin !== null) await onSave({ helixOrigin: read.origin });
   }, [address, onSave, profile]);
 
   /**
    * Ask whether anything is listening, before it matters.
    *
-   * A refusal still counts as present: it proves something is there speaking
-   * this protocol, which is a different problem from an address that reaches
-   * nothing, and it wants a different answer from the person.
+   * A refusal and a silence are told apart: one means the keys differ, the
+   * other that the address or the listener is wrong, and they want different
+   * things done about them.
    */
   const check = useCallback(async () => {
     if (profile?.linkKey == null || profile.helixOrigin === null) return;
@@ -113,10 +120,13 @@ export function Pairing({
         key: await importLinkKey(profile.linkKey),
         timeoutMs: 5000,
       });
+      const { state } = await client.send('notes.write', 'ping', {});
       setSaid(
-        (await client.reachable('notes.write'))
-          ? 'Helix answered.'
-          : 'Nothing answered at that address. Helix may not be running, or the address may be wrong.',
+        state === 'acknowledged'
+          ? 'Helix answered, and the keys match.'
+          : state === 'refused'
+            ? 'Something answered but did not accept this key. Compare the six characters on both machines.'
+            : 'Nothing answered at that address. Helix may not be listening, or the address may be wrong.',
       );
     } finally {
       setChecking(false);
@@ -125,7 +135,7 @@ export function Pairing({
 
   const forget = useCallback(async () => {
     if (profile === null) return;
-    await onSave({ ...profile, linkKey: null, helixOrigin: null });
+    await onSave({ linkKey: null, helixOrigin: null });
     setCode('');
     setSaid('Forgotten. Nothing can reach Helix from here until it is paired again.');
   }, [onSave, profile]);
@@ -161,7 +171,7 @@ export function Pairing({
         <input
           id="helix-address"
           value={address}
-          placeholder="100.64.1.2:8765"
+          placeholder="127.0.0.1:8766"
           onChange={(event) => setAddress(event.target.value)}
         />
         <button type="button" onClick={() => void saveAddress()}>

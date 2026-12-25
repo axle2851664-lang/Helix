@@ -1,7 +1,11 @@
 import type { Delivery } from '@hx/wire';
 import type { KeyValueStore } from '@hx/storage';
 
-import type { ConversationStore, MessageRole } from '../conversations/ConversationStore.js';
+import type {
+  Conversation,
+  ConversationStore,
+  MessageRole,
+} from '../conversations/ConversationStore.js';
 import type { Logger } from '@hx/core';
 import type { MemoryManager } from '../memory/MemoryManager.js';
 
@@ -31,6 +35,19 @@ import type { MemoryManager } from '../memory/MemoryManager.js';
  * the portable side holding its copy. Nothing is ever dropped quietly to make
  * a transfer look successful.
  *
+ * ## A repeat is not an edit
+ *
+ * The same id arriving twice is usually a retry. It can also be an *edit*:
+ * the first answer was lost, the person changed the note, and it was sent
+ * again. The first version of this looked only at the id, so it said "yes, I
+ * have that" about words it had never seen — and the far side deletes on
+ * yes. The index therefore keeps a digest of what was taken in, and only an
+ * identical payload counts as already here.
+ *
+ * An edit replaces what this side holds only if this side has not changed it
+ * since. If both have, neither is overwritten: the arrival is kept beside
+ * the original, and a person can see there are two.
+ *
  * ## Idempotence, and the order that makes it safe
  *
  * The far side retries by sending a **new** envelope carrying the same
@@ -56,6 +73,10 @@ export interface ReceivedRecord {
   /** What it became on this side. */
   readonly localId: string;
   readonly at: number;
+  /** Of the payload as it arrived, to tell a retry from an edit. */
+  readonly digest: string;
+  /** Of what was written here, to tell whether this side changed it since. */
+  readonly localDigest: string;
 }
 
 export interface LinkReceiverOptions {
@@ -66,7 +87,7 @@ export interface LinkReceiverOptions {
   readonly now?: () => number;
 }
 
-interface IncomingNote {
+export interface IncomingNote {
   readonly id: string;
   readonly title?: string;
   readonly content: string;
@@ -82,6 +103,8 @@ interface IncomingConversation {
 export class LinkReceiver {
   readonly #options: LinkReceiverOptions;
   readonly #logger: Logger;
+  /** One at a time, or two copies of one item both look new. */
+  #queue: Promise<unknown> = Promise.resolve();
 
   constructor(options: LinkReceiverOptions) {
     this.#options = options;
@@ -100,7 +123,21 @@ export class LinkReceiver {
    * Throws on anything it will not store, because the wire reads a throw as a
    * refusal and a refusal is what keeps the far side's copy alive.
    */
-  async receive(delivery: Delivery): Promise<void> {
+  receive(delivery: Delivery): Promise<void> {
+    const next = this.#queue.then(() => this.#receive(delivery));
+    this.#queue = next.catch(() => {});
+    return next;
+  }
+
+  /**
+   * Record something this side is about to lend out, so that if it comes back
+   * it is recognised as its own rather than stored a second time.
+   */
+  async expectBack(note: IncomingNote, localId: string, localContent: string): Promise<void> {
+    await this.#record(note.id, 'note', localId, await noteDigest(note), await digest(localContent));
+  }
+
+  async #receive(delivery: Delivery): Promise<void> {
     if (delivery.kind !== 'data') {
       throw new Error(`a ${delivery.kind} envelope carries nothing to store`);
     }
@@ -118,55 +155,116 @@ export class LinkReceiver {
     const note = asNote(delivery.body);
     if (note === null) throw new Error('that was not a note');
 
-    if (await this.#alreadyHave(note.id)) return;
+    const arrived = await noteDigest(note);
+    const before = await this.#before(note.id);
+    if (before?.digest === arrived) return;
 
-    // Throws when long-term memory is off, when the content looks like a
-    // credential, or when it is too long. All three become a refusal.
-    const stored = await this.#options.memory.save({
-      content: note.title === undefined ? note.content : `${note.title}\n\n${note.content}`,
-      source: 'imported',
-      ...(note.tags === undefined ? {} : { tags: [...note.tags] }),
-    });
+    const content = contentOf(note);
+    const held = before === undefined ? undefined : await this.#options.memory.get(before.localId);
+    const untouchedHere =
+      held !== undefined && (await digest(held.content)) === before?.localDigest;
 
-    await this.#record(note.id, 'note', stored.id);
-    this.#logger.info('Took in a note from the portable assistant.');
+    // Both of these throw when the content looks like a credential, and
+    // `save` also when long-term memory is off or the note is too long. All
+    // of them become a refusal.
+    const stored =
+      held !== undefined && untouchedHere
+        ? await this.#options.memory.update(held.id, { content })
+        : await this.#options.memory.save({
+            content,
+            source: 'imported',
+            ...(note.tags === undefined ? {} : { tags: [...note.tags] }),
+          });
+
+    await this.#record(note.id, 'note', stored.id, arrived, await digest(stored.content));
+    this.#logger.info(
+      held !== undefined && !untouchedHere
+        ? 'A note came back changed on both sides, so both versions were kept.'
+        : 'Took in a note from the portable assistant.',
+    );
   }
 
   async #takeConversation(delivery: Delivery): Promise<void> {
     const incoming = asConversation(delivery.body);
     if (incoming === null) throw new Error('that was not a conversation');
 
-    if (await this.#alreadyHave(incoming.id)) return;
-
-    const conversation = await this.#options.conversations.create(incoming.title);
-    for (const turn of incoming.turns) {
+    const messages = incoming.turns.map((turn) => ({
       // The portable assistant's replies are recorded as its own, not as
       // Helix's. See `MessageRole`: putting Helix's name on words it never
       // said is a lie the transcript then tells back to the user as fact.
-      const role: MessageRole = turn.role === 'user' ? 'user' : 'axum';
-      await this.#options.conversations.appendMessage(conversation.id, {
-        role,
-        text: turn.text,
-      });
-    }
+      role: (turn.role === 'user' ? 'user' : 'axum') as MessageRole,
+      text: turn.text,
+    }));
+    const arrived = await digest(JSON.stringify([incoming.title, messages]));
+    const before = await this.#before(incoming.id);
+    if (before?.digest === arrived) return;
 
-    await this.#record(incoming.id, 'conversation', conversation.id);
+    const held =
+      before === undefined ? undefined : await this.#options.conversations.get(before.localId);
+    const untouchedHere =
+      held !== undefined && (await transcriptDigest(held)) === before?.localDigest;
+
+    const stored = await this.#options.conversations.importTranscript({
+      title: incoming.title,
+      messages,
+      ...(held !== undefined && untouchedHere ? { existingId: held.id } : {}),
+    });
+
+    await this.#record(
+      incoming.id,
+      'conversation',
+      stored.id,
+      arrived,
+      await transcriptDigest(stored),
+    );
     this.#logger.info('Took in a conversation from the portable assistant.');
   }
 
-  async #alreadyHave(sourceId: string): Promise<boolean> {
-    return (await this.#options.store.get<ReceivedRecord>(NAMESPACE, sourceId)) !== undefined;
+  #before(sourceId: string): Promise<ReceivedRecord | undefined> {
+    return this.#options.store.get<ReceivedRecord>(NAMESPACE, sourceId);
   }
 
-  async #record(sourceId: string, kind: ReceivedKind, localId: string): Promise<void> {
+  async #record(
+    sourceId: string,
+    kind: ReceivedKind,
+    localId: string,
+    arrived: string,
+    localDigest: string,
+  ): Promise<void> {
     const at = this.#options.now?.() ?? Date.now();
     await this.#options.store.set<ReceivedRecord>(NAMESPACE, sourceId, {
       sourceId,
       kind,
       localId,
       at,
+      digest: arrived,
+      localDigest,
     });
   }
+}
+
+async function digest(text: string): Promise<string> {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+const noteDigest = (note: IncomingNote): Promise<string> => digest(contentOf(note));
+
+const transcriptDigest = (held: Conversation): Promise<string> =>
+  digest(JSON.stringify([held.title, held.messages.map(({ role, text }) => [role, text])]));
+
+/**
+ * A note as one piece of text.
+ *
+ * The title is left off when it is only the note's own opening words, which
+ * is where it comes from unless the writer chose one. Otherwise every such
+ * note reads its first line twice.
+ */
+function contentOf(note: IncomingNote): string {
+  const title = (note.title ?? '').replace(/…$/, '').trim();
+  const content = note.content.trim();
+  const flat = content.replace(/\s+/g, ' ');
+  return title === '' || flat.startsWith(title) ? content : `${note.title}\n\n${content}`;
 }
 
 function asNote(value: unknown): IncomingNote | null {

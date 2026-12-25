@@ -2216,7 +2216,10 @@ protection it exists for; the desktop build has no such limit.
 
 ### 6.6v Helix's side of the pairing
 
-Both machines now have a pairing screen. Deliberately **not the same code**:
+> Written before the panel was mounted anywhere, so for one commit nobody could
+> open it. Section 6.6w is where it, and the listener, became real.
+
+Both machines have a pairing screen. Deliberately **not the same code**:
 the primitives are shared because both sides must compute identical values,
 and the words are not, because they belong to whichever assistant is
 speaking. A panel that read the same on both would be one of them borrowing
@@ -2263,6 +2266,47 @@ Holding a key means the two sides can prove who each other is. It does not
 mean anything is listening, and the panel says so — the listener is a
 separate switch, and on Helix's side it is still the Rust binding that has
 not been wired.
+
+### 6.6w Both directions, between two running applications
+
+Run with the Helix desktop build and AXUM in Chromium, through their own
+screens, on one Linux machine:
+
+```
+pair, listen on 8766      both show the same six characters
+AXUM exits                a note and a conversation reach Helix, AXUM clears
+Helix lends the note      "Lend to AXUM", beside one memory
+AXUM collects             1 note; a second collect finds nothing
+edited in AXUM, exits     the same memory in Helix is updated, not duplicated
+Helix restarts            note and conversation are both still there
+```
+
+**How something comes back.** A page cannot be connected to, so AXUM asks and
+Helix answers. The answer is a signed envelope bound to the question by id.
+`notes.read` is still in no standing grant: it exists only while somebody has
+pressed "Lend to AXUM", covers that one memory, lapses after five minutes and
+is spent when used. If the answer is lost, the memory is lent again.
+
+**Two ways Helix could have lost data, both fixed.** AXUM deletes on "yes", so
+"yes" has to be true:
+
+- A conversation was accepted into memory even with "Keep conversation
+  history" off, which is the default. It would have gone at the next restart.
+  It is now written to disk before it is accepted, or declined.
+- An item was recognised by id alone, so an edited note sent again after a lost
+  answer was called a repeat and the edit was dropped. The index now holds a
+  digest. If both sides changed a note, both versions are kept.
+
+**The desktop shell had never known it was one.** `withGlobalTauri` was off and
+no capability allowed event listening, so inside its own window Helix ran as a
+web page: no phone listener, no Google account, no real disk figures. Turning
+those on made Helix fail to start, because that path needed an installation
+folder that nothing supplied. `install_root` supplies it. The capability grants
+hearing events and nothing else.
+
+Not yet tried: Windows, a real private network, or two separate machines. The
+phone listener and the Google connection are now reachable, and neither has
+been exercised.
 
 ### Still to come in AXUM core
 

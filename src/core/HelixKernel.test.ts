@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HelixKernel } from './HelixKernel.js';
 import { HelixError } from '@hx/core';
 import { MemoryKeyValueStore, type KeyValueStore } from '@hx/storage';
@@ -170,5 +170,86 @@ describe('HelixKernel', () => {
     const services = await kernel.start();
     expect(kernel.status).toBe('ready');
     expect(services.settings.loaded).toBe(true);
+  });
+});
+
+/**
+ * The path taken inside the desktop shell, which no test had ever taken. The
+ * shell was not exposing itself to the page, so Helix ran in it as a web page;
+ * once it did, starting failed outright for want of an installation folder.
+ */
+describe('starting inside the desktop shell', () => {
+  const inShell = async (
+    commands: Record<string, (args?: Record<string, unknown>) => unknown>,
+    store: KeyValueStore = new MemoryKeyValueStore(),
+  ) => {
+    const calls: string[] = [];
+    vi.stubGlobal('window', {
+      __TAURI__: {
+        core: {
+          invoke: async (command: string, args?: Record<string, unknown>) => {
+            calls.push(command);
+            const answer = commands[command];
+            if (answer === undefined) throw new Error(`no such command: ${command}`);
+            return answer(args);
+          },
+        },
+        event: { listen: async () => () => {} },
+      },
+    });
+    const kernel = new HelixKernel({ store });
+    return { services: await kernel.start(), calls };
+  };
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('starts, and knows where it is installed', async () => {
+    const { services } = await inShell({ install_root: () => 'D:\\Helix' });
+    expect(services.platform.kind).toBe('tauri');
+    expect(services.paths.root).toContain('Helix');
+    expect(services.paths.root).toMatch(/^D:/);
+  });
+
+  it('still starts when the shell will not say where it is', async () => {
+    const { services } = await inShell({});
+    expect(services.platform.kind).toBe('tauri');
+  });
+
+  it('listens for the portable assistant only while switched on', async () => {
+    const { services, calls } = await inShell({
+      start_link_listener: () => null,
+      stop_link_listener: () => null,
+    });
+    expect(calls).not.toContain('start_link_listener');
+
+    await services.settings.set('linkListenerEnabled', true);
+    await vi.waitFor(() =>
+      expect(services.linkListener?.status).toEqual({ state: 'listening', port: 8766 }),
+    );
+    await services.settings.set('linkListenerEnabled', false);
+    await vi.waitFor(() => expect(services.linkListener?.status).toEqual({ state: 'off' }));
+  });
+
+  it('is listening again after a restart, if it was left on', async () => {
+    const store = new MemoryKeyValueStore();
+    const shell = { start_link_listener: () => null };
+    await (await inShell(shell, store)).services.settings.set('linkListenerEnabled', true);
+    const { services } = await inShell(shell, store);
+    await vi.waitFor(() => expect(services.linkListener?.status.state).toBe('listening'));
+  });
+
+  it('says why when the port cannot be opened', async () => {
+    const { services } = await inShell({
+      start_link_listener: () => {
+        throw new Error('Could not listen on port 8766: in use');
+      },
+    });
+    await services.settings.set('linkListenerEnabled', true);
+    await vi.waitFor(() =>
+      expect(services.linkListener?.status).toEqual({
+        state: 'failed',
+        reason: 'Could not listen on port 8766: in use',
+      }),
+    );
   });
 });

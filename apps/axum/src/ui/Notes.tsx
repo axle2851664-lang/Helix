@@ -11,7 +11,16 @@ import type { Note, NoteSummary } from '../browser/notes.js';
  * is fully itself on a borrowed computer with the wifi off, which is why it is
  * worth having before the transport exists rather than after.
  */
-export function NotesPanel({ notes }: { notes: NotesStore | null }): React.ReactElement | null {
+export function NotesPanel({
+  notes,
+  onCollect,
+}: {
+  notes: NotesStore | null;
+  /** Null until AXUM is paired and knows where Helix is. */
+  onCollect: (() => Promise<string>) | null;
+}): React.ReactElement | null {
+  const [said, setSaid] = useState<string | null>(null);
+  const [collecting, setCollecting] = useState(false);
   const [list, setList] = useState<readonly NoteSummary[]>([]);
   const [editing, setEditing] = useState<Note | null>(null);
   const [draft, setDraft] = useState('');
@@ -66,6 +75,17 @@ export function NotesPanel({ notes }: { notes: NotesStore | null }): React.React
     [editing, notes, refresh],
   );
 
+  const collect = useCallback(async () => {
+    if (onCollect === null) return;
+    setCollecting(true);
+    try {
+      setSaid(await onCollect());
+      await refresh();
+    } finally {
+      setCollecting(false);
+    }
+  }, [onCollect, refresh]);
+
   if (notes === null) return null;
 
   return (
@@ -94,7 +114,13 @@ export function NotesPanel({ notes }: { notes: NotesStore | null }): React.React
             New note
           </button>
         ) : null}
+        {onCollect === null ? null : (
+          <button type="button" onClick={() => void collect()} disabled={collecting}>
+            {collecting ? 'Collecting' : 'Collect from Helix'}
+          </button>
+        )}
       </div>
+      {said === null ? null : <p className="caveat">{said}</p>}
 
       {list.length > 0 ? (
         <ul className="note-list">

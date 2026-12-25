@@ -9,6 +9,7 @@ import { Pairing } from './Pairing.js';
 import { LinkClient } from '@hx/wire';
 import { importLinkKey } from '@hx/link';
 import { linkHandOff } from '../browser/exit.js';
+import { collectFromHelix } from '../browser/collect.js';
 import type { Profile } from '../startup.js';
 import type { Notes } from '../browser/notes.js';
 
@@ -22,6 +23,23 @@ import { ExitSequence } from '../exit.js';
 import type { ExitReport } from '../exit.js';
 
 const APP_VERSION = '0.1.0';
+
+/**
+ * A client for Helix, or null when AXUM is not set up to reach it.
+ *
+ * Both an address and a key are required. Either alone reaches nothing, and
+ * trying anyway would turn an unfinished setup into what looks like a broken
+ * Helix.
+ */
+async function helixClient(profile: Profile | null): Promise<LinkClient | null> {
+  if (profile?.linkKey == null || profile.helixOrigin === null) return null;
+  return new LinkClient({
+    origin: profile.helixOrigin,
+    self: 'axum',
+    peer: 'helix',
+    key: await importLinkKey(profile.linkKey),
+  });
+}
 
 /**
  * The browser build's one screen.
@@ -84,30 +102,12 @@ export function App(): React.ReactElement {
     if (journal === null || notes === null) return;
 
     setExiting(true);
+    // The last one is about the last Exit, and reads as this one's result.
+    setReport(null);
     try {
-      /**
-       * The real transport when paired, and the stand-in when not.
-       *
-       * Both an address and a key are required. Either alone reaches nothing
-       * — a key with nowhere to send it, or an address that refuses
-       * everything — and trying anyway would turn a missing setting into a
-       * network failure, which reads as a broken Helix rather than an
-       * unfinished setup.
-       */
-      const profile = state?.profile ?? null;
-      const transport =
-        profile?.linkKey != null && profile.helixOrigin !== null
-          ? linkHandOff({
-              client: new LinkClient({
-                origin: profile.helixOrigin,
-                self: 'axum',
-                peer: 'helix',
-                key: await importLinkKey(profile.linkKey),
-              }),
-              journal,
-              notes,
-            })
-          : undefined;
+      // The real transport when paired, and the stand-in when not.
+      const client = await helixClient(state?.profile ?? null);
+      const transport = client === null ? undefined : linkHandOff({ client, journal, notes });
 
       const sequence = new ExitSequence(
         { ...browserExit({ journal, notes }), ...(transport === undefined ? {} : { handOff: transport }) },
@@ -119,6 +119,15 @@ export function App(): React.ReactElement {
       lock();
     }
   }, [host, lock, state]);
+
+  const profile = state?.profile ?? null;
+  const canReachHelix = profile?.linkKey != null && profile.helixOrigin !== null;
+  const handleCollect = useCallback(async (): Promise<string> => {
+    const client = await helixClient(profile);
+    const notes = host.notes();
+    if (client === null || notes === null) return 'AXUM is not paired with Helix yet.';
+    return (await collectFromHelix({ client, notes })).message;
+  }, [host, profile]);
 
   /**
    * Lock after a spell of inactivity, but only while actually unlocked.
@@ -292,15 +301,20 @@ export function App(): React.ReactElement {
           <Running
             journal={host.journal()}
             notes={host.notes()}
+            onCollect={canReachHelix ? handleCollect : null}
             pairing={
               <Pairing
                 profile={state?.profile ?? null}
-                onSave={async (next: Profile) => {
-                  const saved = await host.saveProfile(next);
-                  // The sequence's state is what the rest of the page reads,
-                  // so it is updated only once the write succeeded.
-                  if (saved) setState((previous) => (previous === null ? previous : { ...previous, profile: next }));
-                  return saved;
+                onSave={async (change) => {
+                  const next = await host.updateProfile(change);
+                  // The rest of the page reads this, so it changes only once
+                  // the write has succeeded.
+                  if (next !== null) {
+                    setState((previous) =>
+                      previous === null ? previous : { ...previous, profile: next },
+                    );
+                  }
+                  return next !== null;
                 }}
               />
             }
@@ -329,10 +343,12 @@ export function App(): React.ReactElement {
 function Running({
   journal,
   notes,
+  onCollect,
   pairing,
 }: {
   journal: Journal | null;
   notes: Notes | null;
+  onCollect: (() => Promise<string>) | null;
   pairing: React.ReactNode;
 }): React.ReactElement {
   const greeting = axumRegister.repair('Profile open. Everything is local to this machine.');
@@ -354,7 +370,7 @@ function Running({
         <pre>{AXUM_SYSTEM_PROMPT}</pre>
       </details>
       <Conversation journal={journal} />
-      <NotesPanel notes={notes} />
+      <NotesPanel notes={notes} onCollect={onCollect} />
       {pairing}
     </section>
   );

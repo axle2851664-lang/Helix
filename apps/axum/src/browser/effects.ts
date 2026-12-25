@@ -81,9 +81,14 @@ export interface BrowserHost {
    * Takes the profile and not the key, for the same reason `journal()` hands
    * out a store rather than a key: the interface has to be able to save a
    * pairing without ever being able to name the secret that protects it.
-   * Resolves false before unlock, when there is no key to seal with.
+   *
+   * Takes only what changed and applies changes in turn. When callers passed
+   * whole profiles, pasting a pairing code and saving an address in quick
+   * succession lost the key: the second write had been built before the first.
+   *
+   * Resolves to the profile as saved, or null before unlock.
    */
-  saveProfile(profile: Profile): Promise<boolean>;
+  updateProfile(change: Partial<Profile>): Promise<Profile | null>;
 }
 
 export function createBrowserHost(options: BrowserEffectsOptions): BrowserHost {
@@ -92,20 +97,33 @@ export function createBrowserHost(options: BrowserEffectsOptions): BrowserHost {
   let notes: Notes | null = null;
   let profileKey: CryptoKey | null = null;
 
-  const effects = browserEffects({ ...options, storage }, (key) => {
+  let writing: Promise<unknown> = Promise.resolve();
+
+  let current: Profile | null = null;
+  const base = browserEffects({ ...options, storage }, (key) => {
     journal = new Journal(storage, key);
     notes = new Notes(storage, key);
     profileKey = key;
   });
+  const effects: StartupEffects = {
+    ...base,
+    loadProfile: async (root, key) => (current = await base.loadProfile(root, key)),
+  };
 
   return {
     effects,
     journal: () => journal,
     notes: () => notes,
-    saveProfile: async (profile) => {
-      if (profileKey === null) return false;
-      await effects.saveProfile(BROWSER_ROOT, profileKey, profile);
-      return true;
+    updateProfile: (change) => {
+      const next = writing.then(async () => {
+        if (profileKey === null || current === null) return null;
+        const profile = { ...current, ...change };
+        await base.saveProfile(BROWSER_ROOT, profileKey, profile);
+        current = profile;
+        return profile;
+      });
+      writing = next.catch(() => {});
+      return next;
     },
   };
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { AxumStartup } from '../startup.js';
-import { CONFIG_PATH, PROFILE_PATH, browserEffects } from './effects.js';
+import { CONFIG_PATH, PROFILE_PATH, browserEffects, createBrowserHost } from './effects.js';
 import type { Storage } from './storage.js';
 import { MINIMUM_ITERATIONS } from './vault.js';
 
@@ -425,4 +425,27 @@ describe('changing the profile after it is open', () => {
     expect((await next.unlock('correct horse battery staple')).failure).toBeNull();
     expect((await startupWith(storage).open()).failure).toBeNull();
   }, 180_000);
+});
+
+describe('two changes to the profile at once', () => {
+  /** Pasting a code and saving an address in quick succession lost the key. */
+  it('keeps both', async () => {
+    const storage = memoryStorage();
+    const host = createBrowserHost({ storage, appVersion: '0.1.0' });
+    const startup = new AxumStartup(host.effects);
+    expect(await host.updateProfile({ helixOrigin: 'http://127.0.0.1:1' })).toBeNull();
+    await startup.open();
+    await startup.unlock('correct horse battery staple');
+
+    await Promise.all([
+      host.updateProfile({ linkKey: new Uint8Array([1, 2, 3]) }),
+      host.updateProfile({ helixOrigin: 'http://127.0.0.1:8766' }),
+    ]);
+
+    const next = startupWith(storage);
+    await next.open();
+    const { profile } = await next.unlock('correct horse battery staple');
+    expect(profile?.linkKey).toEqual(new Uint8Array([1, 2, 3]));
+    expect(profile?.helixOrigin).toBe('http://127.0.0.1:8766');
+  }, 60_000);
 });

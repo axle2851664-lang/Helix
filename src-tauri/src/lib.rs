@@ -25,6 +25,8 @@
 mod google;
 mod web;
 mod inference;
+mod link;
+mod link_bridge;
 mod listen;
 
 use serde::Serialize;
@@ -131,6 +133,16 @@ struct HostPlatform {
     arch: String,
 }
 
+/// The folder Helix is running from.
+///
+/// The page cannot know this, and needs it to say which disk its storage
+/// figures describe. Null when the system will not say.
+#[tauri::command]
+fn install_root() -> Option<String> {
+    let folder = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    Some(folder.to_string_lossy().into_owned())
+}
+
 /// Confirms to the front end that it is genuinely running inside the shell.
 ///
 /// The web build detects Tauri by probing for its globals, and a probe can be
@@ -150,6 +162,7 @@ pub fn run() {
             available_memory,
             shell_version,
             host_platform,
+            install_root,
             inference::configured_inference_providers,
             inference::inference_request,
             google::google_status,
@@ -159,7 +172,10 @@ pub fn run() {
             web::web_fetch,
             web::configured_web_providers,
             listen::start_phone_listener,
-            listen::phone_reply
+            listen::phone_reply,
+            link_bridge::start_link_listener,
+            link_bridge::stop_link_listener,
+            link_bridge::link_reply
         ])
         .run(tauri::generate_context!())
         .expect("error while running Helix");

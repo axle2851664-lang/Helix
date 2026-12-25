@@ -46,6 +46,13 @@ local log still distinguishes all five.
 A non-200 is reported by the client as *unreachable*, not refused: it did not
 come from this protocol.
 
+## A reply is signed too
+
+`receive` may return `{ scope, body }`. The server signs it as a `result`
+envelope carrying the id of the request it answers, and `client.ask()` verifies
+it before believing it. A side that cannot listen can therefore still be
+answered, with authentication in both directions.
+
 ## Handlers must be idempotent
 
 A sender whose answer is lost cannot retry the same envelope — the nonce is

@@ -243,6 +243,50 @@ export class ConversationStore {
    * and reported, never silently ignored - but it does not lose the in-session
    * copy, so the UI stays usable.
    */
+  /**
+   * Take in a whole transcript, on disk or not at all.
+   *
+   * Different from `create` plus `appendMessage` in the one way that matters
+   * to the caller: those quietly keep a conversation in memory when history
+   * is switched off, and log a failed write rather than reporting it. Both
+   * are right for a chat in progress. Neither is right here, because the
+   * sender deletes its copy on the strength of this returning.
+   *
+   * Written in one go, so a failure cannot leave half a transcript behind.
+   */
+  async importTranscript(transcript: {
+    existingId?: string;
+    title: string;
+    messages: ReadonlyArray<{ role: MessageRole; text: string }>;
+  }): Promise<Conversation> {
+    if (!this.persisting) {
+      throw new HelixError(
+        'PERMISSION_DENIED',
+        'Conversation history is not being kept, so I cannot take a transcript in.',
+        { technical: 'importTranscript() called while conversations are not persisted.' },
+      );
+    }
+    const existing =
+      transcript.existingId === undefined ? undefined : await this.get(transcript.existingId);
+    const now = Date.now();
+    const conversation: Conversation = {
+      id: existing?.id ?? newId('conv'),
+      title: transcript.title,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+      messages: transcript.messages.map((message) => ({
+        id: newId('msg'),
+        createdAt: now,
+        ...message,
+      })),
+    };
+    // Not `#persist`, which swallows the error this caller has to see.
+    await this.#store.set(NAMESPACE, conversation.id, conversation);
+    this.#session.set(conversation.id, conversation);
+    this.#notify();
+    return conversation;
+  }
+
   async #persist(conversation: Conversation): Promise<void> {
     if (!this.persisting) return;
     try {

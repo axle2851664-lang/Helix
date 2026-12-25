@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useHelix, useSettings } from '../HelixProvider.js';
+import { LinkPairingPanel } from '../link/LinkPairingPanel.js';
 import { RelayPanel } from '../relay/RelayPanel.js';
 import {
   SETTINGS_KEYS,
@@ -25,6 +26,7 @@ const SECTION_ORDER: readonly SettingsSection[] = [
   'gestures',
   'providers',
   'relay',
+  'link',
   'storage',
   'privacy',
   'advanced',
@@ -38,6 +40,7 @@ const SECTION_LABELS: Record<SettingsSection, string> = {
   gestures: 'Hand tracking',
   providers: 'AI providers',
   relay: 'Phone relay',
+  link: 'AXUM',
   storage: 'Storage',
   privacy: 'Privacy',
   advanced: 'Advanced',
@@ -129,6 +132,7 @@ export function SettingsWorkspace() {
             command at all - so a fully configured relay dead-ended in silence.
           */}
           {section === 'relay' && <RelayPanel />}
+          {section === 'link' && <LinkPairingPanel />}
         </section>
       ))}
     </div>

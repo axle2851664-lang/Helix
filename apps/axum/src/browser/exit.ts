@@ -4,7 +4,6 @@ import type { CleanupPlan, HandoffItem } from '@hx/portable';
 import type { ClosingWords, ExitEffects, HandoffOutcome } from '../exit.js';
 import { noTransport } from '../exit.js';
 import type { Journal } from './journal.js';
-import { NOTE_ID_PREFIX } from './notes.js';
 import type { Notes } from './notes.js';
 
 /**
@@ -57,15 +56,14 @@ export function browserExit(options: BrowserExitOptions): ExitEffects {
     },
     handOff: options.handOff ?? ((items, signal) => noTransport(items, signal)),
     /**
-     * Delete one item, from whichever store it came from.
+     * Delete one item, from whichever store holds it.
      *
-     * Routed on the id's prefix, which is the second honest job that prefix
-     * does: notes carry one so the receiving side will accept their ids, and
-     * conversations use bare UUIDs, so the two sets cannot overlap. A test
-     * asserts that rather than leaving it as an assumption.
+     * Asked of the store rather than read off the id. It used to go by the
+     * prefix AXUM gives its own notes, which a note collected from Helix does
+     * not have, so one of those could never have been cleared.
      */
     clear: async (id) => {
-      if (id.startsWith(NOTE_ID_PREFIX)) await options.notes.forget(id);
+      if ((await options.notes.load(id)) !== null) await options.notes.forget(id);
       else await options.journal.forget(id);
     },
     residue: () => NOTHING_ON_THE_HOST,
@@ -117,7 +115,7 @@ export function linkHandOff(options: {
     for (const item of items) {
       if (signal.aborted) break;
 
-      const isNote = item.id.startsWith(NOTE_ID_PREFIX);
+      const isNote = item.kind === 'note';
       const record = isNote
         ? await options.notes.load(item.id)
         : await options.journal.load(item.id);

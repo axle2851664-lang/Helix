@@ -19,9 +19,8 @@ import type { Logger } from '@hx/core';
  *
  * `docs/SECURITY.md` says keys belong in environment variables or OS
  * credential storage, and that remains right. Reaching the keychain means a
- * command in the Rust shell, which cannot be compiled or tested in every
- * environment this repository is worked on — so the interface is here and the
- * better home is a change of implementation rather than a change of design.
+ * command in the Rust shell, which has not been written; when it is, only
+ * this file changes.
  *
  * Worth stating plainly rather than leaving as an aspiration: **this is a
  * file on disk, not a keychain entry.** Someone who can read this user's

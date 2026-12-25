@@ -69,6 +69,21 @@ function invoker(): TauriInvoke | null {
 }
 
 /**
+ * Where the application is running from, or null when the shell will not say.
+ *
+ * Null rather than a throw: this decides which disk a storage figure is about,
+ * and not knowing that is no reason to refuse to open.
+ */
+export async function installRoot(invoke: TauriInvoke | null = invoker()): Promise<string | null> {
+  try {
+    const root = await invoke?.<string | null>('install_root');
+    return typeof root === 'string' && root.trim() !== '' ? root : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Map Rust's `std::env::consts::OS` onto the family this package reports.
  *
  * Rust names more systems than the shell can be built for, and the extra names

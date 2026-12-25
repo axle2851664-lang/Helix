@@ -446,3 +446,61 @@ describe('a page has to be allowed to deliver its envelope', () => {
     expect(stored).toEqual([]);
   });
 });
+
+describe('a reply has to prove itself too', () => {
+  const asking = (reply: (id: string) => Promise<unknown>) =>
+    new LinkClient({
+      origin: 'http://far.test',
+      self: 'axum',
+      peer: 'helix',
+      key,
+      fetcher: async (_url, init) => {
+        const { id } = JSON.parse(String(init?.body)) as { id: string };
+        return new Response(JSON.stringify({ ok: true, reply: await reply(id) }));
+      },
+    });
+  const reply = (over: Record<string, unknown> = {}, signing: LinkKey = key) =>
+    signEnvelope(
+      {
+        v: LINK_VERSION,
+        id: 'r1',
+        from: 'helix',
+        to: 'axum',
+        issued: Date.now(),
+        nonce: crypto.randomUUID(),
+        scope: 'notes.read',
+        kind: 'result',
+        body: {},
+        ...over,
+      } as never,
+      signing,
+    );
+
+  it('carries an answer back over a real socket', async () => {
+    await listen();
+    receive = async () => ({ scope: 'notes.read', body: { notes: ['one'] } }) as never;
+    expect(await client().ask('notes.read', {})).toEqual({
+      state: 'answered',
+      body: { notes: ['one'] },
+    });
+  });
+
+  it('believes a genuine reply to this question', async () => {
+    const outcome = await asking((id) => reply({ body: { inReplyTo: id, data: 1 } })).ask(
+      'notes.read',
+      {},
+    );
+    expect(outcome).toEqual({ state: 'answered', body: 1 });
+  });
+
+  it.each([
+    ['unsigned', async () => ({ body: { data: 1 } })],
+    ['signed with another key', (id: string) => reply({ body: { inReplyTo: id } }, wrongKey)],
+    ['an answer to a different question', () => reply({ body: { inReplyTo: 'other', data: 1 } })],
+    ['about a scope that was not asked for', (id: string) =>
+      reply({ scope: 'memory.read', body: { inReplyTo: id } })],
+    ['stale', (id: string) => reply({ issued: Date.now() - 600_000, body: { inReplyTo: id } })],
+  ])('does not believe one that is %s', async (_name, made) => {
+    expect((await asking(made).ask('notes.read', {})).state).toBe('untrusted');
+  });
+});

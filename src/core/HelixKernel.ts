@@ -9,7 +9,7 @@ import {
   type KeyValueStore,
 } from '@hx/storage';
 import { SettingsManager } from '../settings/SettingsManager.js';
-import { BrowserPlatform, detectTauri, TauriPlatform } from '@hx/platform';
+import { BrowserPlatform, detectTauri, installRoot, TauriPlatform } from '@hx/platform';
 import type { PlatformAdapter } from '@hx/platform';
 import { ActivityManager } from './ActivityManager.js';
 import { HelixOrchestrator } from './HelixOrchestrator.js';
@@ -30,6 +30,8 @@ import { CerebrasProvider } from '../ai/CerebrasProvider.js';
 import { assessInstalledModels, preferredLocalModel } from '../ai/localModels.js';
 import { RelayWatcher } from '../relay/RelayWatcher.js';
 import { PhoneListener } from '../relay/PhoneListener.js';
+import { LinkService } from '../link/LinkService.js';
+import { ShellLink } from '../link/ShellLink.js';
 import { GmailProvider } from '../integrations/google/GmailProvider.js';
 import { WebResearch } from '../web/WebResearch.js';
 import {
@@ -89,6 +91,10 @@ export interface KernelServices {
   readonly relay: RelayWatcher | null;
   /** The direct phone listener, or null where there is no shell. */
   readonly listener: PhoneListener | null;
+  /** Pairing, receiving from and lending to the portable assistant. */
+  readonly link: LinkService;
+  /** What listens for it, or null where there is no shell to hold a socket. */
+  readonly linkListener: ShellLink | null;
 }
 
 export interface KernelOptions {
@@ -181,7 +187,8 @@ export class HelixKernel {
 
     // The browser host has no installation path. A virtual root keeps path
     // arithmetic honest and testable without implying a real filesystem.
-    const root = this.#options.root ?? (inShell ? '' : '/helix');
+    // It also stands in when the shell cannot name its own folder.
+    const root = this.#options.root ?? ((inShell ? await installRoot() : null) ?? '/helix');
     // The name is passed, not assumed: PathManager is shared with AXUM, and its
     // messages are read by whichever application constructed it.
     const paths = new PathManager({ appName: 'Helix', root, portable: true });
@@ -220,6 +227,13 @@ export class HelixKernel {
     const projects = new ProjectManager({ store, logger, paths, bus });
     const memory = new MemoryManager({ store, settings, logger, bus });
     const knowledge = new KnowledgeIndex({ store, projects, logger, bus });
+    const link = new LinkService({
+      memory,
+      conversations,
+      store,
+      logger,
+      durable: (store as { durable?: boolean }).durable ?? false,
+    });
 
     // Built after the subsystems it measures, then attached to the import
     // path. Attached here rather than left to a screen, so the ceiling holds
@@ -322,6 +336,23 @@ export class HelixKernel {
       const invoke = global?.core?.invoke;
       if (!invoke) return Promise.reject(new Error('The shell command bridge did not load.'));
       return invoke(command, args) as Promise<T>;
+    };
+
+    /** The matching way to hear from the shell. */
+    const shellListen = async <T>(
+      event: string,
+      handler: (payload: T) => void,
+    ): Promise<() => void> => {
+      const global = (window as unknown as Record<string, unknown>)['__TAURI__'] as
+        | {
+            event?: {
+              listen?: (e: string, cb: (m: { payload: unknown }) => void) => Promise<() => void>;
+            };
+          }
+        | undefined;
+      const subscribe = global?.event?.listen;
+      if (!subscribe) throw new Error('The shell event bridge did not load.');
+      return subscribe(event, (message) => handler(message.payload as T));
     };
 
     const inferenceTransport =
@@ -501,26 +532,34 @@ export class HelixKernel {
         ? null
         : new PhoneListener({
             sink: orchestrator,
-            listen: async (event, handler) => {
-              const api = (window as unknown as Record<string, unknown>)['__TAURI__'] as
-                | {
-                    event?: {
-                      listen?: (
-                        e: string,
-                        cb: (m: { payload: unknown }) => void,
-                      ) => Promise<() => void>;
-                    };
-                  }
-                | undefined;
-              const subscribe = api?.event?.listen;
-              if (!subscribe) throw new Error('The shell event bridge did not load.');
-              return subscribe(event, (message) => handler(message.payload as never));
-            },
+            listen: shellListen,
             reply: async (id, text) => {
               await shellInvoke('phone_reply', { id, text });
             },
             log: (message, detail) => logger.info(message, detail),
           });
+
+    /**
+     * The portable assistant's own door, separate from the phone's.
+     *
+     * No shared key is passed, because every link envelope is signed. The
+     * address ranges are the phone's: both describe the same private network.
+     */
+    const linkListener =
+      platform.kind === 'tauri' && typeof window !== 'undefined'
+        ? new ShellLink({
+            answer: (body) => link.answer(body),
+            invoke: shellInvoke,
+            listen: shellListen,
+          })
+        : null;
+
+    const applyLinkSetting = () => {
+      if (linkListener === null) return;
+      void (settings.get('linkListenerEnabled')
+        ? linkListener.start(settings.get('linkListenerPort'), settings.get('phoneAllowedRanges'))
+        : linkListener.stop());
+    };
 
     const applyPhoneSetting = () => {
       if (!phone) return;
@@ -559,8 +598,10 @@ export class HelixKernel {
     };
 
     applyPhoneSetting();
+    applyLinkSetting();
     settings.subscribe((_values, changed) => {
       if (changed.includes('phoneListenerEnabled')) applyPhoneSetting();
+      if (changed.includes('linkListenerEnabled')) applyLinkSetting();
     });
 
     /**
@@ -645,6 +686,8 @@ export class HelixKernel {
       google: googleTransport,
       relay,
       listener: phone,
+      link,
+      linkListener,
     };
   }
 

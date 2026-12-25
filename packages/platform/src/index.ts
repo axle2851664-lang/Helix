@@ -22,5 +22,5 @@ export type {
 
 export { BrowserPlatform } from './BrowserPlatform.js';
 export type { BrowserPlatformOptions } from './BrowserPlatform.js';
-export { TauriPlatform, detectTauri } from './TauriPlatform.js';
+export { TauriPlatform, detectTauri, installRoot } from './TauriPlatform.js';
 export type { TauriPlatformOptions } from './TauriPlatform.js';

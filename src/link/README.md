@@ -38,7 +38,8 @@ spoke, because that is attribution.
 ## Idempotence, and the order that makes it safe
 
 The far side retries by sending a **new** envelope carrying the same payload,
-so the same item arrives more than once and must be stored once. Neither store
+so the same item arrives more than once and must be stored once. The same id
+with different words is an edit, not a repeat, and is taken in. Neither store
 can upsert on someone else's id, so there is a small index of what has already
 been taken in.
 
