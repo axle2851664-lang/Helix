@@ -974,36 +974,21 @@ export function Core({
         }
       }
 
-      /**
-       * The V.
-       *
-       * Drawn upright and not rotated with the field: it is a mark of whose
-       * sphere this is, and a mark that tumbles is an animation. It sits
-       * slightly above centre because the glyph's visual weight is in its
-       * upper arms, and centring it by its bounding box leaves it looking
-       * low.
-       */
-      function paintMark(): void {
-        const half = radius * 0.34;
-        const top = centre - radius * 0.3;
-        const bottom = centre + radius * 0.34;
+      /*
+        THE V IS GONE, and this note is here so nobody puts it back
+        thinking it was lost.
 
-        context.beginPath();
-        context.moveTo(centre - half, top);
-        context.lineTo(centre, bottom);
-        context.lineTo(centre + half, top);
+        It was a letterform painted over the sphere - upright, never
+        rotating with the field. Vice asked for it off. The sphere is
+        the mark now: nothing else on the screen looks like it, so a
+        glyph on top was saying a second time what the shape already
+        said, and doing it with the one element that never moved while
+        everything around it did.
 
-        context.lineWidth = Math.max(1.5, radius * 0.12);
-        context.lineCap = 'round';
-        context.lineJoin = 'round';
-        /*
-          Not pure white. It reads as white at a glance, which is what a mark
-          on a crimson body has to do, but it carries the same hue as
-          everything else so the sphere is one colour all the way through.
-        */
-        context.strokeStyle = rgba([255, 228, 232], Math.min(1, 0.84 + energy * 0.16));
-        context.stroke();
-      }
+        `paintMark` and its call are removed rather than commented
+        out. Dead code that still draws is one uncomment away from
+        coming back by accident.
+      */
 
       function paintSphere(): void {
         /**
@@ -1087,8 +1072,6 @@ export function Core({
         // light source, which is the other half of what reads as gloss.
         context.strokeStyle = rgba([226, 92, 106], Math.min(0.34, 0.14 + energy * 0.16));
         context.stroke();
-
-        paintMark();
 
         context.globalCompositeOperation = 'lighter';
 
