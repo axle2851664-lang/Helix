@@ -326,54 +326,36 @@ frame. Seven states drive density, speed, depth and heat independently —
 `MOTION` in `Core.tsx`. There are no rings, no status ring, and no text beneath
 it; the only text on that line is a real failure notice.
 
-## ElevenLabs credit, and three keys
+## ElevenLabs: one key, one voice
 
-An ElevenLabs plan has a monthly character allowance. With one key, running out
-ends Victor's voice for the month; with three, the first that still has credit
-answers and Victor moves on by itself.
+There were three keys, tried in turn as each ran out of credit, with a voice
+for each. Vice asked for the spares to go, and the rotation went with them.
+The key is `ELEVENLABS_API_KEY`. The voice id is the `elevenLabsVoice1`
+setting, which keeps its old name so an id already entered survives. Both are
+edited in Settings, Keys, and nowhere else.
 
-`src-tauri/src/credits.rs`. The slots are `ELEVENLABS_API_KEY`,
-`ELEVENLABS_API_KEY_2` and `ELEVENLABS_API_KEY_3`, tried in that order — the
-first keeps its original name so a key already set keeps working.
+**The voice id is used exactly as entered.** It is not looked up in the
+account's list first. ElevenLabs keys are restricted by default and reading
+voices is a separate permission from speaking, so checking the list meant a key
+that could speak produced silence.
 
-A slot is retired **only when ElevenLabs itself refuses a request for want of
-credit**, never by Victor counting characters: a ledger of a number only
-ElevenLabs knows will drift, and a drifting ledger is worse than none. Status
-alone is not enough either — a 401 is also what a mistyped key gets, so the
-body has to say what ran out. A rate limit is explicitly *not* exhaustion: it
-is a wait, and moving on because a key was asked too quickly would burn all
-three in seconds.
+**The speech rate is a percentage.** An audio element wants a multiplier. For
+as long as ElevenLabs existed here, the default of 100 was passed straight
+through, the browser refused a hundred times normal speed, and every reply was
+fetched and discarded unheard. The test's stand-in audio accepted any number;
+it now refuses what a browser refuses.
 
-Retirement lives for the life of the process, not on disk. A stored
-"exhausted" flag outlives the thing it describes — allowances renew and plans
-get topped up — and forgetting on restart is the cheaper mistake. Settings has
-a Reset for when the allowance renews, so it need not cost a restart.
+**The shell rejects with a plain `{ message }`, not an Error.** Read it with
+`messageFrom`. Two providers and the voice manager have each got this wrong
+once.
 
-**One voice per key.** The three keys are three accounts, and a voice id
-issued by one does not exist on another — so each slot has its own voice id in
-Settings. Without that, running out of credit on key 1 means asking account 2
-for account 1's voice, finding nothing, and falling back to whichever voice
-that account happens to offer: Victor keeps talking, in a voice nobody chose,
-and nothing says so. A slot with no voice set answers *nothing* rather than
-borrowing the previous one's, which would be an id from the wrong account.
+**Only a call is spoken.** Typed messages are answered in text. "Test voice" in
+Settings, Keys, speaks one sentence through the same path and shows
+ElevenLabs' own words if it is refused.
 
-Which voice applies is asked of the shell per reply, not decided at startup,
-because the live slot changes the moment ElevenLabs refuses one for credit.
-"List voices" shows the voices of the account whose key is in use, so an id can
-be copied rather than hunted for on the website — only that account, since
-listing the others would need their keys and a request each.
-
-Settings shows which slot is **in use**, which are **ready**, which are
-**spent** and which are **empty**, in words as well as colour. A rotation
-nobody can see is one nobody can trust, and a silent failover cannot be told
-from a key that simply works.
-
-**Unverified.** The exact shape of ElevenLabs' refusal has not been seen from
-the authoring environment: the host is unreachable there and no key was
-available to provoke one. `is_exhausted` reads the documented shape — a 401
-carrying `quota_exceeded` — and widens to any 401/402/429 whose body mentions
-quota, credits or a character limit. It is one function and one word list, so
-correcting it against a real refusal is a small edit.
+**Unverified.** The live ElevenLabs API is unreachable from the authoring
+environment. Playback was checked in Chromium with real audio from a stand-in
+shell.
 
 ## Acting on this computer
 
@@ -584,8 +566,7 @@ two years ago.
    "run a command" action and there is not going to be one — see below.
    Still absent: keystroke injection.
 6. The ElevenLabs transcription request has never been exercised against the
-   live API, and nor has the credit-exhaustion refusal that drives key
-   rotation — see above.
+   live API.
 7. The Tauri crate cannot be built in the authoring environment, so Rust
    changes are verified by standalone compilation of their pure parts, by
    review, and by the TypeScript suite — not by running the desktop app.
@@ -1165,6 +1146,12 @@ window, and the square used to take every click. Transparency is about
 what you SEE; hit testing is separate. An elliptic window region is the
 only level that works - CSS runs after the OS has chosen the window, and
 `set_ignore_cursor_events` would take the sphere with it.
+
+**A shaped window needs its frame really gone.** `decorations(false)` only
+hides the title bar; the windowing library leaves the caption and its buttons
+in the window style. Cutting the window to a circle made Windows draw them
+across the top of the sphere. `strip_the_frame` removes the styles themselves,
+before the cut and again after every show, because showing puts them back.
 
 **THE TRAP**: the dock window GROWS to 368x236 for the right-click menu.
 A region cut for the sphere clips that menu out of existence. The shape

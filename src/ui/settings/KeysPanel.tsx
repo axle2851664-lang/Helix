@@ -22,21 +22,6 @@ import { useVictor, useSettings } from '../VictorProvider.js';
  * in this component's state after a save.
  */
 
-/**
- * What each ElevenLabs slot is doing.
- *
- * Shown because a rotation nobody can see is a rotation nobody can trust: the
- * point of three keys is that Victor keeps talking when one runs out, and the
- * only way to know that happened is to be told which one is answering.
- */
-interface CreditSlot {
-  name: string;
-  position: number;
-  configured: boolean;
-  exhausted: boolean;
-  active: boolean;
-}
-
 interface KeyStatus {
   name: string;
   label: string;
@@ -58,18 +43,14 @@ const INFERENCE_KEYS = [
   'ANTHROPIC_API_KEY',
 ] as const;
 
-/** The settings holding one ElevenLabs voice per key slot, in slot order. */
-const VOICE_KEYS = ['elevenLabsVoice1', 'elevenLabsVoice2', 'elevenLabsVoice3'] as const;
-
 export function KeysPanel() {
-  const { bus, settings } = useVictor();
-  const voices = useSettings([...VOICE_KEYS]);
+  const { bus, settings, voice } = useVictor();
+  const { elevenLabsVoice1: voiceId } = useSettings(['elevenLabsVoice1']);
   const inference = useSettings(['localInferenceOnly']);
-  /** Voices the live account offers, once asked for. Never asked unprompted:
+  /** Voices the account offers, once asked for. Never asked unprompted:
       it is a network call to ElevenLabs and costs a request. */
   const [offered, setOffered] = useState<Array<{ id: string; name: string }> | null>(null);
   const [statuses, setStatuses] = useState<readonly KeyStatus[] | null>(null);
-  const [slots, setSlots] = useState<readonly CreditSlot[]>([]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -79,13 +60,6 @@ export function KeysPanel() {
     if (!invoke) return;
     try {
       setStatuses(await invoke<KeyStatus[]>('key_status'));
-      try {
-        setSlots(await invoke<CreditSlot[]>('credit_slots'));
-      } catch {
-        // An older shell has no slots. The keys still save; only the rotation
-        // readout is missing, so this is not worth failing the panel over.
-        setSlots([]);
-      }
     } catch {
       // An older shell has no such command. The panel then says what it says
       // in a browser, which is true of it too.
@@ -148,6 +122,49 @@ export function KeysPanel() {
     }
   };
 
+  const listVoices = async () => {
+    const invoke = tauriInvoke();
+    if (!invoke) return;
+    setBusy('voices');
+    try {
+      const listed = await invoke<{ voices?: unknown }>('elevenlabs_voices');
+      const rows = Array.isArray(listed.voices) ? listed.voices : [];
+      setOffered(
+        rows.flatMap((entry) => {
+          const row = entry as { voice_id?: unknown; name?: unknown };
+          return typeof row.voice_id === 'string'
+            ? [{ id: row.voice_id, name: typeof row.name === 'string' ? row.name : row.voice_id }]
+            : [];
+        }),
+      );
+      setNote(null);
+    } catch (error) {
+      setNote(messageOf(error));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /**
+   * Say one sentence, through exactly the path a reply takes.
+   *
+   * A reply is only spoken on a call, so without this the way to find out
+   * whether a voice works was to hold a conversation and notice silence.
+   */
+  const testVoice = async () => {
+    if (voice.speakerName !== 'ElevenLabs') {
+      setNote(
+        'Victor is not speaking through ElevenLabs yet. Set "Text to speech" to ElevenLabs under Voice, then close Victor and start him again.',
+      );
+      return;
+    }
+    setBusy('voice');
+    setNote('Asking ElevenLabs...');
+    await voice.speak('This is the voice you chose for me.');
+    setNote(voice.snapshot.error ?? 'That was Victor, speaking through ElevenLabs.');
+    setBusy(null);
+  };
+
   if (statuses === null) {
     return (
       <section className="victor-panel victor-settings__section">
@@ -193,143 +210,57 @@ export function KeysPanel() {
           </p>
         )}
 
-      {slots.some((slot) => slot.configured) && (
+      {statuses.some((status) => status.name === 'ELEVENLABS_API_KEY' && status.set) && (
         <div className="victor-keys__slots">
           <div className="victor-keys__slots-head">
-            <span>ElevenLabs credit</span>
-            {slots.some((slot) => slot.exhausted) && (
-              <button
-                type="button"
-                className="hx-btn hx-btn--quiet"
-                disabled={busy !== null}
-                onClick={() =>
-                  void (async () => {
-                    const invoke = tauriInvoke();
-                    if (!invoke) return;
-                    await invoke<void>('reset_credit_slots');
-                    setNote('Credit reset. All keys will be tried again.');
-                    await refresh();
-                  })()
-                }
-              >
-                Reset
-              </button>
-            )}
+            <span>ElevenLabs voice</span>
           </div>
-          <div className="victor-keys__slot-row">
-            {slots.map((slot) => (
-              <span
-                key={slot.name}
-                className={`victor-keys__slot victor-keys__slot--${
-                  !slot.configured ? 'empty' : slot.exhausted ? 'spent' : slot.active ? 'live' : 'ready'
-                }`}
-                title={slot.name}
-              >
-                {slot.position}
-                <span className="victor-keys__slot-state">
-                  {!slot.configured
-                    ? 'empty'
-                    : slot.exhausted
-                      ? 'spent'
-                      : slot.active
-                        ? 'in use'
-                        : 'ready'}
-                </span>
-              </span>
-            ))}
+          <div className="victor-keys__controls">
+            <input
+              className="hx-input victor-keys__input"
+              type="text"
+              spellCheck={false}
+              autoComplete="off"
+              placeholder="Voice id"
+              value={voiceId}
+              onChange={(event) => void settings.set('elevenLabsVoice1', event.target.value)}
+              aria-label="ElevenLabs voice id"
+            />
+            <button
+              type="button"
+              className="hx-btn"
+              disabled={busy !== null || voiceId.trim() === ''}
+              onClick={() => void testVoice()}
+            >
+              Test voice
+            </button>
+            <button
+              type="button"
+              className="hx-btn hx-btn--quiet"
+              disabled={busy !== null}
+              onClick={() => void listVoices()}
+            >
+              List voices
+            </button>
           </div>
-          <p className="victor-settings__note">
-            Victor uses key 1 until ElevenLabs says it is out of credit, then moves to the
-            next on its own. Reset when your allowance renews.
-          </p>
 
-          {/*
-            One voice per key, because the three keys are three accounts and a
-            voice id issued by one does not exist on another. Without this,
-            moving to key 2 means asking account 2 for account 1's voice,
-            finding nothing, and falling back to whichever voice that account
-            happens to offer - so Victor keeps talking in a voice nobody chose.
-          */}
-          <div className="victor-keys__voices">
-            <div className="victor-keys__slots-head">
-              <span>Voice for each key</span>
-              <button
-                type="button"
-                className="hx-btn hx-btn--quiet"
-                disabled={busy !== null}
-                onClick={() =>
-                  void (async () => {
-                    const invoke = tauriInvoke();
-                    if (!invoke) return;
-                    try {
-                      const listed = await invoke<{ voices?: unknown }>('elevenlabs_voices');
-                      const rows = Array.isArray(listed.voices) ? listed.voices : [];
-                      setOffered(
-                        rows.flatMap((entry) => {
-                          const voice = entry as { voice_id?: unknown; name?: unknown };
-                          return typeof voice.voice_id === 'string'
-                            ? [{
-                                id: voice.voice_id,
-                                name: typeof voice.name === 'string' ? voice.name : voice.voice_id,
-                              }]
-                            : [];
-                        }),
-                      );
-                      setNote(null);
-                    } catch (error) {
-                      setNote(messageOf(error));
-                    }
-                  })()
-                }
-              >
-                List voices
-              </button>
+          {/* The account's own voices, so an id can be copied rather than
+              hunted for on the website. */}
+          {offered !== null && (
+            <div className="victor-keys__offered">
+              {offered.length === 0 ? (
+                <p className="victor-settings__note">That account lists no voices.</p>
+              ) : (
+                <ul className="victor-settings__paths">
+                  {offered.map((row) => (
+                    <li key={row.id}>
+                      {row.name} &mdash; <code>{row.id}</code>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
-
-            {VOICE_KEYS.map((key, index) => (
-              <div className="victor-keys__controls" key={key}>
-                <span className="victor-keys__voice-slot">{index + 1}</span>
-                <input
-                  className="hx-input victor-keys__input"
-                  type="text"
-                  spellCheck={false}
-                  autoComplete="off"
-                  placeholder={`Voice id for key ${index + 1}`}
-                  value={voices[key]}
-                  onChange={(event) => void settings.set(key, event.target.value)}
-                  aria-label={`ElevenLabs voice id for key ${index + 1}`}
-                />
-              </div>
-            ))}
-
-            {/*
-              The account's own voices, so an id can be copied rather than
-              hunted for on the website. Only the live key's account - listing
-              the others would need their keys, which is a request each.
-            */}
-            {offered !== null && (
-              <div className="victor-keys__offered">
-                {offered.length === 0 ? (
-                  <p className="victor-settings__note">
-                    That account lists no voices.
-                  </p>
-                ) : (
-                  <>
-                    <p className="victor-settings__note">
-                      From the account whose key is in use now:
-                    </p>
-                    <ul className="victor-settings__paths">
-                      {offered.map((voice) => (
-                        <li key={voice.id}>
-                          {voice.name} &mdash; <code>{voice.id}</code>
-                        </li>
-                      ))}
-                    </ul>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
+          )}
         </div>
       )}
 

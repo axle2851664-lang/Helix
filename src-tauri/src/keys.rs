@@ -32,11 +32,7 @@ use std::sync::Mutex;
 
 /// The only names that may be written. Exact, not a pattern - see above.
 pub const ALLOWED: &[(&str, &str)] = &[
-    // Three ElevenLabs slots, tried in order as each runs out of credit. The
-    // first keeps the original name so a key already set keeps working.
-    ("ELEVENLABS_API_KEY", "ElevenLabs key 1 (voice)"),
-    ("ELEVENLABS_API_KEY_2", "ElevenLabs key 2"),
-    ("ELEVENLABS_API_KEY_3", "ElevenLabs key 3"),
+    ("ELEVENLABS_API_KEY", "ElevenLabs (voice)"),
     ("MISTRAL_API_KEY", "Mistral"),
     ("CEREBRAS_API_KEY", "Cerebras"),
     ("GEMINI_API_KEY", "Google Gemini"),
@@ -311,6 +307,8 @@ mod tests {
         assert!(allowed("ELEVENLABS_API_KEY"));
         assert!(!allowed("PATH"));
         assert!(!allowed("ELEVENLABS_API_KEY_"));
+        // The spare slots were removed. One key, one field.
+        assert!(!allowed("ELEVENLABS_API_KEY_2"));
         assert!(!allowed(""));
     }
 

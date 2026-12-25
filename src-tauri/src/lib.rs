@@ -29,7 +29,6 @@ mod autostart;
 mod display;
 mod dock;
 mod screen;
-mod credits;
 mod env_file;
 mod keys;
 mod google;
@@ -319,8 +318,6 @@ pub fn run() {
             computer::computer_list_windows,
             computer::computer_place_window,
             computer::computer_set_window_state,
-            credits::credit_slots,
-            credits::reset_credit_slots,
             keys::key_status,
             keys::save_key,
             keys::forget_key,

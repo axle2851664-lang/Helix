@@ -18,7 +18,21 @@ import {
 
 /** Minimal audio element, enough to resolve or fail a `speak`. */
 class FakeAudio {
-  playbackRate = 1;
+  /**
+   * Refuses what Chromium refuses. The plain field this replaces accepted any
+   * number, which is how a rate of 100 - a hundred times normal speed, thrown
+   * out by every real browser - passed here from the first day.
+   */
+  #rate = 1;
+  get playbackRate(): number {
+    return this.#rate;
+  }
+  set playbackRate(value: number) {
+    if (value < 0.0625 || value > 16) {
+      throw new Error(`The provided playback rate (${value}) is not in the supported playback range.`);
+    }
+    this.#rate = value;
+  }
   paused = false;
   readonly #listeners = new Map<string, () => void>();
   static last: FakeAudio | null = null;
@@ -167,7 +181,7 @@ describe('speak', () => {
 
   it('plays the synthesised audio and reports when it is finished', async () => {
     const tts = provider(ok);
-    const speaking = tts.speak('hello', { voiceId: 'abc', rate: 1.2 });
+    const speaking = tts.speak('hello', { voiceId: 'abc', rate: 120 });
 
     // Let the invoke resolve so the element exists.
     await vi.waitFor(() => expect(FakeAudio.last).not.toBeNull());
@@ -330,137 +344,38 @@ describe('the level while speaking', () => {
   });
 });
 
-/**
- * One voice per key.
- *
- * The three keys are three accounts, and a voice id issued by one does not
- * exist on another. Without this, running out of credit on key 1 means asking
- * account 2 for account 1's voice, finding nothing, and falling back to
- * whichever voice that account happens to offer - so Victor keeps talking in a
- * voice nobody chose, and nothing says so.
- */
-describe('the voice that belongs to the live key', () => {
-  const slots = (activePosition: number) =>
-    (async (command: string) =>
-      command === 'credit_slots'
-        ? [1, 2, 3].map((position) => ({ position, active: position === activePosition }))
-        : {}) as unknown as ShellInvoke;
-
-  it('uses the voice for whichever key is answering', async () => {
-    const configured = ['voice-one', 'voice-two', 'voice-three'];
-
-    expect(
-      await new ElevenLabsTextToSpeech({
-        invoke: slots(1),
-        voices: () => configured,
-      }).preferredVoiceId(),
-    ).toBe('voice-one');
-
-    // Key 1 is spent, so key 2 answers - and so does its voice.
-    expect(
-      await new ElevenLabsTextToSpeech({
-        invoke: slots(2),
-        voices: () => configured,
-      }).preferredVoiceId(),
-    ).toBe('voice-two');
-
-    expect(
-      await new ElevenLabsTextToSpeech({
-        invoke: slots(3),
-        voices: () => configured,
-      }).preferredVoiceId(),
-    ).toBe('voice-three');
-  });
-
-  /**
-   * An unset slot must not borrow the previous one's voice. That id belongs to
-   * another account and would not resolve; answering null lets the provider
-   * pick from the voices that account actually has.
-   */
-  it('answers null for a key with no voice set, rather than borrowing one', async () => {
+describe('the voice chosen in Settings', () => {
+  it('is the id as entered, without asking the account about it', async () => {
+    const invoke = vi.fn();
     const tts = new ElevenLabsTextToSpeech({
-      invoke: slots(2),
-      voices: () => ['voice-one', '', 'voice-three'],
+      invoke: invoke as unknown as ShellInvoke,
+      voice: () => '  abc123  ',
     });
-    expect(await tts.preferredVoiceId()).toBeNull();
+    expect(await tts.preferredVoiceId()).toBe('abc123');
+    expect(invoke).not.toHaveBeenCalled();
   });
 
-  it('trims, so a pasted id with whitespace still matches', async () => {
-    const tts = new ElevenLabsTextToSpeech({
-      invoke: slots(1),
-      voices: () => ['  voice-one  '],
-    });
-    expect(await tts.preferredVoiceId()).toBe('voice-one');
-  });
-
-  it('answers null when no voices are configured at all', async () => {
-    expect(
-      await new ElevenLabsTextToSpeech({ invoke: slots(1), voices: () => [] }).preferredVoiceId(),
-    ).toBeNull();
-    expect(await new ElevenLabsTextToSpeech({ invoke: slots(1) }).preferredVoiceId()).toBeNull();
-  });
-
-  /** An older shell has no slots; one key and one voice is the old behaviour. */
-  it('answers null when the shell cannot say which key is live', async () => {
-    const broken = (async () => {
-      throw new Error('no such command');
-    }) as unknown as ShellInvoke;
-
-    expect(
-      await new ElevenLabsTextToSpeech({
-        invoke: broken,
-        voices: () => ['voice-one'],
-      }).preferredVoiceId(),
-    ).toBeNull();
-  });
-
-  it('answers null with no shell at all', async () => {
-    expect(
-      await new ElevenLabsTextToSpeech({ voices: () => ['voice-one'] }).preferredVoiceId(),
-    ).toBeNull();
+  it('is nothing when the field is empty', async () => {
+    expect(await new ElevenLabsTextToSpeech({ voice: () => '  ' }).preferredVoiceId()).toBeNull();
+    expect(await new ElevenLabsTextToSpeech().preferredVoiceId()).toBeNull();
   });
 });
 
-/**
- * Two failures that arrive looking the same.
- *
- * A voice is only used if it appears in the list fetched from the
- * account. A wrong key returns an EMPTY list, so a perfectly good
- * voice id matches nothing - and the old message told the person to
- * go and choose a voice they had already chosen. That is how an hour
- * gets spent on the voice field while the key is the problem.
- */
+/* The shell rejects with a plain object, never an Error. These do too. */
 describe('why ElevenLabs could not speak', () => {
-  const shellThat = (voices: unknown) =>
-    (async (command: string) => {
-      if (command === 'elevenlabs_voices') return voices;
-      throw new Error(`unexpected command ${command}`);
-    }) as never;
-
-  it('blames the key when no voices can be read at all', async () => {
-    const tts = new ElevenLabsTextToSpeech({ invoke: shellThat({ voices: [] }) });
-    await expect(tts.speak('hello', {})).rejects.toThrow(/API key is probably wrong/i);
+  it('says no voice is chosen when the field is empty and the account answers', async () => {
+    const tts = new ElevenLabsTextToSpeech({
+      invoke: (async () => ({ voices: [{ voice_id: 'abc' }] })) as unknown as ShellInvoke,
+    });
+    await expect(tts.speak('hello')).rejects.toThrow(/^No ElevenLabs voice is chosen\. Add a voice id in Settings\.$/);
   });
 
-  it('blames the key when the account cannot be reached', async () => {
+  it('adds what ElevenLabs said when the account cannot be read either', async () => {
     const tts = new ElevenLabsTextToSpeech({
       invoke: (async () => {
-        throw new Error('network down');
-      }) as never,
+        throw { message: 'ElevenLabs returned 401: Invalid API key' };
+      }) as unknown as ShellInvoke,
     });
-    await expect(tts.speak('hello', {})).rejects.toThrow(/could not read any voices/i);
-  });
-
-  /* Only when the account DOES answer is the voice field the problem. */
-  it('blames the voice only when voices exist but none was picked', async () => {
-    const tts = new ElevenLabsTextToSpeech({
-      invoke: shellThat({ voices: [{ voice_id: 'abc', name: 'Someone' }] }),
-    });
-    await expect(tts.speak('hello', {})).rejects.toThrow(/No ElevenLabs voice is chosen/i);
-  });
-
-  it('does not blame the voice when the key is the problem', async () => {
-    const tts = new ElevenLabsTextToSpeech({ invoke: shellThat({ voices: [] }) });
-    await expect(tts.speak('hello', {})).rejects.not.toThrow(/No ElevenLabs voice is chosen/i);
+    await expect(tts.speak('hello')).rejects.toThrow(/Invalid API key/);
   });
 });

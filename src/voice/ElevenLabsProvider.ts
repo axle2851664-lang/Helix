@@ -51,13 +51,12 @@ export interface ElevenLabsOptions {
   /** Injectable for tests. */
   mediaDevices?: MediaDevices;
   /**
-   * The voice id for each key slot, in slot order.
+   * The ElevenLabs voice id from Settings, or empty when none is set.
    *
-   * Three, because the three keys are three accounts and a voice id issued by
-   * one does not exist on another. Read through a function so a voice changed
-   * in Settings applies to the next reply rather than the next launch.
+   * Read through a function so a voice changed in Settings applies to the
+   * next reply rather than the next launch.
    */
-  voices?: () => readonly string[];
+  voice?: () => string;
 }
 
 /** base64 for the IPC hop. A byte array costs four JSON bytes per byte. */
@@ -335,7 +334,7 @@ export class ElevenLabsTextToSpeech implements TextToSpeechProvider {
   readonly processing = 'remote' as const;
 
   readonly #invoke: ShellInvoke | null;
-  readonly #voices: (() => readonly string[]) | undefined;
+  readonly #voice: (() => string) | undefined;
 
   #audio: HTMLAudioElement | null = null;
   #url: string | null = null;
@@ -368,36 +367,19 @@ export class ElevenLabsTextToSpeech implements TextToSpeechProvider {
 
   constructor(options: ElevenLabsOptions = {}) {
     this.#invoke = options.invoke ?? null;
-    this.#voices = options.voices;
+    this.#voice = options.voice;
   }
 
   /**
-   * The voice belonging to the key that is answering now, or null.
+   * The voice id the user chose, or null when the field is empty.
    *
-   * Asked of the shell rather than remembered, because which slot is live
-   * changes the moment ElevenLabs refuses one for credit - and a voice chosen
-   * at startup would then belong to the wrong account.
-   *
-   * Duck-typed at the call site like `onWord` and `onLevel`: a provider that
-   * has no concept of a per-account voice does not answer, and VoiceManager
-   * falls back to the single stored preference.
+   * Its own setting rather than the general one, which names a voice
+   * installed on this computer. Duck-typed at the call site like `onWord` and
+   * `onLevel`: a provider with no such notion does not answer.
    */
   async preferredVoiceId(): Promise<string | null> {
-    const invoke = this.#invoke;
-    const configured = this.#voices?.();
-    if (!invoke || !configured || configured.length === 0) return null;
-
-    try {
-      const slots = await invoke<Array<{ position: number; active: boolean }>>('credit_slots');
-      const active = slots.find((slot) => slot.active);
-      if (!active) return null;
-      // Slots are 1-based for the user and 0-based here.
-      const voice = configured[active.position - 1]?.trim();
-      return voice !== undefined && voice !== '' ? voice : null;
-    } catch {
-      // An older shell has no slots. One key, one voice, the stored one.
-      return null;
-    }
+    const chosen = this.#voice?.().trim() ?? '';
+    return chosen === '' ? null : chosen;
   }
 
   get speaking(): boolean {
@@ -432,32 +414,35 @@ export class ElevenLabsTextToSpeech implements TextToSpeechProvider {
   }
 
   async listVoices(): Promise<SpeechVoice[]> {
+    // A list that cannot be fetched is an empty list, not a failure. Reading
+    // the account's voices is a separate permission from speaking, and
+    // ElevenLabs keys are restricted by default - so a key that speaks
+    // perfectly well may still be refused here.
+    return this.#fetchVoices().catch(() => []);
+  }
+
+  /** The account's voices, or the reason they could not be read. */
+  async #fetchVoices(): Promise<SpeechVoice[]> {
     const invoke = this.#invoke;
     if (!invoke) return [];
 
-    try {
-      const response = await invoke<{ voices?: unknown }>('elevenlabs_voices');
-      const voices = Array.isArray(response.voices) ? response.voices : [];
+    const response = await invoke<{ voices?: unknown }>('elevenlabs_voices');
+    const voices = Array.isArray(response.voices) ? response.voices : [];
 
-      return voices.flatMap((entry): SpeechVoice[] => {
-        const voice = entry as { voice_id?: unknown; name?: unknown; labels?: unknown };
-        if (typeof voice.voice_id !== 'string') return [];
-        const labels = (voice.labels ?? {}) as { language?: unknown };
-        return [
-          {
-            id: voice.voice_id,
-            name: typeof voice.name === 'string' ? voice.name : voice.voice_id,
-            // Reported where the account reports it. Not guessed at 'en-US',
-            // which is what `selectVoice` would then rank on.
-            lang: typeof labels.language === 'string' ? labels.language : '',
-          },
-        ];
-      });
-    } catch {
-      // A list that cannot be fetched is an empty list, not a failure: the
-      // caller falls back to the configured voice id.
-      return [];
-    }
+    return voices.flatMap((entry): SpeechVoice[] => {
+      const voice = entry as { voice_id?: unknown; name?: unknown; labels?: unknown };
+      if (typeof voice.voice_id !== 'string') return [];
+      const labels = (voice.labels ?? {}) as { language?: unknown };
+      return [
+        {
+          id: voice.voice_id,
+          name: typeof voice.name === 'string' ? voice.name : voice.voice_id,
+          // Reported where the account reports it. Not guessed at 'en-US',
+          // which is what `selectVoice` would then rank on.
+          lang: typeof labels.language === 'string' ? labels.language : '',
+        },
+      ];
+    });
   }
 
   async speak(text: string, options?: { voiceId?: string; rate?: number }): Promise<void> {
@@ -466,32 +451,18 @@ export class ElevenLabsTextToSpeech implements TextToSpeechProvider {
 
     const voiceId = options?.voiceId?.trim();
     if (!voiceId) {
-      /*
-        Two very different failures arrive here looking identical, and
-        saying the wrong one sends somebody to fix what is not broken.
-
-        A voice is only accepted if it appears in the list fetched from
-        the account. When the key is wrong, or ElevenLabs cannot be
-        reached, that list comes back EMPTY - so a perfectly good voice
-        id matches nothing and this throws "no voice is chosen" at
-        somebody who has just chosen one. That is how an hour gets
-        spent on the voice field while the key is the problem.
-
-        So ask which it is. An empty list after a key has been entered
-        means the account could not be read, and that is what gets
-        said.
-      */
-      const reachable = await this.listVoices().catch(() => []);
-      if (reachable.length === 0) {
-        throw new Error(
-          'Victor could not read any voices from your ElevenLabs account. ' +
-            'The API key is probably wrong, or ElevenLabs could not be reached.',
-        );
-      }
-      // Named rather than defaulted to one of ElevenLabs' stock voices: a
-      // voice silently chosen for the user is a voice they did not pick, and
-      // the ids are account-specific anyway.
-      throw new Error('No ElevenLabs voice is chosen. Pick one in settings.');
+      // Only reached with the voice field empty. Never defaulted to one of
+      // ElevenLabs' stock voices: a voice silently chosen for the user is a
+      // voice they did not pick. If the account could not be read either,
+      // that is said too, in ElevenLabs' own words rather than as a guess.
+      const unread = await this.#fetchVoices().then(
+        () => null,
+        (error: unknown) => messageFrom(error),
+      );
+      throw new Error(
+        'No ElevenLabs voice is chosen. Add a voice id in Settings.' +
+          (unread === null ? '' : ` The account's voices could not be read either: ${unread}`),
+      );
     }
 
     const spoken = text.trim();
@@ -511,7 +482,13 @@ export class ElevenLabsTextToSpeech implements TextToSpeechProvider {
     const blob = new Blob([fromBase64(encoded)], { type: 'audio/mpeg' });
     const url = URL.createObjectURL(blob);
     const audio = new Audio(url);
-    if (options?.rate !== undefined) audio.playbackRate = options.rate;
+    // The setting is a percentage and `playbackRate` is a multiplier. Passed
+    // straight through, the default of 100 asked for a hundred times normal
+    // speed, which the browser refuses by throwing - so every reply was
+    // synthesised, paid for, and thrown away before a sound was made.
+    if (options?.rate !== undefined) {
+      audio.playbackRate = Math.min(4, Math.max(0.25, options.rate / 100));
+    }
 
     this.#url = url;
     this.#audio = audio;

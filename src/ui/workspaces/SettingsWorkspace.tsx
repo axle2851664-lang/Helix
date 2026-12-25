@@ -113,7 +113,11 @@ export function SettingsWorkspace() {
 
   const grouped = SECTION_ORDER.map((section) => ({
     section,
-    keys: SETTINGS_KEYS.filter((key) => SETTINGS_SCHEMA[key].section === section),
+    // The ElevenLabs voice is edited beside its key, in the Keys panel. A second
+    // box for it here would read as a second voice.
+    keys: SETTINGS_KEYS.filter(
+      (key) => SETTINGS_SCHEMA[key].section === section && key !== 'elevenLabsVoice1',
+    ),
   })).filter((group) => group.keys.length > 0);
 
   return (

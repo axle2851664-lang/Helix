@@ -543,11 +543,7 @@ export class VictorKernel {
               invoke: shell,
               // Read per reply, not captured, so a voice changed in Settings
               // applies to the next thing Victor says.
-              voices: () => [
-                settings.get('elevenLabsVoice1'),
-                settings.get('elevenLabsVoice2'),
-                settings.get('elevenLabsVoice3'),
-              ],
+              voice: () => settings.get('elevenLabsVoice1'),
             }),
           };
         }

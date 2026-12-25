@@ -191,43 +191,20 @@ export const SETTINGS_SCHEMA = {
     default: '',
   },
   /**
-   * One ElevenLabs voice per key, because a voice belongs to an account.
+   * The ElevenLabs voice, separate from `voiceId`, which names one of this
+   * computer's own voices. One field for both would mean two things depending
+   * on which provider is selected.
    *
-   * The three keys are three accounts, and a voice id issued by one does not
-   * exist on another. When Victor runs out of credit on key 1 and moves to
-   * key 2, asking account 2 for account 1's voice finds nothing - and the
-   * provider then falls back to whichever voice that account happens to offer,
-   * so Victor keeps talking in a voice nobody chose.
-   *
-   * Separate from `voiceId`, which is the operating system's own voices and a
-   * different question entirely. Collapsing the two would mean one field
-   * meaning two things depending on which provider is selected.
+   * Still called `elevenLabsVoice1` from when there were three keys, so an id
+   * already entered is kept. Renaming it would empty the field.
    */
   elevenLabsVoice1: {
     kind: 'string',
     section: 'voice',
-    label: 'ElevenLabs voice for key 1',
-    description: 'The voice id from the account whose key is in slot 1.',
+    label: 'ElevenLabs voice',
+    description: 'The voice id from your ElevenLabs account. Used when Text to speech is set to ElevenLabs.',
     maxLength: 64,
     placeholder: 'e.g. 21m00Tcm4TlvDq8ikWAM',
-    default: '',
-  },
-  elevenLabsVoice2: {
-    kind: 'string',
-    section: 'voice',
-    label: 'ElevenLabs voice for key 2',
-    description: 'Used when key 1 runs out of credit.',
-    maxLength: 64,
-    placeholder: 'Voice id from the second account',
-    default: '',
-  },
-  elevenLabsVoice3: {
-    kind: 'string',
-    section: 'voice',
-    label: 'ElevenLabs voice for key 3',
-    description: 'Used when keys 1 and 2 have both run out.',
-    maxLength: 64,
-    placeholder: 'Voice id from the third account',
     default: '',
   },
 

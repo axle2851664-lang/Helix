@@ -94,6 +94,7 @@ export interface TextToSpeechProvider {
    */
   speak(
     text: string,
+    /** `rate` is a percentage: 100 is normal speed. */
     options?: { voiceId?: string; rate?: number },
   ): Promise<void>;
 

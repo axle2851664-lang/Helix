@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VoiceManager } from './VoiceManager.js';
+import { ElevenLabsTextToSpeech, type ShellInvoke } from './ElevenLabsProvider.js';
 import { ActivityManager } from '../core/ActivityManager.js';
 import { EventBus } from '../core/EventBus.js';
 import { VictorError } from '../core/VictorError.js';
@@ -422,7 +423,7 @@ describe('VoiceManager: speaking and interruption', () => {
     const { voice } = await makeVoice({ tts });
 
     await expect(voice.speak('hello')).resolves.toBeUndefined();
-    expect(voice.snapshot.error).toContain('shown above');
+    expect(voice.snapshot.error).toContain('could not say that out loud');
   });
 
   it('returns to idle after speaking', async () => {
@@ -498,13 +499,13 @@ describe('why speech failed', () => {
     expect(voice.snapshot.error).toContain('No ElevenLabs voice is chosen');
   });
 
-  it('still says the reply is shown as text', async () => {
+  it('says it was the speaking that failed', async () => {
     const tts = new FakeSynthesis();
     tts.shouldFail = true;
     const { voice } = await makeVoice({ tts });
 
     await voice.speak('hello');
-    expect(voice.snapshot.error).toContain('shown above');
+    expect(voice.snapshot.error).toContain('could not say that out loud');
   });
 
   /* A provider failure can carry a response body, and a body can carry a key. */
@@ -516,5 +517,93 @@ describe('why speech failed', () => {
 
     await voice.speak('hello');
     expect(voice.snapshot.error).not.toContain('sk-ant-abcdefghijklmnopqrst');
+  });
+});
+
+/**
+ * The whole speaking path with ElevenLabs in it, not each half with a stand-in
+ * for the other. Every bug that kept Victor silent sat between the two: the
+ * manager sent a percentage where the player wanted a multiplier, dropped an
+ * id the account would not list, and read only Errors from a shell that
+ * rejects with plain objects.
+ */
+describe('ElevenLabs, end to end', () => {
+  class StrictAudio {
+    static last: StrictAudio | null = null;
+    #rate = 1;
+    #ended: (() => void) | null = null;
+    constructor(readonly src: string) {
+      StrictAudio.last = this;
+    }
+    get playbackRate() {
+      return this.#rate;
+    }
+    set playbackRate(value: number) {
+      if (value < 0.0625 || value > 16) throw new Error('unsupported playback rate');
+      this.#rate = value;
+    }
+    addEventListener(kind: string, handler: () => void) {
+      if (kind === 'ended') this.#ended = handler;
+    }
+    async play() {
+      queueMicrotask(() => this.#ended?.());
+    }
+    pause() {}
+  }
+
+  async function speaking(shell: (command: string, args?: Record<string, unknown>) => unknown) {
+    StrictAudio.last = null;
+    vi.stubGlobal('Audio', StrictAudio);
+    vi.stubGlobal('URL', { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} });
+    const calls: Array<[string, Record<string, unknown> | undefined]> = [];
+    const tts = new ElevenLabsTextToSpeech({
+      invoke: (async (command: string, args?: Record<string, unknown>) => {
+        calls.push([command, args]);
+        return shell(command, args);
+      }) as unknown as ShellInvoke,
+      voice: () => 'chosenVoice',
+    });
+    const { voice } = await makeVoice({ tts: tts as unknown as FakeSynthesis });
+    return { voice, calls };
+  }
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('plays a reply at normal speed with the default settings', async () => {
+    const { voice } = await speaking(() => 'TWFu');
+    await voice.speak('hello');
+    expect(voice.snapshot.error).toBeNull();
+    expect(StrictAudio.last?.playbackRate).toBe(1);
+  });
+
+  it('speaks with the chosen id even when the key may not list voices', async () => {
+    const { voice, calls } = await speaking((command) => {
+      if (command === 'elevenlabs_voices') throw { message: 'missing permission voices_read' };
+      return 'TWFu';
+    });
+    await voice.speak('hello');
+    expect(voice.snapshot.error).toBeNull();
+    expect(calls).toEqual([['elevenlabs_speak', { text: 'hello', voiceId: 'chosenVoice' }]]);
+  });
+
+  it('shows what ElevenLabs said when it refuses', async () => {
+    const { voice } = await speaking(() => {
+      throw { message: 'ElevenLabs returned 401: The key is missing the permission text_to_speech.' };
+    });
+    await voice.speak('hello');
+    expect(voice.snapshot.error).toContain('missing the permission text_to_speech');
+  });
+
+  it('does not carry an old failure into a reply that worked', async () => {
+    let refuse = true;
+    const { voice } = await speaking(() => {
+      if (refuse) throw { message: 'no' };
+      return 'TWFu';
+    });
+    await voice.speak('one');
+    expect(voice.snapshot.error).not.toBeNull();
+    refuse = false;
+    await voice.speak('two');
+    expect(voice.snapshot.error).toBeNull();
   });
 });

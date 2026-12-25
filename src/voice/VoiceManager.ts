@@ -1,4 +1,5 @@
 import type { ActivityManager, ActivityToken } from '../core/ActivityManager.js';
+import { messageFrom } from '../ai/transport.js';
 import { readRedacted } from '../core/readRedacted.js';
 import type { EventBus } from '../core/EventBus.js';
 import { VictorError } from '../core/VictorError.js';
@@ -291,23 +292,23 @@ export class VoiceManager {
    */
   async #resolveVoice(tts: TextToSpeechProvider): Promise<SpeechVoice | null> {
     /**
-     * A provider may know better which voice to use than the stored setting.
+     * An id chosen for this provider is used exactly as given.
      *
-     * ElevenLabs does: its three keys are three accounts, and the voice that
-     * applies depends on which key has credit right now. Duck-typed like
-     * `onWord` and `onLevel`, so a provider with no such notion simply does
-     * not answer and the stored preference stands.
-     *
-     * It takes precedence over the setting because it is the more specific
-     * answer - the setting cannot know which account is answering.
+     * It used to be looked up in the provider's own list first and dropped
+     * when it was not there. For ElevenLabs that list is a separate request
+     * with a separate permission, so a key allowed to speak but not to read
+     * voices made Victor throw away a perfectly good id and stay silent
+     * without ever asking for speech. The list is for showing names; whether
+     * an id works is for the provider to say when it is used.
      */
-    const perAccount = tts as { preferredVoiceId?: () => Promise<string | null> };
-    const fromProvider =
-      typeof perAccount.preferredVoiceId === 'function'
-        ? await perAccount.preferredVoiceId().catch(() => null)
+    const own = tts as { preferredVoiceId?: () => Promise<string | null> };
+    const chosenHere =
+      typeof own.preferredVoiceId === 'function'
+        ? await own.preferredVoiceId().catch(() => null)
         : null;
+    if (chosenHere !== null) return { id: chosenHere, name: `${tts.name} ${chosenHere}`, lang: '' };
 
-    const preferred = fromProvider ?? this.#settings.get('voiceId');
+    const preferred = this.#settings.get('voiceId');
 
     if (this.#voice !== undefined && this.#voiceChosenFor === preferred) return this.#voice;
 
@@ -333,7 +334,16 @@ export class VoiceManager {
    */
   async describeVoice(): Promise<string> {
     if (!this.#tts) return 'No speech provider is available in this build.';
-    return describeSelection(await this.#resolveVoice(this.#tts));
+    const voice = await this.#resolveVoice(this.#tts);
+    // An id with no language attached. Describing it would mean guessing an
+    // accent, and "no English voice is installed" would be untrue.
+    if (voice !== null && voice.lang === '') return `Using ${voice.name}.`;
+    return describeSelection(voice);
+  }
+
+  /** What would speak right now, by name. Null when nothing can. */
+  get speakerName(): string | null {
+    return this.#tts?.name ?? null;
   }
 
   /** Speak a response. Resolves when finished or interrupted. */
@@ -347,6 +357,8 @@ export class VoiceManager {
     }
 
     const tts = this.#tts as TextToSpeechProvider;
+    // So an error read afterwards is about this reply and not an older one.
+    this.#error = null;
     this.#setState('speaking');
     const token = this.#activity.begin('speaking');
 
@@ -378,22 +390,15 @@ export class VoiceManager {
       this.#logger.warn('Speech synthesis failed.', error);
 
       /*
-        The REASON, not just the fact.
+        The REASON, not just the fact, and through `messageFrom`: the shell
+        rejects with a plain `{ message }` rather than an Error, so reading
+        only Errors threw away everything ElevenLabs ever said.
 
-        This said only "Victor could not speak the response" - which,
-        when ElevenLabs was selected without a voice id, left somebody
-        with a silent assistant and nothing to act on. The provider
-        already knew: it throws "No ElevenLabs voice is chosen". That
-        sentence was being thrown away one line before it reached the
-        person who could fix it.
-
-        Run through the secret redactor first. A failure from a
-        provider can carry a response body, and a response body can
-        carry the key that was sent with it.
+        Redacted first. A failure can carry a response body, and a response
+        body can carry the key that was sent with it.
       */
-      const raw = error instanceof Error ? error.message : '';
-      const why = raw.trim() === '' ? '' : ` ${readRedacted(raw).text.slice(0, 200)}`;
-      this.#error = `Victor could not speak the response, but it is shown above.${why}`;
+      const why = readRedacted(messageFrom(error)).text.slice(0, 300);
+      this.#error = `Victor could not say that out loud. ${why}`;
     } finally {
       offLevel?.();
       this.#level = 0;

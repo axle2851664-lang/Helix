@@ -4459,7 +4459,7 @@ body {
   white-space: pre-wrap;
 }
 
-/* ---- the three ElevenLabs credit slots ---- */
+/* ---- a boxed group inside a settings panel ---- */
 
 .victor-keys__slots {
   margin-bottom: 14px;
@@ -4484,52 +4484,6 @@ body {
 .victor-keys__slot-row {
   display: flex;
   gap: 8px;
-}
-
-/* Each slot reads as a number and a word. The word carries the state, so
-   colour is never the only signal - the whole readout still works for
-   someone who cannot tell the crimson from the grey. */
-.victor-keys__slot {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  padding: 7px 4px;
-  border: 1px solid var(--victor-glass-border);
-  border-radius: 6px;
-  font-size: 15px;
-  font-variant-numeric: tabular-nums;
-  color: var(--victor-text-faint);
-}
-
-.victor-keys__slot-state {
-  font-size: 9px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-
-/* The one answering now: crimson, because this is the live one. */
-.victor-keys__slot--live {
-  border-color: var(--victor-accent-line);
-  background: var(--victor-accent-soft);
-  color: var(--victor-white);
-}
-
-/* Holds a key, waiting its turn. */
-.victor-keys__slot--ready {
-  color: var(--victor-gray);
-}
-
-/* Refused for want of credit. Dimmed and struck, so "spent" reads as spent
-   rather than as merely unselected. */
-.victor-keys__slot--spent {
-  opacity: 0.45;
-  text-decoration: line-through;
-}
-
-.victor-keys__slot--empty {
-  border-style: dashed;
 }
 
 /* ---- finding and naming a conversation ---- */
@@ -4734,28 +4688,6 @@ body {
   margin: 0 0 8px;
   font-size: 12px;
   color: var(--victor-gray);
-}
-
-/* ---- one ElevenLabs voice per key ---- */
-
-.victor-keys__voices {
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--victor-glass-border);
-}
-
-/* The slot number, so a row is unmistakably paired with the key above it. */
-.victor-keys__voice-slot {
-  flex: none;
-  width: 20px;
-  text-align: center;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  color: var(--victor-text-faint);
-}
-
-.victor-keys__voices .victor-keys__controls {
-  margin-bottom: 6px;
 }
 
 .victor-keys__offered {

@@ -255,6 +255,11 @@ export function CoreDock({ turn, aside = true }: { turn: Turn; aside?: boolean }
       return;
     }
 
+    // Said at the start of the call: with nothing able to speak, every reply
+    // arrives as text only, and that looks exactly like Victor ignoring you.
+    const mute = voice.outputBlocker();
+    if (mute !== null) notice(`I can hear you, but I cannot speak. ${mute}`);
+
     inCall.current = true;
     /** Two empty turns in a row end the call; one is just a pause. */
     let emptyTurns = 0;
@@ -295,6 +300,11 @@ export function CoreDock({ turn, aside = true }: { turn: Turn; aside?: boolean }
         await send.current(transcript, { speak: true });
 
         if (!inCall.current) break;
+
+        // The reply was meant to be heard. Read now, because listening again
+        // clears it - which is how a rejected key came to look like silence.
+        const unspoken = voice.snapshot.error;
+        if (unspoken !== null) notice(unspoken);
 
         // Saying goodbye ends a call. Checked on the transcript rather than
         // asked of a model: it is four words, and a model deciding whether
