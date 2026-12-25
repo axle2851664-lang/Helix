@@ -176,7 +176,7 @@ describe('VictorOrchestrator', () => {
         conversationId: context.conversation.id,
       });
 
-      expect(response.text).toBe('stub ran');
+      expect(response.plainText).toBe('stub ran');
       expect(response.handled).toBe(true);
     });
 
@@ -205,7 +205,7 @@ describe('VictorOrchestrator', () => {
       });
 
       expect(response.handled).toBe(false);
-      expect(response.text).toBe('No camera is connected.');
+      expect(response.plainText).toBe('No camera is connected.');
       expect(response.failure).toBe('CAPABILITY_UNAVAILABLE');
     });
 

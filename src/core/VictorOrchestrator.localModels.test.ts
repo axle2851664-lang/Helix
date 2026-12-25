@@ -113,7 +113,7 @@ describe('when the request cannot be acted on', () => {
   */
   it('asks which one when two share a family', async () => {
     const { text, router } = await ask('use llama', ['llama3.1:8b', 'llama3.1:70b']);
-    expect(text).toContain('Which one?');
+    expect(text).toMatch(/Which one, (sir|boss)\?/);
     expect(router.setPreferredModel).not.toHaveBeenCalled();
   });
 

@@ -64,6 +64,23 @@ describe('answering the phone', () => {
     expect(spy).toHaveBeenCalledWith({ text: 'brief me', conversationId: 'phone' });
   });
 
+  it('writes "sir" to the phone but does not have the phone say it', async () => {
+    const shell = new FakeShell();
+    const listener = new PhoneListener({
+      sink: { submit: async () => ({ text: 'It is raining, sir.', plainText: 'It is raining.' }) },
+      listen: shell.listen,
+      reply: shell.reply,
+    });
+
+    await listener.start();
+    shell.send('req-1', 'read that out');
+    await settle();
+
+    const [body, directive] = (shell.replies[0]?.text ?? '').split('\n\n');
+    expect(body).toBe('It is raining, sir.');
+    expect(directive).toMatch(/ speak It is raining\.$/);
+  });
+
   it('appends a directive when the instruction named a phone action', async () => {
     const shell = new FakeShell();
     const listener = new PhoneListener({

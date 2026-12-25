@@ -140,7 +140,7 @@ export class PhoneListener {
         // The same directive rules as the mail relay: read from the user's own
         // words, never from the model's, and the model's prose scrubbed of
         // anything directive-shaped before the real one is appended.
-        const directive = matchPhoneAction(command.text, response.text);
+        const directive = matchPhoneAction(command.text, response.plainText ?? response.text);
         await this.#options.reply(
           command.id,
           composeReply(response.text, directive, this.#options.directiveMarker()),

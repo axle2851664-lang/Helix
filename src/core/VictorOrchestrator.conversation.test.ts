@@ -63,7 +63,7 @@ async function talk(confirms: boolean | null = true) {
   const conversation = await conversations.create();
 
   const say = (text: string) => orchestrator.submit({ text, conversationId: conversation.id });
-  return { say, notepad, memory };
+  return { say, notepad, memory, orchestrator, id: conversation.id };
 }
 
 describe('the first conversation in the brief', () => {
@@ -495,5 +495,21 @@ describe('asking for the window out loud', () => {
   it('does not open the window on a passing mention of an app', async () => {
     const { say } = await talk();
     expect((await say('which app should I use for this?')).ui?.window).toBeUndefined();
+  });
+});
+
+describe('sir and boss', () => {
+  it('is in every reply he writes, including a refusal, and once in each', async () => {
+    const { say } = await talk();
+    for (const text of ['Open Notepad.', 'Create a note called Ideas.', 'What is on my mind?', 'asdf qwer']) {
+      const reply = (await say(text)).text;
+      expect(reply.match(/\b(sir|boss)\b/g), reply).toHaveLength(1);
+    }
+  });
+
+  it('is left out of a reply that will be spoken', async () => {
+    const { orchestrator, id } = await talk();
+    const response = await orchestrator.submit({ text: 'Open Notepad.', conversationId: id, spoken: true });
+    expect(response.text).not.toMatch(/\b(sir|boss)\b/);
   });
 });

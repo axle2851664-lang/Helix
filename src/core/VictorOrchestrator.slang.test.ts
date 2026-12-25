@@ -63,7 +63,9 @@ describe('slang, when asked', () => {
     });
 
     expect(response.handled).toBe(true);
-    expect(response.text).toBe('yo the meetin got moved fr');
+    // Above it, not in it: this is text to be copied.
+    expect(response.text).toBe('Here it is, sir.\n\nyo the meetin got moved fr');
+    expect(response.plainText).toBe('yo the meetin got moved fr');
     expect(ai.calls[0]?.user).toBe('the meeting has been moved');
     // Told to rewrite, not to reply: a slang answer is not a slang translation.
     expect(ai.calls[0]?.system).toContain('Do not answer it');
@@ -121,7 +123,7 @@ describe('slang, when asked', () => {
       conversationId: context.conversation.id,
     });
 
-    expect(response.text).toBe('nah fam that ain\u2019t it');
+    expect(response.plainText).toBe('nah fam that ain\u2019t it');
   });
 });
 

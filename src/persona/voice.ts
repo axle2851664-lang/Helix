@@ -11,28 +11,99 @@
  * result, states what it does not know, and stops. Dry amusement surfaces
  * occasionally and briefly; it is never performed.
  *
- * Deliberately absent: honorifics, deference, enthusiasm, apology, flourish,
- * exclamation marks and emoji. Victor does not grovel, does not reassure, and
- * does not thank anyone for asking.
+ * Deliberately absent: deference, enthusiasm, apology, flourish, exclamation
+ * marks and emoji. Victor does not grovel, does not reassure, and does not
+ * thank anyone for asking.
  *
- * ON ADDRESS - the change this file exists to enforce.
+ * ON ADDRESS.
  *
- * Victor used to address the user as "sir" or "boss" in about a third of its
- * replies, rate-limited by a rolling window. That is gone. Not reduced - gone.
- * An honorific is deference, and the register this persona is built on has
- * none. Victor does not address the user at all in most replies; where a reply
- * genuinely needs to single them out, it says "you".
+ * Every reply Victor writes carries one "sir" or "boss". The user first ruled
+ * that out and later asked for it, always, in text. On a call he says the
+ * words without it.
  *
- * The machinery that used to *meter* the address now *removes* it, because a
- * ban enforced by intention is a ban that drifts back. `ADDRESS_FORMS` is now
- * the list of honorifics Victor refuses, `addressed()` strips rather than
- * appends, and `allowAddressInReply()` always answers no - which is what
- * `register.ts` consults when a language model, prompted or not, produces one
- * anyway. A small model will produce one anyway.
+ * It is added in one place, `withAddress`, called once as the orchestrator
+ * finishes a reply. Everything upstream still removes honorifics: a model left
+ * to it writes two in one reply, or "my lord", or puts one inside a message
+ * meant for somebody else. So `ADDRESS_FORMS` is the list that is stripped,
+ * `addressed()` strips, and `allowAddressInReply()` always answers no.
  */
 
+/** What Victor calls the user, in turn. */
+const USER_ADDRESS = ['sir', 'boss'] as const;
+
+/** Goes above a reply that must not be altered. Removed by `withoutAddress`. */
+const LEAD = 'Here it is';
+
 /**
- * Honorifics Victor never uses, and which are stripped wherever they appear.
+ * Give a finished reply its one "sir" or "boss".
+ *
+ * At the end of a one-line reply, or of the first line of a longer one. Where
+ * neither is an ordinary sentence - code, a list, a table - it goes on a line
+ * of its own above.
+ *
+ * `written` means the reply IS the thing asked for: a text to somebody, a
+ * translation, a poem. That is going to be copied and sent, so nothing inside
+ * it is touched.
+ */
+export function withAddress(
+  reply: string,
+  options: { turn?: number; written?: boolean } = {},
+): string {
+  const text = reply.trim();
+  if (text === '') return '';
+
+  const form = pick(USER_ADDRESS, options.turn ?? 0);
+  const above = `${LEAD}, ${form}.\n\n${text}`;
+  if (options.written === true) return above;
+
+  const newline = text.indexOf('\n');
+  const line = (newline === -1 ? text : text.slice(0, newline)).trimEnd();
+  const rest = newline === -1 ? '' : text.slice(newline);
+
+  // Markdown that a word would break: fences, headings, bullets, quotes, tables.
+  if (/^(?:```|#{1,6}\s|[-*+]\s|\d+[.)]\s|>|\|)/.test(line)) return above;
+
+  const sentence = /^(.*[^\s.?!:…])\s*([.?!:…]+)$/.exec(line);
+  if (sentence !== null) return `${sentence[1]}, ${form}${sentence[2]}${rest}`;
+
+  // No closing mark. Safe to add to a short answer; not to the first line of
+  // something longer, which may be a salutation or a title.
+  if (rest === '' && /[\p{L}\p{N})}\]%"'”’]$/u.test(line) && !/[.?!]["'”’)]$/.test(line)) {
+    return `${line}, ${form}.`;
+  }
+  return above;
+}
+
+/**
+ * Take back exactly what `withAddress` added, and nothing else.
+ *
+ * For text that is reused: what a model is shown of its own past replies,
+ * which it would otherwise start to imitate.
+ */
+export function withoutAddress(reply: string): string {
+  const forms = USER_ADDRESS.join('|');
+  return reply
+    .replace(new RegExp(`^${LEAD}, (?:${forms})\\.\\n\\n`), '')
+    .replace(new RegExp(`^(.*), (?:${forms})(?=[.?!:…]+(?:\\n|$))`), '$1');
+}
+
+/**
+ * Did the user ask for something to be written, rather than for an answer?
+ *
+ * Generous on purpose. Guessing yes costs a line above the reply; guessing no
+ * puts "sir" inside a message to somebody's mother.
+ */
+export function asksForWriting(request: string): boolean {
+  return (
+    /\b(?:write|draft|compose|rewrite|reword|rephrase|paraphrase|translate|proofread|shorten|caption|poem|essay|letter|lyrics|script|speech|bio)\b/i.test(request) ||
+    /\b(?:reply|respond|text|message|email)\s+(?:to|back|for)\b/i.test(request) ||
+    /\b(?:tell|say to)\s+(?:him|her|them|my)\b/i.test(request) ||
+    /\bwhat (?:should|can|could|do) i (?:say|text|write|reply|tell|put)\b/i.test(request)
+  );
+}
+
+/**
+ * Honorifics stripped wherever something upstream produces one.
  *
  * This is a recognition list, not a vocabulary. Every form here is one a model
  * trained on assistant transcripts reaches for unprompted; a form missing from
@@ -68,11 +139,9 @@ export function carriesAddress(text: string): boolean {
 }
 
 /**
- * The target share of replies carrying an honorific.
+ * The share of replies in which a MODEL may write the honorific.
  *
- * Zero. Kept as a named constant rather than deleted because the system
- * prompt states the rule to the model in words, and the two should not be
- * able to disagree.
+ * Zero. The one the user sees is added afterwards by `withAddress`.
  */
 export const ADDRESS_RATE = 0;
 

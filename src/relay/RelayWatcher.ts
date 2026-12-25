@@ -39,7 +39,7 @@ export const REPLY_SUBJECT = 'Victor';
 
 /** What the watcher needs from the orchestrator. Narrow on purpose. */
 export interface CommandSink {
-  submit(request: { text: string; conversationId: string }): Promise<{ text: string }>;
+  submit(request: { text: string; conversationId: string }): Promise<{ text: string; plainText?: string }>;
 }
 
 export interface RelayWatcherOptions {
@@ -200,7 +200,7 @@ export class RelayWatcher {
     // A phone action, if the user's own words named one. Read from the
     // instruction rather than from the reply, so the directive can never be
     // something a language model decided to write.
-    const directive = matchPhoneAction(verdict.command, response.text);
+    const directive = matchPhoneAction(verdict.command, response.plainText ?? response.text);
 
     const config = this.#options.config();
     try {

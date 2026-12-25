@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  asksForWriting,
+  withAddress,
+  withoutAddress,
   ADDRESS_FORMS,
   acknowledge,
   addressed,
@@ -207,4 +210,66 @@ describe('stripping an address from the front of a sentence', () => {
     // A filename raised to title case is a different filename.
     expect(addressed('Sir, report-q3.pdf is missing.')).toBe('report-q3.pdf is missing.');
   });
+});
+
+/** One "sir" or "boss" on every reply he writes, at the user's request. */
+describe('the address on a written reply', () => {
+  const cases: Array<[string, string]> = [
+    ['Done. The project is open.', 'Done. The project is open, sir.'],
+    ['Which one?', 'Which one, sir?'],
+    ['Paris', 'Paris, sir.'],
+    ['It returned 401: {"detail":"x"}', 'It returned 401: {"detail":"x"}, sir.'],
+    ['It is at C:\\Users\\v\\passport.pdf.', 'It is at C:\\Users\\v\\passport.pdf, sir.'],
+    ['Three files match:\n\n- a.pdf', 'Three files match, sir:\n\n- a.pdf'],
+    ['Rome fell in 476.\n\nThe east did not.', 'Rome fell in 476, sir.\n\nThe east did not.'],
+  ];
+
+  it.each(cases)('%j reads %j', (plain, written) => {
+    expect(withAddress(plain)).toBe(written);
+  });
+
+  it('alternates the two words', () => {
+    expect([0, 1, 2].map((turn) => withAddress('Done.', { turn }))).toEqual([
+      'Done, sir.',
+      'Done, boss.',
+      'Done, sir.',
+    ]);
+  });
+
+  /* A word inside any of these changes what it is. */
+  it.each(['```ts\nconst a = 1;\n```', '- one\n- two', '1. one\n2. two', '# Plan\n\nGo.', '| a |\n| - |', 'Hi John,\n\nSee you Friday.', 'He said "stop."'])(
+    'goes above %j and leaves it alone',
+    (block) => {
+      expect(withAddress(block)).toBe(`Here it is, sir.\n\n${block}`);
+    },
+  );
+
+  it('never goes inside something written for somebody else', () => {
+    expect(withAddress('Happy birthday, Mum.', { written: true })).toBe(
+      'Here it is, sir.\n\nHappy birthday, Mum.',
+    );
+  });
+
+  it('adds nothing to nothing', () => {
+    expect(withAddress('  ')).toBe('');
+  });
+
+  it('can be taken back exactly, so a model never sees it', () => {
+    for (const [plain] of cases.filter(([text]) => /[.?:]/.test(text.split('\n')[0]?.at(-1) ?? ''))) {
+      for (const turn of [0, 1]) expect(withoutAddress(withAddress(plain, { turn }))).toBe(plain);
+    }
+    expect(withoutAddress(withAddress('- one\n- two'))).toBe('- one\n- two');
+    // A sentence that is about a boss, not addressed to one.
+    expect(withoutAddress('I emailed your boss.')).toBe('I emailed your boss.');
+  });
+
+  it.each(['write a text to my mom', 'translate hello to Spanish', 'text back yes', 'what should I say to him', 'tell her I am late'])(
+    'knows %j wants something written',
+    (request) => expect(asksForWriting(request)).toBe(true),
+  );
+
+  it.each(['tell me how to cook rice', 'what is the capital of France', 'open my notes', 'how do I email a file'])(
+    'knows %j wants an answer',
+    (request) => expect(asksForWriting(request)).toBe(false),
+  );
 });

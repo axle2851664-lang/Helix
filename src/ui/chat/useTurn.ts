@@ -77,7 +77,9 @@ export function useTurn(options: TurnOptions): Turn {
       setBusy(true);
       try {
         const id = await current.ensureConversation();
-        const response = await orchestrator.submit({ text, conversationId: id });
+        // A call with nothing able to speak is a text reply after all.
+        const spoken = sendOptions.speak === true && voice.outputBlocker() === null;
+        const response = await orchestrator.submit({ text, conversationId: id, spoken });
 
         // The interface first: showing a panel or a clock sits over whatever
         // workspace is open rather than replacing it, so it is not an
@@ -94,7 +96,7 @@ export function useTurn(options: TurnOptions): Turn {
         // Only the short line is ever spoken. The card is deliberately left
         // on screen unread - it exists precisely so Victor does not recite a
         // list.
-        if (sendOptions.speak === true && voice.outputBlocker() === null) {
+        if (spoken) {
           await voice.speak(response.text);
         }
       } finally {

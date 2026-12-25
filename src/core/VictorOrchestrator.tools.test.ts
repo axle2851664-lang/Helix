@@ -126,6 +126,20 @@ describe('a reply that can act', () => {
     expect(JSON.stringify(requests[0]?.tools)).toContain('notepad__write');
   });
 
+  // Shown its own replies with "sir" in each, a model starts adding its own.
+  it('never shows the model the address that was added to its replies', async () => {
+    const { ask, requests } = await makeContext({
+      turns: [{ text: 'It scatters blue light.' }, { text: 'Less of it.' }],
+      withRunner: false,
+    });
+    expect((await ask('why is the sky blue')).text).toBe('It scatters blue light, sir.');
+    await ask('and at sunset');
+
+    const past = (requests[1]?.messages ?? []).filter((message) => message.role === 'assistant');
+    expect(past.map((message) => message.content)).toContain('It scatters blue light.');
+    expect(past.map((message) => message.content)).not.toContain('It scatters blue light, sir.');
+  });
+
   // Offering a tool that cannot be run is worse than offering none.
   it('offers nothing when there is no runner to run it', async () => {
     const { ask, requests } = await makeContext({
@@ -148,7 +162,7 @@ describe('a reply that can act', () => {
     });
     const response = await ask('what is your opinion on jazz');
     expect(ran).toEqual([{ id: 'notepad.write', params: { note: 'hi' } }]);
-    expect(response.text).toContain('Written it down.');
+    expect(response.plainText).toContain('Written it down.');
   });
 
   it('sends the proposal and its result back on the next round', async () => {
@@ -184,6 +198,6 @@ describe('a reply that can act', () => {
     });
     const response = await ask('what is your opinion on jazz');
     expect(run).not.toHaveBeenCalled();
-    expect(response.text).toContain('Sorry about that.');
+    expect(response.plainText).toContain('Sorry about that.');
   });
 });

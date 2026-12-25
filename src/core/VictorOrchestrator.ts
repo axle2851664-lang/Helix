@@ -41,6 +41,9 @@ import {
 import type { KnowledgeHit, KnowledgeIndex } from '../knowledge/KnowledgeIndex.js';
 import {
   allowAddressInReply,
+  asksForWriting,
+  withAddress,
+  withoutAddress,
   carriesAddress,
   confirm,
   enquire,
@@ -136,6 +139,8 @@ export type IntentKind = 'navigate' | 'converse' | 'unknown';
 export interface VictorRequest {
   text: string;
   conversationId: string;
+  /** The reply will be said out loud, so it carries no "sir" or "boss". */
+  spoken?: boolean;
 }
 
 /**
@@ -164,6 +169,8 @@ const HANDLED: ReadonlySet<string> = new Set([
 export interface VictorResponse {
   /** Text to show the user. Always truthful about what happened. */
   text: string;
+  /** The same words without "sir" or "boss", for anything that reuses them. */
+  plainText?: string;
   /** True only when a tool actually ran to completion. */
   handled: boolean;
   /** Error code when the request could not be fulfilled. */
@@ -449,6 +456,9 @@ export class VictorOrchestrator {
    * Handle one instruction end to end, recording both sides in the
    * conversation so the transcript reflects what actually happened.
    */
+  /** Which of "sir" and "boss" comes next. */
+  #addressTurn = 0;
+
   async submit(request: VictorRequest): Promise<VictorResponse> {
     const text = request.text.trim();
     if (text === '') {
@@ -472,7 +482,21 @@ export class VictorOrchestrator {
 
     const state = this.#states.for(request.conversationId);
     const actionBefore = state.lastAction;
-    const [response, handler] = await this.#route({ ...request, text });
+    const [routed, handler] = await this.#route({ ...request, text });
+    // Here and nowhere else, so every reply gets one and none gets two.
+    const response: VictorResponse =
+      request.spoken === true
+        ? routed
+        : {
+            ...routed,
+            plainText: routed.text,
+            text: withAddress(routed.text, {
+              turn: this.#addressTurn++,
+              written:
+                routed.handled
+                && (handler === 'slang' || (handler === null && asksForWriting(text))),
+            }),
+          };
     await this.#noteWhatHappened(state.lastAction, actionBefore, response, handler);
     const asking = await this.#askAboutPreference(text);
 
@@ -486,7 +510,12 @@ export class VictorOrchestrator {
     // Appended after the reply is stored, so the transcript holds what
     // Victor actually said and the question is not re-asked on a reload.
     const tail = [answered, asking].filter((line) => line !== null).join(' ');
-    return tail === '' ? response : { ...response, text: `${response.text}\n\n${tail}` };
+    if (tail === '') return response;
+    return {
+      ...response,
+      text: `${response.text}\n\n${tail}`,
+      ...(response.plainText !== undefined ? { plainText: `${response.plainText}\n\n${tail}` } : {}),
+    };
   }
 
   /**
@@ -690,7 +719,9 @@ export class VictorOrchestrator {
         .slice(local ? -6 : -12)
         .map((message) => ({
           role: message.role === 'user' ? ('user' as const) : ('assistant' as const),
-          content: message.text,
+          // Without the "sir" that was added to it. A model shown its own
+          // replies with one in each starts writing its own as well.
+          content: message.role === 'user' ? message.text : withoutAddress(message.text),
         }));
 
       /**
@@ -3664,7 +3695,7 @@ ${lines}${more}`,
               failure: 'VALIDATION_FAILED',
             };
           }
-          subject = previous.text;
+          subject = withoutAddress(previous.text);
         }
 
         if (!this.#ai) {
