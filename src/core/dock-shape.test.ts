@@ -29,7 +29,28 @@ describe('the sphere window is shaped, and unshaped for its menu', () => {
      is not enough - a scale change between shows leaves it stale. */
   it('applies the shape again on every show', () => {
     const at = dock.indexOf('fn dock_show(');
-    expect(dock.slice(at, at + 500)).toContain('round_the_window');
+    // Generous slice: dock_show has grown, and a test that fails
+    // because a comment was added is a test that gets deleted.
+    expect(dock.slice(at, at + 1200)).toContain('round_the_window');
+  });
+
+  /*
+    A title bar appeared above the sphere on a running Victor even
+    though the builder already turns decorations off. The cause was
+    not reproducible from here, so the state is asserted on every
+    show rather than trusted from creation - a frame that somehow
+    arrived is removed again, and one that never arrived costs a
+    no-op.
+  */
+  it('turns decorations off on every show, not only at creation', () => {
+    const at = dock.indexOf('fn dock_show(');
+    const body = dock.slice(at, at + 900);
+    expect(body).toContain('set_decorations(false)');
+  });
+
+  it('keeps the sphere out of the taskbar on every show too', () => {
+    const at = dock.indexOf('fn dock_show(');
+    expect(dock.slice(at, at + 900)).toContain('set_skip_taskbar(true)');
   });
 
   it('has a way to remove the shape', () => {

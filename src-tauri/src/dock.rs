@@ -549,6 +549,22 @@ fn unround_the_window(_window: &tauri::WebviewWindow) {}
 #[tauri::command]
 pub fn dock_show(app: AppHandle) -> Result<(), String> {
     let window = ensure(&app).map_err(|error| error.to_string())?;
+
+    /*
+      Decorations off on every show, not only at creation.
+
+      They are already off in the builder, and a title bar still
+      appeared above the sphere on a running Victor. I could not
+      reproduce it from here, so rather than guess at the cause this
+      asserts the state every time the sphere is shown: a window that
+      somehow acquired a frame loses it again, and a window that
+      never had one is unaffected.
+
+      Cheap, idempotent, and it removes a whole class of "it came
+      back" without needing to know which path put it there.
+    */
+    let _ = window.set_decorations(false);
+    let _ = window.set_skip_taskbar(true);
     // Reapplied on every show, not only at creation: ensure() returns
     // the existing window untouched, and a display scale change
     // between shows leaves a region cut for the wrong size.
