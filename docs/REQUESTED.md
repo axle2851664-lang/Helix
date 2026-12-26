@@ -361,6 +361,10 @@ because later ones lean on earlier ones.
    On the same call, on loudspeakers and not headphones: ask for something long
    and let him finish, to see that he does not stop at his own voice. Then talk
    over him, then say "wait" over him, and then "go on".
+   Follow-ups, typed or on a call, one after another: "search for the best
+   laptop for school", "what about cheaper ones", "open the second one", "close
+   it", "and for gaming?". The second and last depend on how well Mistral says a
+   follow-up in full, which has only been tried with a stand-in.
 2. "What's on my screen?" with Chrome open. It should name the page and count
    the tabs. This is the first real test of `sight.rs`.
 3. "Open a new tab in Chrome", "switch to my ... tab", "close this tab".

@@ -73,7 +73,7 @@ describe('the right place, every time', () => {
   it('searches in the background without going near Chrome', async () => {
     chrome();
     await t.say('Search for RTX benchmarks in the background.');
-    expect(t.research).toHaveBeenLastCalledWith('RTX benchmarks');
+    expect(t.research).toHaveBeenLastCalledWith('RTX benchmarks', 'c');
     // No place named: it waits its turn, and still never goes near Chrome.
     const plain = researchTool(t.research);
     for (const text of ['search the internet for the best processors', 'research black holes']) {
@@ -81,7 +81,7 @@ describe('the right place, every time', () => {
       expect(plain.matches({ text, conversationId: 'c' })).toBe(true);
       await plain.execute({ text, conversationId: 'c' });
     }
-    expect(t.research).toHaveBeenLastCalledWith('black holes');
+    expect(t.research).toHaveBeenLastCalledWith('black holes', 'c');
     expect(t.fake.did).toEqual([]);
     expect(t.questions).toEqual([]);
   });
@@ -97,7 +97,7 @@ describe('the right place, every time', () => {
   it('opens a website where it was told to', async () => {
     t.refer('https://example.com/');
     await t.say('Open this website inside VICTOR.');
-    expect(t.openInside).toHaveBeenCalledWith('https://example.com/');
+    expect(t.openInside).toHaveBeenCalledWith('https://example.com/', 'c');
     expect(t.fake.did).toEqual([]);
     await t.say('Open this website on my desktop.');
     expect(t.fake.did).toEqual(['chrome https://example.com/']);
@@ -110,7 +110,7 @@ describe('the right place, every time', () => {
     expect(t.fake.did).toEqual(['chrome https://youtube.com/']);
     await t.say('open youtube.com');
     await t.say('inside you');
-    expect(t.openInside).toHaveBeenCalledWith('https://youtube.com/');
+    expect(t.openInside).toHaveBeenCalledWith('https://youtube.com/', 'c');
   });
 
   it('drops the question when the person moves on', async () => {

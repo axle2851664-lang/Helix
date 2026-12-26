@@ -20,17 +20,19 @@ import { pickPlace, route, type Route, type RouteContext } from './route.js';
 export interface DesktopToolOptions {
   /** Null where there is no shell, and so no desktop to act on. */
   readonly desktop: Desktop | null;
-  readonly run: (id: string, params?: Record<string, unknown>) => Promise<ActionResult>;
+  readonly run: (id: string, params: Record<string, unknown>, conversationId: string) => Promise<ActionResult>;
   /** Search in the background and answer from what was found. */
-  readonly research: (query: string) => Promise<VictorResponse>;
+  readonly research: (query: string, conversationId: string) => Promise<VictorResponse>;
   /** Open a page in Victor's own browser. */
-  readonly openInside: (url: string) => Promise<string>;
+  readonly openInside: (url: string, conversationId: string) => Promise<string>;
   /** Who would answer a question about the screen. */
   readonly model: () => { readonly name: string; readonly local: boolean } | null;
-  readonly answer: (question: string, evidence: string) => Promise<VictorResponse>;
+  readonly answer: (question: string, evidence: string, conversationId: string) => Promise<VictorResponse>;
   /** Whether something Victor already does wants this sentence. */
   readonly claimed: (text: string, name: string) => Promise<boolean>;
   readonly lastUrl: (conversationId: string) => Promise<string | undefined>;
+  /** What he has been doing in this conversation, that this may carry on from. */
+  readonly recent?: (conversationId: string) => Pick<RouteContext, 'place' | 'inChrome' | 'site'>;
 }
 
 const NO_DESKTOP = 'I can only see and use your screen from the desktop app.';
@@ -45,27 +47,26 @@ export function desktopTool(options: DesktopToolOptions): VictorTool {
       ? { text: result.message, handled: true }
       : { text: result.message, handled: false, failure: result.status === 'refused' ? 'NOT_ALLOWED' : 'ACTION_FAILED' };
 
-  const run = async (id: string, params: Record<string, unknown> = {}) => reply(await options.run(id, params));
-
   const isOpen = async (name: string) => desktop !== null && findWindow(await desktop.windows(), name).among.length > 0;
 
   /** A window's words, agreed to, and a model's answer about them. */
-  const explain = async (question: string): Promise<VictorResponse> => {
+  const explain = async (question: string, talk: string): Promise<VictorResponse> => {
     if (desktop === null) return refusal(NO_DESKTOP);
-    const seen = await options.run('screen.read');
+    const seen = await options.run('screen.read', {}, talk);
     if (seen.status !== 'ok') return reply(seen);
     const found = seen.data as { words: string; app: string; title: string } | undefined;
     if (found === undefined || found.words === '') return { text: seen.message, handled: false, failure: 'NOT_FOUND' };
     const model = options.model();
     if (model === null) return refusal('There is no model to explain it with. Add a key in Settings.');
     if (!model.local) {
-      const agreed = await options.run('screen.share', { what: `the words in "${found.title}" (${found.app})`, to: model.name });
+      const agreed = await options.run('screen.share', { what: `the words in "${found.title}" (${found.app})`, to: model.name }, talk);
       if (agreed.status !== 'ok') return reply(agreed);
     }
-    return options.answer(question, asSeen(`the text of "${found.title}" in ${found.app}`, found.words));
+    return options.answer(question, asSeen(`the text of "${found.title}" in ${found.app}`, found.words), talk);
   };
 
-  const doIt = async (to: Route, text: string): Promise<VictorResponse | null> => {
+  const doIt = async (to: Route, text: string, talk: string): Promise<VictorResponse | null> => {
+    const run = async (id: string, params: Record<string, unknown> = {}) => reply(await options.run(id, params, talk));
     switch (to.place) {
       case 'inside':
         if (to.do === 'research') {
@@ -73,9 +74,9 @@ export function desktopTool(options: DesktopToolOptions): VictorTool {
           // waits its turn behind whatever searches those: `researchTool`.
           if (to.said !== true) return null;
           if (/^(?:this|that|it)?$/i.test(to.query)) return { text: 'What should I search for?', handled: true };
-          return options.research(to.query);
+          return options.research(to.query, talk);
         }
-        return { text: await options.openInside(to.url), handled: true };
+        return { text: await options.openInside(to.url, talk), handled: true };
 
       case 'chrome': {
         if (desktop === null) return refusal(NO_DESKTOP);
@@ -101,9 +102,9 @@ export function desktopTool(options: DesktopToolOptions): VictorTool {
         if (to.do === 'find') return run('screen.find', { target: to.target ?? '' });
         if (to.target === 'research') {
           const window = await desktop.active();
-          return window === null ? refusal('Nothing is open for "this" to mean.') : options.research(subject(window));
+          return window === null ? refusal('Nothing is open for "this" to mean.') : options.research(subject(window), talk);
         }
-        return explain(text);
+        return explain(text, talk);
 
       case 'feed':
         if (desktop === null) return refusal(NO_DESKTOP);
@@ -162,7 +163,7 @@ export function desktopTool(options: DesktopToolOptions): VictorTool {
       try {
         if (waiting !== undefined) {
           const place = pickPlace(request.text);
-          if (place !== null) return await doIt(waiting[place], request.text);
+          if (place !== null) return await doIt(waiting[place], request.text, request.conversationId);
           // They moved on. The question is dropped, and this is a new request.
           if (!might(request.text)) return null;
         }
@@ -173,7 +174,7 @@ export function desktopTool(options: DesktopToolOptions): VictorTool {
           if (front !== null) Object.assign(context, { activeApp: front.app });
         }
         const url = await options.lastUrl(request.conversationId);
-        const to = route(request.text, { ...context, ...(url !== undefined ? { lastUrl: url } : {}) });
+        const to = route(request.text, { ...context, ...options.recent?.(request.conversationId), ...(url !== undefined ? { lastUrl: url } : {}) });
         if (to === null) return null;
 
         if (to.place === 'ask') {
@@ -182,7 +183,7 @@ export function desktopTool(options: DesktopToolOptions): VictorTool {
           asked.set(request.conversationId, { inside: to.inside, desktop: to.desktop });
           return { text: `${to.question}?`, handled: true };
         }
-        return await doIt(to, request.text);
+        return await doIt(to, request.text, request.conversationId);
       } catch (error) {
         const why = error !== null && typeof error === 'object' && 'userMessage' in error ? String(error.userMessage) : messageFrom(error);
         return { text: why, handled: false, failure: 'ACTION_FAILED' };
@@ -195,7 +196,7 @@ export function desktopTool(options: DesktopToolOptions): VictorTool {
  * Looking something up with no place named, after everything else has had the
  * chance to say it meant them.
  */
-export function researchTool(research: (query: string) => Promise<VictorResponse>): VictorTool {
+export function researchTool(research: (query: string, conversationId: string) => Promise<VictorResponse>): VictorTool {
   const asks = (text: string) => {
     const to = route(text);
     return to?.place === 'inside' && to.do === 'research' ? to.query : null;
@@ -206,7 +207,7 @@ export function researchTool(research: (query: string) => Promise<VictorResponse
     priority: 245,
     matches: (request) => asks(request.text) !== null,
     unavailableReason: () => null,
-    execute: async (request) => research(asks(request.text) ?? ''),
+    execute: async (request) => research(asks(request.text) ?? '', request.conversationId),
   };
 }
 

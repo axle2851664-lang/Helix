@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pickPlace, readUrl, route, type Route } from './route.js';
+import { pickPlace, readUrl, route, type Route, siteName } from './route.js';
 
 /** The brief's own examples, word for word. */
 describe('every example in the brief goes where the brief says', () => {
@@ -36,7 +36,10 @@ describe('every example in the brief goes where the brief says', () => {
   it('keeps "in the background" off the desktop, with a site in hand or a subject', () => {
     expect(route('VICTOR, research quantum computing in the background.')).toEqual({ place: 'inside', do: 'research', query: 'quantum computing', said: true });
     expect(route('Search this in the background.')).toMatchObject({ place: 'inside' });
-    expect(route('Search this in Chrome.')).toMatchObject({ place: 'chrome', do: 'search' });
+    // Not a search for the word "this". What it is comes from the conversation,
+    // before it gets here.
+    expect(route('Search this in Chrome.')).toBeNull();
+    expect(route('open the second one in chrome')).toBeNull();
   });
 
   it('opens "this website" where it was told to', () => {
@@ -45,6 +48,25 @@ describe('every example in the brief goes where the brief says', () => {
     expect(route('Open this website on my desktop.', context)).toEqual({ place: 'chrome', do: 'go', url: context.lastUrl });
     expect(route('VICTOR, open this website on my screen.', context)).toEqual({ place: 'chrome', do: 'go', url: context.lastUrl });
     expect(route('Open this website in a new Chrome window.', context)).toEqual({ place: 'chrome', do: 'go', url: context.lastUrl, fresh: 'window' });
+  });
+});
+
+describe('carrying on', () => {
+  it('goes where the last thing went, and says nothing of it otherwise', () => {
+    expect(route('open reddit', { place: 'chrome' })).toEqual({ place: 'chrome', do: 'go', url: 'https://www.reddit.com' });
+    expect(route('open reddit', { place: 'inside' })).toEqual({ place: 'inside', do: 'open', url: 'https://www.reddit.com' });
+    expect(route('search for cats', { inChrome: true })).toEqual({ place: 'chrome', do: 'search', query: 'cats' });
+    expect(route('search for cats in the background', { inChrome: true, site: 'https://www.youtube.com/' })).toMatchObject({ place: 'inside', query: 'cats' });
+    expect(route('search for cats', {})).toEqual({ place: 'inside', do: 'research', query: 'cats' });
+  });
+
+  it('uses a site\u2019s own search while it is on it', () => {
+    expect(route('search for cats & dogs', { inChrome: true, site: 'https://www.youtube.com/watch?v=1' })).toEqual({ place: 'chrome', do: 'go', url: 'https://www.youtube.com/results?search_query=cats%20%26%20dogs' });
+    expect(route('search for cats', { inChrome: true, site: 'https://news.example.co.uk/' })).toMatchObject({ do: 'search' });
+  });
+
+  it('calls a site what a person would', () => {
+    expect(['https://www.youtube.com/a', 'https://news.bbc.co.uk/x', 'https://en.wikipedia.org/', 'http://localhost/'].map(siteName)).toEqual(['youtube', 'bbc', 'wikipedia', 'localhost']);
   });
 });
 

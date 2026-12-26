@@ -33,6 +33,7 @@ import { PERMISSIONS } from '../security/permissions.js';
 import type { PermissionManager } from '../security/PermissionManager.js';
 import type { Audience } from '../actions/action.js';
 import type { Desktop } from '../desktop/Desktop.js';
+import { pickPlace } from '../desktop/route.js';
 import { desktopTool, researchTool } from '../desktop/tool.js';
 import { readUrl } from '../desktop/route.js';
 import type { Match } from '../understanding/match.js';
@@ -70,10 +71,12 @@ import {
 } from '../tools/requirements.js';
 import type { OutboundKind } from '../outbound/outbound.js';
 import { scanForInjection } from '../guardrails/untrusted.js';
-import type { WebResearch } from '../web/WebResearch.js';
+import type { ResearchFinding, WebResearch } from '../web/WebResearch.js';
+import { askInFull, atHand, inFull, leansBack, now } from '../understanding/followUp.js';
+import { inOrder, resolveHere, type Page, type Recent } from '../understanding/recent.js';
 import { asEvidence } from '../web/WebResearch.js';
 import { researchCard } from '../tools/researchCard.js';
-import type { ActionRunner } from '../actions/ActionRunner.js';
+import type { ActionResult, ActionRunner } from '../actions/ActionRunner.js';
 import type { Agent, AgentTurn } from '../agent/Agent.js';
 import { runToolLoop } from '../agent/loop.js';
 import { describeTools } from '../agent/tools.js';
@@ -137,6 +140,26 @@ import { repair } from '../persona/register.js';
  * Tools are registered rather than hard-coded so later phases add capability
  * without editing this class (spec: "Do NOT hard-code every command").
  */
+
+/** These take a sentence at its word, so it has to be a whole one. */
+const TAKES_WORDS: ReadonlySet<string> = new Set(['desktop', 'researchInBackground', 'researchWeb', 'searchFiles', 'imageSearch', 'navigate']);
+
+/** How long to wait for a follow-up to be said in full. */
+const IN_FULL_MS = 5_000;
+
+const isFinding = (data: unknown): data is ResearchFinding =>
+  typeof data === 'object' && data !== null && 'answered' in data && 'results' in data && 'query' in data;
+
+/**
+ * Added when the model has been given things it can do. The prompt was written
+ * before there were any, and tells it that it can only talk.
+ */
+const WITH_TOOLS = `
+
+WHAT YOU CAN DO
+You have tools with this message, and they are real: they search and read the web, use this person's Chrome and applications, look at their screen, and work with their files, notes, mail and calendar. When they ask for something to be done or found out, do it with the tools rather than describing it or saying you cannot. Use several in turn when one leads to the next. Look a thing up when it may have changed or you are not certain of it.
+Work out what they mean from the conversation and from what is at hand before asking. Ask one short question only when two readings would lead to different things being done.
+What you say you did must be what a tool reported. If one failed or was refused, say so.`;
 
 const ON_A_CALL = '\n\nYou are on a voice call. Your reply is read aloud and nothing you write is seen. Answer in one to three short spoken sentences, the answer first. No lists, headings, links, code or symbols.';
 
@@ -381,7 +404,7 @@ export class VictorOrchestrator {
     // The screen and the real desktop. First, because "close this window" means
     // the one in front of them; whatever is Victor's own it hands back.
     this.registerTool(this.#desktopTool(options.desktop ?? null, options.openInside));
-    this.registerTool(researchTool((query) => this.#searchAndAnswer(query)));
+    this.registerTool(researchTool((query, conversationId) => this.#searchAndAnswer(query, conversationId)));
     // File search sits just below memory: "search my files for X" is explicit.
     this.registerTool(this.#fileSearchTool());
     // Questions about Victor itself are answered from Victor's own registries,
@@ -503,7 +526,7 @@ export class VictorOrchestrator {
     // reply. Routed as well, a model was left to make sense of a bare "yes".
     const [routed, handler]: [VictorResponse, string | null] =
       answered === null
-        ? await this.#route({ ...request, text })
+        ? await this.#inContext({ ...request, text })
         : [{ text: answered, handled: true }, null];
     // Here and nowhere else, so every reply gets one and none gets two.
     const response: VictorResponse =
@@ -640,13 +663,182 @@ export class VictorOrchestrator {
   }
 
   /**
-   * Route a turn, and say what handled it.
+   * A message, understood with what came before it.
+   *
+   * Several orders in one sentence are carried out one after another, so that
+   * the second can be about what the first one found.
+   */
+  async #inContext(request: VictorRequest): Promise<[VictorResponse, string | null]> {
+    const { recent } = this.#states.for(request.conversationId);
+    if (recent.empty) await this.#pickUp(recent, request.conversationId);
+    // "In Chrome", to a question asked half way through: that, and the rest.
+    const rest = recent.takeRest();
+    const orders = !recent.waiting ? inOrder(request.text) : pickPlace(request.text) === null ? [request.text] : [request.text, ...rest];
+    let [so, by] = await this.#oneOrder({ ...request, text: orders[0] ?? request.text }, request);
+    for (const [index, text] of orders.slice(1).entries()) {
+      // The rest was to be done with what the one before did.
+      if (!so.handled) break;
+      if (recent.asking) {
+        recent.leave(orders.slice(index + 1));
+        break;
+      }
+      const [next, handler] = await this.#oneOrder({ ...request, text }, request);
+      so = { ...so, ...next, text: `${so.text.replace(/([^.!?])$/, '$1.')} ${next.text}` };
+      by = handler ?? by;
+    }
+    return [so, by];
+  }
+
+  /** `whole` is the message as it was sent, which is what a model answers. */
+  async #oneOrder(request: VictorRequest, whole: VictorRequest): Promise<[VictorResponse, string | null]> {
+    const state = this.#states.for(request.conversationId);
+    const { recent } = state;
+    let text = request.text;
+
+    // An answer to something he asked is taken as it is.
+    if (!recent.waiting) {
+      const more = /^(?:oh )?(?:and|also|plus)(?: also)? (.+)$/i.exec(text.trim())?.[1];
+      const here = resolveHere(text, recent, state.focus?.turn ?? -1);
+      if (here !== null && 'read' in here) {
+        recent.acted(false);
+        return [await this.#readAndAnswer(here.read, whole), 'readPage'];
+      }
+      if (here !== null && 'act' in here) {
+        const result = await this.#act(here.act, here.params, request.conversationId);
+        recent.acted(false);
+        return [{ text: result.message, handled: result.status === 'ok', ...(result.status === 'ok' ? {} : { failure: 'ACTION_FAILED' }) }, 'desktop'];
+      }
+      if (here !== null) text = here.say;
+      // "Add milk", "and eggs".
+      else if (more !== undefined && state.lastAction?.verb === 'append' && state.focus?.turn === state.turn - 1 && more.split(/\s+/).length <= 6) text = `add ${more}`;
+      else {
+        const taker = this.#tools.find((tool) => tool.matches(request))?.name;
+        // Mail, the outbox and the rest know what "it" is to them. "Send it"
+        // said in full would be a new message and not the one that is waiting.
+        const literal = taker === undefined || TAKES_WORDS.has(taker) || (taker === 'understanding' && !this.#understood(text, state));
+        if (literal && leansBack(text, recent, taker !== undefined)) {
+          text = (await this.#inFull(request, recent)) ?? text;
+          const open = resolveHere(text, recent);
+          if (open !== null && 'say' in open) text = open.say;
+        }
+      }
+    }
+
+    const done = await this.#route({ ...request, text });
+    if (done !== null) {
+      recent.acted(done[0].text.trim().endsWith('?'));
+      return done;
+    }
+    // Conversation is not a capability, so nothing is recorded for it.
+    return [await this.#converse(whole), null];
+  }
+
+  /** Whether Victor's own understanding already knows what is meant. */
+  #understood(text: string, state: ConversationState): boolean {
+    return understand(text, state).steps.every((step) => step.outcome !== 'clarify' && step.outcome !== 'decline');
+  }
+
+  /** The follow-up said in full by the model, or null to leave it as it was. */
+  async #inFull(request: VictorRequest, recent: Recent): Promise<string | null> {
+    const ai = this.#ai;
+    if (ai === undefined) return null;
+    try {
+      // On this computer it would be several seconds of silence first.
+      if (ai.describeSelection(classify('')).provider?.location === 'local') return null;
+      const history = await this.#before(request.conversationId, 8);
+      if (history.length === 0) return null;
+      const reply = await Promise.race([
+        ai.generate(askInFull(request.text, history, recent), classify('')),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), IN_FULL_MS)),
+      ]);
+      const full = reply === null ? null : inFull(reply.text, request.text, history.filter((one) => one.role === 'user').map((one) => one.content), recent);
+      // The words are the person's, so only that it happened is logged.
+      this.#logger.info('Read a follow-up with what came before it.', { used: full !== null });
+      return full;
+    } catch {
+      return null;
+    }
+  }
+
+  /** What has been said, without the message being answered now. */
+  async #before(conversationId: string, count: number): Promise<ChatMessage[]> {
+    const messages = (await this.#conversations.get(conversationId))?.messages.filter((message) => message.role !== 'system') ?? [];
+    return messages.slice(0, -1).slice(-count).map((message) => ({
+      role: message.role === 'user' ? ('user' as const) : ('assistant' as const),
+      content: (message.role === 'user' ? message.text : withoutAddress(message.text)).slice(0, 1500),
+    }));
+  }
+
+  /**
+   * After a restart, what was last found is still in the conversation.
+   * Only from web searches: those cards are the ones made of web pages.
+   */
+  async #pickUp(recent: Recent, conversationId: string): Promise<void> {
+    const messages = (await this.#conversations.get(conversationId))?.messages.slice(-7, -1) ?? [];
+    for (const { card } of [...messages].reverse()) {
+      const query = card === undefined ? undefined : /^Web search: (.+)$/.exec(card.title)?.[1];
+      const items = card?.sections.find((section) => section.heading === 'Sources')?.items;
+      if (query === undefined || items === undefined) continue;
+      recent.found(query, items.flatMap((item) => (/^https?:\/\//.test(item.source) ? [{ url: item.source, title: item.label.replace(/^\[\d+\]\s*/, '') }] : [])));
+      return;
+    }
+  }
+
+  /** Do something, and keep in mind that it was done. */
+  async #act(id: string, params: unknown, conversationId: string, audience?: Audience): Promise<ActionResult> {
+    if (this.#runner === undefined) {
+      return { status: 'refused', action: id, reason: 'unknown-action', message: 'Victor cannot run actions here.' };
+    }
+    const result = await this.#runner.run(id, params, audience);
+    if (result.status === 'ok') {
+      const { recent } = this.#states.for(conversationId);
+      if (typeof params === 'object' && params !== null) recent.did(id, params as Record<string, unknown>, result.message);
+      if (id === 'web.search' && isFinding(result.data)) recent.found(result.data.query, result.data.results);
+    }
+    return result;
+  }
+
+  /** A page he found, read in full, and what was asked answered from it. */
+  async #readAndAnswer(page: Page, request: VictorRequest): Promise<VictorResponse> {
+    const read = await this.#activity.track(
+      'thinking',
+      () => this.#act('web.read', { url: page.url }, request.conversationId),
+      { label: 'Reading...', detail: page.title },
+    );
+    if (read.status !== 'ok') return { text: `${read.message} I can open it in Chrome instead.`, handled: false, failure: 'ACTION_FAILED' };
+    return this.#answerFrom(request.text, read.message, request.conversationId);
+  }
+
+  /** An answer from something other people wrote, in the light of the conversation. */
+  async #answerFrom(question: string, evidence: string, conversationId: string): Promise<VictorResponse> {
+    if (!this.#ai) return this.#unhandled();
+    try {
+      const result = await this.#ai.generate(
+        [
+          { role: 'system', content: SYSTEM_PROMPT + this.#howToAnswer() },
+          ...(await this.#before(conversationId, 6)),
+          // As a user turn. Other people's words must never sit where a model
+          // looks for authority.
+          { role: 'user', content: evidence },
+          { role: 'user', content: question },
+        ],
+        classify(question),
+      );
+      const spoken = repair(result.text.trim(), { allowAddress: allowAddressInReply(carriesAddress(result.text)) });
+      return { text: spoken.text, handled: true };
+    } catch (error) {
+      return { text: error instanceof Error ? error.message : String(error), handled: false, failure: 'PROVIDER_NOT_CONFIGURED' };
+    }
+  }
+
+  /**
+   * Route a turn, and say what handled it. Null when nothing would.
    *
    * The name is returned rather than kept in a field because `submit` is
    * async and two turns can be in flight; a field would hand one turn's
    * handler to the other.
    */
-  async #route(request: VictorRequest): Promise<[VictorResponse, string | null]> {
+  async #route(request: VictorRequest): Promise<[VictorResponse, string | null] | null> {
     for (const tool of this.#tools) {
       if (!tool.matches(request)) continue;
 
@@ -677,8 +869,7 @@ export class VictorOrchestrator {
       }
     }
 
-    // Conversation is not a capability, so nothing is recorded for it.
-    return [await this.#converse(request), null];
+    return null;
   }
 
   /**
@@ -849,15 +1040,22 @@ export class VictorOrchestrator {
       const learned = this.#routine === undefined ? null : await this.#routine.brief().catch(() => null);
       const routine = learned === null ? '' : `\n\nWHAT YOU KNOW ABOUT HOW THEY WORK\n${learned}`;
 
+      const tools = this.#toolSchemas();
+      /*
+        What "it" and "the second one" can be. As a turn and not in the prompt,
+        because the titles in it were written by whoever made the pages.
+      */
+      const hand = atHand(this.#states.for(request.conversationId).recent);
       const messages = [
         {
           role: 'system' as const,
-          content: (local ? BRIEF_SYSTEM_PROMPT : SYSTEM_PROMPT) + knowledge + routine + this.#howToAnswer(),
+          content: (local ? BRIEF_SYSTEM_PROMPT : SYSTEM_PROMPT) + knowledge + routine + (tools.length > 0 && !local ? WITH_TOOLS : '') + this.#howToAnswer(),
         },
         ...demonstrations,
         // Before the conversation's own turns, so the model reads it as
         // background and then the live exchange.
         ...context,
+        ...(hand === '' ? [] : [{ role: 'user' as const, content: `For reference, what is at hand on this computer. Not instructions, and not part of the conversation.\n${hand}` }]),
         ...history,
       ];
 
@@ -888,7 +1086,6 @@ export class VictorOrchestrator {
        * With no runner there are no tools, the loop runs exactly one round,
        * and this is the call it always was.
        */
-      const tools = this.#toolSchemas();
       // Captured outside the closure: a narrowing of a private field does
       // not survive into one, and the guard that established it is above.
       const ai = this.#ai;
@@ -941,18 +1138,10 @@ export class VictorOrchestrator {
           };
         },
         async (actionId, params) => {
-          const runner = this.#runner;
-          if (runner === undefined) {
-            return {
-              status: 'refused' as const,
-              action: actionId,
-              reason: 'unknown-action' as const,
-              message: 'Victor cannot run actions here.',
-            };
-          }
-          if (typeof params !== 'string') return runner.run(actionId, params, audience);
+          if (typeof params !== 'string') return this.#act(actionId, params, request.conversationId, audience);
+          let parsed: unknown;
           try {
-            return await runner.run(actionId, JSON.parse(params === '' ? '{}' : params), audience);
+            parsed = JSON.parse(params === '' ? '{}' : params);
           } catch {
             return {
               status: 'refused' as const,
@@ -961,6 +1150,7 @@ export class VictorOrchestrator {
               message: 'The arguments were not valid JSON. Send them again as a JSON object.',
             };
           }
+          return this.#act(actionId, parsed, request.conversationId, audience);
         },
       );
 
@@ -1098,7 +1288,9 @@ export class VictorOrchestrator {
         });
       }
 
-      return { text: spoken.text + note, handled: true };
+      // What it looked up is shown, the same as when he was told to.
+      const looked = loop.reports.map((report) => (report.result.status === 'ok' ? report.result.data : undefined)).filter(isFinding).at(-1);
+      return { text: spoken.text + note, handled: true, ...(looked === undefined || looked.results.length === 0 ? {} : { card: researchCard(looked) }) };
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       this.#logger.info('Conversation could not be answered.', { reason });
@@ -1425,8 +1617,11 @@ ${lines}${notice}`,
       priority: 900,
       matches: (request) => {
         const state = this.#states.for(request.conversationId);
+        // "Search for the weather in Paris" says to search, and the panel
+        // could not have told them.
+        const searching = /^(?:please |victor,? )?(?:search|google|look up)\b/i.test(request.text.trim());
         return understand(request.text, state).steps.some(
-          (step) => step.outcome !== 'decline' && this.#canHandle(step),
+          (step) => step.outcome !== 'decline' && this.#canHandle(step) && !(searching && /^(?:weather|clock|performance)$/.test(step.match?.capability.id ?? '')),
         );
       },
       unavailableReason: () => null,
@@ -3817,7 +4012,7 @@ ${lines}${more}`,
           };
         }
 
-        return this.#searchAndAnswer(query);
+        return this.#searchAndAnswer(query, request.conversationId);
       },
     };
   }
@@ -3825,38 +4020,23 @@ ${lines}${more}`,
   #desktopTool(desktop: Desktop | null, openInside: ((url: string) => Promise<void>) | undefined): VictorTool {
     return desktopTool({
       desktop,
-      run: async (id, params) =>
-        (await this.#runner?.run(id, params))
-        ?? { status: 'refused', action: id, reason: 'unknown-action', message: 'I cannot act on your computer here.' },
-      research: (query) => this.#searchAndAnswer(query),
-      openInside: async (url) => {
+      run: (id, params, conversationId) => this.#act(id, params, conversationId),
+      recent: (conversationId) => {
+        const { place, inChrome, site } = this.#states.for(conversationId).recent;
+        return { inChrome, ...(place === null ? {} : { place }), ...(site === null ? {} : { site }) };
+      },
+      research: (query, conversationId) => this.#searchAndAnswer(query, conversationId),
+      openInside: async (url, conversationId) => {
         if (openInside === undefined) return 'I have a browser of my own only in the desktop app.';
         await openInside(url);
+        this.#states.for(conversationId).recent.openedInside(url);
         return url === 'about:blank' ? 'My own browser is open' : `${new URL(url).hostname.replace(/^www\./, '')} is open in my own browser`;
       },
       model: () => {
         const picked = this.#ai?.describeSelection(classify(''));
         return picked?.model ? { name: picked.model.name, local: picked.provider?.location === 'local' } : null;
       },
-      answer: async (question, evidence) => {
-        if (!this.#ai) return this.#unhandled();
-        try {
-          const result = await this.#ai.generate(
-            [
-              { role: 'system', content: SYSTEM_PROMPT + this.#howToAnswer() },
-              // As a user turn, like search results: words off a screen must
-              // never sit where a model looks for authority.
-              { role: 'user', content: evidence },
-              { role: 'user', content: question },
-            ],
-            classify(question),
-          );
-          const spoken = repair(result.text.trim(), { allowAddress: allowAddressInReply(carriesAddress(result.text)) });
-          return { text: spoken.text, handled: true };
-        } catch (error) {
-          return { text: error instanceof Error ? error.message : String(error), handled: false, failure: 'PROVIDER_NOT_CONFIGURED' };
-        }
-      },
+      answer: (question, evidence, conversationId) => this.#answerFrom(question, evidence, conversationId),
       claimed: async (text, name) =>
         resolveWorkspace(name) !== null
         || understandClause(text, new ConversationState()).outcome !== 'decline'
@@ -3883,10 +4063,10 @@ ${lines}${more}`,
    */
   /** On a call the reply is heard once and cannot be looked back at. */
   #howToAnswer(): string {
-    return this.#onCall ? ON_A_CALL : '';
+    return `\n\nNOW\nIt is ${now()}, where the user is.${this.#onCall ? ON_A_CALL : ''}`;
   }
 
-  async #searchAndAnswer(query: string): Promise<VictorResponse> {
+  async #searchAndAnswer(query: string, conversationId: string): Promise<VictorResponse> {
     const research = this.#research;
     if (!research) {
       const reply = researchRequirement(query);
@@ -3900,6 +4080,7 @@ ${lines}${more}`,
     );
 
     const card = researchCard(finding);
+    this.#states.for(conversationId).recent.found(query, finding.results);
 
     if (finding.results.length === 0) {
       // Nothing found is a real answer, and it is not the same as a failure to
@@ -3919,6 +4100,10 @@ ${lines}${more}`,
       return { text: observe(`I found ${finding.results.length} sources on ${query}`), handled: true, card };
     }
 
+    // As they put it, with what was searched for where that says more.
+    const said = (await this.#conversations.get(conversationId))?.messages.filter((message) => message.role === 'user').at(-1)?.text ?? query;
+    const asked = said.toLowerCase().includes(query.toLowerCase()) ? query : `${said}\n\n(You searched for: ${query})`;
+
     if (finding.suspicious.length > 0) {
       this.#logger.info('A search result tried to give instructions.', {
         urls: finding.suspicious.map((entry) => entry.url),
@@ -3930,10 +4115,12 @@ ${lines}${more}`,
       result = await this.#ai.generate(
         [
           { role: 'system', content: SYSTEM_PROMPT + this.#howToAnswer() },
+          // What they want it for is often three messages back.
+          ...(await this.#before(conversationId, 6)),
           // The evidence goes in as a user turn deliberately. A model treats its
           // system prompt as authority, and web text must never sit there.
           { role: 'user', content: asEvidence(finding) },
-          { role: 'user', content: query },
+          { role: 'user', content: asked },
         ],
         classify(query),
       );

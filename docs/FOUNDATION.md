@@ -1420,3 +1420,37 @@ Victor sounds like the owner.
 
 `cancel` on the ElevenLabs voice now ends the sentence for whoever was waiting.
 It did not, so cutting him off left the call waiting for ever.
+
+## UNDERSTANDING WHAT CAME BEFORE
+
+Read alone, half of what people say is not an order at all. "Open the second
+one" was typed into Google, "search for his wife" searched for those three
+words, and "close it" right after opening something was answered with "which
+one?". Three things settle it now, the cheapest first.
+
+WHAT IS AT HAND. `Recent` keeps the pages he found, the last thing he opened
+and where web pages have been going, for six messages. `resolveHere` uses it to
+say an order in full with no model and no guessing. What was found is picked up
+again from the stored conversation after a restart. Everything he does goes
+through `#act`, so it is kept whether a sentence or the model chose it. What
+Chrome calls a tab is used to close the right one and is never sent anywhere.
+
+A FOLLOW-UP SAID IN FULL. "What about cheaper ones" needs the conversation, so
+the model is asked for the same message with nothing left out, and what comes
+back goes through the same tools, permissions and questions as if it had been
+typed. `inFull` checks it first: it may not add anything weighty, such as
+sending, deleting or buying, that the person did not say, nor an address that
+is not already at hand. Page titles are in what the model reads, and one of
+them could be written to be obeyed. Sending and deleting are never rewritten,
+and neither is anything a part of him already understands, so "send it" is
+still the message that is waiting. Not done with a model on this computer,
+where it would be seconds of silence.
+
+ANSWERS. Search answers and pages he reads used to be written from the evidence
+alone. They now have the conversation too. Every answer has the date. Ordinary
+replies are told what is at hand, as a turn and not in the prompt, and are told
+that their tools are real: the prompt was written before there were any and said
+he could only talk.
+
+Several orders in one sentence are done in turn, each with what the last one
+found, and if he has to ask something half way he finishes the rest afterwards.

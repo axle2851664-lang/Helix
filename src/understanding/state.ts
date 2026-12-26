@@ -28,6 +28,8 @@
  * records the turn it was set on, and `referent` refuses anything too old.
  */
 
+import { Recent } from './recent.js';
+
 /** A thing the conversation is about, that a later turn can refer back to. */
 export interface FocusedObject {
   /** Which capability owns it - 'notepad', 'memory', 'projects'. */
@@ -73,6 +75,8 @@ export interface PendingQuestion {
 export const FOCUS_LIFETIME = 6;
 
 export class ConversationState {
+  /** What has been found and opened, on the web and on the computer. */
+  readonly recent = new Recent(() => this.#turn);
   #turn = 0;
   #focus: FocusedObject | null = null;
   /** The list the user is currently choosing from, for "the second one". */

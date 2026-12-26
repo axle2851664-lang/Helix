@@ -52,6 +52,12 @@ export interface RouteContext {
   activeApp?: string;
   /** The last address talked about, which is what "this website" means. */
   lastUrl?: string;
+  /** Where pages have been opened in this conversation, so as not to ask twice. */
+  place?: 'chrome' | 'inside';
+  /** The last thing or two happened in Chrome, so a search carries on there. */
+  inChrome?: boolean;
+  /** The page he has just put up in Chrome. */
+  site?: string;
 }
 
 const CHROME = /\b(?:google chrome|chrome)\b/i;
@@ -59,6 +65,9 @@ const CHROME = /\b(?:google chrome|chrome)\b/i;
 const ON_DESKTOP = /\b(?:on|to) (?:my|the) (?:screen|desktop|computer|pc|monitor)\b|\bin my (?:real |actual )?browser\b/i;
 const INSIDE =
   /\bin (?:the )?background\b|\b(?:inside|in|within) (?:victor|yourself|your (?:own )?browser|the internal browser)\b|\bwithout (?:interrupting|opening chrome)\b/i;
+
+/** Only points at something, and names nothing. */
+const POINTS = /^(?:it|that|this|them|those|these|(?:the |that |this )?(?:(?:first|second|third|fourth|fifth|last|other|next|same|top) )?(?:one|ones|result|results|link|page|thing))$/i;
 
 /** Sites people name rather than spell. Anything else is searched for. */
 const SITES: Readonly<Record<string, string>> = {
@@ -82,6 +91,20 @@ export function readUrl(text: string): string | null {
     return null;
   }
 }
+
+/** What a person would call a site: "youtube", "bbc", "wikipedia". */
+export function siteName(url: string): string {
+  const parts = new URL(url).hostname.replace(/^www\./, '').split('.');
+  const end = parts.length > 2 && /^(?:co|com|org|gov|ac|net)$/.test(parts[parts.length - 2] ?? '') ? 3 : 2;
+  return parts[Math.max(0, parts.length - end)] ?? parts[0] ?? url;
+}
+
+/** Sites with a search of their own, which is the one that is meant on them. */
+const OWN_SEARCH: Readonly<Record<string, string>> = {
+  youtube: 'https://www.youtube.com/results?search_query=', amazon: 'https://www.amazon.com/s?k=', reddit: 'https://www.reddit.com/search/?q=',
+  wikipedia: 'https://en.wikipedia.org/w/index.php?search=', github: 'https://github.com/search?q=', twitch: 'https://www.twitch.tv/search?term=',
+  ebay: 'https://www.ebay.com/sch/i.html?_nkw=',
+};
 
 function siteOrUrl(text: string): string | null {
   const name = text.toLowerCase().replace(/^(?:the|my)\s+/, '').replace(/\s+(?:website|site|page)$/, '').trim();
@@ -185,6 +208,7 @@ function chrome(text: string, context: RouteContext): Route | null {
   }
 
   const search = SEARCH.exec(core)?.[1];
+  if (search !== undefined && POINTS.test(search)) return null;
   if (search !== undefined) return { place: 'chrome', do: 'search', query: search, ...(fresh ? { fresh } : {}) };
 
   if (THIS_SITE.test(core)) {
@@ -195,6 +219,8 @@ function chrome(text: string, context: RouteContext): Route | null {
     const url = siteOrUrl(where);
     if (url !== null) return { place: 'chrome', do: 'go', url, ...(fresh ? { fresh } : {}) };
     // "Open X in Chrome" where X is no address: what a person would type.
+    // "The second one" is not. It means something he does not have.
+    if (POINTS.test(where)) return null;
     if (said) return { place: 'chrome', do: 'search', query: where, ...(fresh ? { fresh } : {}) };
   }
   if (tabbed && fresh === 'tab' && said) return { place: 'chrome', do: 'new-tab' };
@@ -256,6 +282,8 @@ function windows(text: string): Route | null {
   if (verb?.[1] === undefined || verb[2] === undefined) return null;
   const name = verb[2].trim();
   if (/^(?:victor|yourself|you|it|that|them)$/i.test(name)) return null;
+  // "The second one" is not the name of an application.
+  if (!/^this(?: one)?$/i.test(name) && POINTS.test(withoutPlace(name))) return null;
   const said = /\b(?:app|application|program)$/i.test(core);
   const word = verb[1].toLowerCase();
   const op: AppOp =
@@ -297,10 +325,18 @@ export function route(sentence: string, context: RouteContext = {}): Route | nul
     // "Find information about this" with no subject: what is on the screen is
     // the likeliest "this", and it has to be looked at to know.
     if (THIS.test(query)) return { place: 'screen', do: 'explain', target: 'research' };
+    // "Search this in Chrome", with nothing for "this" to be.
+    if (POINTS.test(withoutPlace(query))) return null;
+    // On YouTube, "search for cats" is YouTube's search. On a page he has just
+    // opened in Chrome, it carries on in Chrome.
+    const own = context.site === undefined ? undefined : OWN_SEARCH[siteName(context.site)];
+    if (own !== undefined) return { place: 'chrome', do: 'go', url: own + encodeURIComponent(query) };
+    if (context.inChrome === true) return { place: 'chrome', do: 'search', query };
     return { place: 'inside', do: 'research', query };
   }
 
   if (/^(?:open|create|make|add)?\s*(?:me )?(?:a |another )?new tab$|^open (?:a|another) tab$/i.test(text)) {
+    if (context.place === 'chrome') return { place: 'chrome', do: 'new-tab' };
     return {
       place: 'ask',
       question: 'A new tab in Chrome on your screen, or in my own browser in the background',
@@ -313,6 +349,8 @@ export function route(sentence: string, context: RouteContext = {}): Route | nul
   if (target !== undefined) {
     const url = THIS_SITE.test(text) ? (context.lastUrl ?? null) : readUrl(target) ?? SITES[target.toLowerCase()] ?? null;
     if (url !== null) {
+      if (context.place === 'chrome') return { place: 'chrome', do: 'go', url };
+      if (context.place === 'inside') return { place: 'inside', do: 'open', url };
       return {
         place: 'ask',
         question: `Open ${new URL(url).hostname.replace(/^www\./, '')} in Chrome on your screen, or inside me`,
