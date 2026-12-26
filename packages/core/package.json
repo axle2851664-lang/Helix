@@ -2,7 +2,7 @@
   "name": "@hx/core",
   "version": "0.1.0",
   "private": true,
-  "description": "Primitives shared by Helix and AXUM: typed event bus, logging, errors, secret detection",
+  "description": "Primitives shared by Victor and AXUM: typed event bus, logging, errors, secret detection",
   "license": "UNLICENSED",
   "type": "module",
   "exports": {

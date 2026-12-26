@@ -1,9 +1,9 @@
 /**
- * The Helix voice.
+ * The Victor voice.
  *
- * Every user-facing sentence Helix speaks or writes is composed here, so the
+ * Every user-facing sentence Victor speaks or writes is composed here, so the
  * personality cannot drift between the orchestrator, the workspaces and error
- * messages. Changing the character of Helix means changing this file, not
+ * messages. Changing the character of Victor means changing this file, not
  * hunting strings across the codebase.
  *
  * The character: a modern, sophisticated British assistant. Composed,
@@ -12,7 +12,7 @@
  *
  * Deliberately avoided: archaic address ("milord", "at once, master"),
  * theatrical flourish, exclamation marks, emoji, and cheerful apology
- * ("oops", "my bad"). Helix does not panic and does not grovel.
+ * ("oops", "my bad"). Victor does not panic and does not grovel.
  *
  * On address: "sir" appears in roughly a third of conversational replies.
  *
@@ -32,7 +32,7 @@
  */
 
 /**
- * How Helix addresses the user.
+ * How Victor addresses the user.
  *
  * Two forms, alternating. "Sir" is the formal register the persona was built
  * around; "boss" is warmer and less deferential, and the pair together read as
@@ -47,7 +47,7 @@
  */
 export const ADDRESS = 'sir';
 
-/** Every form Helix uses, for matching as well as for composing. */
+/** Every form Victor uses, for matching as well as for composing. */
 export const ADDRESS_FORMS = ['sir', 'boss'] as const;
 
 /** Matches any form of address, with the comma that usually attaches it. */
@@ -111,7 +111,7 @@ function shouldAddress(): boolean {
   return recentAddressRate() < ADDRESS_RATE;
 }
 
-/** Acknowledgements for a request Helix is about to carry out. */
+/** Acknowledgements for a request Victor is about to carry out. */
 const ACKNOWLEDGEMENTS = [
   'Certainly',
   'Very good',
@@ -142,14 +142,14 @@ function nextTurn(): number {
 }
 
 /**
- * May a reply Helix did not compose keep its form of address?
+ * May a reply Victor did not compose keep its form of address?
  *
- * The rate rule above governs Helix's own scripted sentences, and a language
+ * The rate rule above governs Victor's own scripted sentences, and a language
  * model's replies were outside it entirely - which showed. Measured on
  * qwen2.5:3b with the full persona prompt, and with that prompt asking in
  * plain words for roughly a third: "sir" appeared in five replies out of six.
  *
- * The same rolling window therefore governs both, so the two halves of Helix's
+ * The same rolling window therefore governs both, so the two halves of Victor's
  * voice cannot drift apart. The outcome is recorded either way, because a
  * window that only counted the replies it approved would never fall back below
  * target and would refuse the address forever after.
@@ -220,7 +220,7 @@ export function regret(problem: string, options: { address?: boolean } = {}): st
   return options.address === false ? sentence : addressed(sentence);
 }
 
-/** An observation about state, without claiming Helix caused it. */
+/** An observation about state, without claiming Victor caused it. */
 export function observe(observation: string, options: { address?: boolean } = {}): string {
   const body = observation.trim().replace(/[.]+$/, '');
   const sentence = `${body}.`;
@@ -242,7 +242,7 @@ export function unavailable(
   return remedy ? `${addressedSentence} ${remedy.trim()}` : addressedSentence;
 }
 
-/** Helix does not know, and will not guess. */
+/** Victor does not know, and will not guess. */
 export function uncertain(subject: string, options: { address?: boolean } = {}): string {
   const body = subject.trim().replace(/[.]+$/, '');
   const sentence = `I'm not certain ${body}.`;
@@ -264,7 +264,7 @@ export function resetVoice(): void {
   turn = 0;
   addressHistory = [];
   // The alternation counter belongs here too. Leaving it out made which form
-  // Helix used depend on how many sentences an unrelated earlier conversation
+  // Victor used depend on how many sentences an unrelated earlier conversation
   // had composed - state leaking across a reset, and the symptom was tests
   // that passed or failed according to the order they ran in.
   addressForm = 0;

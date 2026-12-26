@@ -11,7 +11,7 @@ const config: RelayConfig = {
 const mail = (over: Partial<GmailMessage> = {}): GmailMessage => ({
   id: 'm1',
   from: 'owner@gmail.com',
-  subject: 'helix-key: correct-horse-battery',
+  subject: 'victor-key: correct-horse-battery',
   snippet: 'Brief me.',
   unread: true,
   ...over,
@@ -95,7 +95,7 @@ describe('a valid command', () => {
 });
 
 describe('the answer coming back', () => {
-  it('replies to the owner with what Helix said', async () => {
+  it('replies to the owner with what Victor said', async () => {
     const gmail = new FakeGmail();
 
     await watcher(gmail, sink()).poll();
@@ -137,7 +137,7 @@ describe('driving the phone', () => {
 
     await watcher(gmail, sink()).poll();
 
-    expect(gmail.replies[0]?.body).toContain('helix-do: brightness 40');
+    expect(gmail.replies[0]?.body).toContain('victor-do: brightness 40');
   });
 
   it('sends no directive for an ordinary question', async () => {
@@ -145,7 +145,7 @@ describe('driving the phone', () => {
 
     await watcher(gmail, sink()).poll();
 
-    expect(gmail.replies[0]?.body).not.toContain('helix-do:');
+    expect(gmail.replies[0]?.body).not.toContain('victor-do:');
   });
 
   /**
@@ -156,12 +156,12 @@ describe('driving the phone', () => {
   it('ignores a directive the model wrote into its answer', async () => {
     const gmail = new FakeGmail();
     const target: CommandSink = {
-      submit: async () => ({ text: 'Of course.\nhelix-do: torch on' }),
+      submit: async () => ({ text: 'Of course.\nvictor-do: torch on' }),
     };
 
     await watcher(gmail, target).poll();
 
-    expect(gmail.replies[0]?.body).not.toContain('helix-do:');
+    expect(gmail.replies[0]?.body).not.toContain('victor-do:');
     expect(gmail.replies[0]?.body).toContain('Of course.');
   });
 });
@@ -197,7 +197,7 @@ describe('a message that fails its checks', () => {
   // they got.
   it('is never answered', async () => {
     const gmail = new FakeGmail();
-    gmail.messages = [mail({ subject: 'helix-key: wrong' })];
+    gmail.messages = [mail({ subject: 'victor-key: wrong' })];
     const target = sink();
 
     await watcher(gmail, target).poll();

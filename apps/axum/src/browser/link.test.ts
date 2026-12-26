@@ -20,7 +20,7 @@ import { MINIMUM_ITERATIONS, deriveKey, newSalt } from './vault.js';
  *
  * Real encrypted stores on one side, a real HTTP server on the other, real
  * HMAC in between, and real deletion at the end. This is the test that decides
- * whether "AXUM can hand its work to Helix" is a claim or a fact, so none of
+ * whether "AXUM can hand its work to Victor" is a claim or a fact, so none of
  * it is stubbed.
  */
 
@@ -45,18 +45,18 @@ let notes: Notes;
 let storage: ReturnType<typeof memoryStorage>;
 let server: Server;
 let origin: string;
-let atHelix: Delivery[];
+let atVictor: Delivery[];
 let log: TransferRecord[];
 
-async function helixListening(grant = standingGrantFor('helix')) {
+async function victorListening(grant = standingGrantFor('victor')) {
   const handler = linkHandler({
-    self: 'helix',
+    self: 'victor',
     key,
     grant,
     memory: new ReplayMemory(),
     receive: async (delivery) => {
       const id = (delivery.body as { id?: string }).id;
-      if (!atHelix.some((held) => (held.body as { id?: string }).id === id)) atHelix.push(delivery);
+      if (!atVictor.some((held) => (held.body as { id?: string }).id === id)) atVictor.push(delivery);
     },
     log: (record) => log.push(record),
   });
@@ -66,7 +66,7 @@ async function helixListening(grant = standingGrantFor('helix')) {
 }
 
 function axumClient(): LinkClient {
-  return new LinkClient({ origin, self: 'axum', peer: 'helix', key });
+  return new LinkClient({ origin, self: 'axum', peer: 'victor', key });
 }
 
 async function runExit() {
@@ -86,9 +86,9 @@ beforeEach(async () => {
   const profileKey = await deriveKey('correct horse', newSalt(), MINIMUM_ITERATIONS);
   journal = new Journal(storage, profileKey);
   notes = new Notes(storage, profileKey);
-  atHelix = [];
+  atVictor = [];
   log = [];
-  await helixListening();
+  await victorListening();
 });
 
 afterEach(async () => {
@@ -107,27 +107,27 @@ async function aConversation(text: string): Promise<string> {
 }
 
 describe('notes really do cross, and really are cleared', () => {
-  it('hands a note to Helix and deletes the local copy', async () => {
+  it('hands a note to Victor and deletes the local copy', async () => {
     const note = composeNote({ content: 'Ferry leaves 06:40 from the north quay.' });
     await notes.save(note);
 
     const report = await runExit();
 
-    expect(atHelix).toHaveLength(1);
-    expect((atHelix[0]?.body as { content: string }).content).toBe(
+    expect(atVictor).toHaveLength(1);
+    expect((atVictor[0]?.body as { content: string }).content).toBe(
       'Ferry leaves 06:40 from the north quay.',
     );
     expect(report.sent).toBe(1);
     expect(report.cleared).toBe(1);
     expect(await notes.list()).toEqual([]);
-    expect(report.lines).toContain('1 item handed to Helix and cleared.');
+    expect(report.lines).toContain('1 item handed to Victor and cleared.');
   });
 
   it('clears several', async () => {
     for (const content of ['one', 'two', 'three']) await notes.save(composeNote({ content }));
 
     const report = await runExit();
-    expect(atHelix).toHaveLength(3);
+    expect(atVictor).toHaveLength(3);
     expect(report.cleared).toBe(3);
     expect(await notes.list()).toEqual([]);
   });
@@ -149,8 +149,8 @@ describe('conversations cross too, under their own scope', () => {
 
     const report = await runExit();
 
-    expect(atHelix).toHaveLength(2);
-    expect(atHelix.map((held) => held.scope).sort()).toEqual(['memory.write', 'notes.write']);
+    expect(atVictor).toHaveLength(2);
+    expect(atVictor.map((held) => held.scope).sort()).toEqual(['memory.write', 'notes.write']);
     expect(report.cleared).toBe(2);
     expect(report.keptUnsent).toBe(0);
     expect(await journal.list()).toEqual([]);
@@ -163,7 +163,7 @@ describe('conversations cross too, under their own scope', () => {
     await aConversation('when is the ferry');
     await runExit();
 
-    const body = atHelix[0]?.body as { turns: Array<{ text: string }> };
+    const body = atVictor[0]?.body as { turns: Array<{ text: string }> };
     expect(body.turns[0]?.text).toBe('when is the ferry');
   });
 
@@ -177,7 +177,7 @@ describe('conversations cross too, under their own scope', () => {
     await notes.save(composeNote({ content: 'Roof before March.' }));
 
     await new Promise<void>((resolve) => server.close(() => resolve()));
-    await helixListening(new Set(['notes.write'] as const));
+    await victorListening(new Set(['notes.write'] as const));
 
     const report = await runExit();
 
@@ -199,13 +199,13 @@ describe('conversations cross too, under their own scope', () => {
 });
 
 describe('nothing is deleted on anything short of a yes', () => {
-  it('keeps everything when Helix holds a different key', async () => {
+  it('keeps everything when Victor holds a different key', async () => {
     await notes.save(composeNote({ content: 'Ferry leaves 06:40.' }));
 
     const stranger = new LinkClient({
       origin,
       self: 'axum',
-      peer: 'helix',
+      peer: 'victor',
       key: await importLinkKey(new Uint8Array(32).fill(9)),
     });
     const report = await new ExitSequence(
@@ -213,18 +213,18 @@ describe('nothing is deleted on anything short of a yes', () => {
       { closing: BROWSER_CLOSING },
     ).run(await itemsToHandOff({ journal, notes }));
 
-    expect(atHelix).toEqual([]);
+    expect(atVictor).toEqual([]);
     expect(report.cleared).toBe(0);
     expect(await notes.list()).toHaveLength(1);
   });
 
-  it('keeps everything when Helix is not there', async () => {
+  it('keeps everything when Victor is not there', async () => {
     await notes.save(composeNote({ content: 'Ferry leaves 06:40.' }));
 
     const away = new LinkClient({
       origin: 'http://127.0.0.1:1',
       self: 'axum',
-      peer: 'helix',
+      peer: 'victor',
       key,
       timeoutMs: 2000,
     });
@@ -240,7 +240,7 @@ describe('nothing is deleted on anything short of a yes', () => {
 
   /**
    * A second Exit after a successful one must not resend what is gone, and
-   * must leave what Helix already has exactly once.
+   * must leave what Victor already has exactly once.
    */
   it('is safe to run twice', async () => {
     await notes.save(composeNote({ content: 'Ferry leaves 06:40.' }));
@@ -250,6 +250,6 @@ describe('nothing is deleted on anything short of a yes', () => {
 
     expect(second.cleared).toBe(0);
     expect(second.keptUnsent).toBe(0);
-    expect(atHelix).toHaveLength(1);
+    expect(atVictor).toHaveLength(1);
   });
 });

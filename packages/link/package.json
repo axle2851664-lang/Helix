@@ -2,7 +2,7 @@
   "name": "@hx/link",
   "version": "0.1.0",
   "private": true,
-  "description": "The AXUM to Helix protocol: signed envelopes, a bounded replay window, and scopes that default to none",
+  "description": "The AXUM to Victor protocol: signed envelopes, a bounded replay window, and scopes that default to none",
   "license": "UNLICENSED",
   "type": "module",
   "exports": {

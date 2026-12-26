@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '../components/Icon.js';
-import { useHelix } from '../HelixProvider.js';
+import { useVictor } from '../VictorProvider.js';
 import { toUserMessage } from '@hx/core';
 import { ACCEPT_ATTRIBUTE, formatBytes } from '../../projects/validation.js';
 import type { ProjectAsset, ProjectSummary } from '../../projects/types.js';
@@ -20,7 +20,7 @@ export function ProjectsWorkspace({
   selectedProjectId: string | null;
   onSelectProject: (projectId: string | null) => void;
 }) {
-  const { projects } = useHelix();
+  const { projects } = useVictor();
   const [list, setList] = useState<ProjectSummary[]>([]);
 
   const refresh = useCallback(() => {
@@ -72,7 +72,7 @@ export function ProjectsWorkspace({
             ))}
           </ul>
           <p className="hx-settings__note">
-            Ask Helix to &ldquo;open my {list[0]?.name} project&rdquo; from the home screen.
+            Ask Victor to &ldquo;open my {list[0]?.name} project&rdquo; from the home screen.
           </p>
         </div>
       )}
@@ -85,7 +85,7 @@ export function ProjectsWorkspace({
  * one is given, so a file can never land in an unnamed bucket.
  */
 function ImportPanel({ onImported }: { onImported: (projectId: string) => void }) {
-  const { projects, activity, logger, knowledge } = useHelix();
+  const { projects, activity, logger, knowledge } = useVictor();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -222,7 +222,7 @@ function ImportPanel({ onImported }: { onImported: (projectId: string) => void }
 }
 
 function ProjectDetail({ project, onBack }: { project: ProjectSummary; onBack: () => void }) {
-  const { projects } = useHelix();
+  const { projects } = useVictor();
   const [assets, setAssets] = useState<ProjectAsset[]>([]);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
@@ -317,7 +317,7 @@ function AssetList({
   assets: ProjectAsset[];
   emptyText: string;
 }) {
-  const { projects } = useHelix();
+  const { projects } = useVictor();
 
   return (
     <section className="hx-panel">
@@ -354,7 +354,7 @@ function AssetList({
 
 /** Renders a stored image from its bytes; other kinds get an icon. */
 function AssetThumb({ asset }: { asset: ProjectAsset }) {
-  const { projects } = useHelix();
+  const { projects } = useVictor();
   const [url, setUrl] = useState<string | null>(null);
 
   useEffect(() => {

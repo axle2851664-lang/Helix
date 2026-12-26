@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------
-# Helix — secrets and credentials. Keep this block first.
+# Victor — secrets and credentials. Keep this block first.
 # ---------------------------------------------------------------
 .env
 .env.*
@@ -15,7 +15,7 @@ Config/secrets.*
 Config/providers.local.*
 
 # ---------------------------------------------------------------
-# Helix portable data directories (never committed)
+# Victor portable data directories (never committed)
 # ---------------------------------------------------------------
 /Models/
 /Memory/
@@ -27,7 +27,7 @@ Config/providers.local.*
 /Logs/
 /Backups/
 /Config/
-/HelixData/
+/VictorData/
 
 # ---------------------------------------------------------------
 # Build output / dependencies

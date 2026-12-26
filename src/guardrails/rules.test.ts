@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { GUARDRAILS, guardrail, tallyEnforcement, weakenedByShell } from './rules.js';
 
 /**
- * Helix's own standing rules.
+ * Victor's own standing rules.
  *
  * These assert about the rule *content* — that sending is gated rather than
  * forbidden, that spending is still refused, where the line falls between a
- * call and a payment. All of that is Helix's, so it stays in the application;
+ * call and a payment. All of that is Victor's, so it stays in the application;
  * the descriptor and the arithmetic it uses are tested in `@hx/guardrails`
  * against a list that belongs to nobody.
  */
@@ -48,7 +48,7 @@ describe('the guardrails themselves', () => {
   });
 
   /**
-   * The permission changed on the user's instruction: Helix may send and may
+   * The permission changed on the user's instruction: Victor may send and may
    * call. "Never send" is gone, and something stricter has to stand in its
    * place - the rule that nothing leaves unconfirmed.
    */

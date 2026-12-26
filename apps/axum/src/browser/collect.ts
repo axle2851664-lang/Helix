@@ -6,9 +6,9 @@ import { composeNote, titleFor } from './notes.js';
 import type { Note, Notes } from './notes.js';
 
 /**
- * Asking Helix for what a person there has released to AXUM.
+ * Asking Victor for what a person there has released to AXUM.
  *
- * AXUM asks and Helix answers, because a page cannot be connected to. Helix
+ * AXUM asks and Victor answers, because a page cannot be connected to. Victor
  * hands over only what somebody pressed a button to lend, and each of those
  * only once.
  *
@@ -30,7 +30,7 @@ export interface CollectReport {
  */
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 
-export async function collectFromHelix(options: {
+export async function collectFromVictor(options: {
   client: LinkClient;
   notes: Notes;
   now?: number;
@@ -43,12 +43,12 @@ export async function collectFromHelix(options: {
     case 'cancelled':
       return none('Stopped.');
     case 'untrusted':
-      return none('Something answered, but it could not prove it was Helix. Nothing was kept.');
+      return none('Something answered, but it could not prove it was Victor. Nothing was kept.');
     case 'refused':
     case 'nothing':
       // One word covers both, by design of the protocol.
       return none(
-        'Helix has nothing waiting for AXUM. If something was released there, it may have lapsed after five minutes, or the two may not hold the same key.',
+        'Victor has nothing waiting for AXUM. If something was released there, it may have lapsed after five minutes, or the two may not hold the same key.',
       );
     case 'answered':
       break;
@@ -71,7 +71,7 @@ export async function collectFromHelix(options: {
   }
 
   const dropped = arrived.length - usable.length;
-  const got = `${usable.length} note${usable.length === 1 ? '' : 's'} collected from Helix.`;
+  const got = `${usable.length} note${usable.length === 1 ? '' : 's'} collected from Victor.`;
   return {
     collected: usable.length,
     message: dropped === 0 ? got : `${got} ${dropped} could not be kept.`,

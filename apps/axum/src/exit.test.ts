@@ -55,10 +55,10 @@ function effects(overrides: Partial<ExitEffects> = {}): ExitEffects {
 describe('Exit cannot lose data', () => {
   /**
    * The property the whole design rests on. At every moment each item is
-   * either acknowledged at Helix or still on the drive, never neither — which
+   * either acknowledged at Victor or still on the drive, never neither — which
    * is why Exit asks for no confirmation.
    */
-  it('deletes nothing that Helix did not acknowledge', async () => {
+  it('deletes nothing that Victor did not acknowledge', async () => {
     const cleared: string[] = [];
     const report = await exit(
       effects({
@@ -74,12 +74,12 @@ describe('Exit cannot lose data', () => {
     expect(report.keptUnsent).toBe(3);
   });
 
-  it('deletes nothing at all when Helix refuses', async () => {
+  it('deletes nothing at all when Victor refuses', async () => {
     const cleared: string[] = [];
     const report = await exit(
       effects({
         handOff: async () => {
-          throw new Error('Helix did not answer.');
+          throw new Error('Victor did not answer.');
         },
         clear: async (id) => {
           cleared.push(id);
@@ -90,10 +90,10 @@ describe('Exit cannot lose data', () => {
     expect(cleared).toEqual([]);
     expect(report.cleared).toBe(0);
     expect(report.keptUnsent).toBe(4);
-    expect(report.lines).toContain('Helix did not answer.');
+    expect(report.lines).toContain('Victor did not answer.');
   });
 
-  it('deletes nothing when Helix sends no receipt', async () => {
+  it('deletes nothing when Victor sends no receipt', async () => {
     const report = await exit(
       effects({ handOff: async () => ({ sent: ['item-0'], acknowledged: [] }) }),
     ).run(items(3));
@@ -145,7 +145,7 @@ describe('Exit cannot lose data', () => {
   });
 });
 
-describe('Exit never waits on Helix', () => {
+describe('Exit never waits on Victor', () => {
   it('gives up at the deadline and keeps everything', async () => {
     vi.useFakeTimers();
     try {
@@ -154,7 +154,7 @@ describe('Exit never waits on Helix', () => {
           handOff: (_offered, signal) =>
             new Promise((_resolve, reject) => {
               signal.addEventListener('abort', () =>
-                reject(new Error('Helix did not answer in time.')),
+                reject(new Error('Victor did not answer in time.')),
               );
             }),
         }),
@@ -166,7 +166,7 @@ describe('Exit never waits on Helix', () => {
       expect(report.cleared).toBe(0);
       expect(report.keptUnsent).toBe(3);
       expect(report.safeToRemove).toBe(true);
-      expect(report.lines).toContain('Helix did not answer in time.');
+      expect(report.lines).toContain('Victor did not answer in time.');
     } finally {
       vi.useRealTimers();
     }
@@ -174,7 +174,7 @@ describe('Exit never waits on Helix', () => {
 
   /**
    * When the host cleanup alone overruns the budget the promise is already
-   * broken and said so; in that situation getting the data to Helix matters
+   * broken and said so; in that situation getting the data to Victor matters
    * more than the countdown.
    */
   it('still allows a floor for the handoff when the budget is already spent', async () => {
@@ -214,7 +214,7 @@ describe('there is no transport yet, and it says so', () => {
     expect(report.keptUnsent).toBe(2);
     expect(report.lines).toContain(NO_TRANSPORT_REASON);
     // Never a claim of having sent anything.
-    expect(report.lines.join(' ')).not.toContain('handed to Helix');
+    expect(report.lines.join(' ')).not.toContain('handed to Victor');
   });
 });
 
@@ -305,7 +305,7 @@ describe('each host states its own ending', () => {
     // The whole report, not only the last line. Checking only the ending is
     // what let "cleared from the drive" survive the first attempt at this.
     expect(report.lines.join(' ')).not.toContain('drive');
-    expect(report.lines.join(' ')).toContain('handed to Helix and cleared.');
+    expect(report.lines.join(' ')).toContain('handed to Victor and cleared.');
   });
 
   it('reports the drive wording when that is what it was given', async () => {

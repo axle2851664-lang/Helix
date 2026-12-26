@@ -7,8 +7,8 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { HelixKernel, type KernelServices } from '../core/HelixKernel.js';
-import type { HelixSettings, SettingsKey } from '../settings/schema.js';
+import { VictorKernel, type KernelServices } from '../core/VictorKernel.js';
+import type { VictorSettings, SettingsKey } from '../settings/schema.js';
 import { toUserMessage } from '@hx/core';
 
 /**
@@ -16,7 +16,7 @@ import { toUserMessage } from '@hx/core';
  *
  * The kernel is created once and started once, even under StrictMode's
  * deliberate double-invocation in development. Components read services through
- * `useHelix()`; nothing constructs a manager itself, which is what keeps UI and
+ * `useVictor()`; nothing constructs a manager itself, which is what keeps UI and
  * core logic separable (spec 19).
  */
 
@@ -25,24 +25,24 @@ type KernelState =
   | { phase: 'ready'; services: KernelServices }
   | { phase: 'failed'; message: string };
 
-interface HelixContextValue {
+interface VictorContextValue {
   state: KernelState;
   warnings: readonly string[];
 }
 
-const HelixContext = createContext<HelixContextValue | null>(null);
+const VictorContext = createContext<VictorContextValue | null>(null);
 
-export function HelixProvider({
+export function VictorProvider({
   children,
   kernel: injected,
 }: {
   children: ReactNode;
-  kernel?: HelixKernel;
+  kernel?: VictorKernel;
 }) {
   // A ref, not state: the kernel must not be recreated by a re-render.
-  const kernelRef = useRef<HelixKernel | null>(null);
+  const kernelRef = useRef<VictorKernel | null>(null);
   if (kernelRef.current === null) {
-    kernelRef.current = injected ?? new HelixKernel({ consoleLogging: import.meta.env.DEV });
+    kernelRef.current = injected ?? new VictorKernel({ consoleLogging: import.meta.env.DEV });
   }
   const kernel = kernelRef.current;
 
@@ -69,20 +69,20 @@ export function HelixProvider({
       // Deliberately not shutting down here. StrictMode mounts, unmounts and
       // remounts in development; tearing the kernel down on that unmount would
       // close the database underneath the remount. Shutdown belongs to the
-      // application lifecycle (see useHelixShutdown), not to an effect cleanup.
+      // application lifecycle (see useVictorShutdown), not to an effect cleanup.
     };
   }, [kernel]);
 
-  const value = useMemo<HelixContextValue>(() => ({ state, warnings }), [state, warnings]);
+  const value = useMemo<VictorContextValue>(() => ({ state, warnings }), [state, warnings]);
 
-  return <HelixContext.Provider value={value}>{children}</HelixContext.Provider>;
+  return <VictorContext.Provider value={value}>{children}</VictorContext.Provider>;
 }
 
 /** Raw kernel state, including the starting and failed phases. */
-export function useHelixState(): HelixContextValue {
-  const context = useContext(HelixContext);
+export function useVictorState(): VictorContextValue {
+  const context = useContext(VictorContext);
   if (!context) {
-    throw new Error('useHelixState must be used inside <HelixProvider>.');
+    throw new Error('useVictorState must be used inside <VictorProvider>.');
   }
   return context;
 }
@@ -92,10 +92,10 @@ export function useHelixState(): HelixContextValue {
  * Throws rather than returning a half-built object, so a component can never
  * silently operate on missing services.
  */
-export function useHelix(): KernelServices {
-  const { state } = useHelixState();
+export function useVictor(): KernelServices {
+  const { state } = useVictorState();
   if (state.phase !== 'ready') {
-    throw new Error('useHelix() used before the Helix kernel was ready.');
+    throw new Error('useVictor() used before the Victor kernel was ready.');
   }
   return state.services;
 }
@@ -104,9 +104,9 @@ export function useHelix(): KernelServices {
  * Subscribe to settings. Re-renders only when one of `keys` changes, or on any
  * change when `keys` is omitted.
  */
-export function useSettings(keys?: readonly SettingsKey[]): HelixSettings {
-  const { settings } = useHelix();
-  const [value, setValue] = useState<HelixSettings>(() => settings.getAll());
+export function useSettings(keys?: readonly SettingsKey[]): VictorSettings {
+  const { settings } = useVictor();
+  const [value, setValue] = useState<VictorSettings>(() => settings.getAll());
 
   // Callers pass an inline array literal, whose identity changes every render.
   // Depending on that identity would resubscribe endlessly, and because
@@ -132,7 +132,7 @@ export function useSettings(keys?: readonly SettingsKey[]): HelixSettings {
 }
 
 /** Flush and release kernel resources when the window is closing (spec 28). */
-export function useHelixShutdown(kernel: HelixKernel | null): void {
+export function useVictorShutdown(kernel: VictorKernel | null): void {
   useEffect(() => {
     if (!kernel) return;
     const handler = () => {

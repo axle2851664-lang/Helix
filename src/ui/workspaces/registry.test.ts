@@ -77,7 +77,7 @@ describe('resolveWorkspace', () => {
   });
 
   it('resolves a title', () => {
-    expect(resolveWorkspace('Helix Earth')).toBe('earth');
+    expect(resolveWorkspace('Victor Earth')).toBe('earth');
     expect(resolveWorkspace('Image Generation')).toBe('image-generation');
   });
 

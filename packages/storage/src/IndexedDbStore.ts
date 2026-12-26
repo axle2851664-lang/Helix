@@ -1,8 +1,8 @@
-import { HelixError } from '@hx/core';
+import { VictorError } from '@hx/core';
 import type { KeyValueStore } from './KeyValueStore.js';
 
-const DB_VERSION = 1;
-const OBJECT_STORE = 'records';
+export const DB_VERSION = 1;
+export const OBJECT_STORE = 'records';
 
 /**
  * IndexedDB-backed persistence for the browser host.
@@ -27,7 +27,8 @@ const OBJECT_STORE = 'records';
 export interface IndexedDbStoreOptions {
   /**
    * The IndexedDB database to open. Changing it for an existing application
-   * orphans the data already stored under the old name.
+   * orphans the data already stored under the old name, unless
+   * `adoptDatabase` carries it across first.
    */
   dbName: string;
   /** The application's own name, for the messages a user reads. */
@@ -45,7 +46,7 @@ export class IndexedDbStore implements KeyValueStore {
     const dbName = options.dbName?.trim();
     const appName = options.appName?.trim();
     if (!dbName || !appName) {
-      throw new HelixError(
+      throw new VictorError(
         'VALIDATION_FAILED',
         'Local storage could not be prepared, because the application did not identify itself.',
         { technical: 'IndexedDbStore requires a non-empty dbName and appName.' },
@@ -65,7 +66,7 @@ export class IndexedDbStore implements KeyValueStore {
 
     if (!IndexedDbStore.isSupported()) {
       return Promise.reject(
-        new HelixError(
+        new VictorError(
           'STORAGE_UNAVAILABLE',
           `${this.#appName} cannot save data because this browser has storage disabled. Settings and projects will not persist.`,
           { technical: 'indexedDB is undefined.' },
@@ -97,7 +98,7 @@ export class IndexedDbStore implements KeyValueStore {
 
       request.onerror = () =>
         reject(
-          new HelixError(
+          new VictorError(
             'STORAGE_UNAVAILABLE',
             `${this.#appName} could not open its local database, so changes will not be saved.`,
             { technical: 'indexedDB.open failed: ' + String(request.error?.message ?? 'unknown') },
@@ -107,7 +108,7 @@ export class IndexedDbStore implements KeyValueStore {
       // Fires when another tab holds an older version open and blocks the upgrade.
       request.onblocked = () =>
         reject(
-          new HelixError(
+          new VictorError(
             'STORAGE_UNAVAILABLE',
             `${this.#appName} is open in another window using an older version of its database. Close it and try again.`,
             { technical: 'indexedDB.open blocked by an existing connection.' },
@@ -137,7 +138,7 @@ export class IndexedDbStore implements KeyValueStore {
         request = run(tx.objectStore(OBJECT_STORE));
       } catch (error) {
         reject(
-          HelixError.from(
+          VictorError.from(
             error,
             `${this.#appName} could not read or write its local data.`,
             'STORAGE_UNAVAILABLE',
@@ -148,7 +149,7 @@ export class IndexedDbStore implements KeyValueStore {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () =>
         reject(
-          new HelixError('STORAGE_UNAVAILABLE', `${this.#appName} could not read or write its local data.`, {
+          new VictorError('STORAGE_UNAVAILABLE', `${this.#appName} could not read or write its local data.`, {
             technical: 'IndexedDB request failed: ' + String(request.error?.message ?? 'unknown'),
           }),
         );

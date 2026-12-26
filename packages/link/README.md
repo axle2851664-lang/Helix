@@ -1,6 +1,6 @@
 # `@hx/link`
 
-The AXUM ↔ Helix protocol: signed envelopes, a bounded replay window, and
+The AXUM ↔ Victor protocol: signed envelopes, a bounded replay window, and
 scopes that default to none.
 
 **Nothing here opens a socket, reads a file, or knows a hostname.** The
@@ -128,14 +128,14 @@ was not proved.
 
 Every other package in `packages/` is forbidden from naming an application.
 This one is the exception, and a narrow one: it *is* the protocol between the
-two named parties, so `'axum'` and `'helix'` are wire values here the way
+two named parties, so `'axum'` and `'victor'` are wire values here the way
 `'GET'` is in an HTTP library. They are permitted only as those exact quoted
 literals — a name inside a longer string, which is how a message or a file name
 would appear, still fails the build.
 
 ## Not yet wired to anything
 
-Deliberately. Nothing imports this package: the transport, the Helix-side route
+Deliberately. Nothing imports this package: the transport, the Victor-side route
 and AXUM itself are later phases. What exists is the protocol, proved.
 
 ## Dependencies

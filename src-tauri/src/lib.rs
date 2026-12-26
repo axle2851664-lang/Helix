@@ -1,4 +1,4 @@
-//! The Helix desktop shell.
+//! The Victor desktop shell.
 //!
 //! This exists to provide the three things a browser genuinely cannot, and
 //! deliberately nothing else. Every command below is a capability the web
@@ -19,7 +19,7 @@
 //!
 //! What this shell must not become is a general escape hatch. It exposes named
 //! commands with narrow shapes, not a filesystem or a shell. The standing rule
-//! that Helix never writes outside its own folders survives the move only if
+//! that Victor never writes outside its own folders survives the move only if
 //! this file refuses to offer the means.
 
 mod google;
@@ -28,11 +28,12 @@ mod inference;
 mod link;
 mod link_bridge;
 mod listen;
+mod previous_name;
 
 use serde::Serialize;
 use sysinfo::Disks;
 
-/// Volume figures for the disk Helix lives on.
+/// Volume figures for the disk Victor lives on.
 ///
 /// Mirrors the `VolumeStats` shape the TypeScript side already uses, including
 /// `source`, which tells the interface whether it is looking at a real volume
@@ -43,7 +44,7 @@ use sysinfo::Disks;
 pub struct VolumeStats {
     pub free_bytes: u64,
     pub total_bytes: u64,
-    pub used_by_helix_bytes: u64,
+    pub used_by_victor_bytes: u64,
     /// Always "volume" from here. A browser answers "origin-quota".
     pub source: String,
 }
@@ -73,10 +74,10 @@ fn volume_stats(path: String) -> Option<VolumeStats> {
     best.map(|(disk, _)| VolumeStats {
         free_bytes: disk.available_space(),
         total_bytes: disk.total_space(),
-        // Helix's own footprint is measured on the TypeScript side, which
+        // Victor's own footprint is measured on the TypeScript side, which
         // knows what belongs to it. Reporting the disk's used space here would
         // answer a different question than the one being asked.
-        used_by_helix_bytes: 0,
+        used_by_victor_bytes: 0,
         source: "volume".to_string(),
     })
 }
@@ -133,7 +134,7 @@ struct HostPlatform {
     arch: String,
 }
 
-/// The folder Helix is running from.
+/// The folder Victor is running from.
 ///
 /// The page cannot know this, and needs it to say which disk its storage
 /// figures describe. Null when the system will not say.
@@ -155,6 +156,13 @@ fn shell_version() -> String {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    if let Err(problem) = previous_name::adopt_data_folder() {
+        // Opening anyway would show an empty Victor, and create the new folder,
+        // so the data would never be looked for again.
+        eprintln!("{problem}");
+        std::process::exit(1);
+    }
+
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             volume_stats,
@@ -178,5 +186,5 @@ pub fn run() {
             link_bridge::link_reply
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Helix");
+        .expect("error while running Victor");
 }

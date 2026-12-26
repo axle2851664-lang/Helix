@@ -1,38 +1,38 @@
 /* ===============================================================
-   Helix application shell - navigation, settings, system, pending
-   Milestone 2. Design tokens live in helix.css.
+   Victor application shell - navigation, settings, system, pending
+   Milestone 2. Design tokens live in victor.css.
    =============================================================== */
 
-.helix-app--centered {
+.victor-app--centered {
   align-items: center;
   justify-content: center;
   gap: 12px;
 }
 
-.helix-app--shell {
+.victor-app--shell {
   height: 100%;
   overflow: hidden;
   /* Driven by the appearance setting. */
-  --helix-accent-strength: 0.7;
+  --victor-accent-strength: 0.7;
 }
 
 [data-theme='midnight'] {
-  --helix-bg: #05060a;
-  --helix-bg-raised: #0a0c12;
+  --victor-bg: #05060a;
+  --victor-bg-raised: #0a0c12;
 }
 
-[data-reduce-motion='true'] .helix-mark {
+[data-reduce-motion='true'] .victor-mark {
   animation: none !important;
 }
 
 /* ------------------------------ layout ------------------------ */
-.helix-body {
+.victor-body {
   flex: 1;
   display: flex;
   min-height: 0;
 }
 
-.helix-main {
+.victor-main {
   flex: 1;
   min-width: 0;
   display: flex;
@@ -40,51 +40,51 @@
   overflow: hidden;
 }
 
-.helix-main__head {
+.victor-main__head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
   padding: 20px 26px 14px;
-  border-bottom: 1px solid var(--helix-panel-border);
+  border-bottom: 1px solid var(--victor-panel-border);
 }
 
-.helix-main__title {
+.victor-main__title {
   margin: 0;
   font-size: 19px;
   font-weight: 600;
   letter-spacing: -0.01em;
 }
 
-.helix-main__subtitle {
+.victor-main__subtitle {
   margin: 2px 0 0;
   font-size: 13px;
-  color: var(--helix-text-dim);
+  color: var(--victor-text-dim);
 }
 
-.helix-main__content {
+.victor-main__content {
   flex: 1;
   overflow-y: auto;
   padding: 20px 26px 40px;
 }
 
-.helix-main__content > * + * {
+.victor-main__content > * + * {
   margin-top: 14px;
 }
 
 /* -------------------------- navigation ------------------------ */
-.helix-rail {
+.victor-rail {
   width: 208px;
   flex: none;
   display: flex;
   flex-direction: column;
   gap: 2px;
   padding: 14px 10px;
-  border-right: 1px solid var(--helix-panel-border);
+  border-right: 1px solid var(--victor-panel-border);
   overflow-y: auto;
 }
 
-.helix-rail__item {
+.victor-rail__item {
   display: flex;
   align-items: center;
   gap: 11px;
@@ -93,7 +93,7 @@
   border: 1px solid transparent;
   border-radius: 9px;
   background: transparent;
-  color: var(--helix-text-dim);
+  color: var(--victor-text-dim);
   font: inherit;
   font-size: 13.5px;
   text-align: left;
@@ -101,107 +101,107 @@
   transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
 }
 
-.helix-rail__item:hover {
+.victor-rail__item:hover {
   background: rgba(255, 255, 255, 0.04);
-  color: var(--helix-text);
+  color: var(--victor-text);
 }
 
-.helix-rail__item--active {
-  color: var(--helix-text);
-  background: var(--helix-accent-soft);
+.victor-rail__item--active {
+  color: var(--victor-text);
+  background: var(--victor-accent-soft);
   border-color: rgba(224, 36, 52, 0.34);
 }
 
-.helix-rail__label {
+.victor-rail__label {
   flex: 1;
 }
 
-.helix-rail__pending {
-  font-family: var(--helix-mono);
+.victor-rail__pending {
+  font-family: var(--victor-mono);
   font-size: 9.5px;
   letter-spacing: 0.04em;
   padding: 2px 5px;
   border-radius: 4px;
-  border: 1px solid var(--helix-panel-border);
-  color: var(--helix-text-faint);
+  border: 1px solid var(--victor-panel-border);
+  color: var(--victor-text-faint);
 }
 
 /* ----------------------------- notices ------------------------ */
-.helix-notice {
-  border: 1px solid var(--helix-panel-border);
+.victor-notice {
+  border: 1px solid var(--victor-panel-border);
   border-radius: 10px;
-  background: var(--helix-panel);
+  background: var(--victor-panel);
   padding: 11px 14px;
   font-size: 13px;
-  color: var(--helix-text-dim);
+  color: var(--victor-text-dim);
   line-height: 1.55;
 }
 
-.helix-notice strong {
-  color: var(--helix-text);
+.victor-notice strong {
+  color: var(--victor-text);
 }
 
-.helix-notice--warn {
+.victor-notice--warn {
   border-color: rgba(210, 153, 34, 0.34);
   background: rgba(210, 153, 34, 0.07);
 }
 
-.helix-notice ul {
+.victor-notice ul {
   margin: 6px 0 0;
   padding-left: 18px;
 }
 
-.helix-badge--pending {
-  color: var(--helix-warn);
+.victor-badge--pending {
+  color: var(--victor-warn);
   border-color: rgba(210, 153, 34, 0.3);
 }
 
 /* ----------------------------- buttons ------------------------ */
-.helix-btn {
+.victor-btn {
   font: inherit;
   font-size: 12px;
   padding: 5px 11px;
   border-radius: 7px;
-  border: 1px solid var(--helix-panel-border);
-  background: var(--helix-panel);
-  color: var(--helix-text-dim);
+  border: 1px solid var(--victor-panel-border);
+  background: var(--victor-panel);
+  color: var(--victor-text-dim);
   cursor: pointer;
   transition: color 150ms ease, border-color 150ms ease;
 }
 
-.helix-btn:hover {
-  color: var(--helix-text);
+.victor-btn:hover {
+  color: var(--victor-text);
   border-color: rgba(255, 255, 255, 0.22);
 }
 
-.helix-btn--quiet {
+.victor-btn--quiet {
   background: transparent;
 }
 
 /* ---------------------------- settings ------------------------ */
-.helix-settings > * + * {
+.victor-settings > * + * {
   margin-top: 14px;
 }
 
-.helix-settings__section {
+.victor-settings__section {
   padding: 16px 18px;
 }
 
-.helix-settings__head {
+.victor-settings__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin-bottom: 4px;
 }
 
-.helix-settings__head .helix-panel__title {
+.victor-settings__head .victor-panel__title {
   margin: 0;
 }
 
-.helix-settings__note {
+.victor-settings__note {
   margin: 0 0 10px;
   font-size: 12px;
-  color: var(--helix-text-faint);
+  color: var(--victor-text-faint);
   line-height: 1.5;
 }
 
@@ -212,26 +212,26 @@
  * between "here is how this works" and "you have turned this on and it is not
  * running", and those must not look the same.
  */
-.helix-settings__problem {
+.victor-settings__problem {
   margin: 0 0 10px;
   padding: 8px 10px;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--helix-text);
-  border-left: 2px solid var(--helix-accent);
-  background: var(--helix-accent-soft);
+  color: var(--victor-text);
+  border-left: 2px solid var(--victor-accent);
+  background: var(--victor-accent-soft);
   border-radius: 3px;
 }
 
 /* Buttons belonging to a whole settings section rather than to one field. */
-.helix-settings__actions {
+.victor-settings__actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   margin: 10px 0;
 }
 
-.helix-setting {
+.victor-setting {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -240,85 +240,85 @@
   border-top: 1px solid rgba(255, 255, 255, 0.045);
 }
 
-.helix-setting__text {
+.victor-setting__text {
   min-width: 0;
   flex: 1;
 }
 
-.helix-setting__label {
+.victor-setting__label {
   font-size: 13.5px;
-  color: var(--helix-text);
+  color: var(--victor-text);
   cursor: pointer;
 }
 
-.helix-setting__desc {
+.victor-setting__desc {
   margin: 2px 0 0;
   font-size: 12px;
-  color: var(--helix-text-faint);
+  color: var(--victor-text-faint);
   line-height: 1.5;
 }
 
-.helix-setting__control {
+.victor-setting__control {
   flex: none;
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
-.helix-select,
-.helix-input {
+.victor-select,
+.victor-input {
   font: inherit;
   font-size: 13px;
   padding: 6px 10px;
   min-width: 190px;
   border-radius: 8px;
-  border: 1px solid var(--helix-panel-border);
-  background: var(--helix-bg-raised);
-  color: var(--helix-text);
+  border: 1px solid var(--victor-panel-border);
+  background: var(--victor-bg-raised);
+  color: var(--victor-text);
 }
 
-.helix-input {
+.victor-input {
   min-width: 240px;
 }
 
-.helix-select:focus-visible,
-.helix-input:focus-visible {
+.victor-select:focus-visible,
+.victor-input:focus-visible {
   outline: none;
-  border-color: var(--helix-accent);
+  border-color: var(--victor-accent);
 }
 
-.helix-select:disabled,
-.helix-input:disabled {
+.victor-select:disabled,
+.victor-input:disabled {
   opacity: 0.5;
 }
 
-.helix-number {
+.victor-number {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
-.helix-number input[type='range'] {
+.victor-number input[type='range'] {
   width: 150px;
-  accent-color: var(--helix-accent);
+  accent-color: var(--victor-accent);
 }
 
-.helix-number__value {
-  font-family: var(--helix-mono);
+.victor-number__value {
+  font-family: var(--victor-mono);
   font-size: 12px;
-  color: var(--helix-text-dim);
+  color: var(--victor-text-dim);
   min-width: 46px;
   text-align: right;
 }
 
 /* Switch */
-.helix-switch {
+.victor-switch {
   position: relative;
   display: inline-flex;
   cursor: pointer;
 }
 
-.helix-switch input {
+.victor-switch input {
   position: absolute;
   opacity: 0;
   width: 100%;
@@ -327,17 +327,17 @@
   cursor: pointer;
 }
 
-.helix-switch__track {
+.victor-switch__track {
   width: 38px;
   height: 21px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.1);
-  border: 1px solid var(--helix-panel-border);
+  border: 1px solid var(--victor-panel-border);
   transition: background 170ms ease;
   position: relative;
 }
 
-.helix-switch__track::after {
+.victor-switch__track::after {
   content: '';
   position: absolute;
   top: 2px;
@@ -345,35 +345,35 @@
   width: 15px;
   height: 15px;
   border-radius: 50%;
-  background: var(--helix-text-dim);
+  background: var(--victor-text-dim);
   transition: transform 170ms ease, background 170ms ease;
 }
 
-.helix-switch input:checked + .helix-switch__track {
-  background: var(--helix-accent-soft);
-  border-color: var(--helix-accent);
+.victor-switch input:checked + .victor-switch__track {
+  background: var(--victor-accent-soft);
+  border-color: var(--victor-accent);
 }
 
-.helix-switch input:checked + .helix-switch__track::after {
+.victor-switch input:checked + .victor-switch__track::after {
   transform: translateX(17px);
-  background: var(--helix-accent);
+  background: var(--victor-accent);
 }
 
-.helix-switch input:disabled + .helix-switch__track {
+.victor-switch input:disabled + .victor-switch__track {
   opacity: 0.45;
   cursor: not-allowed;
 }
 
-.helix-switch input:focus-visible + .helix-switch__track {
-  border-color: var(--helix-accent);
+.victor-switch input:focus-visible + .victor-switch__track {
+  border-color: var(--victor-accent);
 }
 
 /* ------------------------------ system ------------------------ */
-.helix-system > * + * {
+.victor-system > * + * {
   margin-top: 14px;
 }
 
-.helix-row {
+.victor-row {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -383,144 +383,144 @@
   font-size: 13px;
 }
 
-.helix-row:first-of-type {
+.victor-row:first-of-type {
   border-top: none;
 }
 
-.helix-row__label {
-  color: var(--helix-text-dim);
+.victor-row__label {
+  color: var(--victor-text-dim);
 }
 
-.helix-row__value {
-  color: var(--helix-text);
+.victor-row__value {
+  color: var(--victor-text);
   text-align: right;
   word-break: break-word;
 }
 
-.helix-row__value--mono {
-  font-family: var(--helix-mono);
+.victor-row__value--mono {
+  font-family: var(--victor-mono);
   font-size: 12px;
 }
 
-.helix-muted {
-  color: var(--helix-text-faint);
+.victor-muted {
+  color: var(--victor-text-faint);
   font-size: 13px;
   margin: 0;
 }
 
-.helix-state-preview {
+.victor-state-preview {
   display: flex;
   align-items: center;
   gap: 24px;
   flex-wrap: wrap;
 }
 
-.helix-state-preview .helix-state-row {
+.victor-state-preview .victor-state-row {
   margin-top: 0;
   justify-content: flex-start;
 }
 
 /* Log view */
-.helix-log {
-  font-family: var(--helix-mono);
+.victor-log {
+  font-family: var(--victor-mono);
   font-size: 11.5px;
   max-height: 300px;
   overflow-y: auto;
-  border: 1px solid var(--helix-panel-border);
+  border: 1px solid var(--victor-panel-border);
   border-radius: 9px;
   background: rgba(0, 0, 0, 0.28);
 }
 
-.helix-log__row {
+.victor-log__row {
   display: grid;
   grid-template-columns: 66px 46px 118px 1fr;
   gap: 8px;
   padding: 4px 10px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.035);
-  color: var(--helix-text-dim);
+  color: var(--victor-text-dim);
 }
 
-.helix-log__row:last-child {
+.victor-log__row:last-child {
   border-bottom: none;
 }
 
-.helix-log__time,
-.helix-log__scope {
-  color: var(--helix-text-faint);
+.victor-log__time,
+.victor-log__scope {
+  color: var(--victor-text-faint);
 }
 
-.helix-log__level {
+.victor-log__level {
   font-weight: 600;
 }
 
-.helix-log__row--error .helix-log__level {
-  color: var(--helix-error);
+.victor-log__row--error .victor-log__level {
+  color: var(--victor-error);
 }
 
-.helix-log__row--warn .helix-log__level {
-  color: var(--helix-warn);
+.victor-log__row--warn .victor-log__level {
+  color: var(--victor-warn);
 }
 
-.helix-log__row--info .helix-log__level {
-  color: var(--helix-ok);
+.victor-log__row--info .victor-log__level {
+  color: var(--victor-ok);
 }
 
-.helix-log__msg {
-  color: var(--helix-text);
+.victor-log__msg {
+  color: var(--victor-text);
   word-break: break-word;
 }
 
 /* ----------------------------- pending ------------------------ */
-.helix-pending > * + * {
+.victor-pending > * + * {
   margin-top: 14px;
 }
 
-.helix-list {
+.victor-list {
   margin: 0;
   padding-left: 19px;
   font-size: 13px;
-  color: var(--helix-text-dim);
+  color: var(--victor-text-dim);
 }
 
-.helix-list li {
+.victor-list li {
   margin: 5px 0;
   line-height: 1.55;
 }
 
-.helix-list--done li::marker {
-  color: var(--helix-ok);
+.victor-list--done li::marker {
+  color: var(--victor-ok);
 }
 
 /* ---------------------------- responsive ---------------------- */
 @media (max-width: 760px) {
-  .helix-rail {
+  .victor-rail {
     width: 60px;
     padding: 12px 7px;
   }
 
-  .helix-rail__label,
-  .helix-rail__pending {
+  .victor-rail__label,
+  .victor-rail__pending {
     display: none;
   }
 
-  .helix-rail__item {
+  .victor-rail__item {
     justify-content: center;
   }
 
-  .helix-main__head,
-  .helix-main__content {
+  .victor-main__head,
+  .victor-main__content {
     padding-left: 16px;
     padding-right: 16px;
   }
 
-  .helix-setting {
+  .victor-setting {
     flex-direction: column;
     align-items: flex-start;
     gap: 10px;
   }
 
-  .helix-select,
-  .helix-input {
+  .victor-select,
+  .victor-input {
     min-width: 0;
     width: 100%;
   }

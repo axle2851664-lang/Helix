@@ -17,17 +17,17 @@ import {
 } from '@hx/settings';
 
 /**
- * Helix settings schema (spec 15).
+ * Victor settings schema (spec 15).
  *
  * Settings are declared as field descriptors rather than a plain interface, so
  * one declaration gives us the TypeScript type, the default value, runtime
  * validation of persisted data, and a place to migrate from older shapes. The
  * descriptors and the validation rules are in `@hx/settings`; what is here is
- * Helix's own list of settings, which is a product decision and is not shared
+ * Victor's own list of settings, which is a product decision and is not shared
  * with AXUM.
  *
  * Persisted settings are untrusted input: they can be stale, hand-edited, or
- * written by an older Helix, so every value is validated on load.
+ * written by an older Victor, so every value is validated on load.
  *
  * SECRETS ARE NOT SETTINGS. This schema holds provider *selection* and
  * endpoints only. API keys, tokens and passwords are never stored here and must
@@ -48,11 +48,11 @@ export type SettingsSection =
   | 'advanced';
 
 /**
- * The field types, narrowed to Helix's own sections.
+ * The field types, narrowed to Victor's own sections.
  *
  * The shared descriptors take the section vocabulary as a type parameter and
  * default it to `string`. Narrowing it here keeps the compile-time check that
- * a field is filed under a screen Helix actually renders, which is the whole
+ * a field is filed under a screen Victor actually renders, which is the whole
  * value of the union existing.
  */
 export type SettingsField =
@@ -79,7 +79,7 @@ export const SETTINGS_SCHEMA = {
     kind: 'number',
     section: 'appearance',
     label: 'Accent intensity',
-    description: 'Strength of the Helix red accent across the interface.',
+    description: 'Strength of the Victor red accent across the interface.',
     min: 0,
     max: 100,
     step: 5,
@@ -99,7 +99,7 @@ export const SETTINGS_SCHEMA = {
     kind: 'enum',
     section: 'voice',
     label: 'Voice input mode',
-    description: 'How Helix begins listening.',
+    description: 'How Victor begins listening.',
     options: ['push-to-talk', 'wake-word', 'continuous', 'disabled'],
     optionLabels: {
       'push-to-talk': 'Push to talk',
@@ -114,8 +114,8 @@ export const SETTINGS_SCHEMA = {
     section: 'voice',
     label: 'Wake word',
     maxLength: 32,
-    placeholder: 'Helix',
-    default: 'Helix',
+    placeholder: 'Victor',
+    default: 'Victor',
   },
   speechToTextProvider: {
     kind: 'enum',
@@ -148,7 +148,7 @@ export const SETTINGS_SCHEMA = {
      * opens a microphone; speaking hands text that is already on screen to the
      * operating system's own voices. Nothing is captured and nothing is sent.
      *
-     * It was 'none', and the consequence was that Helix never spoke on a call:
+     * It was 'none', and the consequence was that Victor never spoke on a call:
      * `outputBlocker()` returned "no text-to-speech provider is configured"
      * and `speak()` returned silently, so a voice call worked in every respect
      * except the one the user was listening for.
@@ -167,7 +167,7 @@ export const SETTINGS_SCHEMA = {
     kind: 'string',
     section: 'voice',
     label: 'Voice',
-    description: 'Empty means the closest match to the Helix character.',
+    description: 'Empty means the closest match to the Victor character.',
     maxLength: 300,
     default: '',
   },
@@ -183,12 +183,12 @@ export const SETTINGS_SCHEMA = {
   },
 
   /**
-   * Free disk space below which Helix clears its own rebuildable caches.
+   * Free disk space below which Victor clears its own rebuildable caches.
    *
    * Zero switches it off entirely. The default is five gigabytes rather than
    * the 0.33 originally asked for, and the difference is not a liberty: on a
    * 237 GB drive, 0.33 GB free means Windows is already failing to save, while
-   * the caches Helix can clear are measured in megabytes. Acting there would
+   * the caches Victor can clear are measured in megabytes. Acting there would
    * be a gesture rather than a rescue. The lower figure is still permitted -
    * it is the user's machine - and `thresholdWarning` says plainly that it is
    * too late to help rather than accepting it in silence.
@@ -197,7 +197,7 @@ export const SETTINGS_SCHEMA = {
     kind: 'number',
     section: 'storage',
     label: 'Clear caches below',
-    description: 'Free disk space at which Helix clears its own caches. 0 turns it off.',
+    description: 'Free disk space at which Victor clears its own caches. 0 turns it off.',
     min: 0,
     max: 100,
     step: 0.5,
@@ -207,10 +207,10 @@ export const SETTINGS_SCHEMA = {
 
   // --------------------------------------------------------------------- relay
   /**
-   * The phone relay: a mailbox Helix polls for commands.
+   * The phone relay: a mailbox Victor polls for commands.
    *
    * Off by default, and that is not timidity. Switching it on turns an email
-   * address into a way to make Helix act, and a feature that reaches the
+   * address into a way to make Victor act, and a feature that reaches the
    * machine from outside should be something the user turned on deliberately
    * rather than something they discovered was already on.
    */
@@ -225,7 +225,7 @@ export const SETTINGS_SCHEMA = {
     kind: 'string',
     section: 'relay',
     label: 'Your address',
-    description: 'The only address Helix will take instructions from.',
+    description: 'The only address Victor will take instructions from.',
     placeholder: 'you@gmail.com',
     maxLength: 320,
     default: '',
@@ -277,7 +277,7 @@ export const SETTINGS_SCHEMA = {
    * Listen for the phone directly, over Tailscale.
    *
    * Off by default, like the mail relay and for the same reason: this is a way
-   * to make Helix act from outside the machine, and that should be something
+   * to make Victor act from outside the machine, and that should be something
    * the user switched on rather than discovered was already on.
    *
    * The difference from the relay is what protects it. A mail message has a
@@ -476,7 +476,7 @@ export const SETTINGS_SCHEMA = {
     kind: 'enum',
     section: 'providers',
     label: 'Fallback provider',
-    description: 'Used when the first choice fails. Helix always says when it falls back.',
+    description: 'Used when the first choice fails. Victor always says when it falls back.',
     options: ['none', 'local', 'cerebras', 'anthropic'],
     optionLabels: {
       none: 'None',
@@ -508,7 +508,7 @@ export const SETTINGS_SCHEMA = {
     kind: 'number',
     section: 'providers',
     label: 'Maximum output tokens',
-    description: 'The longest reply Helix will ask for.',
+    description: 'The longest reply Victor will ask for.',
     min: 256,
     max: 128_000,
     step: 256,
@@ -519,7 +519,7 @@ export const SETTINGS_SCHEMA = {
     section: 'providers',
     label: 'Claude model',
     description:
-      'Which Claude model Helix uses. Switch it here, or say "switch to Sonnet" on the home screen.',
+      'Which Claude model Victor uses. Switch it here, or say "switch to Sonnet" on the home screen.',
     options: [
       'claude-opus-5',
       'claude-sonnet-5',
@@ -559,7 +559,7 @@ export const SETTINGS_SCHEMA = {
     kind: 'boolean',
     section: 'storage',
     label: 'Portable mode',
-    description: 'Keep all Helix data beside the application so it travels with the drive.',
+    description: 'Keep all Victor data beside the application so it travels with the drive.',
     default: true,
   },
   dataDirectory: {
@@ -575,7 +575,7 @@ export const SETTINGS_SCHEMA = {
     kind: 'number',
     section: 'storage',
     label: 'Storage ceiling',
-    description: 'Helix will not exceed this. Actual free space may be lower and always wins.',
+    description: 'Victor will not exceed this. Actual free space may be lower and always wins.',
     min: 1,
     max: 500,
     step: 1,
@@ -604,14 +604,14 @@ export const SETTINGS_SCHEMA = {
     kind: 'boolean',
     section: 'privacy',
     label: 'Allow long-term memory',
-    description: 'Helix only saves what you explicitly ask it to remember.',
+    description: 'Victor only saves what you explicitly ask it to remember.',
     default: true,
   },
   allowComputerControl: {
     kind: 'boolean',
     section: 'privacy',
     label: 'Allow computer control',
-    description: 'Lets Helix act on your computer. Destructive actions always require confirmation.',
+    description: 'Lets Victor act on your computer. Destructive actions always require confirmation.',
     default: false,
   },
 
@@ -636,25 +636,25 @@ export const SETTINGS_SCHEMA = {
 
 export type SettingsSchema = typeof SETTINGS_SCHEMA;
 export type SettingsKey = KeyOf<SettingsSchema>;
-export type HelixSettings = ValuesOf<SettingsSchema>;
+export type VictorSettings = ValuesOf<SettingsSchema>;
 
 export const SETTINGS_KEYS = keysOf(SETTINGS_SCHEMA);
 
 /**
  * The schema-bound forms of the shared functions.
  *
- * Thin wrappers, so that the hundred-odd call sites inside Helix keep reading
+ * Thin wrappers, so that the hundred-odd call sites inside Victor keep reading
  * `coerceSetting(key, value)` rather than threading the schema through every
  * one of them. The schema is passed exactly once, here.
  */
-export function getDefaultSettings(): HelixSettings {
+export function getDefaultSettings(): VictorSettings {
   return getDefaults(SETTINGS_SCHEMA);
 }
 
 export function coerceSetting<K extends SettingsKey>(
   key: K,
   value: unknown,
-): { value: HelixSettings[K]; valid: boolean } {
+): { value: VictorSettings[K]; valid: boolean } {
   return coerceAgainst(SETTINGS_SCHEMA, key, value);
 }
 

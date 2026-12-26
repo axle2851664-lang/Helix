@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 /**
- * Helix's own Tauri shell configuration.
+ * Victor's own Tauri shell configuration.
  *
  * This lives in the application rather than in `@hx/platform` alongside
  * `TauriPlatform`, because it asserts about *this* project's

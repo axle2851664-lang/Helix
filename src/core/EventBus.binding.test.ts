@@ -2,20 +2,20 @@ import { describe, expect, it, vi } from 'vitest';
 import { EventBus } from './EventBus.js';
 
 /**
- * The seam between the shared bus and Helix's own catalogue.
+ * The seam between the shared bus and Victor's own catalogue.
  *
  * `@hx/core` owns the mechanism and is tested against a fixture map, because a
  * shared primitive that only compiles against one application's events is not
- * shared. That leaves one thing untested by either side: that Helix's bus is
- * actually bound to Helix's catalogue. This is that test.
+ * shared. That leaves one thing untested by either side: that Victor's bus is
+ * actually bound to Victor's catalogue. This is that test.
  *
  * It is deliberately thin. It is not re-testing dispatch, isolation or the
  * listener ceiling - those belong to the package. It asserts the binding: real
- * Helix event names, real payload shapes, through the class the application
+ * Victor event names, real payload shapes, through the class the application
  * constructs.
  */
-describe('the Helix event bus', () => {
-  it('carries a real Helix event with its real payload', () => {
+describe('the Victor event bus', () => {
+  it('carries a real Victor event with its real payload', () => {
     const bus = new EventBus();
     const seen: string[] = [];
 
@@ -49,26 +49,26 @@ describe('the Helix event bus', () => {
     const bus = new EventBus({ logger });
     const after = vi.fn();
 
-    bus.on('helix:ready', () => {
+    bus.on('victor:ready', () => {
       throw new Error('subscriber exploded');
     });
-    bus.on('helix:ready', after);
+    bus.on('victor:ready', after);
 
-    expect(() => bus.emit('helix:ready', { startedAt: 1 })).not.toThrow();
+    expect(() => bus.emit('victor:ready', { startedAt: 1 })).not.toThrow();
     expect(after).toHaveBeenCalledOnce();
     expect(logger.error).toHaveBeenCalledOnce();
   });
 
   /**
-   * What the extraction was for. An event name Helix does not declare is a
+   * What the extraction was for. An event name Victor does not declare is a
    * compile error, and so is a payload of the wrong shape - which is what
-   * stops AXUM's catalogue and Helix's from merging into one list that both
+   * stops AXUM's catalogue and Victor's from merging into one list that both
    * have to carry.
    */
   it('rejects an unknown event name and a mistyped payload at compile time', () => {
     const bus = new EventBus();
 
-    // @ts-expect-error 'axum:ready' is not in HelixEventMap
+    // @ts-expect-error 'axum:ready' is not in VictorEventMap
     bus.on('axum:ready', () => {});
 
     // @ts-expect-error PROJECT_OPENED carries a projectId, not a name

@@ -42,7 +42,7 @@ let receive: (delivery: Delivery) => Promise<void>;
 
 async function listen(options: { grant?: readonly string[]; maxBytes?: number } = {}) {
   const handler = linkHandler({
-    self: 'helix',
+    self: 'victor',
     key,
     grant: grantScopes([...(options.grant ?? ['notes.write', 'notes.read'])]),
     memory: new ReplayMemory(),
@@ -56,11 +56,11 @@ async function listen(options: { grant?: readonly string[]; maxBytes?: number } 
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 
-function client(options: { key?: LinkKey; peer?: 'helix' | 'axum' } = {}): LinkClient {
+function client(options: { key?: LinkKey; peer?: 'victor' | 'axum' } = {}): LinkClient {
   return new LinkClient({
     origin,
     self: 'axum',
-    peer: options.peer ?? 'helix',
+    peer: options.peer ?? 'victor',
     key: options.key ?? key,
   });
 }
@@ -111,7 +111,7 @@ describe('a real, authenticated transfer', () => {
     const away = new LinkClient({
       origin: 'http://127.0.0.1:1',
       self: 'axum',
-      peer: 'helix',
+      peer: 'victor',
       key,
       timeoutMs: 2000,
     });
@@ -138,7 +138,7 @@ describe('what the far side turns away', () => {
       {
         v: LINK_VERSION,
         id: 'e1',
-        from: 'helix',
+        from: 'victor',
         to: 'axum',
         issued: Date.now(),
         nonce: 'n1',
@@ -351,7 +351,7 @@ describe('the endpoint itself', () => {
     const away = new LinkClient({
       origin: 'http://127.0.0.1:1',
       self: 'axum',
-      peer: 'helix',
+      peer: 'victor',
       key,
       timeoutMs: 2000,
     });
@@ -370,7 +370,7 @@ async function signed(
       v: LINK_VERSION,
       id: crypto.randomUUID(),
       from: 'axum',
-      to: 'helix',
+      to: 'victor',
       issued,
       nonce: crypto.randomUUID(),
       scope,
@@ -440,7 +440,7 @@ describe('a page has to be allowed to deliver its envelope', () => {
     const answer = await fetch(new URL(LINK_PATH, origin), {
       method: 'POST',
       headers: { 'content-type': 'application/json', origin: 'https://somewhere.invalid' },
-      body: JSON.stringify({ v: 1, id: 'a', from: 'axum', to: 'helix', mac: 'nope' }),
+      body: JSON.stringify({ v: 1, id: 'a', from: 'axum', to: 'victor', mac: 'nope' }),
     });
     expect(await answer.json()).toEqual({ ok: false, answer: 'refused' });
     expect(stored).toEqual([]);
@@ -452,7 +452,7 @@ describe('a reply has to prove itself too', () => {
     new LinkClient({
       origin: 'http://far.test',
       self: 'axum',
-      peer: 'helix',
+      peer: 'victor',
       key,
       fetcher: async (_url, init) => {
         const { id } = JSON.parse(String(init?.body)) as { id: string };
@@ -464,7 +464,7 @@ describe('a reply has to prove itself too', () => {
       {
         v: LINK_VERSION,
         id: 'r1',
-        from: 'helix',
+        from: 'victor',
         to: 'axum',
         issued: Date.now(),
         nonce: crypto.randomUUID(),

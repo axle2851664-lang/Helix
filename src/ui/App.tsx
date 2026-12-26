@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { HelixMark } from './components/HelixMark.js';
+import { VictorMark } from './components/VictorMark.js';
 import { Sidebar } from './sidebar/Sidebar.js';
 import { TopBar } from './header/TopBar.js';
 import { StatusPanel } from './status/StatusPanel.js';
-import { HelixProvider, useHelix, useHelixState, useSettings } from './HelixProvider.js';
+import { VictorProvider, useVictor, useVictorState, useSettings } from './VictorProvider.js';
 import { WorkspaceView } from './workspaces/index.js';
 import { WORKSPACES, type WorkspaceId } from './workspaces/registry.js';
 
@@ -14,7 +14,7 @@ import { WORKSPACES, type WorkspaceId } from './workspaces/registry.js';
 const SIDEBAR_OVERLAY_WIDTH = 820;
 
 /**
- * The Helix application shell: three columns - navigation, workspace, status.
+ * The Victor application shell: three columns - navigation, workspace, status.
  *
  * Kept thin on purpose. It owns layout, navigation and the current
  * conversation, and delegates everything else to workspace components and the
@@ -22,20 +22,20 @@ const SIDEBAR_OVERLAY_WIDTH = 820;
  */
 export function App() {
   return (
-    <HelixProvider>
-      <HelixShell />
-    </HelixProvider>
+    <VictorProvider>
+      <VictorShell />
+    </VictorProvider>
   );
 }
 
-function HelixShell() {
-  const { state } = useHelixState();
+function VictorShell() {
+  const { state } = useVictorState();
 
   if (state.phase === 'starting') {
     return (
       <div className="hx-boot">
-        <HelixMark status="PROCESSING" size={84} />
-        <p className="hx-boot__label">Helix is starting</p>
+        <VictorMark status="PROCESSING" size={84} />
+        <p className="hx-boot__label">Victor is starting</p>
       </div>
     );
   }
@@ -43,19 +43,19 @@ function HelixShell() {
   if (state.phase === 'failed') {
     return (
       <div className="hx-boot">
-        <HelixMark status="ERROR" size={84} />
-        <p className="hx-boot__label">I'm afraid Helix could not start</p>
+        <VictorMark status="ERROR" size={84} />
+        <p className="hx-boot__label">I'm afraid Victor could not start</p>
         <p className="hx-boot__detail">{state.message}</p>
       </div>
     );
   }
 
-  return <HelixWorkspaceShell />;
+  return <VictorWorkspaceShell />;
 }
 
-function HelixWorkspaceShell() {
-  const { bus, platform, conversations } = useHelix();
-  const { warnings } = useHelixState();
+function VictorWorkspaceShell() {
+  const { bus, platform, conversations } = useVictor();
+  const { warnings } = useVictorState();
   const appearance = useSettings(['reduceMotion', 'accentIntensity', 'theme', 'offlineMode']);
 
   const [workspace, setWorkspace] = useState<WorkspaceId>('home');
@@ -89,7 +89,7 @@ function HelixWorkspaceShell() {
 
   /**
    * Conversations are created lazily, on the first message. Creating one on
-   * mount produced an empty conversation every time Helix opened - and two
+   * mount produced an empty conversation every time Victor opened - and two
    * under StrictMode's double-invoke - which then cluttered the history list.
    */
   const ensureConversation = useCallback(async (): Promise<string> => {

@@ -1,9 +1,9 @@
 {
-  "name": "helix",
+  "name": "victor",
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Helix - modular portable Windows AI assistant",
+  "description": "Victor - modular portable Windows AI assistant",
   "workspaces": [
     "packages/*",
     "apps/*"

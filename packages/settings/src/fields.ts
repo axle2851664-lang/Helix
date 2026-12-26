@@ -2,15 +2,15 @@
  * Field descriptors: one declaration that yields a type, a default, runtime
  * validation and a place in the interface.
  *
- * These are the machinery, not the contents. Helix's own schema lives in
+ * These are the machinery, not the contents. Victor's own schema lives in
  * `src/settings/schema.ts` and AXUM will have its own; neither belongs here,
  * because a settings key is a product decision and the two products do not
  * have the same settings.
  *
  * `Section` is a type parameter rather than a fixed union for the same reason.
- * Helix groups settings under `appearance`, `voice`, `camera`, `vision`,
+ * Victor groups settings under `appearance`, `voice`, `camera`, `vision`,
  * `gestures`, `providers`, `relay`, `storage`, `privacy` and `advanced`; those
- * are Helix's screens. An application passes its own union and keeps the
+ * are Victor's screens. An application passes its own union and keeps the
  * compile-time check that a field's section is one it actually renders.
  */
 

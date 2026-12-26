@@ -1,4 +1,4 @@
-import { HelixError } from '@hx/core';
+import { VictorError } from '@hx/core';
 import type { Logger } from '@hx/core';
 import type { KeyValueStore } from '@hx/storage';
 import type { AnySchema, KeyOf, ValuesOf } from './fields.js';
@@ -26,7 +26,7 @@ export interface SettingsManagerOptions<Schema extends AnySchema> {
    *
    * A callback rather than an event bus. The manager has one thing to
    * announce, and taking a bus would mean this package knowing an event name
-   * that both applications' catalogues then had to carry. Helix's binding
+   * that both applications' catalogues then had to carry. Victor's binding
    * wires this to `SETTINGS_CHANGED` on its own bus.
    */
   onChanged?: (keys: string[]) => void;
@@ -143,7 +143,7 @@ export class SettingsManager<Schema extends AnySchema> {
    */
   async set<K extends KeyOf<Schema>>(key: K, value: ValuesOf<Schema>[K]): Promise<ValuesOf<Schema>[K]> {
     if (!(key in this.#schema)) {
-      throw new HelixError('VALIDATION_FAILED', 'That setting does not exist.', {
+      throw new VictorError('VALIDATION_FAILED', 'That setting does not exist.', {
         technical: 'Unknown settings key: ' + String(key),
       });
     }

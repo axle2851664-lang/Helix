@@ -4,14 +4,14 @@ import { EventBus } from './EventBus.js';
 /**
  * A fixture catalogue, not either application's.
  *
- * These tests used Helix's real event names - PROJECT_OPENED, CAMERA_STARTED,
- * `helix:ready`. That was fine while the bus was Helix's, and became the
+ * These tests used Victor's real event names - PROJECT_OPENED, CAMERA_STARTED,
+ * `victor:ready`. That was fine while the bus was Victor's, and became the
  * coupling this package exists to remove: a shared primitive whose tests only
  * compile against one application's catalogue is not shared.
  *
  * The names below are deliberately nondescript. Every property under test here
  * is about the mechanism - dispatch, isolation, snapshot iteration, the
- * listener ceiling - and the names were always incidental to it. The Helix
+ * listener ceiling - and the names were always incidental to it. The Victor
  * binding is tested separately, next to the catalogue it binds.
  */
 interface TestEvents {

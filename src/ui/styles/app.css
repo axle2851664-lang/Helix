@@ -1,6 +1,6 @@
 /* ===============================================================
-   Helix reference interface - three-column application shell.
-   Design tokens live in helix.css; this file owns layout and the
+   Victor reference interface - three-column application shell.
+   Design tokens live in victor.css; this file owns layout and the
    components introduced with the reference design.
    =============================================================== */
 
@@ -41,7 +41,7 @@
     radial-gradient(1200px 700px at 22% -10%, rgba(224, 36, 60, 0.06), transparent 60%),
     var(--hx-bg);
   color: var(--hx-text);
-  font-family: var(--helix-font);
+  font-family: var(--victor-font);
 }
 
 .hx-boot {
@@ -56,7 +56,7 @@
 }
 
 .hx-boot__label {
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 12px;
   letter-spacing: 0.28em;
   text-transform: uppercase;
@@ -168,7 +168,7 @@
 }
 
 .hx-nav__phase {
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 9.5px;
   padding: 2px 5px;
   border-radius: 4px;
@@ -182,7 +182,7 @@
   gap: 9px;
   padding: 15px 22px;
   border-top: 1px solid var(--hx-border);
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 11px;
   letter-spacing: 0.1em;
   color: var(--hx-accent);
@@ -232,7 +232,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 10.5px;
   letter-spacing: 0.12em;
 }
@@ -311,7 +311,7 @@
 }
 
 .hx-phasebadge {
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 10px;
   letter-spacing: 0.1em;
   padding: 4px 9px;
@@ -415,7 +415,7 @@
 }
 
 .hx-msg__role {
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 10.5px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -453,7 +453,7 @@
 
 .hx-msg__failure {
   margin-top: 8px;
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 10.5px;
   letter-spacing: 0.06em;
   color: var(--hx-warn);
@@ -561,7 +561,7 @@
 
 .hx-status__title {
   margin: 0;
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 11px;
   letter-spacing: 0.2em;
   color: var(--hx-text-dim);
@@ -606,7 +606,7 @@
 }
 
 .hx-statusrow__label {
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 9.5px;
   letter-spacing: 0.16em;
   color: var(--hx-text-faint);
@@ -741,7 +741,7 @@
 
 .hx-panel__title {
   margin: 0 0 14px;
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 11px;
   letter-spacing: 0.2em;
   text-transform: uppercase;
@@ -976,7 +976,7 @@
   border-radius: 999px;
   border: 1px solid var(--hx-accent);
   background: var(--hx-accent-soft);
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 10px;
   letter-spacing: 0.12em;
   color: var(--hx-accent);
@@ -986,7 +986,7 @@
 .hx-camlive--button {
   cursor: pointer;
   font: inherit;
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 10px;
   letter-spacing: 0.12em;
 }
@@ -1143,7 +1143,7 @@
 }
 
 .hx-obj__label {
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 10px;
   letter-spacing: 0.06em;
   color: var(--hx-text-dim);
@@ -1185,7 +1185,7 @@
 }
 
 .hx-objmenu__title {
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 9.5px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -1357,7 +1357,7 @@
 }
 
 .hx-graph__path {
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 11px;
   color: var(--hx-text-faint);
   margin: 0 0 8px;
@@ -1372,7 +1372,7 @@
   border-radius: 9px;
   border: 1px solid var(--hx-border);
   background: rgba(0, 0, 0, 0.3);
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 11px;
   line-height: 1.6;
   color: var(--hx-text-dim);
@@ -1432,7 +1432,7 @@
 }
 
 .hx-hublist__count {
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 10.5px;
   color: var(--hx-text-faint);
 }
@@ -1472,7 +1472,7 @@
 }
 
 .hx-filter__count {
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 10.5px;
 }
 
@@ -1553,7 +1553,7 @@
 
 .hx-card__subtitle {
   margin-left: auto;
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 10.5px;
   letter-spacing: 0.05em;
   color: var(--hx-text-faint);
@@ -1566,7 +1566,7 @@
 .hx-card__heading {
   margin: 0;
   padding: 11px 16px 3px;
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 10px;
   font-weight: 500;
   letter-spacing: 0.15em;
@@ -1633,7 +1633,7 @@
 .hx-card__meta {
   margin-left: auto;
   flex: none;
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 10.5px;
   letter-spacing: 0.03em;
   color: var(--hx-text-faint);
@@ -1655,7 +1655,7 @@
 .hx-card__source {
   display: inline-block;
   margin-top: 5px;
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 9.5px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -1807,7 +1807,7 @@
 
 .hx-reactor__glyph {
   fill: #fff;
-  font-family: var(--helix-display, inherit);
+  font-family: var(--victor-display, inherit);
   font-size: 46px;
   font-weight: 600;
   pointer-events: none;
@@ -1828,7 +1828,7 @@
 .hx-reactor__readout-label {
   display: inline-block;
   margin-right: 7px;
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 10px;
   letter-spacing: 0.14em;
   color: var(--hx-accent);
@@ -1900,7 +1900,7 @@
 .hx-rules__tag {
   margin-left: auto;
   flex: none;
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 9.5px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -1946,7 +1946,7 @@
 .hx-rules__evidence-label {
   display: inline-block;
   margin-right: 8px;
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 9.5px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -1989,21 +1989,21 @@
 }
 
 .hx-findings__kind {
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 9.5px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--hx-text-faint);
 }
 
-/* The excerpt is the user's own file, quoted. Set apart from Helix's own
-   voice so there is no chance of reading it as something Helix said. */
+/* The excerpt is the user's own file, quoted. Set apart from Victor's own
+   voice so there is no chance of reading it as something Victor said. */
 .hx-findings__excerpt {
   margin: 3px 0;
   padding: 7px 10px;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.03);
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 11.5px;
   line-height: 1.5;
   color: var(--hx-text-dim);
@@ -2018,7 +2018,7 @@
 /* ========================== storage ============================ */
 .hx-storage__total {
   margin-left: auto;
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 15px;
   color: var(--hx-text);
 }
@@ -2075,7 +2075,7 @@
 
 .hx-usage__bytes {
   margin-left: auto;
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 11.5px;
   color: var(--hx-text-dim);
 }
@@ -2139,7 +2139,7 @@
 }
 
 .hx-reclaim__bytes {
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 11.5px;
   color: var(--hx-warn);
 }
@@ -2178,7 +2178,7 @@
 
 .hx-row__label {
   flex: none;
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 10px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -2193,12 +2193,12 @@
 }
 
 .hx-row__value--mono {
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 11.5px;
   color: var(--hx-text-dim);
 }
 
-/* =========================== helix earth ======================= */
+/* =========================== victor earth ======================= */
 .hx-earth__field {
   display: flex;
   flex-direction: column;
@@ -2207,7 +2207,7 @@
 }
 
 .hx-earth__field > span {
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 10px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -2254,7 +2254,7 @@
 }
 
 .hx-provider__role {
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 9.5px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -2263,7 +2263,7 @@
 
 .hx-provider__state {
   margin-left: auto;
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 9.5px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -2331,7 +2331,7 @@
 .hx-questions__who {
   display: inline-block;
   margin-right: 9px;
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 9.5px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -2383,7 +2383,7 @@
 
 .hx-restore__counts {
   margin-left: auto;
-  font-family: var(--helix-mono);
+  font-family: var(--victor-mono);
   font-size: 11px;
   color: var(--hx-text-dim);
 }

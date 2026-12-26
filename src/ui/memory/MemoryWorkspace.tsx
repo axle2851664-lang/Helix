@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Icon } from '../components/Icon.js';
-import { useHelix, useSettings } from '../HelixProvider.js';
+import { useVictor, useSettings } from '../VictorProvider.js';
 import { toUserMessage } from '@hx/core';
 import {
   MEMORY_CATEGORIES,
@@ -11,13 +11,13 @@ import {
 /**
  * Inspect, add and delete long-term memory (spec 6, 10).
  *
- * The specification requires a way to see and remove everything Helix has
+ * The specification requires a way to see and remove everything Victor has
  * retained, so this screen is the full surface: every stored memory is listed,
  * each can be deleted individually, and the whole store can be cleared behind a
  * confirmation.
  */
 export function MemoryWorkspace() {
-  const { memory, settings, link } = useHelix();
+  const { memory, settings, link } = useVictor();
   const privacy = useSettings(['allowLongTermMemory']);
 
   const [records, setRecords] = useState<MemoryRecord[]>([]);

@@ -29,7 +29,7 @@ export interface CardItem {
   detail?: string;
   /**
    * The number or status, shown at the end of the row. Must carry its own
-   * qualifier: "14 days since Helix saw a change", not "14 days".
+   * qualifier: "14 days since Victor saw a change", not "14 days".
    */
   meta?: string;
   accent?: CardAccent;
@@ -50,7 +50,7 @@ export interface ToolCard {
    *
    * `result` is for a card reporting what a lookup returned - a web search,
    * most immediately. It is deliberately not folded into `brief`: a brief is
-   * Helix's own summary of state it already holds, a result is what somebody
+   * Victor's own summary of state it already holds, a result is what somebody
    * else's index said, and showing the two with the same icon would blur the
    * one distinction a user most needs when deciding how much to trust a row.
    */

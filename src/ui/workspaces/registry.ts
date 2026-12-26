@@ -46,7 +46,7 @@ export interface WorkspaceDescriptor {
 export const WORKSPACES: Readonly<Record<WorkspaceId, WorkspaceDescriptor>> = {
   home: {
     id: 'home',
-    title: 'Helix',
+    title: 'Victor',
     subtitle: 'Ask anything by voice or text.',
     aliases: ['chat', 'assistant', 'main', 'console', 'talk', 'new conversation'],
     phase: 3,
@@ -65,7 +65,7 @@ export const WORKSPACES: Readonly<Record<WorkspaceId, WorkspaceDescriptor>> = {
   memory: {
     id: 'memory',
     title: 'Memory',
-    subtitle: 'What Helix remembers, and what it forgets.',
+    subtitle: 'What Victor remembers, and what it forgets.',
     aliases: ['memories', 'remember', 'recall'],
     phase: 4,
     implemented: true,
@@ -109,7 +109,7 @@ export const WORKSPACES: Readonly<Record<WorkspaceId, WorkspaceDescriptor>> = {
   },
   earth: {
     id: 'earth',
-    title: 'Helix Earth',
+    title: 'Victor Earth',
     subtitle: 'Maps, globe and geographic data.',
     aliases: ['map', 'maps', 'globe', 'geography', 'earth', 'location'],
     phase: 10,
@@ -119,7 +119,7 @@ export const WORKSPACES: Readonly<Record<WorkspaceId, WorkspaceDescriptor>> = {
   storage: {
     id: 'storage',
     title: 'Storage',
-    subtitle: 'Space used by Helix and its data.',
+    subtitle: 'Space used by Victor and its data.',
     aliases: ['disk', 'space', 'usage', 'capacity'],
     phase: 11,
     implemented: true,

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useHelix, useSettings } from '../HelixProvider.js';
+import { useVictor, useSettings } from '../VictorProvider.js';
 
 /**
  * Connecting the Google account, and proving the relay works.
@@ -19,7 +19,7 @@ import { useHelix, useSettings } from '../HelixProvider.js';
  *     run on demand and reports exactly what it found.
  */
 export function RelayPanel() {
-  const { google, relay, listener } = useHelix();
+  const { google, relay, listener } = useVictor();
   const config = useSettings([
     'googleClientId',
     'googleClientSecret',
@@ -46,9 +46,9 @@ export function RelayPanel() {
   // beyond saying why. This is the same wall Gmail hits everywhere else.
   if (!google) {
     return (
-      <p className="helix-settings__note">
+      <p className="victor-settings__note">
         Connecting a Google account needs the desktop shell. A web page cannot hold a mailbox
-        token safely, so these fields save here but cannot be used until Helix is running as the
+        token safely, so these fields save here but cannot be used until Victor is running as the
         desktop app.
       </p>
     );
@@ -130,9 +130,9 @@ export function RelayPanel() {
   })();
 
   return (
-    <div className="helix-settings__note">
+    <div className="victor-settings__note">
       {listenerProblem !== null && (
-        <p role="alert" className="helix-settings__problem">
+        <p role="alert" className="victor-settings__problem">
           {listenerProblem}
         </p>
       )}
@@ -149,11 +149,11 @@ export function RelayPanel() {
           : 'Not connected. Fill in the client ID and secret above, then connect.'}
       </p>
 
-      <div className="helix-settings__actions">
+      <div className="victor-settings__actions">
         {connected ? (
           <button
             type="button"
-            className="helix-btn helix-btn--quiet"
+            className="victor-btn victor-btn--quiet"
             disabled={busy !== null}
             onClick={() => void disconnect()}
           >
@@ -162,7 +162,7 @@ export function RelayPanel() {
         ) : (
           <button
             type="button"
-            className="helix-btn"
+            className="victor-btn"
             disabled={!canConnect}
             onClick={() => void connect()}
           >
@@ -172,7 +172,7 @@ export function RelayPanel() {
 
         <button
           type="button"
-          className="helix-btn helix-btn--quiet"
+          className="victor-btn victor-btn--quiet"
           disabled={!connected || busy !== null || !relay}
           onClick={() => void checkNow()}
         >

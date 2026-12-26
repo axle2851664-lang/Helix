@@ -57,7 +57,7 @@ Two lessons carried over, both learned expensively:
    and the bad half is written out in full.
 2. **The prompt is not the enforcement.** The register check runs afterwards.
 
-What is *not* carried over is Helix's named failure modes. Telling AXUM to avoid
+What is *not* carried over is Victor's named failure modes. Telling AXUM to avoid
 the Victorian parody would describe a voice it was never going to use and say
 nothing about the one it actually slips into.
 

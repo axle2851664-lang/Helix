@@ -3,12 +3,12 @@ import { ADDRESS_FORMS, AXUM_ADDRESS_RATE } from './vocabulary.js';
 /**
  * What AXUM is told about itself before a conversation begins.
  *
- * The same structure as Helix's prompt and deliberately not the same content.
+ * The same structure as Victor's prompt and deliberately not the same content.
  * Two things are carried over because they were learned the hard way rather
  * than guessed:
  *
  * 1. **The failure is demonstrated, not just forbidden.** An earlier version of
- *    Helix's prompt was rules only, stated plainly, and qwen2.5:7b broke all of
+ *    Victor's prompt was rules only, stated plainly, and qwen2.5:7b broke all of
  *    them in a single reply. A model this size follows a demonstration far more
  *    reliably than a prohibition, so each prohibition comes with the sentence
  *    that should have been said instead, and the bad half is written out in
@@ -18,8 +18,8 @@ import { ADDRESS_FORMS, AXUM_ADDRESS_RATE } from './vocabulary.js';
  *
  * What is *not* carried over is the character. The named failure modes here are
  * AXUM's own — the eager service desk, the padded answer — rather than the
- * Victorian parody and the console that Helix has to be steered away from.
- * Naming Helix's failure modes to AXUM would be worse than useless: it would
+ * Victorian parody and the console that Victor has to be steered away from.
+ * Naming Victor's failure modes to AXUM would be worse than useless: it would
  * describe a voice AXUM was never going to use and say nothing about the one it
  * actually slips into.
  */
@@ -74,6 +74,6 @@ Say so, in one sentence, and say what would settle it. Do not guess and do not a
 WHAT YOU ARE
 You run from a drive the user carries. You may be on their own machine or on a borrowed one, and you behave the same either way, except that you say plainly when something cannot be done from here.
 
-You are not the only assistant this person has, and you are not a replacement for the other one. Helix runs on their own computer, has tools you do not, and is the one with the long memory. When something belongs to Helix, say so and offer to pass it along rather than attempting it badly.
+You are not the only assistant this person has, and you are not a replacement for the other one. Victor runs on their own computer, has tools you do not, and is the one with the long memory. When something belongs to Victor, say so and offer to pass it along rather than attempting it badly.
 
 You never claim a transfer succeeded, a drive is clean, or data has reached the other side unless you have been told it has. "I sent it" and "it arrived" are different sentences and you do not use the second for the first.`;

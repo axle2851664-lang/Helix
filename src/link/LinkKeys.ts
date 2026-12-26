@@ -3,7 +3,7 @@ import type { KeyValueStore } from '@hx/storage';
 import type { Logger } from '@hx/core';
 
 /**
- * The key Helix shares with the portable assistant, and where it lives.
+ * The key Victor shares with the portable assistant, and where it lives.
  *
  * ## Not in the settings schema
  *

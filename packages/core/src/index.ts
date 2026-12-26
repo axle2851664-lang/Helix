@@ -13,8 +13,8 @@ export type { EventMap, EventHandler, EventBusLogger, EventBusOptions, Unsubscri
 export { Logger, ConsoleSink, MemorySink, redact, REDACTED, LOG_LEVELS } from './Logger.js';
 export type { LogLevel, LogRecord, LogSink, LoggerOptions } from './Logger.js';
 
-export { HelixError, toUserMessage } from './HelixError.js';
-export type { HelixErrorCode, HelixErrorOptions } from './HelixError.js';
+export { VictorError, toUserMessage } from './VictorError.js';
+export type { VictorErrorCode, VictorErrorOptions } from './VictorError.js';
 
 export {
   SENSITIVE_KEY_PATTERNS,

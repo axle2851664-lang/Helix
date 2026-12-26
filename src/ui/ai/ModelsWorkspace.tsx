@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Icon } from '../components/Icon.js';
-import { useHelix, useSettings } from '../HelixProvider.js';
+import { useVictor, useSettings } from '../VictorProvider.js';
 import { formatBytes } from '@hx/storage';
 import { assessFit, footprintFromName, largestComfortableModel } from '@hx/modelfit';
 import type { FitVerdict } from '@hx/modelfit';
@@ -49,7 +49,7 @@ const VERDICT_TONE: Record<FitVerdict, 'ok' | 'warn' | 'off'> = {
 };
 
 export function ModelsWorkspace() {
-  const { ai, platform } = useHelix();
+  const { ai, platform } = useVictor();
   const settings = useSettings(['languageModel', 'preferLocalInference']);
 
   const [status, setStatus] = useState<LocalAIStatus | null>(null);
@@ -161,11 +161,11 @@ export function ModelsWorkspace() {
           <>
             <p className="hx-muted">
               {status?.serviceRunning === false
-                ? 'The local AI service is not running, so Helix cannot see what is installed.'
+                ? 'The local AI service is not running, so Victor cannot see what is installed.'
                 : 'No local AI model is installed.'}
             </p>
             <p className="hx-settings__note">
-              Install one from a terminal. Helix does not download models on your behalf - they are
+              Install one from a terminal. Victor does not download models on your behalf - they are
               several gigabytes each, and that should be a deliberate act rather than the result of
               a click.
             </p>
@@ -225,7 +225,7 @@ export function ModelsWorkspace() {
         <p className="hx-settings__note">
           <Icon name="lock" size={12} /> With a local model running, ordinary conversation stays on
           this machine: nothing is sent anywhere, and no paid API is involved. A cloud provider is
-          used only if you configure one and the local model cannot answer - and Helix says so in
+          used only if you configure one and the local model cannot answer - and Victor says so in
           the reply when that happens rather than letting it pass unmentioned.
         </p>
       </section>

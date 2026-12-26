@@ -5,7 +5,7 @@
     "moduleResolution": "bundler",
     "useDefineForClassFields": true,
 
-    /* Strictness - Helix requires strong typing (spec 33). Shared by every
+    /* Strictness - Victor requires strong typing (spec 33). Shared by every
        package and app in the workspace, so a shared module cannot be held to a
        weaker standard than the app consuming it. */
     "strict": true,

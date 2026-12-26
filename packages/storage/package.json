@@ -2,7 +2,7 @@
   "name": "@hx/storage",
   "version": "0.1.0",
   "private": true,
-  "description": "Portable storage primitives shared by Helix and AXUM: path algebra, key-value stores, volume budget and pressure",
+  "description": "Portable storage primitives shared by Victor and AXUM: path algebra, key-value stores, volume budget and pressure",
   "license": "UNLICENSED",
   "type": "module",
   "exports": {

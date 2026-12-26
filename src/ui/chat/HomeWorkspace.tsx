@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Composer } from './Composer.js';
 import { ToolCardView } from './ToolCardView.js';
-import { useHelix, useSettings } from '../HelixProvider.js';
+import { useVictor, useSettings } from '../VictorProvider.js';
 import { Reactor } from '../hero/Reactor.js';
 import { describeReasoning, reactorSegments } from '../hero/capabilities.js';
 import { rotateWindow, suggestedPrompts } from '../hero/prompts.js';
@@ -15,12 +15,12 @@ import type {
 import type { WorkspaceId } from '../workspaces/registry.js';
 
 /**
- * The main Helix interaction surface.
+ * The main Victor interaction surface.
  *
- * Real behaviour: the composer submits to HelixOrchestrator, which routes to a
+ * Real behaviour: the composer submits to VictorOrchestrator, which routes to a
  * registered tool. Navigation genuinely works. Anything needing a language
  * model returns an honest failure naming the missing provider, and that failure
- * is what appears in the transcript - Helix never shows an answer it did not
+ * is what appears in the transcript - Victor never shows an answer it did not
  * produce.
  */
 
@@ -55,7 +55,7 @@ export function HomeWorkspace({
     knowledge,
     ai,
     bus,
-  } = useHelix();
+  } = useVictor();
   const config = useSettings([
     'languageProvider',
     'speechToTextProvider',
@@ -149,7 +149,7 @@ export function HomeWorkspace({
       else if (response.navigateTo) onNavigate(response.navigateTo);
 
       // Only the short line is ever spoken. The card is deliberately left on
-      // screen unread - it exists precisely so Helix does not recite a list.
+      // screen unread - it exists precisely so Victor does not recite a list.
       if (options.speak === true && voice.outputBlocker() === null) {
         await voice.speak(response.text);
       }
@@ -251,7 +251,7 @@ export function HomeWorkspace({
             level={voiceState.level}
             busy={busy}
             onActivate={() => void toggleCall()}
-            label={voiceState.state === 'listening' ? 'Stop listening' : 'Speak to Helix'}
+            label={voiceState.state === 'listening' ? 'Stop listening' : 'Speak to Victor'}
           />
 
           <h1 className="hx-home__title">How may I help?</h1>
@@ -263,7 +263,7 @@ export function HomeWorkspace({
           <p className="hx-home__sub">
             {voiceState.state === 'listening'
               ? 'Listening, sir. Speak, and I will stop when you do.'
-              : 'Press the H to speak, sir, or try one of these:'}
+              : 'Press the V to speak, sir, or try one of these:'}
           </p>
 
           {/* Only things that will genuinely work are offered here. Everything
@@ -290,8 +290,8 @@ export function HomeWorkspace({
             <MessageBubble key={message.id} message={message} />
           ))}
           {busy && (
-            <div className="hx-msg hx-msg--helix">
-              <div className="hx-msg__role">Helix</div>
+            <div className="hx-msg hx-msg--victor">
+              <div className="hx-msg__role">Victor</div>
               <div className="hx-msg__body hx-msg__body--pending">
                 {activity.current.label}
               </div>
@@ -308,13 +308,13 @@ export function HomeWorkspace({
 /**
  * Who a message is shown as being from.
  *
- * Explicit rather than "user or else Helix", which is what this was. That
- * shape silently put Helix's name on every role added later, and the first
+ * Explicit rather than "user or else Victor", which is what this was. That
+ * shape silently put Victor's name on every role added later, and the first
  * one added was the portable assistant's.
  */
 const ROLE_LABEL: Readonly<Record<MessageRole, string>> = {
   user: 'You',
-  helix: 'Helix',
+  victor: 'Victor',
   system: 'System',
   axum: 'AXUM',
 };
@@ -323,7 +323,7 @@ function MessageBubble({ message }: { message: ConversationMessage }) {
   const failed = message.failure !== undefined;
   return (
     <div className={`hx-msg hx-msg--${message.role}`}>
-      <div className="hx-msg__role">{ROLE_LABEL[message.role] ?? 'Helix'}</div>
+      <div className="hx-msg__role">{ROLE_LABEL[message.role] ?? 'Victor'}</div>
       <div className={`hx-msg__body${failed ? ' hx-msg__body--failed' : ''}`}>
         {message.text}
         {failed && (

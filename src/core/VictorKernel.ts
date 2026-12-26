@@ -1,18 +1,20 @@
 import { EventBus } from './EventBus.js';
-import { HelixError } from '@hx/core';
+import { VictorError } from '@hx/core';
 import { ConsoleSink, Logger, MemorySink, type LogLevel } from '@hx/core';
 import {
+  adoptDatabase,
   assessDiskPressure,
   IndexedDbStore,
   MemoryKeyValueStore,
   PathManager,
   type KeyValueStore,
 } from '@hx/storage';
+import { PREVIOUS_NAME, upgradeStored } from './previousName.js';
 import { SettingsManager } from '../settings/SettingsManager.js';
 import { BrowserPlatform, detectTauri, installRoot, TauriPlatform } from '@hx/platform';
 import type { PlatformAdapter } from '@hx/platform';
 import { ActivityManager } from './ActivityManager.js';
-import { HelixOrchestrator } from './HelixOrchestrator.js';
+import { VictorOrchestrator } from './VictorOrchestrator.js';
 import { ConversationStore } from '../conversations/ConversationStore.js';
 import { ProjectManager } from '../projects/ProjectManager.js';
 import { MemoryManager } from '../memory/MemoryManager.js';
@@ -51,15 +53,15 @@ import { BrowserSpeechSynthesis } from '../voice/BrowserSpeechSynthesis.js';
 import { CameraManager } from '../camera/CameraManager.js';
 
 /**
- * The Helix service container (spec 19).
+ * The Victor service container (spec 19).
  *
  * The kernel owns construction order and lifetime for the long-lived managers
  * and hands them to consumers by interface. It is deliberately *not* an
- * orchestrator: it does not interpret user input or decide what Helix should
- * do. That is HelixCore's job, and keeping the two apart is what stops the
+ * orchestrator: it does not interpret user input or decide what Victor should
+ * do. That is VictorCore's job, and keeping the two apart is what stops the
  * kernel becoming the god object the specification warns against.
  *
- * Startup degrades rather than fails. If durable storage is unavailable, Helix
+ * Startup degrades rather than fails. If durable storage is unavailable, Victor
  * still starts on an in-memory store and reports that nothing will be saved -
  * an assistant that refuses to open because IndexedDB is blocked is worse than
  * one that opens and says so.
@@ -84,7 +86,7 @@ export interface KernelServices {
   readonly outbound: OutboundManager;
   readonly voice: VoiceManager;
   readonly camera: CameraManager;
-  readonly orchestrator: HelixOrchestrator;
+  readonly orchestrator: VictorOrchestrator;
   /** The Google bridge, or null in a browser where no token can be held. */
   readonly google: TauriGoogleTransport | null;
   /** The mailbox watcher, or null where there is no shell to run it. */
@@ -114,7 +116,7 @@ export interface KernelOptions {
 
 export type KernelStatus = 'idle' | 'starting' | 'ready' | 'failed';
 
-export class HelixKernel {
+export class VictorKernel {
   #services: KernelServices | null = null;
   #status: KernelStatus = 'idle';
   #starting: Promise<KernelServices> | null = null;
@@ -137,7 +139,7 @@ export class HelixKernel {
   /** Services, once started. Throws if accessed before `start()` resolves. */
   get services(): KernelServices {
     if (!this.#services) {
-      throw new HelixError('INTERNAL', 'Helix is still starting up.', {
+      throw new VictorError('INTERNAL', 'Victor is still starting up.', {
         technical: 'KernelServices accessed before start() completed.',
       });
     }
@@ -169,7 +171,7 @@ export class HelixKernel {
     const bus = new EventBus();
     const logBuffer = new MemorySink(500);
     const sinks = this.#options.consoleLogging ? [logBuffer, new ConsoleSink()] : [logBuffer];
-    const logger = new Logger('helix', {
+    const logger = new Logger('victor', {
       level: this.#options.logLevel ?? 'INFO',
       sinks,
     });
@@ -188,16 +190,16 @@ export class HelixKernel {
     // The browser host has no installation path. A virtual root keeps path
     // arithmetic honest and testable without implying a real filesystem.
     // It also stands in when the shell cannot name its own folder.
-    const root = this.#options.root ?? ((inShell ? await installRoot() : null) ?? '/helix');
+    const root = this.#options.root ?? ((inShell ? await installRoot() : null) ?? '/victor');
     // The name is passed, not assumed: PathManager is shared with AXUM, and its
     // messages are read by whichever application constructed it.
-    const paths = new PathManager({ appName: 'Helix', root, portable: true });
+    const paths = new PathManager({ appName: 'Victor', root, portable: true });
 
     const platform =
       this.#options.platform ??
       (inShell
-        ? new TauriPlatform({ appName: 'Helix', dataRoot: paths.dataRoot })
-        : new BrowserPlatform({ appName: 'Helix' }));
+        ? new TauriPlatform({ appName: 'Victor', dataRoot: paths.dataRoot })
+        : new BrowserPlatform({ appName: 'Victor' }));
 
     const store = await this.#resolveStore(logger);
 
@@ -211,12 +213,12 @@ export class HelixKernel {
     });
 
     if (!settings.persistent) {
-      this.#warnings.push('Settings could not be saved. Changes will be lost when Helix closes.');
+      this.#warnings.push('Settings could not be saved. Changes will be lost when Victor closes.');
       bus.emit('SETTINGS_PERSISTENCE_LOST', { reason: 'Settings store unavailable at startup.' });
     }
 
     busLogger.debug('Event bus ready.');
-    logger.info('Helix kernel started.', {
+    logger.info('Victor kernel started.', {
       host: platform.kind,
       portable: paths.isPortable,
       durableStorage: (store as { durable?: boolean }).durable ?? false,
@@ -251,7 +253,7 @@ export class HelixKernel {
     projects.setBudget(storage);
 
     // A snapshot costs real storage, so it goes through the same ceiling as
-    // an imported file rather than being exempt for being Helix's own.
+    // an imported file rather than being exempt for being Victor's own.
     const backup = new BackupManager({ store, settings, logger, budget: storage });
     storage.setBackups(backup);
 
@@ -398,7 +400,7 @@ export class HelixKernel {
      * answer than a research tool that is silently absent.
      *
      * Wikipedia and DuckDuckGo need no key and work the moment the shell runs.
-     * Brave needs a free one and says so; without it Helix can look things up
+     * Brave needs a free one and says so; without it Victor can look things up
      * but cannot see this morning's news, and that difference is stated rather
      * than left for the user to infer from thin results.
      */
@@ -425,7 +427,7 @@ export class HelixKernel {
       ],
     });
 
-    const orchestrator = new HelixOrchestrator({
+    const orchestrator = new VictorOrchestrator({
       research,
       settings,
       conversations,
@@ -477,7 +479,7 @@ export class HelixKernel {
      * The phone relay.
      *
      * Only in the shell, and only when switched on. Both halves matter: a
-     * browser cannot hold the token, and a mailbox that makes Helix act is not
+     * browser cannot hold the token, and a mailbox that makes Victor act is not
      * something to have running because a default said so.
      *
      * The watcher reads its configuration through a function rather than a
@@ -584,7 +586,7 @@ export class HelixKernel {
             // that failed to start, and the fix is different too.
             if (status.addresses.length === 0) {
               this.#warnings.push(
-                'Helix is listening for your phone, but Tailscale does not appear to be running, so nothing can reach it yet.',
+                'Victor is listening for your phone, but Tailscale does not appear to be running, so nothing can reach it yet.',
               );
             }
           } catch (error) {
@@ -605,7 +607,7 @@ export class HelixKernel {
     });
 
     /**
-     * Watch free disk space, and clear Helix's own rebuildable caches when it
+     * Watch free disk space, and clear Victor's own rebuildable caches when it
      * runs low.
      *
      * Polled rather than event-driven because no host offers an event for it.
@@ -661,7 +663,7 @@ export class HelixKernel {
       });
     });
 
-    bus.emit('helix:ready', { startedAt: Date.now() });
+    bus.emit('victor:ready', { startedAt: Date.now() });
 
     return {
       bus,
@@ -700,15 +702,28 @@ export class HelixKernel {
 
     if (!IndexedDbStore.isSupported()) {
       this.#warnings.push(
-        'This browser has storage disabled, so Helix cannot save settings or projects.',
+        'This browser has storage disabled, so Victor cannot save settings or projects.',
       );
       logger.warn('IndexedDB unavailable; using a non-durable in-memory store.');
       return new MemoryKeyValueStore();
     }
 
-    // 'helix' is the database name already on users' machines; it must not
-    // change. AXUM opens its own, which is why the name is a parameter.
-    const candidate = new IndexedDbStore({ dbName: 'helix', appName: 'Helix' });
+    // Anything saved before the assistant was renamed is brought across first.
+    // If that fails, this session goes on using the old database, where
+    // everything still is, and the next start tries again.
+    let dbName = 'victor';
+    try {
+      const carried = await adoptDatabase({
+        from: PREVIOUS_NAME,
+        to: dbName,
+        upgrade: upgradeStored,
+      });
+      if (carried > 0) logger.info('Brought saved data across to the new name.', { carried });
+    } catch (error) {
+      logger.error('Could not bring saved data across; still using the old database.', error);
+      dbName = PREVIOUS_NAME;
+    }
+    const candidate = new IndexedDbStore({ dbName, appName: 'Victor' });
     try {
       // Prove the database actually opens before committing to it. A private
       // window can expose the API and still refuse to open a database.
@@ -716,7 +731,7 @@ export class HelixKernel {
       return candidate;
     } catch (error) {
       this.#warnings.push(
-        'Helix could not open its local database, so settings and projects will not be saved.',
+        'Victor could not open its local database, so settings and projects will not be saved.',
       );
       logger.error('IndexedDB probe failed; falling back to in-memory storage.', error);
       await candidate.close().catch(() => {});
@@ -729,7 +744,7 @@ export class HelixKernel {
     if (!this.#services) return;
     const { bus, settings, store, logger, activity, voice, camera } = this.#services;
 
-    bus.emit('helix:shutdown', { reason });
+    bus.emit('victor:shutdown', { reason });
     try {
       voice.shutdown();
       camera.shutdown();

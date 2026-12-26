@@ -1,0 +1,225 @@
+/* ---------------------------------------------------------------
+   Victor design tokens (spec 25)
+   Dark charcoal foundation, restrained red accent, glass panels.
+   --------------------------------------------------------------- */
+:root {
+  --victor-bg: #0a0a0c;
+  --victor-bg-raised: #101014;
+  --victor-panel: rgba(255, 255, 255, 0.035);
+  --victor-panel-border: rgba(255, 255, 255, 0.09);
+
+  --victor-text: #e8e8ea;
+  --victor-text-dim: #8f8f98;
+  --victor-text-faint: #5e5e68;
+
+  --victor-accent: #e02434;
+  --victor-accent-soft: rgba(224, 36, 52, 0.16);
+  --victor-accent-glow: rgba(224, 36, 52, 0.34);
+
+  --victor-ok: #3fb950;
+  --victor-warn: #d29922;
+  --victor-error: #f85149;
+
+  --victor-mark-top: #f2f2f4;
+  --victor-mark-bottom: #9a9aa4;
+
+  --victor-radius: 14px;
+  --victor-shadow: 0 8px 32px rgba(0, 0, 0, 0.55);
+
+  --victor-font: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  --victor-mono: 'Cascadia Code', 'Consolas', ui-monospace, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #victor-root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--victor-bg);
+  color: var(--victor-text);
+  font-family: var(--victor-font);
+  font-size: 15px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Subtle depth behind the whole shell */
+.victor-app {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(1100px 620px at 50% -12%, rgba(224, 36, 52, 0.07), transparent 62%),
+    var(--victor-bg);
+}
+
+/* --------------------------- Header --------------------------- */
+.victor-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 22px;
+  border-bottom: 1px solid var(--victor-panel-border);
+}
+
+.victor-header__id {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.victor-wordmark {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+
+.victor-version {
+  font-family: var(--victor-mono);
+  font-size: 11px;
+  color: var(--victor-text-faint);
+}
+
+.victor-badges { display: flex; gap: 8px; }
+
+.victor-badge {
+  font-family: var(--victor-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--victor-panel-border);
+  background: var(--victor-panel);
+  color: var(--victor-text-dim);
+}
+
+.victor-badge--online { color: var(--victor-ok); border-color: rgba(63, 185, 80, 0.3); }
+.victor-badge--offline { color: var(--victor-warn); border-color: rgba(210, 153, 34, 0.3); }
+
+/* --------------------------- Stage ---------------------------- */
+.victor-stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 40px 22px;
+}
+
+.victor-status-label {
+  font-family: var(--victor-mono);
+  font-size: 12px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--victor-text-dim);
+}
+
+.victor-phase-note {
+  max-width: 46ch;
+  text-align: center;
+  color: var(--victor-text-faint);
+  font-size: 13px;
+  margin-top: 4px;
+}
+
+/* ------------------------ Status states ----------------------- */
+.victor-mark { display: block; }
+.victor-mark__strand, .victor-mark__bar { transition: stroke 240ms ease; }
+
+.victor-mark--idle { opacity: 0.9; }
+
+.victor-mark--listening .victor-mark__bar { stroke: var(--victor-ok); }
+.victor-mark--listening { animation: victor-pulse 1.9s ease-in-out infinite; }
+
+.victor-mark--thinking { animation: victor-breathe 1.25s ease-in-out infinite; }
+
+.victor-mark--speaking .victor-mark__bar { stroke: var(--victor-accent); }
+.victor-mark--speaking { animation: victor-pulse 0.85s ease-in-out infinite; }
+
+.victor-mark--processing { animation: victor-spin 2.4s linear infinite; transform-origin: 50% 50%; }
+
+.victor-mark--error .victor-mark__strand { stroke: var(--victor-error); }
+.victor-mark--error .victor-mark__bar { stroke: var(--victor-error); }
+
+@keyframes victor-pulse {
+  0%, 100% { filter: drop-shadow(0 0 3px var(--victor-accent-glow)); }
+  50%      { filter: drop-shadow(0 0 15px var(--victor-accent-glow)); }
+}
+@keyframes victor-breathe {
+  0%, 100% { opacity: 0.55; }
+  50%      { opacity: 1; }
+}
+@keyframes victor-spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .victor-mark { animation: none !important; }
+}
+
+/* -------------------- State switcher (dev) -------------------- */
+.victor-state-row { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 18px; }
+
+.victor-state-btn {
+  font-family: var(--victor-mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--victor-panel-border);
+  background: var(--victor-panel);
+  color: var(--victor-text-dim);
+  cursor: pointer;
+  transition: all 160ms ease;
+}
+.victor-state-btn:hover { color: var(--victor-text); border-color: rgba(255, 255, 255, 0.2); }
+.victor-state-btn[aria-pressed='true'] {
+  color: var(--victor-text);
+  border-color: var(--victor-accent);
+  background: var(--victor-accent-soft);
+}
+
+/* --------------------- Capability panel ----------------------- */
+.victor-panel {
+  width: min(720px, 100%);
+  margin: 0 auto;
+  border: 1px solid var(--victor-panel-border);
+  border-radius: var(--victor-radius);
+  background: var(--victor-panel);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--victor-shadow);
+  padding: 18px 20px;
+}
+
+.victor-panel__title {
+  font-size: 11px;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--victor-text-faint);
+  margin: 0 0 14px;
+}
+
+.victor-cap { display: flex; align-items: flex-start; gap: 10px; padding: 7px 0; border-top: 1px solid rgba(255, 255, 255, 0.045); }
+.victor-cap:first-of-type { border-top: none; }
+
+.victor-cap__dot { width: 7px; height: 7px; border-radius: 50%; margin-top: 8px; flex: none; }
+.victor-cap__dot--yes { background: var(--victor-ok); box-shadow: 0 0 8px rgba(63, 185, 80, 0.5); }
+.victor-cap__dot--no { background: var(--victor-text-faint); }
+
+.victor-cap__body { min-width: 0; }
+.victor-cap__name { font-family: var(--victor-mono); font-size: 12px; color: var(--victor-text); }
+.victor-cap__reason { font-size: 12px; color: var(--victor-text-faint); }
+
+.victor-footer {
+  padding: 12px 22px;
+  border-top: 1px solid var(--victor-panel-border);
+  font-size: 12px;
+  color: var(--victor-text-faint);
+  text-align: center;
+}

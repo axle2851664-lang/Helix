@@ -32,15 +32,15 @@ export function PendingWorkspace({
   blockedBy,
 }: PendingWorkspaceProps) {
   return (
-    <div className="helix-pending">
-      <div className="helix-notice" role="status">
+    <div className="victor-pending">
+      <div className="victor-notice" role="status">
         <strong>Not implemented yet.</strong> {descriptor.title} is built in phase {descriptor.phase}.
         Nothing on this screen is functional, and no part of it is simulated.
       </div>
 
-      <section className="helix-panel">
-        <h2 className="helix-panel__title">What this workspace will do</h2>
-        <ul className="helix-list">
+      <section className="victor-panel">
+        <h2 className="victor-panel__title">What this workspace will do</h2>
+        <ul className="victor-list">
           {planned.map((item) => (
             <li key={item}>{item}</li>
           ))}
@@ -48,9 +48,9 @@ export function PendingWorkspace({
       </section>
 
       {inPlace && inPlace.length > 0 && (
-        <section className="helix-panel">
-          <h2 className="helix-panel__title">Groundwork already in place</h2>
-          <ul className="helix-list helix-list--done">
+        <section className="victor-panel">
+          <h2 className="victor-panel__title">Groundwork already in place</h2>
+          <ul className="victor-list victor-list--done">
             {inPlace.map((item) => (
               <li key={item}>{item}</li>
             ))}
@@ -59,16 +59,16 @@ export function PendingWorkspace({
       )}
 
       {requires && requires.length > 0 && (
-        <section className="helix-panel">
-          <h2 className="helix-panel__title">Host support (measured now)</h2>
+        <section className="victor-panel">
+          <h2 className="victor-panel__title">Host support (measured now)</h2>
           {requires.map(({ label, status }) => (
-            <div className="helix-cap" key={label}>
-              <span className={`helix-cap__dot helix-cap__dot--${status.available ? 'yes' : 'no'}`} />
-              <div className="helix-cap__body">
-                <div className="helix-cap__name">
+            <div className="victor-cap" key={label}>
+              <span className={`victor-cap__dot victor-cap__dot--${status.available ? 'yes' : 'no'}`} />
+              <div className="victor-cap__body">
+                <div className="victor-cap__name">
                   {label} &mdash; {status.available ? 'supported' : 'unsupported'}
                 </div>
-                {status.reason && <div className="helix-cap__reason">{status.reason}</div>}
+                {status.reason && <div className="victor-cap__reason">{status.reason}</div>}
               </div>
             </div>
           ))}
@@ -76,9 +76,9 @@ export function PendingWorkspace({
       )}
 
       {blockedBy && (
-        <section className="helix-panel">
-          <h2 className="helix-panel__title">Needs configuration</h2>
-          <div className="helix-cap__reason">{blockedBy}</div>
+        <section className="victor-panel">
+          <h2 className="victor-panel__title">Needs configuration</h2>
+          <div className="victor-cap__reason">{blockedBy}</div>
         </section>
       )}
     </div>

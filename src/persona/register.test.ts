@@ -5,7 +5,7 @@ import { SYSTEM_PROMPT } from './systemPrompt.js';
 
 describe('the measured failure', () => {
   /**
-   * The exact reply qwen2.5:7b gave to "Helix, are you there?" with the full
+   * The exact reply qwen2.5:7b gave to "Victor, are you there?" with the full
    * persona prompt in front of it. Every rule it broke was already written in
    * that prompt, which is why this module exists.
    */

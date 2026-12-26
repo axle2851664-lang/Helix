@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActivityManager } from './ActivityManager.js';
-import { HelixOrchestrator, type HelixTool } from './HelixOrchestrator.js';
+import { VictorOrchestrator, type VictorTool } from './VictorOrchestrator.js';
 import { Logger } from '@hx/core';
 import { ConversationStore } from '../conversations/ConversationStore.js';
 import { SettingsManager } from '../settings/SettingsManager.js';
@@ -17,11 +17,11 @@ async function makeOrchestrator() {
 
   const conversations = new ConversationStore({ store: kv, settings, logger });
   const activity = new ActivityManager();
-  const paths = new PathManager({ appName: 'Helix', root: 'E:/Helix' });
+  const paths = new PathManager({ appName: 'Victor', root: 'E:/Victor' });
   const projects = new ProjectManager({ store: kv, logger, paths });
   const memory = new MemoryManager({ store: kv, settings, logger });
   const knowledge = new KnowledgeIndex({ store: kv, projects, logger });
-  const orchestrator = new HelixOrchestrator({
+  const orchestrator = new VictorOrchestrator({
     settings,
     conversations,
     activity,
@@ -35,7 +35,7 @@ async function makeOrchestrator() {
   return { orchestrator, conversations, settings, activity, projects, conversation };
 }
 
-describe('HelixOrchestrator', () => {
+describe('VictorOrchestrator', () => {
   let context: Awaited<ReturnType<typeof makeOrchestrator>>;
 
   beforeEach(async () => {
@@ -58,7 +58,7 @@ describe('HelixOrchestrator', () => {
     });
 
     const loaded = await context.conversations.get(context.conversation.id);
-    expect(loaded?.messages.map((m) => m.role)).toEqual(['user', 'helix']);
+    expect(loaded?.messages.map((m) => m.role)).toEqual(['user', 'victor']);
   });
 
   describe('navigation tool', () => {
@@ -144,7 +144,7 @@ describe('HelixOrchestrator', () => {
   });
 
   describe('tool registry', () => {
-    const stubTool = (overrides: Partial<HelixTool> = {}): HelixTool => ({
+    const stubTool = (overrides: Partial<VictorTool> = {}): VictorTool => ({
       name: 'stub',
       description: 'test tool',
       priority: 500,

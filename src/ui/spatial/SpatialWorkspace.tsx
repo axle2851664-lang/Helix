@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../components/Icon.js';
-import { useHelix } from '../HelixProvider.js';
+import { useVictor } from '../VictorProvider.js';
 import { toUserMessage } from '@hx/core';
 import { SpatialScene } from '../../spatial/SpatialScene.js';
 import { GestureController } from '../../spatial/GestureController.js';
@@ -13,14 +13,14 @@ import type { ProjectSummary } from '../../projects/types.js';
  * Spatial mode: objects manipulated by hand over the camera view (spec 11, 12).
  *
  * Hand tracking runs on this machine - the MediaPipe runtime and model are
- * served from Helix's own origin, so camera frames are never transmitted.
+ * served from Victor's own origin, so camera frames are never transmitted.
  *
  * Tracking is opt-in and separate from the camera: the camera can run without
  * tracking, and turning tracking off leaves the preview alone. Mouse control
  * works throughout, whether tracking is on or not.
  */
 export function SpatialWorkspace() {
-  const { camera, projects, logger, bus } = useHelix();
+  const { camera, projects, logger, bus } = useVictor();
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const providerRef = useRef<MediaPipeGestureProvider | null>(null);
@@ -247,7 +247,7 @@ export function SpatialWorkspace() {
           </li>
         </ul>
         <p className="hx-settings__note">
-          Hand tracking runs entirely on this machine. The runtime and model are served from Helix
+          Hand tracking runs entirely on this machine. The runtime and model are served from Victor
           itself, so camera frames are never sent anywhere.
         </p>
       </section>

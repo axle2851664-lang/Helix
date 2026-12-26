@@ -1,12 +1,12 @@
 /**
- * @hx/storage — the storage primitives Helix and AXUM both need.
+ * @hx/storage — the storage primitives Victor and AXUM both need.
  *
  * What belongs here: path algebra, key-value persistence, and the arithmetic
  * of "how much room is left". All of it is pure or host-agnostic, and none of
  * it knows which application is calling. What does NOT belong here is the
- * wiring that decides *what* gets stored: Helix's own StorageManager stays in
+ * wiring that decides *what* gets stored: Victor's own StorageManager stays in
  * the application, because it reaches into projects, conversations, memory and
- * the knowledge index, which are Helix's, not AXUM's.
+ * the knowledge index, which are Victor's, not AXUM's.
  */
 export {
   WORKSPACE_DIRECTORIES,
@@ -20,6 +20,9 @@ export { MemoryKeyValueStore } from './KeyValueStore.js';
 export type { KeyValueStore } from './KeyValueStore.js';
 export { IndexedDbStore } from './IndexedDbStore.js';
 export type { IndexedDbStoreOptions } from './IndexedDbStore.js';
+
+export { adoptDatabase } from './adoptDatabase.js';
+export type { AdoptOptions } from './adoptDatabase.js';
 
 export type { VolumeStats } from './volume.js';
 

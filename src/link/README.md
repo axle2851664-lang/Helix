@@ -26,7 +26,7 @@ successful.
 ## A fourth message role
 
 `MessageRole` gained `axum`. Recording the portable assistant's replies as
-`helix` would put Helix's name on words it never said — a small lie the
+`victor` would put Victor's name on words it never said — a small lie the
 transcript then tells back to the user as fact when they ask "when did you
 tell me that?".
 

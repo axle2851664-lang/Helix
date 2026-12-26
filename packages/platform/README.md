@@ -40,7 +40,7 @@ be reaching into the wrong one half the time.
 
 `BrowserPlatform` and `TauriPlatform` both take a required `appName`, for the
 two capability reasons that need a subject. The WebGL2 refusal used to name
-Helix features by hand ("the 3D viewer, Spatial Mode and Helix Earth cannot
+Victor features by hand ("the 3D viewer, Spatial Mode and Victor Earth cannot
 render") and now says what is true for any caller. `src/core/source-hygiene.test.ts`
 fails the build if a product name reappears here outside a comment.
 

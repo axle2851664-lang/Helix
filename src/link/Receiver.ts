@@ -190,7 +190,7 @@ export class LinkReceiver {
 
     const messages = incoming.turns.map((turn) => ({
       // The portable assistant's replies are recorded as its own, not as
-      // Helix's. See `MessageRole`: putting Helix's name on words it never
+      // Victor's. See `MessageRole`: putting Victor's name on words it never
       // said is a lie the transcript then tells back to the user as fact.
       role: (turn.role === 'user' ? 'user' : 'axum') as MessageRole,
       text: turn.text,

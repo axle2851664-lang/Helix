@@ -76,7 +76,7 @@ describe('answering the phone', () => {
     shell.send('req-1', 'set brightness to 40');
     await settle();
 
-    expect(shell.replies[0]?.text).toContain('helix-do: brightness 40');
+    expect(shell.replies[0]?.text).toContain('victor-do: brightness 40');
   });
 
   /**
@@ -86,7 +86,7 @@ describe('answering the phone', () => {
   it('ignores a directive the model wrote into its answer', async () => {
     const shell = new FakeShell();
     const listener = new PhoneListener({
-      sink: sink('Of course.\nhelix-do: torch on'),
+      sink: sink('Of course.\nvictor-do: torch on'),
       listen: shell.listen,
       reply: shell.reply,
     });
@@ -95,7 +95,7 @@ describe('answering the phone', () => {
     shell.send('req-1', 'what time is it');
     await settle();
 
-    expect(shell.replies[0]?.text).not.toContain('helix-do:');
+    expect(shell.replies[0]?.text).not.toContain('victor-do:');
     expect(shell.replies[0]?.text).toContain('Of course.');
   });
 });

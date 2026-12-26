@@ -3,10 +3,10 @@ import react from '@vitejs/plugin-react';
 import { fileURLToPath, URL } from 'node:url';
 
 /**
- * Helix build configuration.
+ * Victor build configuration.
  *
- * `base: './'` is deliberate and load-bearing: Helix must run from a portable
- * drive whose letter can change (E:\Helix -> F:\Helix) and, in a later phase,
+ * `base: './'` is deliberate and load-bearing: Victor must run from a portable
+ * drive whose letter can change (E:\Victor -> F:\Victor) and, in a later phase,
  * from inside a Tauri WebView. Absolute asset paths would break both.
  * See docs/PORTABLE.md.
  */

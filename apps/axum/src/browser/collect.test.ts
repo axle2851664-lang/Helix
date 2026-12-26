@@ -2,7 +2,7 @@ import { RETURN_TAG } from '@hx/link';
 import type { AskOutcome, LinkClient } from '@hx/wire';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { collectFromHelix } from './collect.js';
+import { collectFromVictor } from './collect.js';
 import { browserExit, itemsToHandOff } from './exit.js';
 import { Journal } from './journal.js';
 import { Notes } from './notes.js';
@@ -12,14 +12,14 @@ let files: Map<string, string>;
 let notes: Notes;
 let journal: Journal;
 
-const helixSays = (outcome: AskOutcome) => ({ ask: async () => outcome }) as unknown as LinkClient;
+const victorSays = (outcome: AskOutcome) => ({ ask: async () => outcome }) as unknown as LinkClient;
 const lent = (id: string, content: string, tags = [RETURN_TAG]) => ({
   id,
   content,
   updatedAt: 1000,
   tags,
 });
-const answered = (...list: unknown[]) => helixSays({ state: 'answered', body: { notes: list } });
+const answered = (...list: unknown[]) => victorSays({ state: 'answered', body: { notes: list } });
 
 beforeEach(async () => {
   files = new Map();
@@ -34,26 +34,26 @@ beforeEach(async () => {
   journal = new Journal(storage, key);
 });
 
-describe('collecting what Helix released', () => {
-  it('keeps the note under the name Helix gave it', async () => {
-    const report = await collectFromHelix({ client: answered(lent('helix-mem_1', 'Roof')), notes });
-    expect(report).toEqual({ collected: 1, message: '1 note collected from Helix.' });
-    expect((await notes.load('helix-mem_1'))?.content).toBe('Roof');
-    expect((await notes.list())[0]?.fromHelix).toBe(true);
+describe('collecting what Victor released', () => {
+  it('keeps the note under the name Victor gave it', async () => {
+    const report = await collectFromVictor({ client: answered(lent('victor-mem_1', 'Roof')), notes });
+    expect(report).toEqual({ collected: 1, message: '1 note collected from Victor.' });
+    expect((await notes.load('victor-mem_1'))?.content).toBe('Roof');
+    expect((await notes.list())[0]?.fromVictor).toBe(true);
   });
 
   /** It has no AXUM prefix, and clearing used to go by the prefix. */
   it('can be handed back and cleared like any other note', async () => {
-    await collectFromHelix({ client: answered(lent('helix-mem_1', 'Roof')), notes });
+    await collectFromVictor({ client: answered(lent('victor-mem_1', 'Roof')), notes });
     const [item] = await itemsToHandOff({ journal, notes });
-    expect(item).toMatchObject({ id: 'helix-mem_1', kind: 'note' });
-    await browserExit({ journal, notes }).clear('helix-mem_1');
+    expect(item).toMatchObject({ id: 'victor-mem_1', kind: 'note' });
+    await browserExit({ journal, notes }).clear('victor-mem_1');
     expect(await notes.list()).toEqual([]);
   });
 
   it('never overwrites different words already held under that name', async () => {
-    await collectFromHelix({ client: answered(lent('helix-mem_1', 'Roof before March')), notes });
-    await collectFromHelix({ client: answered(lent('helix-mem_1', 'Roof before April')), notes });
+    await collectFromVictor({ client: answered(lent('victor-mem_1', 'Roof before March')), notes });
+    await collectFromVictor({ client: answered(lent('victor-mem_1', 'Roof before April')), notes });
     const held = await Promise.all((await notes.list()).map((entry) => notes.load(entry.id)));
     expect(held.map((note) => note?.content).sort()).toEqual([
       'Roof before April',
@@ -62,16 +62,16 @@ describe('collecting what Helix released', () => {
   });
 
   it('will not let a name reach outside the notes', async () => {
-    const report = await collectFromHelix({
+    const report = await collectFromVictor({
       client: answered(lent('../profile/profile', 'x'), lent('index', 'x'), lent('ok-1', 'kept')),
       notes,
     });
-    expect(report.message).toBe('1 note collected from Helix. 2 could not be kept.');
+    expect(report.message).toBe('1 note collected from Victor. 2 could not be kept.');
     expect([...files.keys()].sort()).toEqual(['notes/index.json', 'notes/ok-1.json']);
   });
 
   it('drops a note that was not marked for AXUM', async () => {
-    const report = await collectFromHelix({ client: answered(lent('helix-1', 'x', [])), notes });
+    const report = await collectFromVictor({ client: answered(lent('victor-1', 'x', [])), notes });
     expect(report.collected).toBe(0);
   });
 
@@ -83,7 +83,7 @@ describe('collecting what Helix released', () => {
           { state: 'unreachable', detail: '' },
           { state: 'untrusted', detail: '' },
         ] as const
-      ).map(async (o) => (await collectFromHelix({ client: helixSays(o), notes })).message),
+      ).map(async (o) => (await collectFromVictor({ client: victorSays(o), notes })).message),
     );
     expect(new Set(said).size).toBe(3);
     expect(await notes.list()).toEqual([]);

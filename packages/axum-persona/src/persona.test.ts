@@ -156,7 +156,7 @@ describe('AXUM does not sound like the other assistant', () => {
    * decision, which is why it is asserted rather than trusted.
    */
   it('addresses the user less often, as "sparingly" requires', () => {
-    // Helix's rate is a third; AXUM's must be meaningfully below it.
+    // Victor's rate is a third; AXUM's must be meaningfully below it.
     expect(AXUM_ADDRESS_RATE).toBeLessThan(0.33);
     expect(AXUM_ADDRESS_RATE).toBeGreaterThan(0);
   });

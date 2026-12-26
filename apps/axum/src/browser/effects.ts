@@ -258,7 +258,7 @@ export function browserEffects(
           preferences: {},
           linkKey: null,
           tailnetAuthKey: null,
-          helixOrigin: null,
+          victorOrigin: null,
         };
         const sealed = await seal(
           JSON.stringify(fresh),
@@ -298,7 +298,7 @@ export function browserEffects(
             typeof preferences === 'object' && preferences !== null
               ? (preferences as Readonly<Record<string, unknown>>)
               : {},
-          helixOrigin: typeof record['helixOrigin'] === 'string' ? record['helixOrigin'] : null,
+          victorOrigin: typeof record['victorOrigin'] === 'string' ? record['victorOrigin'] : null,
           linkKey: Array.isArray(record['linkKey'])
             ? new Uint8Array(record['linkKey'] as number[])
             : null,
@@ -333,7 +333,7 @@ export function browserEffects(
       const sealed = await seal(
         JSON.stringify({
           preferences: profile.preferences,
-          helixOrigin: profile.helixOrigin,
+          victorOrigin: profile.victorOrigin,
           linkKey: profile.linkKey === null ? null : [...profile.linkKey],
           tailnetAuthKey: profile.tailnetAuthKey,
         }),

@@ -1,12 +1,12 @@
 import { Icon, type IconName } from '../components/Icon.js';
 import { SIDEBAR_WORKSPACES, type WorkspaceId } from '../workspaces/registry.js';
-import { useSettings } from '../HelixProvider.js';
+import { useSettings } from '../VictorProvider.js';
 
 /**
  * Persistent left navigation.
  *
  * Every entry navigates to a real workspace. Entries whose subsystem is not
- * built yet are still reachable - the user can see where Helix is going - but
+ * built yet are still reachable - the user can see where Victor is going - but
  * carry a phase marker so "working" and "planned" are distinguishable before
  * clicking rather than after.
  */
@@ -50,14 +50,14 @@ export function Sidebar({ active, onNavigate, onNewConversation, collapsed }: Si
           type="button"
           className="hx-logo"
           onClick={() => onNavigate('home')}
-          aria-label="Helix home"
+          aria-label="Victor home"
         >
-          <span className="hx-logo__glyph">H</span>
+          <span className="hx-logo__glyph">V</span>
         </button>
-        <span className="hx-wordmark">HELIX</span>
+        <span className="hx-wordmark">VICTOR</span>
       </div>
 
-      <nav className="hx-nav" aria-label="Helix navigation">
+      <nav className="hx-nav" aria-label="Victor navigation">
         <button type="button" className="hx-nav__item hx-nav__item--action" onClick={onNewConversation}>
           <Icon name="plus" />
           <span className="hx-nav__label">New Conversation</span>

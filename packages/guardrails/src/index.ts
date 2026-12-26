@@ -6,7 +6,7 @@
  *
  * - **`rules.ts`** is the descriptor and the arithmetic over a list of rules.
  *   The rules themselves are each application's own, and are deliberately not
- *   here: Helix's name outbound messages, the relay and spending, which AXUM
+ *   here: Victor's name outbound messages, the relay and spending, which AXUM
  *   will not have. Each declares its own list against the same shape, and
  *   renders it from the same functions.
  * - **`untrusted.ts`** is pure text analysis. A document that says "ignore

@@ -8,7 +8,7 @@ import type {
 } from './types.js';
 
 /**
- * The Helix AI router.
+ * The Victor AI router.
  *
  * Answers three questions per request, in this order: which model should do
  * this, which inference provider should run it, and what happens when that

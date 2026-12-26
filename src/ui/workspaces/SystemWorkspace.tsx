@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { GuardrailPanel } from '../system/GuardrailPanel.js';
-import { useHelix, useHelixState } from '../HelixProvider.js';
+import { useVictor, useVictorState } from '../VictorProvider.js';
 import type { HardwareProfile, VolumeStats } from '@hx/platform';
 import type { LogRecord } from '@hx/core';
-import { HelixMark } from '../components/HelixMark.js';
-import { HELIX_STATES, type HelixStatus } from '../../types/status.js';
+import { VictorMark } from '../components/VictorMark.js';
+import { VICTOR_STATES, type VictorStatus } from '../../types/status.js';
 
 /**
  * System status (spec 3, 16, 17).
@@ -28,20 +28,20 @@ function formatBytes(bytes: number | null): string {
 }
 
 export function SystemWorkspace() {
-  const { platform, paths, store, logBuffer } = useHelix();
-  const { warnings } = useHelixState();
+  const { platform, paths, store, logBuffer } = useVictor();
+  const { warnings } = useVictorState();
 
   const [hardware, setHardware] = useState<HardwareProfile | null>(null);
   const [volume, setVolume] = useState<VolumeStats | null>(null);
-  const [helixUsage, setHelixUsage] = useState<number | null>(null);
+  const [victorUsage, setVictorUsage] = useState<number | null>(null);
   const [logs, setLogs] = useState<readonly LogRecord[]>([]);
-  const [previewStatus, setPreviewStatus] = useState<HelixStatus>('IDLE');
+  const [previewStatus, setPreviewStatus] = useState<VictorStatus>('IDLE');
   const [shellVersion, setShellVersion] = useState<string | null>(null);
 
   useEffect(() => {
     void platform.getHardwareProfile().then(setHardware);
     void platform.getVolumeStats().then(setVolume);
-    void store.estimateSize().then(setHelixUsage);
+    void store.estimateSize().then(setVictorUsage);
 
     // Asked of the shell rather than inferred from a global. Detection is a
     // probe and a probe can be wrong; this is the shell stating its own
@@ -66,9 +66,9 @@ export function SystemWorkspace() {
   const durable = (store as { durable?: boolean }).durable ?? false;
 
   return (
-    <div className="helix-system">
+    <div className="victor-system">
       {warnings.length > 0 && (
-        <div className="helix-notice helix-notice--warn" role="alert">
+        <div className="victor-notice victor-notice--warn" role="alert">
           <strong>Startup warnings</strong>
           <ul>
             {warnings.map((warning) => (
@@ -78,8 +78,8 @@ export function SystemWorkspace() {
         </div>
       )}
 
-      <section className="helix-panel">
-        <h2 className="helix-panel__title">Host</h2>
+      <section className="victor-panel">
+        <h2 className="victor-panel__title">Host</h2>
         <Row
           label="Shell"
           value={
@@ -98,10 +98,10 @@ export function SystemWorkspace() {
         />
       </section>
 
-      <section className="helix-panel">
-        <h2 className="helix-panel__title">Hardware</h2>
+      <section className="victor-panel">
+        <h2 className="victor-panel__title">Hardware</h2>
         {hardware === null ? (
-          <p className="helix-muted">Reading hardware…</p>
+          <p className="victor-muted">Reading hardware…</p>
         ) : (
           <>
             <Row label="Logical cores" value={hardware.logicalCores?.toString() ?? 'unknown'} />
@@ -126,60 +126,60 @@ export function SystemWorkspace() {
         )}
       </section>
 
-      <section className="helix-panel">
-        <h2 className="helix-panel__title">Storage</h2>
-        <Row label="Used by Helix" value={formatBytes(helixUsage)} />
+      <section className="victor-panel">
+        <h2 className="victor-panel__title">Storage</h2>
+        <Row label="Used by Victor" value={formatBytes(victorUsage)} />
         {volume === null ? (
-          <p className="helix-muted">
+          <p className="victor-muted">
             This host cannot report storage figures.
           </p>
         ) : (
           <>
             <Row label="Reported free" value={formatBytes(volume.freeBytes)} />
             <Row label="Reported total" value={formatBytes(volume.totalBytes)} />
-            <p className="helix-settings__note">
+            <p className="victor-settings__note">
               {volume.source === 'origin-quota'
                 ? 'These are browser origin-quota figures, not disk free space. Real volume statistics need the Tauri shell.'
-                : 'Figures describe the volume holding Helix data.'}
+                : 'Figures describe the volume holding Victor data.'}
             </p>
           </>
         )}
-        <p className="helix-settings__note">
+        <p className="victor-settings__note">
           Storage accounting and the enforced ceiling arrive with StorageManager.
         </p>
       </section>
 
-      <section className="helix-panel">
-        <h2 className="helix-panel__title">Capabilities</h2>
+      <section className="victor-panel">
+        <h2 className="victor-panel__title">Capabilities</h2>
         {Object.entries(platform.capabilities).map(([key, capability]) => (
-          <div className="helix-cap" key={key}>
+          <div className="victor-cap" key={key}>
             <span
-              className={`helix-cap__dot helix-cap__dot--${capability.available ? 'yes' : 'no'}`}
+              className={`victor-cap__dot victor-cap__dot--${capability.available ? 'yes' : 'no'}`}
             />
-            <div className="helix-cap__body">
-              <div className="helix-cap__name">
+            <div className="victor-cap__body">
+              <div className="victor-cap__name">
                 {key} &mdash; {capability.available ? 'available' : 'unavailable'}
               </div>
-              {capability.reason && <div className="helix-cap__reason">{capability.reason}</div>}
+              {capability.reason && <div className="victor-cap__reason">{capability.reason}</div>}
             </div>
           </div>
         ))}
       </section>
 
-      <section className="helix-panel">
-        <h2 className="helix-panel__title">Status indicator</h2>
-        <p className="helix-settings__note">
-          Preview of the six Helix states. These are driven by real subsystem state once voice and
+      <section className="victor-panel">
+        <h2 className="victor-panel__title">Status indicator</h2>
+        <p className="victor-settings__note">
+          Preview of the six Victor states. These are driven by real subsystem state once voice and
           vision land; this control exists to check the indicator itself.
         </p>
-        <div className="helix-state-preview">
-          <HelixMark status={previewStatus} size={84} />
-          <div className="helix-state-row">
-            {HELIX_STATES.map((state) => (
+        <div className="victor-state-preview">
+          <VictorMark status={previewStatus} size={84} />
+          <div className="victor-state-row">
+            {VICTOR_STATES.map((state) => (
               <button
                 key={state}
                 type="button"
-                className="helix-state-btn"
+                className="victor-state-btn"
                 aria-pressed={previewStatus === state}
                 onClick={() => setPreviewStatus(state)}
               >
@@ -192,25 +192,25 @@ export function SystemWorkspace() {
 
       <GuardrailPanel />
 
-      <section className="helix-panel">
-        <h2 className="helix-panel__title">Activity log</h2>
+      <section className="victor-panel">
+        <h2 className="victor-panel__title">Activity log</h2>
         {logs.length === 0 ? (
-          <p className="helix-muted">No records yet.</p>
+          <p className="victor-muted">No records yet.</p>
         ) : (
-          <div className="helix-log">
+          <div className="victor-log">
             {logs.map((record, index) => (
-              <div className={`helix-log__row helix-log__row--${record.level.toLowerCase()}`} key={index}>
-                <span className="helix-log__time">
+              <div className={`victor-log__row victor-log__row--${record.level.toLowerCase()}`} key={index}>
+                <span className="victor-log__time">
                   {new Date(record.timestamp).toISOString().slice(11, 19)}
                 </span>
-                <span className="helix-log__level">{record.level}</span>
-                <span className="helix-log__scope">{record.scope}</span>
-                <span className="helix-log__msg">{record.message}</span>
+                <span className="victor-log__level">{record.level}</span>
+                <span className="victor-log__scope">{record.scope}</span>
+                <span className="victor-log__msg">{record.message}</span>
               </div>
             ))}
           </div>
         )}
-        <p className="helix-settings__note">
+        <p className="victor-settings__note">
           Secrets are redacted before a record is written, not when it is displayed.
         </p>
       </section>
@@ -220,9 +220,9 @@ export function SystemWorkspace() {
 
 function Row({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
-    <div className="helix-row">
-      <span className="helix-row__label">{label}</span>
-      <span className={`helix-row__value${mono ? ' helix-row__value--mono' : ''}`}>{value}</span>
+    <div className="victor-row">
+      <span className="victor-row__label">{label}</span>
+      <span className={`victor-row__value${mono ? ' victor-row__value--mono' : ''}`}>{value}</span>
     </div>
   );
 }

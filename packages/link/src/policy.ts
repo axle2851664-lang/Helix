@@ -35,7 +35,7 @@ import { NO_SCOPES } from './authorise.js';
  */
 // The keys are quoted because they are wire values, not field names: these
 // are the two identities the protocol addresses, and the source-hygiene scan
-// permits them in this package only in that exact form. A bare `helix:` reads
+// permits them in this package only in that exact form. A bare `victor:` reads
 // as a product name in shared code and is refused, which is the scan working.
 const STANDING: Readonly<Record<LinkIdentity, readonly LinkScope[]>> = {
   /**
@@ -61,7 +61,7 @@ const STANDING: Readonly<Record<LinkIdentity, readonly LinkScope[]>> = {
    * So the link remains one-directional by default: things arrive here, and
    * nothing leaves on a standing permission.
    */
-  'helix': ['notes.write', 'memory.write'],
+  'victor': ['notes.write', 'memory.write'],
 
   /**
    * The portable side accepts nothing at all.

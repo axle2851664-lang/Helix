@@ -72,7 +72,7 @@ describe('being on a network is not being able to reach the other side', () => {
 
     expect(status.node).toBe('up');
     expect(status.peer).toBe('unknown');
-    expect(describeStatus(status, 'Victor')).toMatch(/has not been tested yet/i);
+    expect(describeStatus(status, 'the far side')).toMatch(/has not been tested yet/i);
   });
 
   /** `unknown` is not a synonym for unreachable, and must not read as one. */
@@ -85,11 +85,11 @@ describe('being on a network is not being able to reach the other side', () => {
     await started;
 
     const silent = session.notePeer('silent');
-    expect(describeStatus(silent, 'Victor')).toMatch(/not answering/i);
-    expect(describeStatus(silent, 'Victor')).not.toMatch(/not been tested/i);
+    expect(describeStatus(silent, 'the far side')).toMatch(/not answering/i);
+    expect(describeStatus(silent, 'the far side')).not.toMatch(/not been tested/i);
 
     const answered = session.notePeer('answered');
-    expect(describeStatus(answered, 'Victor')).toMatch(/is answering/i);
+    expect(describeStatus(answered, 'the far side')).toMatch(/is answering/i);
   });
 
   /**
@@ -244,7 +244,7 @@ describe('what it will not believe', () => {
     );
     const status = await session.start('k');
     expect(status.failure).toBe('helper-missing');
-    expect(describeStatus(status, 'Victor')).toMatch(/kind of computer/i);
+    expect(describeStatus(status, 'the far side')).toMatch(/kind of computer/i);
   });
 });
 
@@ -255,7 +255,7 @@ describe('failures name a cause the user can act on', () => {
     const started = session.start('k');
     await Promise.resolve();
     h.line({ kind: 'error', reason: 'tailnet did not come up: context deadline exceeded' });
-    expect(describeStatus(await started, 'Victor')).toMatch(/guest and corporate Wi-Fi/i);
+    expect(describeStatus(await started, 'the far side')).toMatch(/guest and corporate Wi-Fi/i);
   });
 
   /**
@@ -268,13 +268,13 @@ describe('failures name a cause the user can act on', () => {
     const started = session.start('k');
     await Promise.resolve();
     h.line({ kind: 'error', reason: 'something entirely new' });
-    const detail = describeStatus(await started, 'Victor');
+    const detail = describeStatus(await started, 'the far side');
     expect(detail).toMatch(/revoked/i);
     expect(detail).toMatch(/single-use/i);
   });
 
   it('says nothing about a network when idle', () => {
-    expect(describeStatus(IDLE, 'Victor')).toBe('Not connected to any network.');
+    expect(describeStatus(IDLE, 'the far side')).toBe('Not connected to any network.');
   });
 });
 

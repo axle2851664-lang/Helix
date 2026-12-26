@@ -1,4 +1,4 @@
-import { HelixError } from '@hx/core';
+import { VictorError } from '@hx/core';
 import type { AnyField, AnySchema, KeyOf, ValuesOf } from './fields.js';
 
 /**
@@ -45,7 +45,7 @@ export function coerceSetting<Schema extends AnySchema, K extends KeyOf<Schema>>
   // off persisted data by a caller that skipped validateSettings.
   const field = schema[key] as AnyField | undefined;
   if (!field) {
-    throw new HelixError('VALIDATION_FAILED', 'That setting does not exist.', {
+    throw new VictorError('VALIDATION_FAILED', 'That setting does not exist.', {
       technical: 'coerceSetting: no field named "' + String(key) + '" in this schema.',
     });
   }

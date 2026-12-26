@@ -97,10 +97,10 @@ export interface TextToSpeechProvider {
     options?: { voiceId?: string; rate?: number },
   ): Promise<void>;
 
-  /** Stop immediately. Required so the user can interrupt Helix (spec 9). */
+  /** Stop immediately. Required so the user can interrupt Victor (spec 9). */
   cancel(): void;
   readonly speaking: boolean;
 }
 
-/** Voice pipeline state, mirrored by the Helix status indicator. */
+/** Voice pipeline state, mirrored by the Victor status indicator. */
 export type VoiceState = 'idle' | 'listening' | 'processing' | 'speaking' | 'error';

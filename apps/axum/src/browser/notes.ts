@@ -17,7 +17,7 @@ import type { Storage } from './storage.js';
  *
  * Notes are accumulated data, so they live beside conversations on the
  * clearable side of `PROFILE_KEEPS`, share the same encrypted-record
- * mechanism, and go to Helix at Exit.
+ * mechanism, and go to Victor at Exit.
  *
  * ## The id has a prefix, and the prefix is not what makes it stable
  *
@@ -53,16 +53,16 @@ export interface NoteSummary {
   /** First line or so, for a list that is readable without opening anything. */
   readonly preview: string;
   /**
-   * Whether the note carries Helix's share-with-AXUM tag.
+   * Whether the note carries Victor's share-with-AXUM tag.
    *
-   * That tag is the *receiving* marker: Helix puts it on notes AXUM is allowed
-   * to read. So this is true of notes that came from Helix, and it is not a
+   * That tag is the *receiving* marker: Victor puts it on notes AXUM is allowed
+   * to read. So this is true of notes that came from Victor, and it is not a
    * switch for marking one of AXUM's own notes as outbound — which is why the
    * interface offers no checkbox for it. Calling the field `shared` without
    * saying this would have been the sort of half-true label that gets acted on
    * later as if it meant the other thing.
    */
-  readonly fromHelix: boolean;
+  readonly fromVictor?: boolean;
 }
 
 export const PREVIEW_LENGTH = 80;
@@ -164,7 +164,7 @@ export class Notes {
         title: note.title,
         updatedAt: note.updatedAt,
         preview: previewOf(note.content, note.title),
-        fromHelix: note.tags.includes(RETURN_TAG),
+        fromVictor: note.tags.includes(RETURN_TAG),
       }),
       isRecord: isNote,
       isSummary: isNoteSummary,
@@ -217,8 +217,7 @@ function isNoteSummary(value: unknown): value is NoteSummary {
     typeof entry['id'] === 'string' &&
     typeof entry['title'] === 'string' &&
     typeof entry['updatedAt'] === 'number' &&
-    typeof entry['preview'] === 'string' &&
-    typeof entry['fromHelix'] === 'boolean'
+    typeof entry['preview'] === 'string'
   );
 }
 

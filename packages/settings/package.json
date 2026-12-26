@@ -2,7 +2,7 @@
   "name": "@hx/settings",
   "version": "0.1.0",
   "private": true,
-  "description": "Settings machinery shared by Helix and AXUM: field descriptors, coercion of untrusted stored values, and a schema-generic manager",
+  "description": "Settings machinery shared by Victor and AXUM: field descriptors, coercion of untrusted stored values, and a schema-generic manager",
   "license": "UNLICENSED",
   "type": "module",
   "exports": {

@@ -47,7 +47,7 @@ function unsigned(over: Partial<UnsignedEnvelope> = {}): UnsignedEnvelope {
     v: LINK_VERSION,
     id: 'msg-1',
     from: 'axum',
-    to: 'helix',
+    to: 'victor',
     issued: NOW,
     nonce: 'nonce-1',
     scope: 'notes.read',
@@ -59,7 +59,7 @@ function unsigned(over: Partial<UnsignedEnvelope> = {}): UnsignedEnvelope {
 
 function receiver(over: Partial<Parameters<typeof verifyEnvelope>[1]> = {}) {
   return {
-    self: 'helix' as const,
+    self: 'victor' as const,
     key,
     grant: grantScopes(['notes.read']),
     memory: new ReplayMemory(),
@@ -116,7 +116,7 @@ describe('signing', () => {
   });
 
   it('refuses to sign an envelope addressed to its own sender', async () => {
-    await expect(signEnvelope(unsigned({ from: 'helix', to: 'helix' }), key)).rejects.toThrow();
+    await expect(signEnvelope(unsigned({ from: 'victor', to: 'victor' }), key)).rejects.toThrow();
   });
 
   it('refuses to sign an unknown protocol version', async () => {
@@ -159,11 +159,11 @@ describe('tampering', () => {
     // `from` makes the envelope address its own sender, which `shapeOf`
     // refuses before the MAC is ever computed. That is a stronger refusal than
     // 'bad-mac', not a weaker one, so this asserts the coverage directly.
-    const left = canonicalEncoding(unsigned({ from: 'axum', to: 'helix' }));
-    const right = canonicalEncoding(unsigned({ from: 'helix', to: 'axum' }));
+    const left = canonicalEncoding(unsigned({ from: 'axum', to: 'victor' }));
+    const right = canonicalEncoding(unsigned({ from: 'victor', to: 'axum' }));
     expect(left).not.toBe(right);
 
-    const swapped = { ...(await signEnvelope(unsigned(), key)), from: 'helix' as const };
+    const swapped = { ...(await signEnvelope(unsigned(), key)), from: 'victor' as const };
     const verdict = await verifyEnvelope(swapped, receiver());
     expect(verdict.ok === false && verdict.reason).toBe('malformed');
   });
@@ -185,14 +185,14 @@ describe('tampering', () => {
 
 describe('the recipient check', () => {
   it('refuses an envelope addressed to the other side', async () => {
-    const signed = await signEnvelope(unsigned({ from: 'helix', to: 'axum' }), key);
+    const signed = await signEnvelope(unsigned({ from: 'victor', to: 'axum' }), key);
     const verdict = await verifyEnvelope(signed, receiver());
     expect(verdict.ok === false && verdict.reason).toBe('wrong-recipient');
   });
 
   it('runs before the MAC check, so a stranger cannot make it do crypto', async () => {
     const verdict = await verifyEnvelope(
-      { ...unsigned({ from: 'helix', to: 'axum' }), mac: 'not-a-mac' },
+      { ...unsigned({ from: 'victor', to: 'axum' }), mac: 'not-a-mac' },
       receiver(),
     );
     expect(verdict.ok === false && verdict.reason).toBe('wrong-recipient');
@@ -301,13 +301,13 @@ describe('scope: authentication is not authorisation', () => {
   it('treats an absent grant and an empty grant the same way', async () => {
     const signed = await signEnvelope(unsigned(), key);
     const bare = await verifyEnvelope(signed, {
-      self: 'helix',
+      self: 'victor',
       key,
       memory: new ReplayMemory(),
       now: NOW,
     });
     const empty = await verifyEnvelope(await signEnvelope(unsigned({ nonce: 'n2' }), key), {
-      self: 'helix',
+      self: 'victor',
       key,
       grant: NO_SCOPES,
       memory: new ReplayMemory(),
@@ -371,7 +371,7 @@ describe('malformed input', () => {
     { ...unsigned(), issued: Number.NaN, mac: 'm' },
     { ...unsigned(), from: 'stranger', mac: 'm' },
     { ...unsigned(), kind: 'instruction', mac: 'm' },
-    { ...unsigned(), from: 'helix', to: 'helix', mac: 'm' },
+    { ...unsigned(), from: 'victor', to: 'victor', mac: 'm' },
   ];
 
   for (const [index, candidate] of rubbish.entries()) {
@@ -478,9 +478,9 @@ describe('the transfer log', () => {
 });
 
 describe('both directions', () => {
-  it("works from 'helix' to 'axum' with the same key", async () => {
+  it("works from 'victor' to 'axum' with the same key", async () => {
     const signed = await signEnvelope(
-      unsigned({ from: 'helix', to: 'axum', scope: 'task.analyse', kind: 'result' }),
+      unsigned({ from: 'victor', to: 'axum', scope: 'task.analyse', kind: 'result' }),
       key,
     );
     const verdict = await verifyEnvelope(signed, {

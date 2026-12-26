@@ -1,9 +1,9 @@
 /**
- * Exactly what Helix asks Google for, and what it deliberately does not.
+ * Exactly what Victor asks Google for, and what it deliberately does not.
  *
  * An OAuth consent screen is the one moment the user is asked to decide, and
  * it is answered once, quickly, years before the consequence. Whatever is
- * requested there is what Helix can do forever after - so the list is built
+ * requested there is what Victor can do forever after - so the list is built
  * from what has actually been asked for rather than from what might be handy
  * later, and every entry carries the reason it is present.
  *
@@ -22,11 +22,11 @@
 
 export interface GoogleScope {
   url: string;
-  /** What it lets Helix do, in plain words. */
+  /** What it lets Victor do, in plain words. */
   grants: string;
-  /** Why Helix needs it. If this is ever hard to write, drop the scope. */
+  /** Why Victor needs it. If this is ever hard to write, drop the scope. */
   because: string;
-  /** What it also permits that Helix will not do. Null where nothing. */
+  /** What it also permits that Victor will not do. Null where nothing. */
   alsoPermits: string | null;
 }
 
@@ -42,7 +42,7 @@ export const GMAIL_MODIFY: GoogleScope = {
   grants: 'Change labels on your mail - marking read, archiving, starring.',
   because: 'Marking messages read, and marking a relay command as handled.',
   alsoPermits:
-    'Deleting messages. Helix exposes no way to delete mail, and this scope is not a plan to add one.',
+    'Deleting messages. Victor exposes no way to delete mail, and this scope is not a plan to add one.',
 };
 
 export const CALENDAR_READ: GoogleScope = {
@@ -56,7 +56,7 @@ export const CALENDAR_READ: GoogleScope = {
  * Sending, added when a feature finally needed it.
  *
  * This was deliberately absent, with a note saying it would go in "when a
- * feature needs it, alongside the confirmation flow that governs it". Helix
+ * feature needs it, alongside the confirmation flow that governs it". Victor
  * answering the phone is that feature, and this is that moment - so the rule
  * comes with it rather than after it.
  *
@@ -72,7 +72,7 @@ export const GMAIL_SEND: GoogleScope = {
   grants: 'Send mail from your account, appearing as you.',
   because: 'Answering a question you asked from your phone, back to your own address.',
   alsoPermits:
-    'Mailing anyone at all. Helix will only reply to the configured owner address; any other recipient needs your confirmation at the machine.',
+    'Mailing anyone at all. Victor will only reply to the configured owner address; any other recipient needs your confirmation at the machine.',
 };
 
 export const REQUESTED_SCOPES: readonly GoogleScope[] = [

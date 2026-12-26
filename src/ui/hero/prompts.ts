@@ -2,12 +2,12 @@
  * The rotating examples under the reactor.
  *
  * A suggestion is a promise. Offering "Read my inbox" as an example makes
- * Helix look like something that reads inboxes, and the honest card that comes
+ * Victor look like something that reads inboxes, and the honest card that comes
  * back does not undo the impression - the user already believed it before they
  * clicked. So the rotation only ever offers things that will genuinely
  * succeed, given what is switched on right now.
  *
- * Everything Helix cannot do stays reachable by typing it. It simply is not
+ * Everything Victor cannot do stays reachable by typing it. It simply is not
  * advertised.
  */
 
@@ -68,7 +68,7 @@ export function suggestedPrompts(input: PromptInput): PromptSuggestion[] {
     if (input.memoryCount > 0) {
       prompts.push({
         text: 'What do you remember?',
-        outcome: 'Lists what you have asked Helix to keep.',
+        outcome: 'Lists what you have asked Victor to keep.',
       });
     }
   }
@@ -95,8 +95,8 @@ export function suggestedPrompts(input: PromptInput): PromptSuggestion[] {
 
   if (input.hearingBlocker === null) {
     prompts.push({
-      text: 'Press the H and simply talk',
-      outcome: 'Starts a voice turn. Helix stops listening when you stop speaking.',
+      text: 'Press the V and simply talk',
+      outcome: 'Starts a voice turn. Victor stops listening when you stop speaking.',
     });
   }
 

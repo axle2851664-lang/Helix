@@ -2,7 +2,7 @@
   "name": "@hx/platform",
   "version": "0.1.0",
   "private": true,
-  "description": "The host boundary shared by Helix and AXUM: declared capabilities, measured hardware, browser and Tauri adapters",
+  "description": "The host boundary shared by Victor and AXUM: declared capabilities, measured hardware, browser and Tauri adapters",
   "license": "UNLICENSED",
   "type": "module",
   "exports": {

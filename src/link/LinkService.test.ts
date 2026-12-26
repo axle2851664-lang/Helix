@@ -25,9 +25,9 @@ function service(durable = true): LinkService {
 async function axum(key?: Uint8Array): Promise<LinkClient> {
   const held = key ?? ((await link.keys.get()) as Uint8Array);
   return new LinkClient({
-    origin: 'http://helix.test',
+    origin: 'http://victor.test',
     self: 'axum',
-    peer: 'helix',
+    peer: 'victor',
     key: await importLinkKey(held),
     now: () => clock,
     fetcher: async (_url, init) => new Response(await link.answer(String(init?.body))),
@@ -82,7 +82,7 @@ describe('yes means it will still be there tomorrow', () => {
     expect((await (await axum()).send('memory.write', 'data', talk('hello'))).state).toBe('refused');
   });
 
-  it('declines everything while Helix itself is running without a disk', async () => {
+  it('declines everything while Victor itself is running without a disk', async () => {
     link = service(false);
     expect((await (await axum()).send('notes.write', 'data', note('a'))).state).toBe('refused');
   });
@@ -162,7 +162,7 @@ describe('lending a memory to the portable side', () => {
   });
 
   it('never makes reading a standing permission', () => {
-    expect(standingGrantFor('helix').has('notes.read')).toBe(false);
+    expect(standingGrantFor('victor').has('notes.read')).toBe(false);
     expect(link.outbox.grant().has('notes.read')).toBe(false);
   });
 

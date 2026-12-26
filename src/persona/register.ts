@@ -1,5 +1,5 @@
 /**
- * Helix's register: the vocabulary, bound to the shared mechanism.
+ * Victor's register: the vocabulary, bound to the shared mechanism.
  *
  * The machinery moved to `@hx/persona` so that a second assistant could use it
  * without inheriting this character. What stayed is everything that *is* the
@@ -7,12 +7,12 @@
  * drama, which trailing pleasantries carry nothing.
  *
  * Every phrase below was measured rather than imagined: each one is something a
- * small local model actually produced when given the Helix persona prompt. The
+ * small local model actually produced when given the Victor persona prompt. The
  * comments record which, because a list of banned phrases with no evidence
  * behind it grows by superstition.
  *
  * The exported signatures are unchanged, so no caller moved, and
- * `register.test.ts` is unchanged too — passing it is the evidence that Helix's
+ * `register.test.ts` is unchanged too — passing it is the evidence that Victor's
  * voice did not shift when the mechanism went under it.
  */
 
@@ -29,7 +29,7 @@ import { ADDRESS_FORMS } from './voice.js';
 export type { RegisterFault, RegisterFinding, RepairedReply, RepairOptions };
 
 /**
- * Openers that make Helix sound like a console rather than a person.
+ * Openers that make Victor sound like a console rather than a person.
  *
  * Only stripped at the very start of a reply. "Executing" in the middle of a
  * sentence about a program is an ordinary English word, and a matcher that
@@ -130,7 +130,7 @@ export function inspect(text: string): RegisterFinding[] {
 }
 
 /**
- * Bring a model's reply into Helix's register.
+ * Bring a model's reply into Victor's register.
  *
  * Deletion and fixed substitution only. Nothing here can invent a sentence,
  * and the findings are returned so the caller can see what the model needed

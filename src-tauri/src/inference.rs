@@ -16,7 +16,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-/// A provider Helix knows how to reach.
+/// A provider Victor knows how to reach.
 struct ProviderSpec {
     id: &'static str,
     base_url: &'static str,
@@ -127,7 +127,7 @@ pub async fn inference_request(
     // "connection refused" is not a sentence anyone can act on.
     let local = matches!(provider.auth, AuthStyle::None);
 
-    // Only paths Helix constructs are allowed through. Joining an arbitrary
+    // Only paths Victor constructs are allowed through. Joining an arbitrary
     // caller-supplied path onto a base URL is how a request ends up somewhere
     // nobody intended.
     let allowed_prefix = match provider.auth {

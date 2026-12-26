@@ -30,10 +30,10 @@ export function GuardrailPanel() {
   const tally = tallyEnforcement();
 
   return (
-    <section className="helix-panel">
-      <h2 className="helix-panel__title">Standing rules</h2>
+    <section className="victor-panel">
+      <h2 className="victor-panel__title">Standing rules</h2>
 
-      <p className="helix-settings__note">
+      <p className="victor-settings__note">
         {tally.code} enforced in code, {tally.structure} kept by absence, {tally.promise}{' '}
         promised. Not summed into a score: a rule held up by a missing feature is kept only
         until that feature arrives, and those are usually the ones that matter most.

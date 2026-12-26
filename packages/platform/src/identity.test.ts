@@ -8,7 +8,7 @@ import type { PlatformCapabilities } from './PlatformAdapter.js';
  * names a feature only one application has.
  *
  * The second half is the part worth a test. The WebGL2 refusal used to read
- * "The 3D viewer, Spatial Mode and Helix Earth cannot render" — three Helix
+ * "The 3D viewer, Spatial Mode and Victor Earth cannot render" — three Victor
  * features, in a string a second application would have shown verbatim for a
  * missing graphics context it needed for something else entirely. A scanner
  * catches the product name; only a test catches the feature names, because

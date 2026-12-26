@@ -1,15 +1,15 @@
-# Helix Architecture
+# Victor Architecture
 
 ## Current state
 
-Helix began as an empty repository (`git init`, zero commits, zero files). There
+Victor began as an empty repository (`git init`, zero commits, zero files). There
 was no prior framework, build system or feature set to preserve. Everything here
 is new, which is why this document describes intent as well as implementation —
 but implemented and planned items are labelled distinctly throughout.
 
 ## Shell strategy: browser-first, Tauri later
 
-**Target:** a portable `Helix.exe` built with Tauri.
+**Target:** a portable `Victor.exe` built with Tauri.
 
 **Why Tauri over Electron.** The requirement that "Core should remain small" is
 decisive. A Tauri binary is single-digit megabytes; Electron bundles a ~150 MB+
@@ -21,11 +21,11 @@ costs nothing.
 **Why not Tauri from day one.** Building Tauri requires the Rust toolchain, MSVC
 Build Tools and the Windows SDK — roughly 7–10 GB, none of which is installed on
 the development machine. Rather than block every feature phase behind that
-install, Helix is built browser-first.
+install, Victor is built browser-first.
 
 **Why this is safe.** Nearly everything in phases 3–8 is browser-native:
 `getUserMedia` for camera and microphone, MediaPipe for hand tracking, WebGL2
-and Three.js for the 3D viewer, Spatial Mode and Helix Earth. These run
+and Three.js for the 3D viewer, Spatial Mode and Victor Earth. These run
 unmodified inside a Tauri WebView later.
 
 **What absorbs the change.** [`PlatformAdapter`](../src/platform/PlatformAdapter.ts)
@@ -45,10 +45,10 @@ instead of stubbing them out to look functional.
 Implemented modules are marked ✅; the rest are planned and named here so
 boundaries are fixed before code lands.
 
-The repository is an npm workspace. `packages/*` holds what Helix shares with
-AXUM, its portable companion; everything else is the Helix application, which
-is the root package. See [AXUM.md](AXUM.md) §6.1 for why Helix stays at the
-root rather than becoming `apps/helix/`.
+The repository is an npm workspace. `packages/*` holds what Victor shares with
+AXUM, its portable companion; everything else is the Victor application, which
+is the root package. See [AXUM.md](AXUM.md) §6.1 for why Victor stays at the
+root rather than becoming `apps/victor/`.
 
 ```
 packages/
@@ -56,7 +56,7 @@ packages/
 │   └── src/
 │       ├── EventBus.ts      ✅ typed pub/sub, generic over the host's event map
 │       ├── Logger.ts        ✅ structured logging, redacts secrets on write
-│       ├── HelixError.ts    ✅ user-facing vs technical messages
+│       ├── VictorError.ts    ✅ user-facing vs technical messages
 │       ├── secrets.ts       ✅ shared credential detection
 │       └── index.ts         ✅ the package boundary; nothing else is importable
 ├── storage/                    @hx/storage — depends on core, on nothing else
@@ -142,22 +142,22 @@ packages/
 
 src/
 ├── core/
-│   ├── EventBus.ts          ✅ the shared bus bound to Helix's catalogue
+│   ├── EventBus.ts          ✅ the shared bus bound to Victor's catalogue
 │   ├── events.ts            ✅ the event catalogue (single source of truth)
-│   ├── HelixKernel.ts       ✅ DI container, startup and shutdown
-│   ├── HelixOrchestrator.ts ✅ tool registry and routing
+│   ├── VictorKernel.ts       ✅ DI container, startup and shutdown
+│   ├── VictorOrchestrator.ts ✅ tool registry and routing
 │   ├── ActivityManager.ts   ✅ real activity tracking
-│   ├── HelixCore.ts         ▫ later — deeper orchestration
+│   ├── VictorCore.ts         ▫ later — deeper orchestration
 │   ├── ContextManager.ts    ▫ phase 5 — context assembly
 │   ├── ProviderManager.ts   ▫ phase 5 — local/cloud/hybrid selection
 │   └── PermissionManager.ts ▫ phase 7 — sensor and tool permissions
 ├── platform/
-│   └── shellConfig.test.ts  ✅ Helix's own tauri.conf.json (the adapters are in @hx/platform)
+│   └── shellConfig.test.ts  ✅ Victor's own tauri.conf.json (the adapters are in @hx/platform)
 ├── storage/
 │   └── StorageManager.ts    ✅ the storage ceiling (the primitives are in @hx/storage)
 ├── settings/
-│   ├── schema.ts            ✅ Helix's own settings, on @hx/settings descriptors
-│   └── SettingsManager.ts   ✅ the binding: Helix's schema + its event bus
+│   ├── schema.ts            ✅ Victor's own settings, on @hx/settings descriptors
+│   └── SettingsManager.ts   ✅ the binding: Victor's schema + its event bus
 ├── conversations/
 │   └── ConversationStore.ts ✅ short-term memory, privacy-gated
 ├── memory/
@@ -182,9 +182,9 @@ src/
 │   ├── BrowserSpeechSynthesis.ts   ✅ speech output
 │   └── selectVoice.ts       ✅ British voice preference
 ├── persona/
-│   └── voice.ts             ✅ the Helix character, in one place
+│   └── voice.ts             ✅ the Victor character, in one place
 ├── guardrails/
-│   └── rules.ts             ✅ Helix's own standing rules (the descriptor is in @hx/guardrails)
+│   └── rules.ts             ✅ Victor's own standing rules (the descriptor is in @hx/guardrails)
 ├── vault/
 │   ├── VaultGraph.ts        ✅ notes and wikilink edges
 │   ├── layout.ts            ✅ force layout, spatial grid
@@ -198,7 +198,7 @@ src/
 │   ├── ProjectManager.ts    ✅ projects, assets, search
 │   ├── validation.ts        ✅ upload allowlist and sanitising
 │   └── types.ts             ✅ stable ids, origin separation
-├── ui/                      ✅ shell, Helix mark, design tokens
+├── ui/                      ✅ shell, Victor mark, design tokens
 └── types/                   ✅ shared types
 ```
 No shared package names an application. Messages, log scopes and the IndexedDB
@@ -212,8 +212,8 @@ database name are all supplied by the caller and required, never defaulted;
 Modules communicate through [`EventBus`](../src/core/EventBus.ts) rather than
 importing each other. The mechanism lives in
 [`@hx/core`](../packages/core/src/EventBus.ts) and is generic over its event
-map; `src/core/EventBus.ts` is where it is bound to Helix's catalogue, so AXUM
-can share the bus without sharing Helix's events. This is what keeps Camera, Spatial, Memory and Storage
+map; `src/core/EventBus.ts` is where it is bound to Victor's catalogue, so AXUM
+can share the bus without sharing Victor's events. This is what keeps Camera, Spatial, Memory and Storage
 independently removable, and it is why the event catalogue is a typed map — a
 mistyped event name or payload is a compile error, not a silent no-op.
 
@@ -270,8 +270,8 @@ Consequences carried into the roadmap:
 | 7 | Camera, hand tracking and spatial manipulation | **Complete** |
 | 6 | Web research and coding | Planned |
 | 8 | Image generation | Planned |
-| 9 | Helix 3D and the 3D viewer | Planned |
-| 10 | Helix Earth | Planned |
+| 9 | Victor 3D and the 3D viewer | Planned |
+| 10 | Victor Earth | Planned |
 | 11 | StorageManager, portable packaging, Tauri shell | Planned |
 | 12 | Security review, testing, optimisation | Planned |
 

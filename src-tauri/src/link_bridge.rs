@@ -69,7 +69,7 @@ pub fn start_link_listener(app: tauri::AppHandle, port: u16, ranges: String) -> 
         Some(current) if current == port => {}
         Some(current) => {
             return Err(format!(
-                "Already listening on port {current}. Restart Helix to move to {port}."
+                "Already listening on port {current}. Restart Victor to move to {port}."
             ));
         }
         None => {

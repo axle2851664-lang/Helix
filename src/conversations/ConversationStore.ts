@@ -1,5 +1,5 @@
 import type { EventBus } from '../core/EventBus.js';
-import { HelixError } from '@hx/core';
+import { VictorError } from '@hx/core';
 import type { Logger } from '@hx/core';
 import type { SettingsManager } from '../settings/SettingsManager.js';
 import type { KeyValueStore } from '@hx/storage';
@@ -21,8 +21,8 @@ import type { ToolCard } from '../tools/cards.js';
  * Who said it.
  *
  * `axum` exists because transcripts arrive over the link from the portable
- * assistant, and recording its replies as `helix` would put Helix's name on
- * words Helix never said. That is a small lie that gets read back later as
+ * assistant, and recording its replies as `victor` would put Victor's name on
+ * words Victor never said. That is a small lie that gets read back later as
  * fact — the user asks "when did you tell me that?" and the transcript agrees
  * with a thing that never happened.
  *
@@ -30,7 +30,7 @@ import type { ToolCard } from '../tools/cards.js';
  * orchestrator's context mapping. Attributing one assistant's words to the
  * other costs the truth of the record.
  */
-export type MessageRole = 'user' | 'helix' | 'system' | 'axum';
+export type MessageRole = 'user' | 'victor' | 'system' | 'axum';
 
 export interface ConversationMessage {
   id: string;
@@ -38,7 +38,7 @@ export interface ConversationMessage {
   text: string;
   createdAt: number;
   /**
-   * Set when Helix could not do what was asked. Kept so the transcript records
+   * Set when Victor could not do what was asked. Kept so the transcript records
    * the failure rather than showing an answer that never happened.
    */
   failure?: string;
@@ -158,7 +158,7 @@ export class ConversationStore {
   ): Promise<ConversationMessage> {
     const conversation = await this.get(conversationId);
     if (!conversation) {
-      throw new HelixError('NOT_FOUND', 'That conversation no longer exists.', {
+      throw new VictorError('NOT_FOUND', 'That conversation no longer exists.', {
         technical: `appendMessage: unknown conversation ${conversationId}`,
       });
     }
@@ -260,7 +260,7 @@ export class ConversationStore {
     messages: ReadonlyArray<{ role: MessageRole; text: string }>;
   }): Promise<Conversation> {
     if (!this.persisting) {
-      throw new HelixError(
+      throw new VictorError(
         'PERMISSION_DENIED',
         'Conversation history is not being kept, so I cannot take a transcript in.',
         { technical: 'importTranscript() called while conversations are not persisted.' },

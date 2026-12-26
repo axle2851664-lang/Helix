@@ -1,5 +1,5 @@
 /**
- * Helix event catalogue (spec 20).
+ * Victor event catalogue (spec 20).
  *
  * Every cross-module signal is declared here with its payload type. Modules
  * communicate through these events rather than importing each other directly,
@@ -18,10 +18,10 @@ export interface StorageWarningPayload {
   severity: 'high' | 'very-high' | 'critical' | 'exhausted';
 }
 
-export interface HelixEventMap {
+export interface VictorEventMap {
   // --- Lifecycle ---
-  'helix:ready': { startedAt: number };
-  'helix:shutdown': { reason: string };
+  'victor:ready': { startedAt: number };
+  'victor:shutdown': { reason: string };
 
   // --- Projects (spec 7) ---
   PROJECT_CREATED: { projectId: string; name: string };
@@ -58,10 +58,10 @@ export interface HelixEventMap {
   STORAGE_WARNING: StorageWarningPayload;
 
   /**
-   * Free disk space is low, and what Helix did about it.
+   * Free disk space is low, and what Victor did about it.
    *
    * Deliberately not folded into STORAGE_WARNING, which describes how full
-   * Helix's own quota is. That is a different measurement with a different
+   * Victor's own quota is. That is a different measurement with a different
    * fix, and a browser can report the quota while having no idea what the
    * disk is doing.
    */
@@ -107,4 +107,4 @@ export interface HelixEventMap {
   MESSAGE_APPENDED: { conversationId: string; role: string };
 }
 
-export type HelixEventName = keyof HelixEventMap;
+export type VictorEventName = keyof VictorEventMap;

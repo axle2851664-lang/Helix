@@ -1,7 +1,7 @@
 /**
  * @hx/settings — the settings machinery, not the settings.
  *
- * A settings key is a product decision: Helix has a camera, gestures and a
+ * A settings key is a product decision: Victor has a camera, gestures and a
  * relay; AXUM will not have the same list. What both need is identical —
  * declare a field once and get a type, a default, validation of untrusted
  * persisted data, a migration seam, and somewhere for the interface to read

@@ -1,4 +1,4 @@
-import { HelixError } from '@hx/core';
+import { VictorError } from '@hx/core';
 
 /**
  * Portable path resolution (spec 13).
@@ -115,7 +115,7 @@ export class PathManager {
   constructor(options: PathManagerOptions) {
     const appName = options.appName?.trim();
     if (!appName) {
-      throw new HelixError(
+      throw new VictorError(
         'VALIDATION_FAILED',
         'Storage could not be prepared, because the application did not identify itself.',
         { technical: 'PathManager constructed without an appName.' },
@@ -124,7 +124,7 @@ export class PathManager {
     this.#appName = appName;
 
     if (!options.root || options.root.trim() === '') {
-      throw new HelixError(
+      throw new VictorError(
         'VALIDATION_FAILED',
         `${appName} could not determine where it is installed, so it cannot resolve its data folders.`,
         { technical: 'PathManager constructed with an empty root.' },
@@ -138,7 +138,7 @@ export class PathManager {
       this.#dataRoot = this.#root;
     } else {
       if (!options.dataRoot || options.dataRoot.trim() === '') {
-        throw new HelixError(
+        throw new VictorError(
           'VALIDATION_FAILED',
           `${appName} is set to non-portable mode but no data location was provided.`,
           { technical: 'PathManager: portable=false requires an explicit dataRoot.' },
@@ -190,7 +190,7 @@ export class PathManager {
     const prefix = base.endsWith('/') ? base : base + '/';
     // Windows paths are case-insensitive, so compare case-folded.
     if (!normalized.toLowerCase().startsWith(prefix.toLowerCase())) {
-      throw new HelixError(
+      throw new VictorError(
         'VALIDATION_FAILED',
         `That location is outside the ${this.#appName} workspace, so it cannot be stored in a project.`,
         { technical: 'toPortable: "' + normalized + '" is not under data root "' + base + '".' },
@@ -217,7 +217,7 @@ export class PathManager {
   fromPortable(relativePath: string): string {
     const normalized = normalizePath(relativePath);
     if (isAbsolutePath(normalized)) {
-      throw new HelixError(
+      throw new VictorError(
         'VALIDATION_FAILED',
         `${this.#appName} found an absolute path where a portable one was expected.`,
         { technical: 'fromPortable received absolute path "' + normalized + '".' },
@@ -231,7 +231,7 @@ export class PathManager {
     // "something the application saved points outside it", which is a sign of crafted or
     // corrupted stored data rather than of a user overreaching.
     if (!this.isWithinWorkspace(resolved)) {
-      throw new HelixError(
+      throw new VictorError(
         'PERMISSION_DENIED',
         `A saved file location points outside the ${this.#appName} workspace, so ${this.#appName} will not open it.`,
         {
@@ -262,7 +262,7 @@ export class PathManager {
   /** Throw unless the candidate resolves inside the workspace; returns the resolved path. */
   assertWithinWorkspace(candidate: string): string {
     if (!this.isWithinWorkspace(candidate)) {
-      throw new HelixError(
+      throw new VictorError(
         'PERMISSION_DENIED',
         `${this.#appName} can only work with files inside its own workspace.`,
         { technical: 'Path escapes workspace: "' + candidate + '"' },

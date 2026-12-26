@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { describeArc, segmentAngles, type ReactorSegment } from './capabilities.js';
-import type { HelixStatus } from '../../types/status.js';
+import type { VictorStatus } from '../../types/status.js';
 
 /**
  * The reactor at the centre of the home screen.
@@ -14,7 +14,7 @@ import type { HelixStatus } from '../../types/status.js';
  * in the accessible list, so nothing here depends on being able to tell red
  * from amber.
  *
- * The inner ring is the microphone level, and only ever moves while Helix is
+ * The inner ring is the microphone level, and only ever moves while Victor is
  * actually listening. An idle animation that looked like input would be the
  * same lie as a fake gauge, told more subtly.
  */
@@ -32,7 +32,7 @@ const STATE_LABEL = {
 
 interface ReactorProps {
   segments: readonly ReactorSegment[];
-  status: HelixStatus;
+  status: VictorStatus;
   /** 0..1, measured. Ignored unless listening. */
   level: number;
   busy: boolean;
@@ -121,7 +121,7 @@ export function Reactor({ segments, status, level, busy, onActivate, label }: Re
             textAnchor="middle"
             dominantBaseline="central"
           >
-            H
+            V
           </text>
         </svg>
       </button>
@@ -136,7 +136,7 @@ export function Reactor({ segments, status, level, busy, onActivate, label }: Re
           </>
         ) : (
           <span className="hx-reactor__readout-idle">
-            The ring is what Helix can actually do. Point at a segment for the reason.
+            The ring is what Victor can actually do. Point at a segment for the reason.
           </span>
         )}
       </p>

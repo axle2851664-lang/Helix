@@ -1,5 +1,5 @@
 import type { EventBus } from '../core/EventBus.js';
-import { HelixError } from '@hx/core';
+import { VictorError } from '@hx/core';
 import type { Logger } from '@hx/core';
 import type { KeyValueStore, PathManager } from '@hx/storage';
 import { DEFAULT_MAX_FILE_BYTES, validateUpload, type FileCandidate } from './validation.js';
@@ -126,12 +126,12 @@ export class ProjectManager {
   async createProject(name: string, description = ''): Promise<Project> {
     const trimmed = name.trim();
     if (trimmed === '') {
-      throw new HelixError('VALIDATION_FAILED', 'A project needs a name.', {
+      throw new VictorError('VALIDATION_FAILED', 'A project needs a name.', {
         technical: 'createProject called with an empty name.',
       });
     }
     if (trimmed.length > 120) {
-      throw new HelixError(
+      throw new VictorError(
         'VALIDATION_FAILED',
         'That project name is too long. Keep it under 120 characters.',
         { technical: `Project name length ${trimmed.length}` },
@@ -163,7 +163,7 @@ export class ProjectManager {
   async openProject(projectId: string): Promise<ProjectSummary> {
     const summary = await this.getSummary(projectId);
     if (!summary) {
-      throw new HelixError('NOT_FOUND', 'That project no longer exists.', {
+      throw new VictorError('NOT_FOUND', 'That project no longer exists.', {
         technical: `openProject: unknown project ${projectId}`,
       });
     }
@@ -174,7 +174,7 @@ export class ProjectManager {
   async renameProject(projectId: string, name: string): Promise<Project> {
     const trimmed = name.trim();
     if (trimmed === '') {
-      throw new HelixError('VALIDATION_FAILED', 'A project needs a name.', {
+      throw new VictorError('VALIDATION_FAILED', 'A project needs a name.', {
         technical: 'renameProject called with an empty name.',
       });
     }
@@ -341,7 +341,7 @@ export class ProjectManager {
   static readonly #FILLER = new Set([
     'open', 'show', 'bring', 'up', 'me', 'my', 'the', 'a', 'an', 'please',
     'go', 'to', 'take', 'load', 'launch', 'display', 'switch', 'project',
-    'projects', 'helix', 'can', 'you', 'i', 'want', 'see', 'get',
+    'projects', 'victor', 'can', 'you', 'i', 'want', 'see', 'get',
   ]);
 
   static normalizeQuery(query: string): string {
@@ -487,7 +487,7 @@ export class ProjectManager {
   async #requireProject(projectId: string): Promise<Project> {
     const project = await this.getProject(projectId);
     if (!project) {
-      throw new HelixError('NOT_FOUND', 'That project no longer exists.', {
+      throw new VictorError('NOT_FOUND', 'That project no longer exists.', {
         technical: `Unknown project ${projectId}`,
       });
     }

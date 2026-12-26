@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HelixError } from '@hx/core';
+import { VictorError } from '@hx/core';
 import { PathManager } from './PathManager.js';
 import { IndexedDbStore } from './IndexedDbStore.js';
 import { admit, headroom, pressureNotice, type BudgetState } from './budget.js';
@@ -22,7 +22,7 @@ function messagesFrom(run: () => void): string {
   try {
     run();
   } catch (error) {
-    return error instanceof HelixError ? error.userMessage : String(error);
+    return error instanceof VictorError ? error.userMessage : String(error);
   }
   throw new Error('expected the call to throw');
 }
@@ -71,9 +71,9 @@ describe('an application name supplied by the caller', () => {
   });
 
   it('is refused when it is missing or blank', () => {
-    expect(() => new PathManager({ appName: '  ', root: 'E:/W' })).toThrow(HelixError);
-    expect(() => new IndexedDbStore({ dbName: 'db', appName: '' })).toThrow(HelixError);
-    expect(() => new IndexedDbStore({ dbName: '', appName: NAME })).toThrow(HelixError);
+    expect(() => new PathManager({ appName: '  ', root: 'E:/W' })).toThrow(VictorError);
+    expect(() => new IndexedDbStore({ dbName: 'db', appName: '' })).toThrow(VictorError);
+    expect(() => new IndexedDbStore({ dbName: '', appName: NAME })).toThrow(VictorError);
   });
 
   it('keeps two applications in separate databases', () => {

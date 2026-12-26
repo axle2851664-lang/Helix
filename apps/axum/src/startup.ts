@@ -136,7 +136,7 @@ export interface Profile {
    * machines exist and where, which is not something a lost drive should
    * volunteer.
    */
-  readonly helixOrigin: string | null;
+  readonly victorOrigin: string | null;
   /**
    * Authenticates *joining the private network*. Present once the drive has
    * been given a key for one.

@@ -5,9 +5,9 @@
 > Both decisions it asked for have since been answered by the owner and are
 > recorded at the two **DECISION** headings below:
 >
-> 1. **Helix is the main AI the brief calls HAVOC.** Read HAVOC as Helix
->    throughout. **Nothing is renamed** — see §2 for why a rename is a separate
->    job that has to be done in step with the phone.
+> 1. **Victor is the main AI the brief calls HAVOC.** Read HAVOC as Victor
+>    throughout. It had another name when this was written and was renamed to
+>    Victor on 26 December; see §2.
 > 2. **The workspace approach**, over a fork or a persona switch. The
 >    extraction is complete — `core`, `storage`, `platform`, `settings`,
 >    `guardrails` — and `packages/link`, the protocol itself, is built and
@@ -44,8 +44,8 @@ fixes were written.
 
 | Error | File | What it was | Fix |
 |---|---|---|---|
-| TS6133 | `HelixOrchestrator.ts:14` | `carriesAddress` imported, never used | **Not a dead import — an unfinished refactor.** Commit `5b5d0f1` added the import, and its message claims it rebuilt "the orchestrator's rate check" from the shared form list. It did not: both call sites kept a literal `sir` match, so a model reply saying "boss" was reported as unaddressed. The rolling window under-counted, *and* `repair` — which does know both forms — saw an address the caller had declared absent and deleted it. Every "boss" a model wrote was stripped. Now uses `carriesAddress`, with a source-hygiene test forbidding a hard-coded form outside `persona/` |
-| TS2322 | `researchCard.ts:67` | returned `kind: 'result'` against a three-member union | `'result'` added to `ToolCard['kind']`, with an icon and a CSS accent. Not folded into `'brief'`: a brief is Helix summarising state it holds, a result is what someone else's index said. `KIND_ICON` is now `Record<ToolCard['kind'], IconName>`, so a new kind without an icon is a compile error |
+| TS6133 | `VictorOrchestrator.ts:14` | `carriesAddress` imported, never used | **Not a dead import — an unfinished refactor.** Commit `5b5d0f1` added the import, and its message claims it rebuilt "the orchestrator's rate check" from the shared form list. It did not: both call sites kept a literal `sir` match, so a model reply saying "boss" was reported as unaddressed. The rolling window under-counted, *and* `repair` — which does know both forms — saw an address the caller had declared absent and deleted it. Every "boss" a model wrote was stripped. Now uses `carriesAddress`, with a source-hygiene test forbidding a hard-coded form outside `persona/` |
+| TS2322 | `researchCard.ts:67` | returned `kind: 'result'` against a three-member union | `'result'` added to `ToolCard['kind']`, with an icon and a CSS accent. Not folded into `'brief'`: a brief is Victor summarising state it holds, a result is what someone else's index said. `KIND_ICON` is now `Record<ToolCard['kind'], IconName>`, so a new kind without an icon is a compile error |
 | TS7053 | `ModelsWorkspace.tsx:168` | `VERDICT_TONE` had four keys against a five-member `FitVerdict` | A live defect: `not-right-now` rendered `hx-dot--undefined`, an invisible dot on exactly the row needing attention. Mapped to `warn`, and the map is now `Record<FitVerdict, …>` |
 
 Both `Record` types were checked by adding a member and confirming `tsc` names
@@ -63,43 +63,49 @@ commit that introduced the import, not by running anything.
 **There is no HAVOC in this repository.** A case-insensitive search for
 `havoc`, `axum`, `ultron`, `friday` and `jarvis` across every `.ts`, `.tsx`,
 `.rs`, `.md`, `.json` and `.html` file returns only the word "Friday" used as
-a weekday in test fixtures. The project here is called **Helix**, and that name
+a weekday in test fixtures. The project here is called **Victor**, and that name
 is load-bearing: it is the product name in `package.json` and
 `src-tauri/tauri.conf.json`, the Tauri bundle identifier
-(`com.helix.assistant`), the DOM root id (`helix-root`), the IndexedDB
+(`com.victor.assistant`), the DOM root id (`victor-root`), the IndexedDB
 namespaces, the class prefix on roughly every exported type
-(`HelixKernel`, `HelixOrchestrator`, `HelixError`, `HelixTool`,
-`HelixSettings`), the relay wire protocol (`helix-key:` on inbound mail,
-`helix-do:` on outbound directives, `Helix` as the literal reply subject the
+(`VictorKernel`, `VictorOrchestrator`, `VictorError`, `VictorTool`,
+`VictorSettings`), the relay wire protocol (`victor-key:` on inbound mail,
+`victor-do:` on outbound directives, `Victor` as the literal reply subject the
 phone's Shortcut automation triggers on), and the persona's own name inside
 `SYSTEM_PROMPT`.
 
 So the brief's "existing HAVOC project" is one of three things, and they lead
 to different work:
 
-- **(a) Helix is HAVOC under an older name.** Then "preserve HAVOC's existing
-  personality and interface" means preserve Helix's, and a rename is a separate
+- **(a) Victor is HAVOC under another name.** Then "preserve HAVOC's existing
+  personality and interface" means preserve Victor's, and a rename is a separate
   piece of work with real cost — the three wire-protocol strings above cannot
   be renamed without editing the iOS Shortcuts on the phone at the same time,
   or the relay silently stops working.
 - **(b) HAVOC is a different codebase** not attached to this session. Then it
   needs attaching before anything can be claimed about its interfaces, and this
-  document describes integration with Helix, not with HAVOC.
-- **(c) HAVOC is aspirational** — the name for what Helix becomes. Then nothing
+  document describes integration with Victor, not with HAVOC.
+- **(c) HAVOC is aspirational** — the name for what Victor becomes. Then nothing
   is blocked and the rename is optional.
 
-**DECISION 1 — answered: (a).** The owner confirms Helix is the main AI the
-brief calls HAVOC. Where the brief says HAVOC, read Helix.
+**DECISION 1 — answered: (a).** The owner confirms Victor is the main AI the
+brief calls HAVOC. Where the brief says HAVOC, read Victor.
 
-**Nothing is renamed, and that is a decision rather than deferral.** Three of
-the names above are live protocol shared with software this repository does not
-contain: `helix-key:` on inbound mail, `helix-do:` on outbound directives, and
-the literal reply subject `Helix` that the phone's iOS Shortcuts automation
-triggers on. Renaming them without editing those Shortcuts in the same change
-stops the relay working, with no error anywhere — the mail simply arrives and
-nothing runs. A rename is therefore its own task, done in step with the phone,
-and worth doing only if the owner wants the product name changed for its own
-sake.
+**Renamed to Victor on 26 December, at the owner's instruction.** This document
+was written under the previous name and has been updated throughout. What the
+rename had to handle beyond text:
+
+- **Saved data.** On first start `adoptDatabase` copies the old database into
+  the new one, and the desktop shell moves its data folder. The new database is
+  not used until the copy is complete, and the old one is left alone.
+- **Backups** made before the rename still restore.
+- **The phone.** The relay now expects `victor-key:`, sends `victor-do:` and
+  replies with the subject `Victor`. Any Shortcut written for the old words has
+  to be changed to match. No relay had ever run: until 25 December the desktop
+  app could not reach its own shell.
+
+The previous name survives in two constants, `src/core/previousName.ts` and
+`src-tauri/src/previous_name.rs`, because old data cannot be found without it.
 
 ## 3. The overlap problem, stated second
 
@@ -108,17 +114,17 @@ identity whose memory, settings and personal data travel with the user, running
 locally or through the cloud depending on the device", with a
 F.R.I.D.A.Y.-inspired persona that says "sir" and "boss" sparingly.
 
-Helix is already that. From `README.md`, line 3: *"a modular, portable Windows
+Victor is already that. From `README.md`, line 3: *"a modular, portable Windows
 AI assistant… designed to run from a portable SSD or USB drive"*. Concretely,
 and verified in code rather than in documentation:
 
-| AXUM requirement (brief §) | Already in Helix | Where |
+| AXUM requirement (brief §) | Already in Victor | Where |
 |---|---|---|
 | Portable storage, drive-letter independent (§3) | Built and tested | `src/storage/PathManager.ts`, 14 named directories, `toPortable`/`fromPortable`, traversal clamping |
 | Storage ceiling, cache eviction under pressure (§3) | Built and tested | `src/storage/StorageManager.ts`, `budget.ts`, `pressure.ts` |
 | Local inference with hardware gating (§5) | Built and tested | `src/ai/OllamaProvider.ts`, `localModels.ts`, `resources.ts` |
 | Cloud inference behind a replaceable interface (§5) | Built | `src/ai/CerebrasProvider.ts`, `InferenceProvider` in `types.ts` |
-| Route deterministic commands to tools, not an LLM (§5) | Built and tested | `src/core/HelixOrchestrator.ts` — tools tried first, model sees only what no tool claimed |
+| Route deterministic commands to tools, not an LLM (§5) | Built and tested | `src/core/VictorOrchestrator.ts` — tools tried first, model sees only what no tool claimed |
 | Encrypted-profile-shaped import/export (§8) | Built, **unencrypted** | `src/backup/BackupManager.ts`, `archive.ts` |
 | Memory, notes, conversations, projects (§7) | Built and tested | `MemoryManager`, `ConversationStore`, `ProjectManager`, `VaultGraph` |
 | Authenticated remote command channel (§7) | Built and tested | `src/relay/` + `src-tauri/src/listen.rs` |
@@ -130,13 +136,13 @@ AXUM as a from-scratch second project would duplicate all of it, and the two
 copies would diverge — the same persona bug fixed twice, the same path bug fixed
 once.
 
-**What is genuinely new in the AXUM brief**, and absent from Helix today:
+**What is genuinely new in the AXUM brief**, and absent from Victor today:
 
 1. A **second, distinct persona** — female voice preference, different
-   character. Helix's `selectVoice.ts` actively ranks female voices *down*
+   character. Victor's `selectVoice.ts` actively ranks female voices *down*
    (`FEMALE_NAME_HINTS` subtracts, `MALE_NAME_HINTS` adds), so this is a real
    change, not a setting.
-2. A **web client** served from a domain, usable from iPhone Safari. Helix has
+2. A **web client** served from a domain, usable from iPhone Safari. Victor has
    no server-rendered surface and no backend; `index.html` ships a CSP whose
    `connect-src` permits exactly one non-self origin, `http://127.0.0.1:11434`.
 3. A **cloud backend** with accounts, sessions and device management. None
@@ -150,7 +156,7 @@ once.
    *human owner* by address plus shared secret; it has no notion of a peer
    system, no capability scoping, and no task/result envelope.
 7. **A second identity's settings and storage namespace** that cannot collide
-   with Helix's.
+   with Victor's.
 
 **DECISION 2 — answered: the workspace.** The owner chose the third option
 below. The other two are kept because the reasons against them are the reasons
@@ -158,7 +164,7 @@ the package boundaries are shaped as they are.
 
 - **Fork.** Copy `src/`, rename, diverge. Fastest to a demo, worst long-term:
   every fix lands twice and the two personas will drift into each other.
-- **One app, two modes.** A persona switch inside Helix. Cheapest, but the brief
+- **One app, two modes.** A persona switch inside Victor. Cheapest, but the brief
   is explicit that the two must be *distinct systems* with separate credentials
   and permissions (§1, §9), and a mode switch cannot give you that — one
   process holding both identities' keys is one compromise away from both.
@@ -168,7 +174,7 @@ the package boundaries are shaped as they are.
   storage namespace, tool set and credentials. Two binaries, two identities, one
   copy of `PathManager`.
 
-## 4. What Helix is, architecturally
+## 4. What Victor is, architecturally
 
 Enough detail to show where AXUM attaches, and nothing more.
 
@@ -180,7 +186,7 @@ capabilities are *reported*, never assumed, and unmeasurable values are `null`
 rather than estimated. `BrowserPlatform` declares filesystem, real disk stats,
 process spawning and removable-media control unavailable **with reasons**.
 
-**Kernel.** `src/core/HelixKernel.ts` is a DI container owning construction
+**Kernel.** `src/core/VictorKernel.ts` is a DI container owning construction
 order and lifetime for 22 services (`KernelServices`). Startup *degrades* rather
 than fails: no IndexedDB means an in-memory store and a warning, not a refusal
 to open. `relay`, `listener` and `google` are typed `| null` because they cannot
@@ -191,8 +197,8 @@ A throwing subscriber cannot stop the others; dispatch iterates a snapshot.
 Sensor events exist specifically so the active-camera/mic indicator is driven by
 device state rather than UI bookkeeping.
 
-**Orchestrator.** `src/core/HelixOrchestrator.ts` (1,223 lines) holds a
-registry of `HelixTool`s — `matches`, `unavailableReason`, `execute`, where
+**Orchestrator.** `src/core/VictorOrchestrator.ts` (1,223 lines) holds a
+registry of `VictorTool`s — `matches`, `unavailableReason`, `execute`, where
 `execute` may return `null` to decline so the next tool gets a turn. Tools run
 first; the model sees only what no tool claimed. `submit({ text,
 conversationId })` is the single entry point, and both remote channels
@@ -232,32 +238,32 @@ rule nothing enforces stays labelled `promise` on screen until the code lands.
 blocks. `src/outbound/outbound.ts` gates anything leaving the machine behind a
 per-draft confirmation that goes stale and cannot be edited after approval.
 
-## 5. How AXUM integrates without compromising Helix
+## 5. How AXUM integrates without compromising Victor
 
 Five rules. Each is checkable, and Phase 2 adds a test for each.
 
-1. **Helix's public surface does not change.** AXUM may import from a shared
-   package; it may not require a signature change in `HelixOrchestrator`,
-   `HelixKernel` or `PlatformAdapter`. Where Helix needs a new capability to
+1. **Victor's public surface does not change.** AXUM may import from a shared
+   package; it may not require a signature change in `VictorOrchestrator`,
+   `VictorKernel` or `PlatformAdapter`. Where Victor needs a new capability to
    serve AXUM (the link endpoint), it arrives as a **new registered
-   `HelixTool`** plus a new `KernelServices` field typed `| null` — the
+   `VictorTool`** plus a new `KernelServices` field typed `| null` — the
    established pattern for `relay` and `listener`.
 2. **The persona split is physical.** AXUM gets `packages/axum-persona/`.
-   Helix's `src/persona/` is not edited. The one shared mechanism worth
+   Victor's `src/persona/` is not edited. The one shared mechanism worth
    parameterising is `scoreVoice`, which takes a voice-preference argument
-   instead of being forked — Helix passes its current preference, AXUM passes
-   the opposite, and Helix's existing voice tests keep their current
+   instead of being forked — Victor passes its current preference, AXUM passes
+   the opposite, and Victor's existing voice tests keep their current
    expectations.
-3. **Storage namespaces cannot collide.** Helix's IndexedDB namespaces and
+3. **Storage namespaces cannot collide.** Victor's IndexedDB namespaces and
    `PathManager` directories stay as they are. AXUM's live under its own root
    and its own namespace prefix, and `archive.ts`'s `ARCHIVABLE` allowlist —
    which already refuses to restore into a namespace it does not own — is what
-   proves it. A test asserts an AXUM archive cannot write into a Helix
+   proves it. A test asserts an AXUM archive cannot write into a Victor
    namespace and vice versa.
 4. **Credentials are separate and scoped.** AXUM holds an AXUM key. It is not
-   Helix's key, it cannot be used as Helix's key, and it authorises a *scope*
-   (see §6.5) rather than "everything Helix can do". Revoking AXUM does not
-   touch Helix's own relay secret.
+   Victor's key, it cannot be used as Victor's key, and it authorises a *scope*
+   (see §6.5) rather than "everything Victor can do". Revoking AXUM does not
+   touch Victor's own relay secret.
 5. **The test count only goes up.** 1221 is the floor. `npm run verify`
    (typecheck + test + build) passes at every commit.
 
@@ -269,16 +275,16 @@ npm workspaces, declared at the root as `["packages/*", "apps/*"]`. What exists
 now, with the rest named so the boundaries are fixed before code lands:
 
 ```
-helix/                          (the repository root IS the Helix app)
-├── src/                        Helix: kernel, orchestrator, tools, UI, persona
+victor/                          (the repository root IS the Victor app)
+├── src/                        Victor: kernel, orchestrator, tools, UI, persona
 ├── src-tauri/                  the desktop shell
 ├── packages/
-│   ├── core/          DONE  EventBus (generic), Logger, HelixError, secrets
+│   ├── core/          DONE  EventBus (generic), Logger, VictorError, secrets
 │   ├── storage/       DONE  PathManager, KeyValueStore, IndexedDbStore, budget, pressure
 │   ├── platform/      DONE  PlatformAdapter + Browser/Tauri implementations
 │   ├── settings/      DONE  the schema machinery (not the schema contents)
 │   ├── guardrails/    DONE  untrusted.ts, rules machinery
-│   ├── link/          DONE  the AXUM <-> Helix protocol, pure and transport-free
+│   ├── link/          DONE  the AXUM <-> Victor protocol, pure and transport-free
 │   ├── modelfit/      DONE  which model fits this machine, and which build
 │   ├── portable/      DONE  host residue, exit handoff
 │   ├── persona/       DONE  the register mechanism, vocabulary as a parameter
@@ -289,15 +295,15 @@ helix/                          (the repository root IS the Helix app)
     └── axum-cloud/          the backend, deployable or absent
 ```
 
-**Helix stays at the repository root rather than moving to `apps/helix/`,**
+**Victor stays at the repository root rather than moving to `apps/victor/`,**
 which is where this document originally put it. Moving it would touch every
 path in `vite.config.ts`, three tsconfigs, `index.html`, `.claude/launch.json`
 and the Tauri configuration, for no functional gain whatever — and the brief's
 standing instruction is not to rename working components unnecessarily or to
-break a functioning application in passing. The root package is the Helix app;
+break a functioning application in passing. The root package is the Victor app;
 `packages/*` is the shared layer; `apps/*` is for siblings. The asymmetry is
 visible and is the price of not churning 123 files to make a diagram tidier.
-If a second app ever makes the root feel wrong, moving Helix then is the same
+If a second app ever makes the root feel wrong, moving Victor then is the same
 mechanical change, done when it buys something.
 
 **Extraction order is by dependency depth, one package per commit, each
@@ -306,21 +312,21 @@ depends on nothing.
 
 #### What `packages/core` cost, and the one real design problem in it
 
-Moved: `EventBus`, `Logger`, `HelixError`, `secrets`, with their tests. Not
-moved: `events.ts`, `ActivityManager`, `HelixKernel`, `HelixOrchestrator` —
-the first is Helix's own catalogue and the rest are application wiring, which
+Moved: `EventBus`, `Logger`, `VictorError`, `secrets`, with their tests. Not
+moved: `events.ts`, `ActivityManager`, `VictorKernel`, `VictorOrchestrator` —
+the first is Victor's own catalogue and the rest are application wiring, which
 is the line this package is drawn along.
 
 `EventBus` could not simply be moved. It typed itself directly against
-`HelixEventMap`: Helix's 31 events, covering projects, spatial mode, camera and
+`VictorEventMap`: Victor's 31 events, covering projects, spatial mode, camera and
 3D model generation. Shared as written, AXUM would have inherited compile-time
 knowledge of features it does not have, and adding an AXUM event would have
-meant editing Helix's catalogue. So the bus is now generic over its map, and
+meant editing Victor's catalogue. So the bus is now generic over its map, and
 each application binds its own:
 
 ```ts
-// src/core/EventBus.ts — Helix's bus, in the Helix app
-export class EventBus extends TypedEventBus<HelixEventMap> {}
+// src/core/EventBus.ts — Victor's bus, in the Victor app
+export class EventBus extends TypedEventBus<VictorEventMap> {}
 ```
 
 A subclass rather than a type alias, because `EventBus` is used both as a value
@@ -334,9 +340,9 @@ both with `@ts-expect-error`.
 
 Two things the extraction turned up that were worth more than the move:
 
-- **The package's own tests were written against Helix's event names.** A
+- **The package's own tests were written against Victor's event names.** A
   shared primitive whose tests only compile against one application's
-  catalogue is not shared, so they now run on a fixture map. The Helix binding
+  catalogue is not shared, so they now run on a fixture map. The Victor binding
   is tested separately, next to the catalogue it binds.
 - **`source-hygiene.test.ts` scanned `src/` alone.** The moment the primitives
   moved, they left both of its checks — the control-character scan and the
@@ -349,7 +355,7 @@ Two things the extraction turned up that were worth more than the move:
 Moved: `PathManager`, `KeyValueStore`, `IndexedDbStore`, `budget`, `pressure`,
 with their tests. Not moved: `StorageManager`, which reaches into projects,
 conversations, memory, the knowledge index and settings — half its fields are
-Helix subsystems, so it is application wiring and stays in `src/storage/`.
+Victor subsystems, so it is application wiring and stays in `src/storage/`.
 
 `VolumeStats` moved here too, out of `src/platform/PlatformAdapter.ts`. It is
 storage vocabulary: `budget` and `pressure` are the only things that do
@@ -362,24 +368,24 @@ Three leaks, each of which would have shown the wrong product's name to AXUM's
 users, and one of which was worse than cosmetic:
 
 - `IndexedDbStore` took no constructor arguments and opened a database
-  literally named `helix`. Two applications served from one origin would have
+  literally named `victor`. Two applications served from one origin would have
   shared one database *and one namespace table* — each listing, overwriting
   and deleting the other's records, every call reporting success. The brief
   asks for a second storage namespace; this was a silent collision waiting for
-  it. `dbName` is now required. Helix passes `'helix'`, which is the database
+  it. `dbName` is now required. Victor passes `'victor'`, which is the database
   already on users' machines and must not change.
 - `PathManager`, `IndexedDbStore` and `budget` built user-facing sentences
-  around the literal "Helix" — "Helix is nearly out of room", "A saved file
-  location points outside the Helix workspace". The name is now supplied:
+  around the literal "Victor" — "Victor is nearly out of room", "A saved file
+  location points outside the Victor workspace". The name is now supplied:
   `PathManagerOptions.appName`, `IndexedDbStoreOptions.appName`, and
   `BudgetState.appName` so that every sentence derived from one budget names
   one application. All three are **required, not defaulted** — a default is
   the same leak, deferred to whichever caller forgets.
 - `@hx/core`, extracted in the previous commit, had two of its own that nobody
-  had noticed: `Logger`'s scope defaulted to `'helix'`, so AXUM's log lines
-  would have been tagged with Helix's name, and `toUserMessage`'s fallback
-  read "Helix hit an unexpected problem" for any error that was not a
-  `HelixError`. The scope is now required (all twenty call sites already
+  had noticed: `Logger`'s scope defaulted to `'victor'`, so AXUM's log lines
+  would have been tagged with Victor's name, and `toUserMessage`'s fallback
+  read "Victor hit an unexpected problem" for any error that was not a
+  `VictorError`. The scope is now required (all twenty call sites already
   passed one) and the fallback names nothing.
 
 Two tests hold the line, because one of them alone does not. `source-hygiene`
@@ -389,10 +395,10 @@ found all five leaks above. `packages/storage/src/identity.test.ts` covers the
 other half: a name a caller supplies must actually reach the sentences a user
 reads, since a message can pass a scanner by naming nothing at all, and "an
 error occurred" is not what either application should say. The scanner was
-verified by planting `const LEAK = 'Helix is out of room'` in `budget.ts` and
+verified by planting `const LEAK = 'Victor is out of room'` in `budget.ts` and
 watching it go red.
 
-`HelixError` is the one name left in the shared layer. It is a wart rather
+`VictorError` is the one name left in the shared layer. It is a wart rather
 than a decision: it is the error class every package throws, renaming it
 touches hundreds of call sites, and a type name is not something a user reads.
 The hygiene scan allows that identifier and nothing else.
@@ -420,8 +426,8 @@ Two things moved the other way, out of the package:
   `../../src-tauri/`, which resolves somewhere else from `packages/`.)
 
 The interesting leak here was not a product name. `BrowserPlatform`'s WebGL2
-refusal read *"The 3D viewer, Spatial Mode and Helix Earth cannot render"* —
-three Helix features, in a sentence a second application would have shown
+refusal read *"The 3D viewer, Spatial Mode and Victor Earth cannot render"* —
+three Victor features, in a sentence a second application would have shown
 verbatim for a missing graphics context it needed for something else. The
 hygiene scan would not have caught it: "Spatial Mode" is not a product name.
 It now says what is true for any caller, and
@@ -436,7 +442,7 @@ and an alias that points at an empty directory is a trap for the next person.
 #### `packages/settings`: the schema had to become a parameter
 
 Moved: the field descriptors, the coercion rules and the manager. Not moved:
-Helix's 548 lines of actual settings, which are a product decision — Helix has
+Victor's 548 lines of actual settings, which are a product decision — Victor has
 a camera, gestures, a relay and a spatial mode, and AXUM will not have that
 list.
 
@@ -448,22 +454,22 @@ declared. The schema is now an argument to everything in `validate.ts`, passed
 exactly once per application, and two schemas side by side in the package's
 test prove they do not consult each other.
 
-`SettingsManager` is generic over the schema, and Helix binds a subclass, the
+`SettingsManager` is generic over the schema, and Victor binds a subclass, the
 same shape as the `EventBus` binding and for the same reason: it is used both
 as a value and as a type annotation across the application. The proof the
 binding is transparent is that `src/settings/SettingsManager.test.ts` — 308
-lines written against Helix's real schema — passed unchanged.
+lines written against Victor's real schema — passed unchanged.
 
 Two decisions worth recording:
 
 - **Sections stayed typed.** `BaseField` takes the section vocabulary as a type
-  parameter defaulting to `string`, and Helix narrows it to its own ten
+  parameter defaulting to `string`, and Victor narrows it to its own ten
   screens. Flattening it to `string` would have been easier and would have lost
   the only thing the union was for: the compile-time check that a field is
   filed under a screen that actually renders it.
 - **The manager takes a callback, not a bus.** It has one thing to announce.
   Taking an `EventBus` would have meant this package knowing an event name that
-  both applications' catalogues then had to carry. Helix's binding wires
+  both applications' catalogues then had to carry. Victor's binding wires
   `onChanged` to `SETTINGS_CHANGED` on its own bus, so nothing downstream
   changed.
 
@@ -472,26 +478,26 @@ not define failed as `TypeError: Cannot read properties of undefined (reading
 'default')` from inside the function. The key type makes that unreachable from
 a typed call site, which is why it had never been seen — but it is reachable
 from a cast, from JavaScript, and from a key read off persisted data by a
-caller that skipped `validateSettings`. It now throws a `HelixError` naming the
+caller that skipped `validateSettings`. It now throws a `VictorError` naming the
 key.
 
 #### `packages/guardrails`: the default argument was the leak
 
 Moved: the `Guardrail` descriptor, the arithmetic over a list of rules, and the
-whole untrusted-text scanner. Not moved: the rules themselves. Helix's name
+whole untrusted-text scanner. Not moved: the rules themselves. Victor's name
 outbound messages, the relay and spending; AXUM will not have those and will
 declare its own list against the same shape.
 
 The leak here was subtler than a string. `tallyEnforcement(rules = GUARDRAILS)`
-and `weakenedByShell(rules = GUARDRAILS)` defaulted to Helix's own array, and
+and `weakenedByShell(rules = GUARDRAILS)` defaulted to Victor's own array, and
 `guardrail(id)` read it directly. A second application calling any of them
-without an argument would have been told about Helix's rules — and been told
+without an argument would have been told about Victor's rules — and been told
 them confidently, in a panel whose entire purpose is to let a user check what
-is actually enforced. The list is now a required argument. Helix keeps the old
+is actually enforced. The list is now a required argument. Victor keeps the old
 signatures as one-line wrappers so its interface code did not change.
 
 The test split along the same line: the scanner's cases belong to the package
-and run there, and the cases asserting Helix's rule *content* — that sending is
+and run there, and the cases asserting Victor's rule *content* — that sending is
 gated rather than forbidden, that spending is still refused, where the line
 falls between placing a call and making a payment — stay in the application as
 `src/guardrails/rules.test.ts`.
@@ -536,7 +542,7 @@ be described as leaving no trace. Built as `@hx/portable`; see 6.6f.
 A responsive PWA under `apps/axum-web/`, sharing `packages/` where the code is
 host-neutral and talking to the backend over HTTPS. It is a **client of the
 profile, not a copy of it**: sign in, conversations, notes, memory, settings,
-sync controls, Helix-link status, and an explicit indicator of where each piece
+sync controls, Victor-link status, and an explicit indicator of where each piece
 of data lives — on the drive, synchronised, or cloud-only.
 
 iOS constraints, stated plainly: an iPhone cannot execute a desktop binary from
@@ -550,7 +556,7 @@ AXUM is a web client; local inference on the phone is out of scope.
 `services/axum-cloud/`, modular enough that the domain and host can change
 without touching the clients. Responsibilities: authentication and sessions,
 device registration and revocation, cloud inference brokering (so a provider key
-lives only here), AXUM↔Helix relaying when the two are not on the same mesh
+lives only here), AXUM↔Victor relaying when the two are not on the same mesh
 network, sync storage for the categories the user has authorised, and audit
 logs.
 
@@ -564,7 +570,7 @@ registration, a hosting provider, a managed database, and per-request inference
 billing. None of it is assumed. Until it exists, AXUM runs in portable-first
 mode with sync disabled, which is a complete product.
 
-### 6.5 The link: AXUM ↔ Helix
+### 6.5 The link: AXUM ↔ Victor
 
 The piece the brief calls core, and the piece most worth getting right before
 anything depends on it.
@@ -579,7 +585,7 @@ differs from the original proposal are marked.
 LinkEnvelope {
   v: 1                      protocol version; an unknown version is refused
   id: string                unique per message, for correlation and replay defence
-  from / to: 'axum'|'helix' the two identities, named
+  from / to: 'axum'|'victor' the two identities, named
   issued: number            unix ms, checked against a window
   nonce: string             random, remembered for the window's length
   scope: LinkScope          what this envelope is permitted to ask for
@@ -601,23 +607,23 @@ body, which authenticates the *sender* but does not bind the key to the
 whole design rests on. A valid MAC proves the envelope came from AXUM. It does
 not entitle AXUM to anything. `scope` is a closed enumeration — `notes.read`,
 `notes.write`, `memory.read`, `files.summarise`, `task.analyse`,
-`settings.read` — each independently grantable and revocable in Helix's
+`settings.read` — each independently grantable and revocable in Victor's
 settings, and defaulting to **none**. A scope AXUM was not granted is refused
-with a reason, and the refusal is logged on Helix's side where a forger cannot
+with a reason, and the refusal is logged on Victor's side where a forger cannot
 see it. Following `src/relay/command.ts`: rejections are never answered in a way
 that turns the endpoint into an oracle.
 
 **The body is data.** A `task` envelope does not become a prompt. It is matched
-against Helix's registered tools exactly as a typed instruction is, through
-`HelixOrchestrator.submit`. Text inside it is scanned by
+against Victor's registered tools exactly as a typed instruction is, through
+`VictorOrchestrator.submit`. Text inside it is scanned by
 `guardrails/untrusted.ts` and findings travel with it, reported and not obeyed.
-AXUM presenting Helix's result in AXUM's own voice is a *rendering* step in
+AXUM presenting Victor's result in AXUM's own voice is a *rendering* step in
 AXUM; AXUM never signs an envelope whose body a model composed, for the same
 reason `relay/directives.ts` refuses to let a model write a phone directive.
 
 **Nothing outward-facing crosses the link unattended.** The link may carry a
 *request* to send, spend or delete; it may not carry the authorisation. That
-confirmation happens at Helix, in front of the user, through
+confirmation happens at Victor, in front of the user, through
 `src/outbound/outbound.ts`'s existing per-draft gate. A remote channel is the
 wrong place for an irreversible action however well authenticated it is —
 `relay/directives.ts` already argues this at length and the argument transfers
@@ -682,7 +688,7 @@ model that will not fit. AXUM adds:
   another system with its own tools, permissions and user, and modelling it as a
   provider would make a scope-checked cross-system call look like a model
   substitution in the routing table.
-- Routing order unchanged from Helix's: native tools first, then local model,
+- Routing order unchanged from Victor's: native tools first, then local model,
   then cloud, then delegation. "Open my notes" never reaches an LLM.
 
 **Model choice is deferred, deliberately.** The brief asks for an evaluation
@@ -701,15 +707,15 @@ Phase 5 with measured numbers, on real removable hardware.
 ### 6.6a The four things asked for directly, each checked
 
 Asked for on 22 December, in the owner's own words: run on the same local
-Llama brain another project ("Victor") used, through Ollama; fit on a flash
-drive; open a window like Helix's automatically when the drive is plugged in;
+Llama brain Victor used, through Ollama; fit on a flash
+drive; open a window like Victor's automatically when the drive is plugged in;
 ask for a password first. Three of the four work as described. One does not,
 and it is the automatic part.
 
 **1. The Ollama brain — already built, and already the primary path.**
 Not a new requirement: `src/ai/OllamaProvider.ts` exists, implements the same
 `InferenceProvider` interface as the cloud provider, and is registered in
-`HelixKernel` at line 352. The whole path is wired — `transport.ts` pins
+`VictorKernel` at line 352. The whole path is wired — `transport.ts` pins
 `LOCAL_INFERENCE_ORIGIN` to `http://127.0.0.1:11434`, `index.html`'s CSP allows
 exactly that origin, `src-tauri/src/inference.rs` proxies it from the shell,
 `src/settings/schema.ts` exposes the base URL as a setting, and
@@ -757,7 +763,7 @@ needs a sibling provider. Both are real options; this is a Phase 5 measurement,
 not a guess, and the existing provider interface means either can be dropped in
 without touching the router.
 
-**3. A window like Helix's — yes. Opening by itself — no, not on any current
+**3. A window like Victor's — yes. Opening by itself — no, not on any current
 operating system.**
 This is the one part that cannot work as described, and it is worth being
 plain about, because the brief itself flags it.
@@ -806,7 +812,7 @@ does not decrypt; there is no "deny the dialog" code path to bypass. The key
 lives in memory for the session only and the salt is not the key, which is the
 brief's own rule about not storing keys beside the data.
 
-This is genuinely new work. `crypto.subtle` appears nowhere in Helix today —
+This is genuinely new work. `crypto.subtle` appears nowhere in Victor today —
 nothing in the repository encrypts anything at rest. It is Phase 3, and it is
 the one of the four with no existing code behind it.
 
@@ -833,7 +839,7 @@ the drive.
 
 ### 6.8 Security
 
-Encryption at rest does not exist in Helix today and is new work, not reuse.
+Encryption at rest does not exist in Victor today and is new work, not reuse.
 Proposed: a profile key derived from the user's passphrase with a memory-hard
 KDF (Argon2id where available, scrypt otherwise), per-record AEAD
 (AES-256-GCM via `crypto.subtle`, or the Rust side in the Tauri host), the salt
@@ -1383,7 +1389,7 @@ the right first piece because everything AXUM says passes through it.
 
 ### The mechanism was extracted; the character was not
 
-Helix's register repair is 375 lines of hard-won matching, and every phrase in
+Victor's register repair is 375 lines of hard-won matching, and every phrase in
 it was measured rather than imagined — each one is something a small local model
 actually produced. Duplicating that for AXUM would have been the worst of the
 options: two copies of the same machinery drifting apart, with the measurements
@@ -1391,14 +1397,14 @@ attached to only one of them.
 
 So it moved to `packages/persona/` with the **vocabulary as a required
 parameter**, and `src/persona/register.ts` became the binding that supplies
-Helix's own. The existing persona tests are unchanged, and **passing them is the
-evidence that Helix's voice did not move when the mechanism went under it** —
-which was the thing at risk, the brief being explicit that Helix's personality
+Victor's own. The existing persona tests are unchanged, and **passing them is the
+evidence that Victor's voice did not move when the mechanism went under it** —
+which was the thing at risk, the brief being explicit that Victor's personality
 is not to be silently changed.
 
 ### AXUM fails in the opposite direction, and that is the whole point
 
-This is the finding worth recording. Helix is described as a composed British
+This is the finding worth recording. Victor is described as a composed British
 professional, and a small model handed that description reaches for the butler:
 `Affirmative, sir`, `as you wish, my lord`. Its vocabulary catches exactly that.
 
@@ -1406,7 +1412,7 @@ AXUM is asked to be intelligent, professional, efficient and naturally
 conversational — and a model handed *that* produces `Absolutely! I'd be happy to
 help. Great question!`
 
-**None of that is archaic and none of it is terminal.** Helix's list, applied to
+**None of that is archaic and none of it is terminal.** Victor's list, applied to
 AXUM, would not catch a single instance. The eager service desk is AXUM's own
 failure mode and it is the likelier of the two, because it is what a
 helpful-assistant register sounds like in the training data.
@@ -1421,13 +1427,13 @@ superstition. There is a test asserting the omission, so a future tidy-up that
 
 ### The address rate is a separation mechanism
 
-A fifth for AXUM against Helix's third. The brief's word is "sparingly", which
+A fifth for AXUM against Victor's third. The brief's word is "sparingly", which
 has to mean less than the assistant already at a third — but the stronger reason
 is that **two assistants using the same two forms at the same cadence are one
 assistant with two names.** The rate is one of the few levers that separates
 them in ordinary conversation, and spending it is cheap.
 
-There is a difference in kind too: Helix's register *is* deferential, so "sir"
+There is a difference in kind too: Victor's register *is* deferential, so "sir"
 is part of its voice. AXUM's is professional rather than deferential, so "sir"
 from AXUM is warmth — which works at a fifth and reads as performance at a third.
 
@@ -1461,8 +1467,8 @@ application is still held to the full rule, verified by planting both product
 names in `packages/persona/` and watching both fail.
 
 An application-owned package may also name the *other* application, and that is
-deliberate: AXUM's prompt cannot tell it that it is not a replacement for Helix
-without naming Helix.
+deliberate: AXUM's prompt cannot tell it that it is not a replacement for Victor
+without naming Victor.
 
 ### The startup, and the step that was removed
 
@@ -1578,7 +1584,7 @@ nobody can inspect is one nobody can tell is misfiring.
 
 #### The third failure, which only exists in a browser
 
-Helix keeps two Ollama failures apart: not running, and running with nothing
+Victor keeps two Ollama failures apart: not running, and running with nothing
 pulled. A browser adds a third and it is the likeliest to be misreported — the
 runtime is running and **refusing this page**. `fetch` cannot see the
 difference, because a cross-origin rejection and a dead port both surface as
@@ -1589,9 +1595,9 @@ it was coded: nothing listening throws on both probes; a refused origin throws
 on the first and *resolves opaque* on the second. All three states now produce
 distinct sentences naming distinct fixes.
 
-Helix's provider is left alone. It goes through a native proxy, has no CORS
-problem, and **its user-facing sentences are woven through it in Helix's own
-register** — reusing it directly would have given AXUM Helix's voice. That file
+Victor's provider is left alone. It goes through a native proxy, has no CORS
+problem, and **its user-facing sentences are woven through it in Victor's own
+register** — reusing it directly would have given AXUM Victor's voice. That file
 lives in `src/`, so the hygiene guard had never scanned it for exactly this.
 
 #### What the rendered page caught that no test did
@@ -1656,7 +1662,7 @@ key stays in the closure and components get a `Journal` that holds it.
 ### 6.6m The password on every launch, confirmed — and the lock that was missing
 
 Asked for on a call: AXUM should ask for a password every time the stick goes
-in, like Helix. **It already did**, and that is now proven rather than
+in, like Victor. **It already did**, and that is now proven rather than
 asserted — a test writes a profile with both the link key and the network key
 populated and checks that neither appears anywhere in storage, and another
 launches three times over the same storage to confirm there is no path to a
@@ -1691,31 +1697,31 @@ budget.
 
 ```
 report says :
-  There is no connection to Helix yet, so nothing has been handed over
+  There is no connection to Victor yet, so nothing has been handed over
   and nothing has been cleared.
-  2 items still in this browser, because Helix has not confirmed having
+  2 items still in this browser, because Victor has not confirmed having
   them. Nothing has been lost.
   Signed out, and AXUM is locked.
 mentions a drive : false      locked now : true
-files still stored : 3   (kept, because Helix never confirmed)
+files still stored : 3   (kept, because Victor never confirmed)
 ```
 
 **Exit cannot lose data, and that is a property rather than a hope.** An item is
-deleted only once Helix has acknowledged receiving it, so at every moment each
-item is either safe at Helix or still here — never neither. That is also why
+deleted only once Victor has acknowledged receiving it, so at every moment each
+item is either safe at Victor or still here — never neither. That is also why
 Exit asks for no confirmation: a button that cannot destroy anything does not
 need a dialogue in front of it, and one press is what was asked for.
 
-**Exit never waits on Helix.** The handoff is the only slow part — deleting a
+**Exit never waits on Victor.** The handoff is the only slow part — deleting a
 few megabytes is instant, reaching another machine is not, and a network that
 is going to hang will hang for as long as you let it. So the handoff gets a
 deadline derived from the budget, and when it passes the sequence carries on
 having deleted nothing.
 
 **There is no transport yet**, and the report says so rather than implying
-Helix declined. `@hx/link` is the protocol — envelopes, signatures, scopes,
+Victor declined. `@hx/link` is the protocol — envelopes, signatures, scopes,
 replay memory — not the wire. Nothing has yet carried a signed envelope to
-Helix and had it acknowledged, so Exit currently hands over nothing, clears
+Victor and had it acknowledged, so Exit currently hands over nothing, clears
 nothing, and states that plainly.
 
 #### Four defects, all in the composition
@@ -1727,7 +1733,7 @@ correct and the arrangement of them wrong.
 1. **`acknowledge` refuses anything not first marked sent** — a receipt for a
    message that never left is a bug or a forgery either way. The first version
    never marked anything sent, so every acknowledgement was refused and Exit
-   would have cleared nothing for ever, looking exactly like "Helix is not
+   would have cleared nothing for ever, looking exactly like "Victor is not
    connected". The fix was not to add a blanket `markSent`, which would have
    gutted the guard by taking the transport's word on both halves at once; the
    transport now reports what left and what was acknowledged as two separate
@@ -1790,14 +1796,14 @@ fill level, which would be one more near-identical purple to keep in step: both
 speakers share a background and the user's own words carry an accent rule down
 the side, which also survives for anyone who cannot tell the fills apart.
 
-Helix's own appearance is untouched — `git diff -- src/` is empty. AXUM's
+Victor's own appearance is untouched — `git diff -- src/` is empty. AXUM's
 stylesheet has always been its own file, which is why this was a one-file
 change.
 
 ### 6.6p Notes
 
 The one feature that is fully itself with nothing connected: a note needs no
-model, no network and no Helix. Verified in a browser — write, list, edit,
+model, no network and no Victor. Verified in a browser — write, list, edit,
 reload, hand to Exit.
 
 ```
@@ -1847,9 +1853,9 @@ unchanged afterwards, which is what makes the extraction safe to believe.**
 
 #### Two labels that were half-true
 
-A `shared` flag on each note actually meant "carries Helix's
-share-with-AXUM tag" — which is Helix's *receiving* marker, so it identifies
-notes that came **from** Helix, not ones AXUM is offering. Renamed `fromHelix`,
+A `shared` flag on each note actually meant "carries Victor's
+share-with-AXUM tag" — which is Victor's *receiving* marker, so it identifies
+notes that came **from** Victor, not ones AXUM is offering. Renamed `fromVictor`,
 and the interface offers no checkbox for it.
 
 And every row read its own title twice, because the preview started from the
@@ -1863,11 +1869,11 @@ none at all.
 remember nonces, check scopes and turn a verdict into an answer — but nothing
 could carry an envelope from one machine to another, so nothing had ever
 crossed. `@hx/wire` is that step, and with it **a note written in AXUM now
-reaches Helix over a real socket and the local copy is deleted**, proven by a
+reaches Victor over a real socket and the local copy is deleted**, proven by a
 test that stubs nothing.
 
 ```
-note written    -> signed -> TCP -> verified -> stored at Helix
+note written    -> signed -> TCP -> verified -> stored at Victor
                                                      |
 local copy deleted <-- acknowledged <----------------+
 ```
@@ -1876,7 +1882,7 @@ local copy deleted <-- acknowledged <----------------+
 
 The worst defect this repository could have: AXUM deletes an item only on an
 acknowledgement, so an acknowledgement that raced the write would delete the
-user's only copy of something Helix had not yet saved. The handler awaits the
+user's only copy of something Victor had not yet saved. The handler awaits the
 store before composing its answer, and a store that throws produces a refusal.
 A test holds the store open and asserts the request has not answered.
 
@@ -1889,7 +1895,7 @@ byte-identical, while the local log still tells all five apart.
 
 #### What this found: there was no honest scope for conversations
 
-Helix's standing grant was `notes.write` **and nothing else** — a deliberate,
+Victor's standing grant was `notes.write` **and nothing else** — a deliberate,
 tested decision. Exit also offers conversations, and `notes.write` would have
 been the wrong name for them: a scope is what a person reads in a permission
 list before agreeing, and carrying conversations under one that says "notes"
@@ -1933,16 +1939,16 @@ scope in the vocabulary to keep it that way, and another checks that a
 `memory.read` request over the real socket comes back refused. The portable
 side's own grant is still empty, so nothing arrives at AXUM unasked either.
 
-#### Still not connected to the user's Helix
+#### Still not connected to the user's Victor
 
 The transport is real and tested between two real processes. It has **not**
-been pointed at Vice's own Helix, which needs their machine, their link key
+been pointed at Vice's own Victor, which needs their machine, their link key
 and a reachable address — so nothing here should be read as the two systems
 being live with each other yet.
 
 One limit worth recording for the browser build: its CSP `connect-src` lists
 the origins it may reach, so a tailnet address has to be allowed there before
-the browser can talk to Helix. The desktop build has no such restriction.
+the browser can talk to Victor. The desktop build has no such restriction.
 
 ### 6.6r Choosing the 4B
 
@@ -2151,16 +2157,16 @@ broken script rather than a blocked host.
 ### 6.6u Pairing, and the first handover from the interface
 
 Everything was built and nothing could use it: there was no way to tell AXUM
-where Helix is, and no shared key. Now there is, and a note written in the
-browser reaches Helix and is cleared.
+where Victor is, and no shared key. Now there is, and a note written in the
+browser reaches Victor and is cleared.
 
 ```
 1. paired          : Paired · 6C-XJH
-2. reachability    : Helix answered.
-3. exit report     : 1 item handed to Helix and cleared.
+2. reachability    : Victor answered.
+3. exit report     : 1 item handed to Victor and cleared.
                      Signed out, and AXUM is locked.
 
-what reached Helix : { scope: notes.write,
+what reached Victor : { scope: notes.write,
                        content: "Ferry leaves 06:40 from the north quay." }
 ```
 
@@ -2209,12 +2215,12 @@ separate question, answered a layer below by the listener's address check.
 #### What a browser honestly cannot do
 
 The page's security policy lists the origins it may reach, and it now lists
-loopback — so Helix on the same machine works and Helix across a private
+loopback — so Victor on the same machine works and Victor across a private
 network does not. That is said on screen rather than left to be discovered as
 a connection that silently never works. Widening it further would spend the
 protection it exists for; the desktop build has no such limit.
 
-### 6.6v Helix's side of the pairing
+### 6.6v Victor's side of the pairing
 
 > Written before the panel was mounted anywhere, so for one commit nobody could
 > open it. Section 6.6w is where it, and the listener, became real.
@@ -2235,7 +2241,7 @@ envelope the other side signed.
 #### The guard caught the move
 
 Putting the primitives in a shared package made its sentences shared too, and
-one of them named Helix: *"Give the address Helix is listening on."* The
+one of them named Victor: *"Give the address Victor is listening on."* The
 source-hygiene scan refused it, correctly. The peer's name is now a required
 argument — each side calls the other something different, and there is no
 neutral default that reads well, because "the other side" is what you write
@@ -2244,7 +2250,7 @@ when you have not decided who is reading.
 The domain labels in the hashes were renamed for the same reason. They named
 one side and both sides compute them.
 
-#### Where Helix keeps the key, and where it should
+#### Where Victor keeps the key, and where it should
 
 `src/settings/schema.ts` says in capitals that secrets are never added to it.
 `relaySecret` is there under a reasoned exception, and a second exception is
@@ -2264,30 +2270,30 @@ design.
 
 Holding a key means the two sides can prove who each other is. It does not
 mean anything is listening, and the panel says so — the listener is a
-separate switch, and on Helix's side it is still the Rust binding that has
+separate switch, and on Victor's side it is still the Rust binding that has
 not been wired.
 
 ### 6.6w Both directions, between two running applications
 
-Run with the Helix desktop build and AXUM in Chromium, through their own
+Run with the Victor desktop build and AXUM in Chromium, through their own
 screens, on one Linux machine:
 
 ```
 pair, listen on 8766      both show the same six characters
-AXUM exits                a note and a conversation reach Helix, AXUM clears
-Helix lends the note      "Lend to AXUM", beside one memory
+AXUM exits                a note and a conversation reach Victor, AXUM clears
+Victor lends the note      "Lend to AXUM", beside one memory
 AXUM collects             1 note; a second collect finds nothing
-edited in AXUM, exits     the same memory in Helix is updated, not duplicated
-Helix restarts            note and conversation are both still there
+edited in AXUM, exits     the same memory in Victor is updated, not duplicated
+Victor restarts            note and conversation are both still there
 ```
 
 **How something comes back.** A page cannot be connected to, so AXUM asks and
-Helix answers. The answer is a signed envelope bound to the question by id.
+Victor answers. The answer is a signed envelope bound to the question by id.
 `notes.read` is still in no standing grant: it exists only while somebody has
 pressed "Lend to AXUM", covers that one memory, lapses after five minutes and
 is spent when used. If the answer is lost, the memory is lent again.
 
-**Two ways Helix could have lost data, both fixed.** AXUM deletes on "yes", so
+**Two ways Victor could have lost data, both fixed.** AXUM deletes on "yes", so
 "yes" has to be true:
 
 - A conversation was accepted into memory even with "Keep conversation
@@ -2298,9 +2304,9 @@ is spent when used. If the answer is lost, the memory is lent again.
   digest. If both sides changed a note, both versions are kept.
 
 **The desktop shell had never known it was one.** `withGlobalTauri` was off and
-no capability allowed event listening, so inside its own window Helix ran as a
+no capability allowed event listening, so inside its own window Victor ran as a
 web page: no phone listener, no Google account, no real disk figures. Turning
-those on made Helix fail to start, because that path needed an installation
+those on made Victor fail to start, because that path needed an installation
 folder that nothing supplied. `install_root` supplies it. The capability grants
 hearing events and nothing else.
 
@@ -2370,8 +2376,8 @@ earlier is in the Tauri desktop build, not the network helper.
 ### The distinction the package exists for
 
 Being on a network is not being able to reach the other side. A node can be
-fully up while Helix's machine is asleep. "My node is up" is establishable
-locally; "Helix answered" is establishable only by Helix. There are two states
+fully up while Victor's machine is asleep. "My node is up" is establishable
+locally; "Victor answered" is establishable only by Victor. There are two states
 and no boolean that merges them, `notePeer` refuses a verdict while the node is
 down, and a clean stop clears `answered`, because a stale "answered" outliving
 its connection is the same lie arriving later. `unknown` is not a synonym for
@@ -2416,7 +2422,7 @@ generated by the user rather than requested by AXUM.
 
 **Blocking a claim, not the work:**
 
-1. The HAVOC/Helix identity question (**DECISION 1**). Everything in §6 is
+1. The HAVOC/Victor identity question (**DECISION 1**). Everything in §6 is
    name-independent; only the rename is blocked.
 2. Fork / mode / workspace (**DECISION 2**). Changes where files go, not what
    they contain.
@@ -2477,7 +2483,7 @@ No phase begins while the previous one is broken — the rule already in
 
 ## 9. Recommended first step
 
-**Build `packages/link`: the AXUM↔Helix protocol as a pure, transport-free,
+**Build `packages/link`: the AXUM↔Victor protocol as a pure, transport-free,
 fully tested module. Nothing else.**
 
 Why this one:
@@ -2494,7 +2500,7 @@ Why this one:
   platform. Which means it is **fully testable in the browser host, today**,
   with no Rust toolchain and no USB drive — the two things blocking almost
   everything else.
-- It **touches no existing Helix code**, so the 1221-test baseline cannot move.
+- It **touches no existing Victor code**, so the 1221-test baseline cannot move.
 
 Deliverable: a new module with its types, its canonical encoder, sign/verify, a
 replay guard, the scope enumeration and its checker, and tests covering a good

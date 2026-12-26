@@ -1,20 +1,20 @@
 /**
  * The backup archive format.
  *
- * An archive is a file that leaves Helix and later comes back, which makes it
- * two quite different things at once: on the way out it is everything Helix
+ * An archive is a file that leaves Victor and later comes back, which makes it
+ * two quite different things at once: on the way out it is everything Victor
  * knows about the user, and on the way in it is untrusted input from disk.
  * Both halves are handled here, and the second is where the care goes.
  *
  * Three rules are enforced by the parser rather than left to the caller:
  *
- * 1. **Only namespaces Helix owns may be restored.** A crafted archive naming
+ * 1. **Only namespaces Victor owns may be restored.** A crafted archive naming
  *    some other namespace is refused outright rather than trusted to be
  *    harmless. Restore writes to storage, so the list of places it can write
  *    is fixed here and nowhere else.
  *
  * 2. **An unknown version is refused, never guessed at.** A future archive
- *    read by an older Helix would restore a shape the code does not
+ *    read by an older Victor would restore a shape the code does not
  *    understand, and the damage would not show up until much later.
  *
  * 3. **Nothing in an archive is an instruction.** It is data, restored as
@@ -22,20 +22,22 @@
  *    file someone might hand you.
  */
 
-export const ARCHIVE_FORMAT = 'helix.backup';
+import { upgradeStored } from '../core/previousName.js';
+
+export const ARCHIVE_FORMAT = 'victor.backup';
 export const ARCHIVE_VERSION = 1;
 
 /**
  * Every namespace an archive may contain, and what each holds.
  *
  * Restore will write to these and to nothing else. Adding a namespace to
- * Helix means adding it here deliberately, which is the point: a subsystem
+ * Victor means adding it here deliberately, which is the point: a subsystem
  * cannot start appearing in backups by accident, and it cannot be written to
  * by a crafted file.
  */
 export const ARCHIVABLE = {
   settings: 'Your preferences.',
-  memory: 'What you asked Helix to remember.',
+  memory: 'What you asked Victor to remember.',
   conversations: 'Saved conversation history.',
   'project-assets': 'The record of each imported file: name, size, kind.',
   'asset-blobs': 'The contents of those files.',
@@ -106,7 +108,7 @@ export function decodeBase64(text: string): Uint8Array {
 
 /** How a blob travels: tagged, so a restore knows to turn it back. */
 export interface EncodedBlob {
-  __helixBinary: true;
+  __victorBinary: true;
   type: string;
   base64: string;
 }
@@ -115,7 +117,7 @@ export function isEncodedBlob(value: unknown): value is EncodedBlob {
   return (
     typeof value === 'object' &&
     value !== null &&
-    (value as EncodedBlob).__helixBinary === true &&
+    (value as EncodedBlob).__victorBinary === true &&
     typeof (value as EncodedBlob).base64 === 'string'
   );
 }
@@ -123,7 +125,7 @@ export function isEncodedBlob(value: unknown): value is EncodedBlob {
 export async function encodeBinary(value: Blob | ArrayBuffer): Promise<EncodedBlob> {
   const buffer = value instanceof Blob ? await value.arrayBuffer() : value;
   return {
-    __helixBinary: true,
+    __victorBinary: true,
     type: value instanceof Blob ? value.type : 'application/octet-stream',
     base64: encodeBase64(new Uint8Array(buffer)),
   };
@@ -165,19 +167,20 @@ export function serialiseArchive(archive: Archive): string {
 export function parseArchive(text: string): Archive {
   let raw: unknown;
   try {
-    raw = JSON.parse(text);
+    // A backup made before the rename is still a backup.
+    raw = upgradeStored(JSON.parse(text));
   } catch {
-    throw new ArchiveError('That file is not a Helix backup - it is not readable as JSON.');
+    throw new ArchiveError('That file is not a Victor backup - it is not readable as JSON.');
   }
 
   if (typeof raw !== 'object' || raw === null) {
-    throw new ArchiveError('That file is not a Helix backup.');
+    throw new ArchiveError('That file is not a Victor backup.');
   }
 
   const candidate = raw as Partial<Archive>;
 
   if (candidate.format !== ARCHIVE_FORMAT) {
-    throw new ArchiveError('That file is not a Helix backup - it has no Helix backup marker.');
+    throw new ArchiveError('That file is not a Victor backup - it has no Victor backup marker.');
   }
 
   if (typeof candidate.version !== 'number') {
@@ -188,7 +191,7 @@ export function parseArchive(text: string): Archive {
   // shape this code does not know would corrupt quietly and surface later.
   if (candidate.version > ARCHIVE_VERSION) {
     throw new ArchiveError(
-      `That backup was written by a newer Helix (version ${candidate.version}, this reads ${ARCHIVE_VERSION}). Update Helix before restoring it.`,
+      `That backup was written by a newer Victor (version ${candidate.version}, this reads ${ARCHIVE_VERSION}). Update Victor before restoring it.`,
     );
   }
 
@@ -199,7 +202,7 @@ export function parseArchive(text: string): Archive {
   const sections: ArchiveSection[] = [];
   for (const section of candidate.sections) {
     if (typeof section !== 'object' || section === null) {
-      throw new ArchiveError('That backup contains a section Helix cannot read.');
+      throw new ArchiveError('That backup contains a section Victor cannot read.');
     }
     const { namespace, entries } = section as ArchiveSection;
 
@@ -208,7 +211,7 @@ export function parseArchive(text: string): Archive {
     // state the user believed was complete.
     if (typeof namespace !== 'string' || !isArchivable(namespace)) {
       throw new ArchiveError(
-        `That backup contains "${String(namespace)}", which is not part of Helix. It has not been restored.`,
+        `That backup contains "${String(namespace)}", which is not part of Victor. It has not been restored.`,
       );
     }
 
@@ -257,7 +260,7 @@ export function summariseArchive(archive: Archive): ArchiveSummary[] {
  * What restoring would replace.
  *
  * Computed before anything is written and shown to the user, because restore
- * is not a merge: a namespace in the archive replaces the one in Helix. That
+ * is not a merge: a namespace in the archive replaces the one in Victor. That
  * is the right behaviour for a backup and the wrong thing to discover
  * afterwards.
  */
@@ -289,5 +292,5 @@ export function planRestore(
 /** A filename that sorts chronologically and says what it is. */
 export function archiveFileName(createdAt: number, scope: ArchiveScope): string {
   const stamp = new Date(createdAt).toISOString().replace(/[:.]/g, '-').slice(0, 19);
-  return `helix-backup-${stamp}${scope === 'records-only' ? '-records' : ''}.json`;
+  return `victor-backup-${stamp}${scope === 'records-only' ? '-records' : ''}.json`;
 }

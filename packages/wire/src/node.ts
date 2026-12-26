@@ -3,7 +3,7 @@
  *
  * The handler itself is written against the Fetch API so it is not tied to any
  * one runtime. Something still has to carry bytes off a socket into a
- * `Request`, and on Helix's side that something is Node, so the adapter ships
+ * `Request`, and on Victor's side that something is Node, so the adapter ships
  * here rather than being left as an exercise — a handler nothing can run is a
  * handler nobody has tested.
  *

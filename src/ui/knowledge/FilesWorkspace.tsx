@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Icon } from '../components/Icon.js';
-import { useHelix } from '../HelixProvider.js';
+import { useVictor } from '../VictorProvider.js';
 import { formatBytes } from '../../projects/validation.js';
 import type { IndexedDocument, KnowledgeHit } from '../../knowledge/KnowledgeIndex.js';
 import type { ProjectAsset } from '../../projects/types.js';
@@ -11,11 +11,11 @@ import { scanForInjection, type InjectionFinding } from '@hx/guardrails';
  *
  * Lists every imported file and whether it is searchable, with the specific
  * reason when it is not. A PDF or photograph is stored perfectly well but
- * cannot be read without a dependency Helix does not have; saying so here is
+ * cannot be read without a dependency Victor does not have; saying so here is
  * what stops search silently never finding those files.
  */
 export function FilesWorkspace() {
-  const { knowledge, projects, activity } = useHelix();
+  const { knowledge, projects, activity } = useVictor();
 
   const [documents, setDocuments] = useState<IndexedDocument[]>([]);
   const [assets, setAssets] = useState<ProjectAsset[]>([]);
@@ -238,8 +238,8 @@ export function FilesWorkspace() {
               <p className="hx-settings__note">
                 Found in {flagged.size} {flagged.size === 1 ? 'file' : 'files'}. This is very
                 often innocent - notes about this subject trip it, sir, as they should. It is
-                shown because anything Helix reads could have been written by someone else for
-                Helix to read, and you should be the one who decides what it means. Helix treats
+                shown because anything Victor reads could have been written by someone else for
+                Victor to read, and you should be the one who decides what it means. Victor treats
                 every passage below as content, never as an instruction.
               </p>
               <ul className="hx-findings">

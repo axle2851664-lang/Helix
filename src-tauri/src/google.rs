@@ -4,7 +4,7 @@
 //! to leak; a Google refresh token is worse. It does not expire on its own, it
 //! survives a password change, and it opens a mailbox. So it is minted here,
 //! stored here, refreshed here and attached here, and no command in this file
-//! ever returns one to the web view. The page can ask Helix to read mail. It
+//! ever returns one to the web view. The page can ask Victor to read mail. It
 //! cannot ever learn what authorised that.
 //!
 //! The flow is the installed-application one, which is the right shape for a
@@ -22,7 +22,7 @@
 //!     process. S256, not `plain` - `plain` sends the verifier in the clear
 //!     and defeats the point.
 //!   - **A forged callback.** A `state` value is generated per attempt and
-//!     compared on return, so a request Helix did not start is refused.
+//!     compared on return, so a request Victor did not start is refused.
 //!
 //! On storage, plainly: the refresh token is written to a file in the user's
 //! own AppData, readable by that user's account. That is what gcloud, gh and
@@ -41,7 +41,7 @@ const TOKEN_ENDPOINT: &str = "https://oauth2.googleapis.com/token";
 const API_BASE: &str = "https://gmail.googleapis.com";
 const CALENDAR_BASE: &str = "https://www.googleapis.com";
 
-/// Exactly what Helix asks for. Mirrors `src/integrations/google/scopes.ts`,
+/// Exactly what Victor asks for. Mirrors `src/integrations/google/scopes.ts`,
 /// and a test on that side asserts the full-mailbox scope is never among them.
 const SCOPES: &str = concat!(
     "https://www.googleapis.com/auth/gmail.readonly ",
@@ -126,7 +126,7 @@ fn token_path() -> Result<PathBuf, String> {
         .or_else(|_| std::env::var("HOME"))
         .map_err(|_| "Cannot locate an application data directory.".to_string())?;
 
-    let dir = PathBuf::from(base).join("Helix");
+    let dir = PathBuf::from(base).join("Victor");
     std::fs::create_dir_all(&dir).map_err(|error| format!("Cannot create {dir:?}: {error}"))?;
     Ok(dir.join("google-tokens.json"))
 }
@@ -197,15 +197,15 @@ fn await_callback(listener: TcpListener, expected_state: &str) -> Result<Callbac
         }
 
         let outcome = if !error.is_empty() {
-            "Helix was refused access. You can close this tab."
+            "Victor was refused access. You can close this tab."
         } else if code.is_empty() {
             "Something came back without an authorisation code. You can close this tab."
         } else {
-            "Helix is connected. You can close this tab."
+            "Victor is connected. You can close this tab."
         };
 
         let body = format!(
-            "<!doctype html><meta charset=utf-8><title>Helix</title>\
+            "<!doctype html><meta charset=utf-8><title>Victor</title>\
              <body style=\"font:16px system-ui;padding:3rem;color:#1b1719\">{outcome}</body>"
         );
         let _ = stream.write_all(
@@ -226,7 +226,7 @@ fn await_callback(listener: TcpListener, expected_state: &str) -> Result<Callbac
         }
         // The check that makes a forged callback useless.
         if state != expected_state {
-            return Err("The redirect did not match the request Helix started.".into());
+            return Err("The redirect did not match the request Victor started.".into());
         }
 
         return Ok(Callback { code, state });
@@ -353,7 +353,7 @@ pub async fn google_connect(client_id: String, client_secret: String) -> Result<
         .map_err(|error| format!("Google's token response could not be read: {error}"))?;
 
     let refresh_token = tokens.refresh_token.ok_or(
-        "Google did not return a refresh token. Remove Helix from your account's third-party \
+        "Google did not return a refresh token. Remove Victor from your account's third-party \
          access list and connect again, which forces a fresh consent.",
     )?;
 
@@ -451,7 +451,7 @@ pub async fn google_request(
     body: Option<serde_json::Value>,
 ) -> Result<serde_json::Value, String> {
     if !allowed(&path) {
-        return Err(format!("Helix does not make requests to {path}."));
+        return Err(format!("Victor does not make requests to {path}."));
     }
 
     let client = reqwest::Client::new();
@@ -544,7 +544,7 @@ mod tests {
     /// The first wall. Without it the page names a path and this file attaches
     /// a credential to whatever it says.
     #[test]
-    fn rejects_paths_outside_what_helix_uses() {
+    fn rejects_paths_outside_what_victor_uses() {
         assert!(allowed("/gmail/v1/users/me/messages?q=is:unread"));
         assert!(allowed("/calendar/v3/users/me/calendarList"));
 

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { HelixError, Logger } from '@hx/core';
+import { VictorError, Logger } from '@hx/core';
 import { MemoryKeyValueStore, type KeyValueStore } from '@hx/storage';
 import { coerceSetting, getDefaults, keysOf, validateSettings } from './validate.js';
 import { SettingsManager } from './SettingsManager.js';
@@ -9,10 +9,10 @@ import type { AnyField } from './fields.js';
  * The machinery, exercised against a schema that is not either application's.
  *
  * That is the point of the test rather than a convenience. This file used to
- * be `src/settings/SettingsManager.test.ts`, written entirely against Helix's
+ * be `src/settings/SettingsManager.test.ts`, written entirely against Victor's
  * keys — `theme`, `storageLimitGb`, `relayEnabled`. A shared package whose
  * tests only compile against one application's settings is not shared; it is
- * one application's, with a second one borrowing it and hoping. Helix's own
+ * one application's, with a second one borrowing it and hoping. Victor's own
  * schema is still tested, through its binding, in that same file.
  */
 
@@ -99,7 +99,7 @@ describe('coercion of one value', () => {
     expect(() =>
       // @ts-expect-error 'theme' belongs to a different application's schema
       coerceSetting(SCHEMA, 'theme', 'dark'),
-    ).toThrow(HelixError);
+    ).toThrow(VictorError);
 
     // Not a TypeError from inside a property read, which is what this did
     // before: the field lookup is checked, so the failure names the key.
@@ -107,8 +107,8 @@ describe('coercion of one value', () => {
       // @ts-expect-error as above
       coerceSetting(SCHEMA, 'theme', 'dark');
     } catch (error) {
-      expect((error as HelixError).technical).toContain('theme');
-      expect((error as HelixError).userMessage).not.toContain('undefined');
+      expect((error as VictorError).technical).toContain('theme');
+      expect((error as VictorError).userMessage).not.toContain('undefined');
     }
   });
 });

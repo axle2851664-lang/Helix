@@ -13,7 +13,7 @@ import type { LinkReceiver } from './Receiver.js';
 /**
  * Memories a person has chosen to lend to the portable assistant.
  *
- * Helix never sends anything of its own accord and never lets itself be
+ * Victor never sends anything of its own accord and never lets itself be
  * browsed. A person presses a button beside one memory, which issues one
  * ticket for that one memory; the portable side asks for whatever is waiting;
  * each ticket is spent as its memory is handed over.
@@ -28,7 +28,7 @@ import type { LinkReceiver } from './Receiver.js';
  *
  * If the answer is lost on the way, the ticket is already spent and the
  * memory has to be released again. That is the safe direction: the memory
- * never left Helix's own store.
+ * never left Victor's own store.
  */
 
 export interface Waiting {
@@ -43,7 +43,7 @@ export interface LinkOutboxOptions {
 }
 
 /** The name a memory travels under, so it is recognised if it comes back. */
-const wireId = (memoryId: string): string => `helix-${memoryId}`;
+const wireId = (memoryId: string): string => `victor-${memoryId}`;
 
 export class LinkOutbox {
   readonly #options: LinkOutboxOptions;
@@ -86,7 +86,7 @@ export class LinkOutbox {
 
   /** What the other side may do right now. */
   grant(): ScopeGrant {
-    const standing = standingGrantFor('helix');
+    const standing = standingGrantFor('victor');
     return this.waiting().length === 0 ? standing : new Set([...standing, 'notes.read']);
   }
 

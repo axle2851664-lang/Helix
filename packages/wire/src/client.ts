@@ -30,7 +30,7 @@ import type { ReplyBody } from './server.js';
  * and "nonce already seen" are indistinguishable here — that is the design, and
  * reinstating the difference would rebuild the oracle it exists to prevent.
  * What the sender *can* distinguish is an answer from no answer, because
- * "Helix said no" and "Helix was not there" call for different sentences to
+ * "Victor said no" and "Victor was not there" call for different sentences to
  * the user.
  */
 

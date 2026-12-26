@@ -5,12 +5,12 @@ export type Unsubscribe = () => void;
  * that event's payload type.
  *
  * Deliberately structural rather than a named import. This class used to type
- * itself directly against `HelixEventMap` - Helix's catalogue of 31 events,
+ * itself directly against `VictorEventMap` - Victor's catalogue of 31 events,
  * covering projects, spatial mode, camera and 3D model generation. That was
- * correct while Helix was the only thing in the repository, and wrong the
+ * correct while Victor was the only thing in the repository, and wrong the
  * moment this module became shared: AXUM would have been handed compile-time
  * knowledge of features it does not have, and adding an AXUM event would have
- * meant editing Helix's catalogue.
+ * meant editing Victor's catalogue.
  *
  * So the map arrives as a type parameter and each application binds its own.
  * The mechanism lives here; the catalogue lives with the application that

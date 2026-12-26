@@ -14,11 +14,11 @@ import { SettingsManager } from '../settings/SettingsManager.js';
 import { LinkReceiver } from './Receiver.js';
 
 /**
- * The far half of the link, against Helix's real stores.
+ * The far half of the link, against Victor's real stores.
  *
  * Nothing is mocked: a real `MemoryManager`, a real `ConversationStore`, a
  * real HTTP server, real HMAC. What arrives over the socket is read back out
- * of the stores Helix actually uses, because a receiver that satisfies a
+ * of the stores Victor actually uses, because a receiver that satisfies a
  * stub proves only that the stub agreed with it.
  */
 
@@ -46,9 +46,9 @@ async function build(options: { longTermMemory?: boolean } = {}) {
   server = createServer(
     nodeListener(
       linkHandler({
-        self: 'helix',
+        self: 'victor',
         key,
-        grant: standingGrantFor('helix'),
+        grant: standingGrantFor('victor'),
         memory: new ReplayMemory(),
         receive: (delivery) => receiver.receive(delivery),
       }),
@@ -57,7 +57,7 @@ async function build(options: { longTermMemory?: boolean } = {}) {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
-  return new LinkClient({ origin, self: 'axum', peer: 'helix', key });
+  return new LinkClient({ origin, self: 'axum', peer: 'victor', key });
 }
 
 afterEach(async () => {
@@ -124,17 +124,17 @@ describe('a conversation arrives and becomes a conversation', () => {
 
   /**
    * The point of the fourth role. Recording the portable assistant's replies
-   * as Helix's would put Helix's name on words it never said, and the
+   * as Victor's would put Victor's name on words it never said, and the
    * transcript would then tell that back to the user as fact.
    */
-  it('records the other assistant as itself, not as Helix', async () => {
+  it('records the other assistant as itself, not as Victor', async () => {
     const client = await build();
     await client.send('memory.write', 'data', aConversation());
 
     const list = await conversations.list();
     const stored = await conversations.get(list[0]!.id);
     expect(stored?.messages.map((message) => message.role)).toEqual(['user', 'axum']);
-    expect(stored?.messages.some((message) => message.role === 'helix')).toBe(false);
+    expect(stored?.messages.some((message) => message.role === 'victor')).toBe(false);
   });
 
   /** A transcript is not a long-term memory, and must not become one. */

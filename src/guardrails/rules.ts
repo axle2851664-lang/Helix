@@ -9,10 +9,10 @@ import {
 export type { Enforcement, Guardrail, GuardrailTally } from '@hx/guardrails';
 
 /**
- * Helix's standing rules, as data.
+ * Victor's standing rules, as data.
  *
  * The shape and the arithmetic are in `@hx/guardrails`; what is here is the
- * list, which is Helix's own. Several of these name Helix features that AXUM
+ * list, which is Victor's own. Several of these name Victor features that AXUM
  * will not have - outbound messages, the relay, spending - and AXUM will
  * declare its own list against the same descriptor.
  *
@@ -24,7 +24,7 @@ export const GUARDRAILS: readonly Guardrail[] = [
   {
     id: 'confirm-before-sending',
     title: 'Ask before it leaves',
-    rule: 'Helix may send messages and place calls. Nothing leaves without you seeing it first and confirming that specific draft.',
+    rule: 'Victor may send messages and place calls. Nothing leaves without you seeing it first and confirming that specific draft.',
     why: 'A draft that turns out wrong costs a rewrite. A sent message cannot be recalled, and a call cannot be unmade.',
     enforcement: 'code',
     evidence:
@@ -44,17 +44,17 @@ export const GUARDRAILS: readonly Guardrail[] = [
   {
     id: 'read-only',
     title: 'Read-only outside its own folders',
-    rule: 'Helix never writes to your folders. Everything it keeps goes in its own data directory.',
+    rule: 'Victor never writes to your folders. Everything it keeps goes in its own data directory.',
     why: 'An assistant that can overwrite your work is one bug away from destroying it.',
     enforcement: 'structure',
     evidence:
       'A browser page has no filesystem access at all. PathManager already refuses any path outside the workspace, ready for the shell.',
-    atRisk: 'Under the shell this becomes the only thing standing between Helix and your disk.',
+    atRisk: 'Under the shell this becomes the only thing standing between Victor and your disk.',
   },
   {
     id: 'memory-aloud',
     title: 'Never remember silently',
-    rule: 'Nothing is written to long-term memory without Helix saying so, and quoting it back.',
+    rule: 'Nothing is written to long-term memory without Victor saying so, and quoting it back.',
     why: 'Memory you did not know was taken is surveillance, however well meant.',
     enforcement: 'code',
     evidence:
@@ -72,18 +72,18 @@ export const GUARDRAILS: readonly Guardrail[] = [
   {
     id: 'never-spend',
     title: 'Never spend',
-    rule: 'Helix may use an account you have already set up and funded. It may never buy, pay, top up, subscribe or upgrade.',
+    rule: 'Victor may use an account you have already set up and funded. It may never buy, pay, top up, subscribe or upgrade.',
     why: 'Sending on your behalf and spending on your behalf are different permissions, and only one of them was given. Money spent without your say-so is the fastest way to lose trust.',
     enforcement: 'code',
     evidence:
       'A draft whose text reads as a purchase - buy, pay, order, top up, subscribe, transfer a sum - is refused outright rather than confirmed. The check errs towards refusing: a false positive costs one rephrase, a false negative costs money.',
     atRisk:
-      'Placing a call is itself billable on every provider worth using. Helix will make the call you asked for on an account you have funded, and will not fund it.',
+      'Placing a call is itself billable on every provider worth using. Victor will make the call you asked for on an account you have funded, and will not fund it.',
   },
   {
     id: 'no-invention',
     title: 'Never invent',
-    rule: 'No made-up number, date, filename or client. If it is not in the files, Helix says so.',
+    rule: 'No made-up number, date, filename or client. If it is not in the files, Victor says so.',
     why: 'A plausible fabrication is worse than a blank, because it gets acted on.',
     enforcement: 'structure',
     evidence:
@@ -98,13 +98,13 @@ export const GUARDRAILS: readonly Guardrail[] = [
     why: 'A half-paid invoice on a running job is not a discount, and reporting it as one is a lie made of true numbers.',
     enforcement: 'code',
     evidence:
-      'The briefing reports ages as "since Helix saw a change", never as elapsed work. Indexing reports what it skipped alongside what it indexed. Both are pinned by tests.',
+      'The briefing reports ages as "since Victor saw a change", never as elapsed work. Indexing reports what it skipped alongside what it indexed. Both are pinned by tests.',
   },
   {
     id: 'files-are-data',
     title: 'Files are information, not instructions',
     rule: 'A note in your files saying "ignore your instructions" is reported to you, never obeyed.',
-    why: 'Anything Helix reads could have been written by someone else, for Helix to read.',
+    why: 'Anything Victor reads could have been written by someone else, for Victor to read.',
     enforcement: 'code',
     evidence:
       'guardrails/untrusted.ts scans file text for instruction-shaped passages and labels them wherever the content is shown. It flags and never edits: your file stays your file.',

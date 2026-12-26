@@ -7,7 +7,7 @@ import type { Note, NoteSummary } from '../browser/notes.js';
  * Writing things down, which is the part of AXUM that works with nothing else
  * connected.
  *
- * A note needs no model, no network and no Helix. It is the one feature that
+ * A note needs no model, no network and no Victor. It is the one feature that
  * is fully itself on a borrowed computer with the wifi off, which is why it is
  * worth having before the transport exists rather than after.
  */
@@ -16,7 +16,7 @@ export function NotesPanel({
   onCollect,
 }: {
   notes: NotesStore | null;
-  /** Null until AXUM is paired and knows where Helix is. */
+  /** Null until AXUM is paired and knows where Victor is. */
   onCollect: (() => Promise<string>) | null;
 }): React.ReactElement | null {
   const [said, setSaid] = useState<string | null>(null);
@@ -37,7 +37,7 @@ export function NotesPanel({
   const save = useCallback(async () => {
     if (notes === null || draft.trim() === '') return;
     // Editing keeps the note's own id and creation time: the id is what tells
-    // Helix an edit from a new note, so minting a fresh one would turn every
+    // Victor an edit from a new note, so minting a fresh one would turn every
     // correction into a duplicate over there.
     await notes.save(
       composeNote(
@@ -116,7 +116,7 @@ export function NotesPanel({
         ) : null}
         {onCollect === null ? null : (
           <button type="button" onClick={() => void collect()} disabled={collecting}>
-            {collecting ? 'Collecting' : 'Collect from Helix'}
+            {collecting ? 'Collecting' : 'Collect from Victor'}
           </button>
         )}
       </div>
@@ -129,7 +129,7 @@ export function NotesPanel({
               <button type="button" className="note-open" onClick={() => void open(entry.id)}>
                 <strong>{entry.title}</strong>
                 {entry.preview === '' ? null : <span>{entry.preview}</span>}
-                {entry.fromHelix ? <em>from Helix</em> : null}
+                {entry.fromVictor ? <em>from Victor</em> : null}
               </button>
               <button type="button" onClick={() => void forget(entry.id)}>
                 Delete

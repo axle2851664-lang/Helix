@@ -1,4 +1,4 @@
-import { useHelix } from '../HelixProvider.js';
+import { useVictor } from '../VictorProvider.js';
 import { PendingWorkspace } from './PendingWorkspace.js';
 import { SettingsWorkspace } from './SettingsWorkspace.js';
 import { SystemWorkspace } from './SystemWorkspace.js';
@@ -93,7 +93,7 @@ export function WorkspaceView({
 }
 
 function WebResearchPending() {
-  const { platform } = useHelix();
+  const { platform } = useVictor();
   return (
     <PendingWorkspace
       descriptor={WORKSPACES['web-research']}
@@ -103,7 +103,7 @@ function WebResearchPending() {
         'Show which sources were used for an answer.',
       ]}
       inPlace={[
-        'Connectivity is tracked, and Helix stops retrying cloud requests when offline.',
+        'Connectivity is tracked, and Victor stops retrying cloud requests when offline.',
         `This host currently reports ${platform.isOnline() ? 'online' : 'offline'}.`,
       ]}
       blockedBy="No web search provider is configured, and the app's content security policy currently permits no external origins. Both are set up in phase 6."
@@ -121,7 +121,7 @@ function CodingPending() {
         'Run project tests and report results.',
       ]}
       inPlace={[
-        'Workspace containment prevents Helix reading outside its own folder.',
+        'Workspace containment prevents Victor reading outside its own folder.',
         'Generated code is never executed automatically.',
       ]}
       blockedBy="Requires a language provider, which is not configured."
@@ -130,7 +130,7 @@ function CodingPending() {
 }
 
 function ImageGenerationPending() {
-  const { platform } = useHelix();
+  const { platform } = useVictor();
   return (
     <PendingWorkspace
       descriptor={WORKSPACES['image-generation']}

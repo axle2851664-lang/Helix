@@ -1,8 +1,8 @@
 /**
  * The shape of a standing rule, and the arithmetic over a list of them.
  * The
- * rules themselves belong to each application: Helix's are in
- * `src/guardrails/rules.ts`, and they name Helix's own features - outbound
+ * rules themselves belong to each application: Victor's are in
+ * `src/guardrails/rules.ts`, and they name Victor's own features - outbound
  * messages, the relay, spending - which AXUM does not have.
  *
  * Writing rules into a file that the application itself renders is the point:

@@ -65,7 +65,7 @@ export interface LocalAIStatus {
   installedModels: number;
   /** Null when nothing is selected or nothing is installed. */
   activeModel: string | null;
-  /** One sentence, in Helix's voice, safe to show the user. */
+  /** One sentence, in Victor's voice, safe to show the user. */
   message: string;
 }
 
@@ -289,7 +289,7 @@ export class OllamaProvider implements InferenceProvider {
    * Deliberately not faked. Emitting the finished text word by word on a timer
    * would look like streaming and would be a lie about when the answer
    * arrived - and the brief is explicit that no artificial thinking delay
-   * should be added to make Helix appear to be working.
+   * should be added to make Victor appear to be working.
    */
   async stream(
     request: GenerateRequest,

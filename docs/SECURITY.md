@@ -1,4 +1,4 @@
-# Helix Security
+# Victor Security
 
 > **Phase 1 status:** the secrets baseline and CSP are in place. `PermissionManager`,
 > `ToolRegistry` validation and sensor indicators arrive in phases 3 and 5.
@@ -16,8 +16,8 @@
   `MemoryManager` refuses to store them at all. Both consumers share the list so
   they cannot drift apart.
 
-`C:\Users\selam\.claude\.credentials.json` belongs to Claude Code, not Helix. It
-is not a Helix credential source and must not be read or copied into this project.
+`C:\Users\selam\.claude\.credentials.json` belongs to Claude Code, not Victor. It
+is not a Victor credential source and must not be read or copied into this project.
 
 ## Content Security Policy
 
@@ -27,7 +27,7 @@ must be added explicitly and individually — never by widening to `*`.
 
 ## Filesystem
 
-The AI gets **no unrestricted filesystem access**. Helix operates inside a
+The AI gets **no unrestricted filesystem access**. Victor operates inside a
 controlled workspace: its own data directories plus files the user has
 explicitly authorised. Uploaded files are never executed. File type and size are
 validated on upload.
@@ -41,7 +41,7 @@ require confirmation.
 
 ## Sensors
 
-Camera and microphone are the highest-sensitivity surfaces in Helix:
+Camera and microphone are the highest-sensitivity surfaces in Victor:
 
 - Access is **always explicit** and never silent.
 - A visible active indicator is mandatory whenever a device is live.
@@ -71,7 +71,7 @@ dependency count. Prefer removing a dependency over auditing around it.
 dependencies** and **3 in total**. 124 packages.
 
 Production: `semver` (ReDoS in range parsing), reached only through
-`@huggingface/transformers -> onnxruntime-node` and `-> sharp`. Helix uses
+`@huggingface/transformers -> onnxruntime-node` and `-> sharp`. Victor uses
 `onnxruntime-web`, not the Node build, so the path is present in the dependency
 graph and not on any code path the browser or the shell executes. It is counted
 honestly all the same, because "we think it is unreachable" is the sentence
@@ -111,7 +111,7 @@ follow the device, never the UI's belief about the device.
 - **`CAMERA_STARTED` is emitted only once a live `MediaStream` exists**, so the
   indicator cannot appear before capture begins. A test asserts nothing is
   emitted when the device fails to open.
-- **The indicator follows the device out of Helix's hands.** A track ending
+- **The indicator follows the device out of Victor's hands.** A track ending
   outside the application - an unplugged webcam, a privacy shutter, another
   application taking the device - runs the same teardown path, so the indicator
   cannot keep claiming the camera is live after it has stopped.

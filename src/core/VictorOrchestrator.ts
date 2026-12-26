@@ -1,6 +1,6 @@
 import type { ActivityManager } from './ActivityManager.js';
 import type { EventBus } from './EventBus.js';
-import { HelixError } from '@hx/core';
+import { VictorError } from '@hx/core';
 import type { Logger } from '@hx/core';
 import type { SettingsManager } from '../settings/SettingsManager.js';
 import type { ConversationStore } from '../conversations/ConversationStore.js';
@@ -42,7 +42,7 @@ import { SYSTEM_PROMPT } from '../persona/systemPrompt.js';
 import { repair } from '../persona/register.js';
 
 /**
- * The Helix orchestration seam (spec: UI -> ORCHESTRATOR -> TOOLS).
+ * The Victor orchestration seam (spec: UI -> ORCHESTRATOR -> TOOLS).
  *
  * What this genuinely does today:
  *   1. Receives an instruction.
@@ -71,12 +71,12 @@ import { repair } from '../persona/register.js';
 
 export type IntentKind = 'navigate' | 'converse' | 'unknown';
 
-export interface HelixRequest {
+export interface VictorRequest {
   text: string;
   conversationId: string;
 }
 
-export interface HelixResponse {
+export interface VictorResponse {
   /** Text to show the user. Always truthful about what happened. */
   text: string;
   /** True only when a tool actually ran to completion. */
@@ -88,7 +88,7 @@ export interface HelixResponse {
   /** Set when a tool resolved a project the UI should open. */
   openProjectId?: string;
   /**
-   * The structured half of a two-part reply. The text above is what Helix says
+   * The structured half of a two-part reply. The text above is what Victor says
    * out loud; this is what it puts on screen. They are never the same content -
    * reading a card aloud is not conversation.
    */
@@ -96,13 +96,13 @@ export interface HelixResponse {
 }
 
 /** A capability the orchestrator can route to. */
-export interface HelixTool {
+export interface VictorTool {
   name: string;
   description: string;
   /** Higher runs first. */
   priority: number;
   /** Can this tool handle the request? */
-  matches(request: HelixRequest): boolean;
+  matches(request: VictorRequest): boolean;
   /**
    * Why the tool cannot run right now, or null when it can. Checked before
    * execution so the user is told what is missing rather than seeing a failure.
@@ -114,7 +114,7 @@ export interface HelixTool {
    * really its own by doing async work: "open settings" and "open my Iron Man
    * project" are the same shape, and only a project lookup can separate them.
    */
-  execute(request: HelixRequest): Promise<HelixResponse | null>;
+  execute(request: VictorRequest): Promise<VictorResponse | null>;
 }
 
 export interface OrchestratorOptions {
@@ -132,7 +132,7 @@ export interface OrchestratorOptions {
   ai?: AIRouter;
 }
 
-export class HelixOrchestrator {
+export class VictorOrchestrator {
   readonly #settings: SettingsManager;
   readonly #conversations: ConversationStore;
   readonly #activity: ActivityManager;
@@ -142,7 +142,7 @@ export class HelixOrchestrator {
   readonly #logger: Logger;
   readonly #ai: AIRouter | undefined;
   readonly #research: WebResearch | undefined;
-  readonly #tools: HelixTool[] = [];
+  readonly #tools: VictorTool[] = [];
 
   constructor(options: OrchestratorOptions) {
     this.#settings = options.settings;
@@ -177,13 +177,13 @@ export class HelixOrchestrator {
     this.registerTool(this.#navigationTool());
   }
 
-  registerTool(tool: HelixTool): void {
+  registerTool(tool: VictorTool): void {
     this.#tools.push(tool);
     this.#tools.sort((a, b) => b.priority - a.priority);
     this.#logger.debug('Tool registered.', { name: tool.name });
   }
 
-  get tools(): readonly HelixTool[] {
+  get tools(): readonly VictorTool[] {
     return this.#tools;
   }
 
@@ -191,7 +191,7 @@ export class HelixOrchestrator {
    * Handle one instruction end to end, recording both sides in the
    * conversation so the transcript reflects what actually happened.
    */
-  async submit(request: HelixRequest): Promise<HelixResponse> {
+  async submit(request: VictorRequest): Promise<VictorResponse> {
     const text = request.text.trim();
     if (text === '') {
       return { text: '', handled: false, failure: 'EMPTY' };
@@ -202,7 +202,7 @@ export class HelixOrchestrator {
     const response = await this.#route({ ...request, text });
 
     await this.#conversations.appendMessage(request.conversationId, {
-      role: 'helix',
+      role: 'victor',
       text: response.text,
       ...(response.failure !== undefined ? { failure: response.failure } : {}),
       ...(response.card !== undefined ? { card: response.card } : {}),
@@ -211,7 +211,7 @@ export class HelixOrchestrator {
     return response;
   }
 
-  async #route(request: HelixRequest): Promise<HelixResponse> {
+  async #route(request: VictorRequest): Promise<VictorResponse> {
     for (const tool of this.#tools) {
       if (!tool.matches(request)) continue;
 
@@ -231,12 +231,12 @@ export class HelixOrchestrator {
         if (response === null) continue;
         return response;
       } catch (error) {
-        const helix = HelixError.from(
+        const victor = VictorError.from(
           error,
           regret('that request could not be completed'),
         );
         this.#logger.error('Tool execution failed.', { tool: tool.name, error });
-        return { text: helix.userMessage, handled: false, failure: helix.code };
+        return { text: victor.userMessage, handled: false, failure: victor.code };
       }
     }
 
@@ -256,7 +256,7 @@ export class HelixOrchestrator {
    * worst failure this file could have, and it would be indistinguishable from
    * a real one.
    */
-  async #converse(request: HelixRequest): Promise<HelixResponse> {
+  async #converse(request: VictorRequest): Promise<VictorResponse> {
     if (!this.#ai) return this.#unhandled();
 
     const requirement = classify(request.text);
@@ -268,7 +268,7 @@ export class HelixOrchestrator {
       const history = (conversation?.messages ?? [])
         .filter(
           (message) =>
-            message.role === 'user' || message.role === 'helix' || message.role === 'axum',
+            message.role === 'user' || message.role === 'victor' || message.role === 'axum',
         )
         .slice(-12)
         .map((message) => ({
@@ -293,14 +293,14 @@ export class HelixOrchestrator {
           })`
         : '';
 
-      // The persona prompt asks for Helix's register; this is what checks it
+      // The persona prompt asks for Victor's register; this is what checks it
       // arrived. A small local model answers "Affirmative, sir" however plainly
       // the prompt forbids it, and `repair` removes that phrasing without ever
       // writing a sentence of its own - so what the model actually said still
-      // reaches the user, in Helix's voice rather than a console's.
+      // reaches the user, in Victor's voice rather than a console's.
       const raw = result.text.trim();
       const spoken = repair(raw, {
-        // The same rolling window that governs Helix's own sentences, so a
+        // The same rolling window that governs Victor's own sentences, so a
         // model that reaches for an address every time is brought back to the
         // rate rather than left to set it.
         //
@@ -330,14 +330,14 @@ export class HelixOrchestrator {
     }
   }
 
-  #unhandled(): HelixResponse {
+  #unhandled(): VictorResponse {
     const provider = this.#settings.get('languageProvider');
 
     if (provider === 'none') {
       return {
         text: unavailable(
           'no language provider is configured, so I am unable to answer that yet',
-          'You may select one in Settings under AI providers. In the meantime I can open any Helix workspace you name.',
+          'You may select one in Settings under AI providers. In the meantime I can open any Victor workspace you name.',
         ),
         handled: false,
         failure: 'PROVIDER_NOT_CONFIGURED',
@@ -359,10 +359,10 @@ export class HelixOrchestrator {
    * Searching indexed file contents (spec 12).
    *
    * Deliberately distinct from memory: this reads what is in the user's files,
-   * never what Helix has been told to remember. Keyword search, no model, so it
+   * never what Victor has been told to remember. Keyword search, no model, so it
    * works offline and with no provider configured.
    */
-  #fileSearchTool(): HelixTool {
+  #fileSearchTool(): VictorTool {
     const phrases = [
       'search my files',
       'search files',
@@ -478,7 +478,7 @@ ${lines}${notice}`,
    * Fully working offline and with no provider: storage and retrieval are
    * literal, no model involved.
    */
-  #memoryTool(): HelixTool {
+  #memoryTool(): VictorTool {
     const savePrefixes = [
       'remember that ',
       'remember this: ',
@@ -608,8 +608,8 @@ ${lines}`,
         try {
           const record = await this.#memory.save({ content });
           // Quoted on its own line: echoing the content inline would put the
-          // user's first person into Helix's mouth ("I've noted that I take my
-          // coffee black" reads as Helix taking coffee black).
+          // user's first person into Victor's mouth ("I've noted that I take my
+          // coffee black" reads as Victor taking coffee black).
           return {
             text: confirm("I've made a note of that") + `
 "${record.content}"`,
@@ -618,8 +618,8 @@ ${lines}`,
         } catch (error) {
           // Refusals (credentials, memory disabled) are the user's answer, not
           // an internal failure - surface the reason verbatim.
-          const helix = HelixError.from(error, 'I could not store that.');
-          return { text: helix.userMessage, handled: false, failure: helix.code };
+          const victor = VictorError.from(error, 'I could not store that.');
+          return { text: victor.userMessage, handled: false, failure: victor.code };
         }
       },
     };
@@ -633,7 +633,7 @@ ${lines}`,
    * connect to anything - the reply says so, because a user who switches models
    * would otherwise reasonably assume the next question gets answered.
    */
-  #modelTool(): HelixTool {
+  #modelTool(): VictorTool {
     const switchVerbs = ['switch to', 'use ', 'change to', 'set model', 'switch model'];
     const askPhrases = [
       'which model',
@@ -715,7 +715,7 @@ ${lines}`,
    * match when one is confident enough; an ambiguous or absent match says so
    * rather than opening the wrong project.
    */
-  #projectTool(): HelixTool {
+  #projectTool(): VictorTool {
     const verbs = ['open', 'show', 'bring up', 'load', 'go to', 'take me to', 'display', 'launch'];
     /** Below this the match is too weak to act on without confirmation. */
     const CONFIDENT = 0.6;
@@ -822,7 +822,7 @@ ${lines}`,
    * of the knowledge index: how many files it has a record for, and how many
    * of those records actually produced text. A scanned PDF is indexed and
    * unsearchable at the same time, and collapsing those into one number would
-   * have Helix tell a user to index a file that is already indexed.
+   * have Victor tell a user to index a file that is already indexed.
    */
   async #briefingInput(): Promise<BriefingInput> {
     const [summaries, documents, memoryCount] = await Promise.all([
@@ -865,13 +865,13 @@ ${lines}`,
   /**
    * "Brief me".
    *
-   * Reads only what Helix itself holds. It deliberately does not reach for the
+   * Reads only what Victor itself holds. It deliberately does not reach for the
    * demo vault, which is invented fixtures - a briefing that mixed real
    * projects with fictional clients would be indistinguishable from one that
    * made them all up, and the entire value of a briefing is that you can act
    * on it without checking it first.
    */
-  #briefingTool(): HelixTool {
+  #briefingTool(): VictorTool {
     const phrases = [
       'brief me',
       'briefing',
@@ -883,7 +883,7 @@ ${lines}`,
 
     return {
       name: 'briefMe',
-      description: 'Summarise what Helix holds, most-neglected first.',
+      description: 'Summarise what Victor holds, most-neglected first.',
       priority: 250,
       matches: (request) => {
         const lower = request.text.toLowerCase();
@@ -898,7 +898,7 @@ ${lines}`,
   }
 
   /** "Plan my day": the same state, as things that can actually be done. */
-  #planTool(): HelixTool {
+  #planTool(): VictorTool {
     const phrases = [
       'plan my day',
       'plan the day',
@@ -911,7 +911,7 @@ ${lines}`,
 
     return {
       name: 'planDay',
-      description: 'Turn what Helix holds into an ordered, actionable list.',
+      description: 'Turn what Victor holds into an ordered, actionable list.',
       priority: 250,
       matches: (request) => {
         const lower = request.text.toLowerCase();
@@ -926,12 +926,12 @@ ${lines}`,
   }
 
   /**
-   * Indexing, so that the plan's "I can do this" is a promise Helix can keep.
+   * Indexing, so that the plan's "I can do this" is a promise Victor can keep.
    *
-   * A plan line claiming Helix can act, with no way to ask it to, is a lie
+   * A plan line claiming Victor can act, with no way to ask it to, is a lie
    * with a pleasant tone of voice.
    */
-  #indexTool(): HelixTool {
+  #indexTool(): VictorTool {
     const phrases = ['index my files', 'index my projects', 'index everything', 'index the files'];
 
     return {
@@ -983,7 +983,7 @@ ${lines}`,
    * card is a plausible fake inbox, which is the one failure a user has no way
    * of detecting.
    */
-  #inboxTool(): HelixTool {
+  #inboxTool(): VictorTool {
     const phrases = [
       'read my inbox',
       'check my inbox',
@@ -1019,13 +1019,13 @@ ${lines}`,
   /**
    * "Email Marlow", "text her", "call the supplier".
    *
-   * Helix is permitted to do all three now and can do none of them, so the
+   * Victor is permitted to do all three now and can do none of them, so the
    * reply says what it would take and what it would cost. The cost half is the
    * point: a message can be genuinely free and a telephone call cannot, and
    * someone deciding what to set up needs that difference stated rather than
    * discovered on a bill.
    */
-  #sendingTool(): HelixTool {
+  #sendingTool(): VictorTool {
     /**
      * Anchored at the start, on whole words.
      *
@@ -1034,7 +1034,7 @@ ${lines}`,
      * that began with "bring". The verb has to be the first thing asked for,
      * after any politeness.
      */
-    const LEAD_IN = /^(?:can you |could you |would you |please |helix,? )+/;
+    const LEAD_IN = /^(?:can you |could you |would you |please |victor,? )+/;
 
     const patterns: ReadonlyArray<{ kind: OutboundKind; pattern: RegExp }> = [
       { kind: 'call', pattern: /^(?:call|ring|phone)\b/ },
@@ -1077,7 +1077,7 @@ ${lines}`,
   }
 
   /** "Look this up": the same shape, the same wall, with the query echoed back. */
-  #researchTool(): HelixTool {
+  #researchTool(): VictorTool {
     const prefixes = [
       'research ',
       'look up ',
@@ -1123,12 +1123,12 @@ ${lines}`,
    * Search, then answer from what was found and from nothing else.
    *
    * The order matters and so does the failure handling. If the search finds
-   * nothing, Helix says so - it does not fall through to answering from the
+   * nothing, Victor says so - it does not fall through to answering from the
    * model's own memory, because an answer that arrives after "searching the
    * web" carries the authority of a search whether or not one succeeded. That
    * is the specific dishonesty this method is arranged to prevent.
    */
-  async #searchAndAnswer(query: string): Promise<HelixResponse> {
+  async #searchAndAnswer(query: string): Promise<VictorResponse> {
     const research = this.#research as WebResearch;
 
     const finding = await this.#activity.track(
@@ -1186,12 +1186,12 @@ ${lines}`,
    * alias and tells the UI to switch. No model is involved, so it works offline
    * and with no provider configured.
    */
-  #navigationTool(): HelixTool {
+  #navigationTool(): VictorTool {
     const verbs = ['open', 'show', 'go to', 'take me to', 'bring up', 'switch to', 'launch'];
 
     return {
       name: 'navigate',
-      description: 'Open a Helix workspace by name.',
+      description: 'Open a Victor workspace by name.',
       priority: 100,
       matches: (request) => {
         const lower = request.text.toLowerCase();

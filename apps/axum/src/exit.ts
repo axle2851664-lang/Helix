@@ -2,7 +2,7 @@ import type { CleanupPlan, HandoffItem } from '@hx/portable';
 import { HandoffLedger, estimateCleanup, safeToRemove } from '@hx/portable';
 
 /**
- * Exit: hand what has accumulated to Helix, clear it, clean the host, go.
+ * Exit: hand what has accumulated to Victor, clear it, clean the host, go.
  *
  * Everything here already existed in pieces — the handoff ledger, the residue
  * plan, the time estimate, the safe-to-remove check, the journal. This is the
@@ -13,15 +13,15 @@ import { HandoffLedger, estimateCleanup, safeToRemove } from '@hx/portable';
  *
  * ## Exit cannot lose data, and that is a property rather than a hope
  *
- * An item is deleted from the drive only if Helix has acknowledged receiving
- * it. So at every moment each item is either acknowledged at Helix — safe — or
+ * An item is deleted from the drive only if Victor has acknowledged receiving
+ * it. So at every moment each item is either acknowledged at Victor — safe — or
  * still on the drive — also safe. There is no window in which it is neither.
  *
  * That is why Exit asks for no confirmation. A button that cannot destroy
  * anything does not need a dialogue in front of it, and the request was for one
  * press.
  *
- * ## Exit never waits on Helix
+ * ## Exit never waits on Victor
  *
  * The handoff is the only slow part. A deletion of a few megabytes is instant;
  * reaching another machine over a network is not, and a network that is simply
@@ -34,8 +34,8 @@ import { HandoffLedger, estimateCleanup, safeToRemove } from '@hx/portable';
  *
  * `@hx/link` is the protocol — envelopes, signatures, scopes, replay memory —
  * and not the wire. Nothing in this repository has yet carried a signed
- * envelope to Helix and had it acknowledged. Until something does, `handOff`
- * is supplied by a stand-in that reports it cannot reach Helix, which means
+ * envelope to Victor and had it acknowledged. Until something does, `handOff`
+ * is supplied by a stand-in that reports it cannot reach Victor, which means
  * Exit clears nothing and says so. That is the honest state, and the brief is
  * explicit: no claiming the two systems are connected before a real,
  * authenticated connection has been implemented and tested.
@@ -44,9 +44,9 @@ import { HandoffLedger, estimateCleanup, safeToRemove } from '@hx/portable';
 export type ExitStage =
   /** Cancel whatever the model is in the middle of. */
   | 'stopping'
-  /** Offer the accumulated data to Helix. */
+  /** Offer the accumulated data to Victor. */
   | 'sending'
-  /** Delete what Helix acknowledged — and nothing else. */
+  /** Delete what Victor acknowledged — and nothing else. */
   | 'clearing'
   /** Remove this application's own files from the host. */
   | 'cleaning'
@@ -61,7 +61,7 @@ export const EXIT_BUDGET_SECONDS = 10;
  *
  * If the host cleanup alone will overrun ten seconds then the promise is
  * already broken and the message already says so, and in that situation
- * getting the data to Helix matters more than the countdown. A floor rather
+ * getting the data to Victor matters more than the countdown. A floor rather
  * than a zero.
  */
 export const MINIMUM_HANDOFF_MS = 2000;
@@ -116,14 +116,14 @@ export const DRIVE_CLOSING: ClosingWords = {
 
 export interface ExitReport {
   readonly reached: ExitStage;
-  /** Items Helix acknowledged. */
+  /** Items Victor acknowledged. */
   readonly sent: number;
   /** Items deleted from the drive. Never more than `sent`. */
   readonly cleared: number;
-  /** Items kept because Helix did not acknowledge them. Nothing is lost. */
+  /** Items kept because Victor did not acknowledge them. Nothing is lost. */
   readonly keptUnsent: number;
   /**
-   * Items Helix has, which are still on the drive because the delete failed.
+   * Items Victor has, which are still on the drive because the delete failed.
    *
    * Counted apart from `keptUnsent` because it is a different situation to be
    * in and deserves a different sentence: the data is safe in two places
@@ -151,7 +151,7 @@ export interface ExitReport {
  * for a message that was never sent is a bug or a forgery either way. Reporting
  * only acknowledgements gave the ledger no way to know anything had been sent,
  * so every acknowledgement was refused and Exit cleared nothing, for ever,
- * looking exactly like "Helix is not connected".
+ * looking exactly like "Victor is not connected".
  *
  * Adding a blanket `markSent` for everything offered would have fixed the
  * symptom and gutted the guard: the ledger would then take the transport's word
@@ -162,7 +162,7 @@ export interface ExitReport {
 export interface HandoffOutcome {
   /** Ids that left this machine. */
   readonly sent: readonly string[];
-  /** Ids Helix sent a receipt for. */
+  /** Ids Victor sent a receipt for. */
   readonly acknowledged: readonly string[];
 }
 
@@ -170,7 +170,7 @@ export interface ExitEffects {
   /** Cancel in-flight model work. */
   stopWork(): Promise<void>;
   /**
-   * Offer items to Helix; resolve with what left and what was acknowledged.
+   * Offer items to Victor; resolve with what left and what was acknowledged.
    *
    * Must reject or resolve empty rather than pretend. The signal fires when
    * the deadline passes.
@@ -191,11 +191,11 @@ export interface ExitEffects {
  *
  * It refuses rather than succeeding, so that an Exit run with nothing wired up
  * keeps every item on the drive and reports why. Returning an empty list
- * instead would have read as "Helix acknowledged none of it", which is a
+ * instead would have read as "Victor acknowledged none of it", which is a
  * different and untrue statement.
  */
 export const NO_TRANSPORT_REASON =
-  'There is no connection to Helix yet, so nothing has been handed over and nothing has been cleared.';
+  'There is no connection to Victor yet, so nothing has been handed over and nothing has been cleared.';
 
 export async function noTransport(
   _items?: readonly HandoffItem[],
@@ -288,16 +288,16 @@ export class ExitSequence {
 
     const keptUnsent = ledger.size - keptUndeleted;
     if (cleared > 0) {
-      lines.push(`${describeCount(cleared, 'item')} handed to Helix and cleared.`);
+      lines.push(`${describeCount(cleared, 'item')} handed to Victor and cleared.`);
     }
     if (keptUnsent > 0) {
       lines.push(
-        `${describeCount(keptUnsent, 'item')} still ${this.#closing.whereKept}, because Helix has not confirmed having ${keptUnsent === 1 ? 'it' : 'them'}. Nothing has been lost.`,
+        `${describeCount(keptUnsent, 'item')} still ${this.#closing.whereKept}, because Victor has not confirmed having ${keptUnsent === 1 ? 'it' : 'them'}. Nothing has been lost.`,
       );
     }
     if (keptUndeleted > 0) {
       lines.push(
-        `Helix has ${describeCount(keptUndeleted, 'item')} that could not be deleted. ${keptUndeleted === 1 ? 'It is' : 'They are'} safe in both places, and the next Exit will clear ${keptUndeleted === 1 ? 'it' : 'them'}.`,
+        `Victor has ${describeCount(keptUndeleted, 'item')} that could not be deleted. ${keptUndeleted === 1 ? 'It is' : 'They are'} safe in both places, and the next Exit will clear ${keptUndeleted === 1 ? 'it' : 'them'}.`,
       );
     }
 

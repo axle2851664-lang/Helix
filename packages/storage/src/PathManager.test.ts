@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HelixError } from '@hx/core';
+import { VictorError } from '@hx/core';
 import { joinPath, normalizePath, PathManager } from './PathManager.js';
 
 // Fixtures, not an identity. This package is shared, so its own tests must not
@@ -52,17 +52,17 @@ describe('PathManager', () => {
   const portable = () => new PathManager({ appName: APP, root: ROOT, portable: true });
 
   it('refuses an empty root with a user-readable message', () => {
-    expect(() => new PathManager({ appName: APP, root: '' })).toThrow(HelixError);
+    expect(() => new PathManager({ appName: APP, root: '' })).toThrow(VictorError);
     try {
       new PathManager({ appName: APP, root: '' });
     } catch (error) {
-      expect((error as HelixError).userMessage).not.toContain('PathManager');
+      expect((error as VictorError).userMessage).not.toContain('PathManager');
     }
   });
 
   it('requires an explicit dataRoot when not portable', () => {
     expect(() => new PathManager({ appName: APP, root: 'C:/Program Files/App', portable: false })).toThrow(
-      HelixError,
+      VictorError,
     );
   });
 
@@ -120,11 +120,11 @@ describe('PathManager', () => {
   });
 
   it('refuses to store a path outside the workspace', () => {
-    expect(() => portable().toPortable('C:/Windows/System32/config')).toThrow(HelixError);
+    expect(() => portable().toPortable('C:/Windows/System32/config')).toThrow(VictorError);
   });
 
   it('refuses an absolute path where a portable one is expected', () => {
-    expect(() => portable().fromPortable('E:/Workspace/projects/a.png')).toThrow(HelixError);
+    expect(() => portable().fromPortable('E:/Workspace/projects/a.png')).toThrow(VictorError);
   });
 
   /**
@@ -148,8 +148,8 @@ describe('PathManager', () => {
           portable().fromPortable(stored);
           expect.unreachable('should have thrown');
         } catch (error) {
-          expect(error).toBeInstanceOf(HelixError);
-          expect((error as HelixError).code).toBe('PERMISSION_DENIED');
+          expect(error).toBeInstanceOf(VictorError);
+          expect((error as VictorError).code).toBe('PERMISSION_DENIED');
         }
       });
     }
@@ -159,8 +159,8 @@ describe('PathManager', () => {
         portable().fromPortable('../../etc/passwd');
         expect.unreachable('should have thrown');
       } catch (error) {
-        expect((error as HelixError).technical).toContain('E:/Workspace');
-        expect((error as HelixError).technical).toContain('/etc/passwd');
+        expect((error as VictorError).technical).toContain('E:/Workspace');
+        expect((error as VictorError).technical).toContain('/etc/passwd');
       }
     });
 
@@ -203,8 +203,8 @@ describe('PathManager', () => {
         portable().assertWithinWorkspace('../../etc/passwd');
         expect.unreachable('should have thrown');
       } catch (error) {
-        expect(error).toBeInstanceOf(HelixError);
-        expect((error as HelixError).code).toBe('PERMISSION_DENIED');
+        expect(error).toBeInstanceOf(VictorError);
+        expect((error as VictorError).code).toBe('PERMISSION_DENIED');
       }
     });
 

@@ -38,7 +38,7 @@ export interface BrowserExitOptions {
   /** Cancel in-flight model work. */
   readonly stopWork?: () => void;
   /**
-   * How items reach Helix.
+   * How items reach Victor.
    *
    * Defaults to the stand-in that refuses, because no transport exists yet.
    * Exit therefore clears nothing and says why, which is the truth.
@@ -59,7 +59,7 @@ export function browserExit(options: BrowserExitOptions): ExitEffects {
      * Delete one item, from whichever store holds it.
      *
      * Asked of the store rather than read off the id. It used to go by the
-     * prefix AXUM gives its own notes, which a note collected from Helix does
+     * prefix AXUM gives its own notes, which a note collected from Victor does
      * not have, so one of those could never have been cleared.
      */
     clear: async (id) => {

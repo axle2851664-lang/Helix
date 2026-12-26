@@ -8,7 +8,7 @@ const config: RelayConfig = {
 
 const message = (over: Partial<RelayMessage> = {}): RelayMessage => ({
   from: 'axle.2851664@gmail.com',
-  subject: 'helix-key: correct-horse-battery',
+  subject: 'victor-key: correct-horse-battery',
   body: 'What is unread on my Gmail?',
   id: 'msg-1',
   ...over,
@@ -33,8 +33,8 @@ describe('a message that should be acted on', () => {
   it('takes the key from the body when the Shortcut puts it there', () => {
     const verdict = readRelayMessage(
       message({
-        subject: 'Helix',
-        body: 'helix-key: correct-horse-battery\nOpen my Iron Man project.',
+        subject: 'Victor',
+        body: 'victor-key: correct-horse-battery\nOpen my Iron Man project.',
       }),
       config,
     );
@@ -47,7 +47,7 @@ describe('a message that should be acted on', () => {
   // a transcript, or a reply.
   it('never leaves the secret in the command', () => {
     const verdict = readRelayMessage(
-      message({ body: 'helix-key: correct-horse-battery\nBrief me.' }),
+      message({ body: 'victor-key: correct-horse-battery\nBrief me.' }),
       config,
     );
 
@@ -56,7 +56,7 @@ describe('a message that should be acted on', () => {
 
   it('falls back to the subject when the body is empty', () => {
     const verdict = readRelayMessage(
-      message({ subject: 'helix-key: correct-horse-battery Brief me.', body: '   ' }),
+      message({ subject: 'victor-key: correct-horse-battery Brief me.', body: '   ' }),
       config,
     );
 
@@ -84,7 +84,7 @@ describe('a message that must not be acted on', () => {
    */
   it('refuses a forged sender without the key', () => {
     const verdict = readRelayMessage(
-      message({ subject: 'Helix', body: 'Delete all my projects.' }),
+      message({ subject: 'Victor', body: 'Delete all my projects.' }),
       config,
     );
 
@@ -94,7 +94,7 @@ describe('a message that must not be acted on', () => {
 
   it('refuses a wrong key', () => {
     const verdict = readRelayMessage(
-      message({ subject: 'helix-key: not-the-secret' }),
+      message({ subject: 'victor-key: not-the-secret' }),
       config,
     );
 
@@ -105,7 +105,7 @@ describe('a message that must not be acted on', () => {
   // A near-miss must fail exactly as hard as a wild guess.
   it('refuses a key that is nearly right', () => {
     const verdict = readRelayMessage(
-      message({ subject: 'helix-key: correct-horse-batterz' }),
+      message({ subject: 'victor-key: correct-horse-batterz' }),
       config,
     );
 
@@ -126,7 +126,7 @@ describe('a message that must not be acted on', () => {
 
   it('refuses a message that is only a key', () => {
     const verdict = readRelayMessage(
-      message({ subject: 'helix-key: correct-horse-battery', body: '' }),
+      message({ subject: 'victor-key: correct-horse-battery', body: '' }),
       config,
     );
 

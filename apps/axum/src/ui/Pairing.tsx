@@ -20,8 +20,8 @@ import type { Profile } from '../startup.js';
  * ## What a browser can reach
  *
  * This build runs under a content security policy that lists the origins the
- * page may connect to, and it lists loopback — so Helix on the same machine
- * works, and Helix across a private network does not. That is a real limit
+ * page may connect to, and it lists loopback — so Victor on the same machine
+ * works, and Victor across a private network does not. That is a real limit
  * of running in a browser rather than something to be worked around: the way
  * round it is a wider policy, and a page allowed to connect anywhere is a
  * page whose protection has been spent on convenience.
@@ -46,7 +46,7 @@ export function Pairing({
 
   const paired = profile?.linkKey != null;
 
-  const origin = profile?.helixOrigin ?? '';
+  const origin = profile?.victorOrigin ?? '';
   const linkKey = profile?.linkKey ?? null;
 
   // Only when the saved address changes. Following the whole profile meant
@@ -97,9 +97,9 @@ export function Pairing({
 
   const saveAddress = useCallback(async () => {
     if (profile === null) return;
-    const read = readOrigin(address, 'Helix');
+    const read = readOrigin(address, 'Victor');
     setSaid(read.message);
-    if (read.origin !== null) await onSave({ helixOrigin: read.origin });
+    if (read.origin !== null) await onSave({ victorOrigin: read.origin });
   }, [address, onSave, profile]);
 
   /**
@@ -110,23 +110,23 @@ export function Pairing({
    * things done about them.
    */
   const check = useCallback(async () => {
-    if (profile?.linkKey == null || profile.helixOrigin === null) return;
+    if (profile?.linkKey == null || profile.victorOrigin === null) return;
     setChecking(true);
     try {
       const client = new LinkClient({
-        origin: profile.helixOrigin,
+        origin: profile.victorOrigin,
         self: 'axum',
-        peer: 'helix',
+        peer: 'victor',
         key: await importLinkKey(profile.linkKey),
         timeoutMs: 5000,
       });
       const { state } = await client.send('notes.write', 'ping', {});
       setSaid(
         state === 'acknowledged'
-          ? 'Helix answered, and the keys match.'
+          ? 'Victor answered, and the keys match.'
           : state === 'refused'
             ? 'Something answered but did not accept this key. Compare the six characters on both machines.'
-            : 'Nothing answered at that address. Helix may not be listening, or the address may be wrong.',
+            : 'Nothing answered at that address. Victor may not be listening, or the address may be wrong.',
       );
     } finally {
       setChecking(false);
@@ -135,41 +135,41 @@ export function Pairing({
 
   const forget = useCallback(async () => {
     if (profile === null) return;
-    await onSave({ linkKey: null, helixOrigin: null });
+    await onSave({ linkKey: null, victorOrigin: null });
     setCode('');
-    setSaid('Forgotten. Nothing can reach Helix from here until it is paired again.');
+    setSaid('Forgotten. Nothing can reach Victor from here until it is paired again.');
   }, [onSave, profile]);
 
   if (profile === null) return null;
 
   return (
     <section className="pairing">
-      <h2>Helix</h2>
+      <h2>Victor</h2>
 
       {paired ? (
         <p>
           Paired · <code>{mark ?? '…'}</code>{' '}
           <span className="caveat">
-            — these six characters should match the ones Helix shows. If they do not, one of the
+            — these six characters should match the ones Victor shows. If they do not, one of the
             machines has the wrong key.
           </span>
         </p>
       ) : (
         <p className="caveat">
-          Not paired. Make a code here and carry it to Helix, or paste one Helix made.
+          Not paired. Make a code here and carry it to Victor, or paste one Victor made.
         </p>
       )}
 
       <p className="caveat">
-        In a browser AXUM can only reach Helix on this same machine. An address on a private
+        In a browser AXUM can only reach Victor on this same machine. An address on a private
         network needs the desktop build — the page is not allowed to connect beyond loopback,
         and widening that would spend the protection it exists for.
       </p>
 
-      <label htmlFor="helix-address">Address</label>
+      <label htmlFor="victor-address">Address</label>
       <div className="runtime-controls">
         <input
-          id="helix-address"
+          id="victor-address"
           value={address}
           placeholder="127.0.0.1:8766"
           onChange={(event) => setAddress(event.target.value)}
@@ -180,7 +180,7 @@ export function Pairing({
         <button
           type="button"
           onClick={() => void check()}
-          disabled={checking || !paired || profile.helixOrigin === null}
+          disabled={checking || !paired || profile.victorOrigin === null}
         >
           {checking ? 'Checking' : 'Check'}
         </button>
@@ -204,7 +204,7 @@ export function Pairing({
         ) : null}
       </div>
 
-      <label htmlFor="pairing-paste">Or paste one from Helix</label>
+      <label htmlFor="pairing-paste">Or paste one from Victor</label>
       <div className="runtime-controls">
         <input
           id="pairing-paste"

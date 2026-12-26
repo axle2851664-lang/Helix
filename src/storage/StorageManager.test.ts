@@ -29,7 +29,7 @@ async function makeContext(volume: VolumeStats | null = null, maxFileBytes = 8 *
   const settings = new SettingsManager({ store, logger });
   await settings.load();
 
-  const paths = new PathManager({ appName: 'Helix', root: 'E:/Helix' });
+  const paths = new PathManager({ appName: 'Victor', root: 'E:/Victor' });
   const projects = new ProjectManager({ store, logger, paths, maxFileBytes });
   const memory = new MemoryManager({ store, settings, logger });
   const knowledge = new KnowledgeIndex({ store, projects, logger });

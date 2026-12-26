@@ -28,7 +28,7 @@ export interface GmailStatus {
   connected: boolean;
   /** The account, once known. Never guessed. */
   address: string | null;
-  /** One sentence, in Helix's voice, safe to show. */
+  /** One sentence, in Victor's voice, safe to show. */
   message: string;
 }
 
@@ -69,7 +69,7 @@ export class GmailProvider {
   }
 
   /**
-   * Whether Helix can reach Gmail at all.
+   * Whether Victor can reach Gmail at all.
    *
    * Two failures kept apart, because they need different fixes: a host that
    * cannot hold a token, and a host that can but has not been authorised yet.
@@ -90,7 +90,7 @@ export class GmailProvider {
         connected: false,
         address: null,
         message:
-          'Gmail is not connected yet. You will need to authorise Helix with your Google account first.',
+          'Gmail is not connected yet. You will need to authorise Victor with your Google account first.',
       };
     }
 
@@ -182,7 +182,7 @@ export class GmailProvider {
 
     if (owner === '' || recipient !== owner) {
       throw new Error(
-        `Helix only replies to your own address. Sending to ${options.to} needs your confirmation here.`,
+        `Victor only replies to your own address. Sending to ${options.to} needs your confirmation here.`,
       );
     }
 

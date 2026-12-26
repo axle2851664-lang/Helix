@@ -1,8 +1,8 @@
-# Helix
+# Victor
 
 A modular, portable Windows AI assistant.
 
-Helix is designed to run from a portable SSD or USB drive, operate within a
+Victor is designed to run from a portable SSD or USB drive, operate within a
 configurable storage ceiling, combine local and cloud AI, remember only what the
 user approves, and — as later phases land — see through a permitted camera,
 understand hand gestures, display interactive 3D projects, and provide a spatial
@@ -22,17 +22,17 @@ geographic environment.
 | Build system (Vite 8 + React 19 + TypeScript 5.9, strict) | Working |
 | `EventBus` — typed pub/sub, error-isolated, generic over its event map (spec §20) | Working |
 | `Logger` — structured, leveled, redacts secrets before writing | Working |
-| `HelixError` — separate user-facing and technical messages (spec §17) | Working |
+| `VictorError` — separate user-facing and technical messages (spec §17) | Working |
 | `PathManager` — portable paths, survives a drive-letter change (spec §13) | Working |
 | `KeyValueStore` + IndexedDB backend — durable, namespaced persistence | Working |
 | `SettingsManager` — typed, validated, migrating, **actually persists** (spec §15) | Working |
-| `HelixKernel` — DI container and lifecycle (spec §19) | Working |
+| `VictorKernel` — DI container and lifecycle (spec §19) | Working |
 | Workspace navigation — six workspaces, real capability gating | Working |
 | Settings UI — schema-driven, survives reload | Working |
 | System UI — measured hardware, storage, capabilities, live log | Working |
 | `ActivityManager` - drives ACTIVE OPERATION from real work | Working |
 | `ConversationStore` - real conversations, privacy-gated persistence | Working |
-| `HelixOrchestrator` - tool registry; navigation and project tools | Working |
+| `VictorOrchestrator` - tool registry; navigation and project tools | Working |
 | `ProjectManager` - projects, assets, validation, search (spec 7) | Working |
 | `MemoryManager` - long-term memory, refuses credentials (spec 6) | Working |
 | `KnowledgeIndex` - file text indexing and keyword search (spec 12) | Working |
@@ -42,7 +42,7 @@ geographic environment.
 | Hand tracking - pinch to move, palm to reveal actions (spec 11) | Working |
 | Spatial stage with full mouse fallback | Working |
 | Vision provider interface | Interface only, no provider |
-| Helix persona - one module owning every user-facing sentence | Working |
+| Victor persona - one module owning every user-facing sentence | Working |
 | Claude model selection and switching by command | Working |
 | Reference three-column UI, 11 navigable workspaces | Working |
 | Upload Project - real import, validation, originals vs generated | Working |
@@ -60,7 +60,7 @@ PATH**. Either add it to PATH, or prefix commands:
 export PATH="/c/Program Files/nodejs:$PATH"
 ```
 
-## Running Helix
+## Running Victor
 
 Install dependencies:
 
@@ -107,7 +107,7 @@ npm run verify
 - [PROVIDERS.md](docs/PROVIDERS.md) — local / cloud / hybrid provider model
 - [DEVELOPMENT.md](docs/DEVELOPMENT.md) — conventions, testing, troubleshooting
 - [AXUM.md](docs/AXUM.md) — AXUM, the portable companion: boundaries, the shared-package layout, phase plan
-- [packages/core/README.md](packages/core/README.md) — `@hx/core`, the primitives Helix and AXUM share
+- [packages/core/README.md](packages/core/README.md) — `@hx/core`, the primitives Victor and AXUM share
 - [packages/storage/README.md](packages/storage/README.md) — `@hx/storage`, portable paths, key-value stores and the room-left arithmetic
 - [packages/platform/README.md](packages/platform/README.md) — `@hx/platform`, the host boundary and what it will and will not claim
 - [packages/settings/README.md](packages/settings/README.md) — `@hx/settings`, field descriptors and a schema-generic manager
@@ -120,4 +120,4 @@ npm run verify
 - [packages/axum-persona/README.md](packages/axum-persona/README.md) — `@hx/axum-persona`, who AXUM is: the vocabulary and the prompt
 - [packages/portable/README.md](packages/portable/README.md) — `@hx/portable`, what was left on a host machine and what may honestly be removed
 - [packages/modelfit/README.md](packages/modelfit/README.md) — `@hx/modelfit`, whether a model runs on this machine and which of several should start
-- [packages/link/README.md](packages/link/README.md) — `@hx/link`, the AXUM↔Helix protocol: signed envelopes, replay window, scopes that default to none
+- [packages/link/README.md](packages/link/README.md) — `@hx/link`, the AXUM↔Victor protocol: signed envelopes, replay window, scopes that default to none

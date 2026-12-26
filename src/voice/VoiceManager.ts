@@ -1,6 +1,6 @@
 import type { ActivityManager, ActivityToken } from '../core/ActivityManager.js';
 import type { EventBus } from '../core/EventBus.js';
-import { HelixError } from '@hx/core';
+import { VictorError } from '@hx/core';
 import type { Logger } from '@hx/core';
 import type { SettingsManager } from '../settings/SettingsManager.js';
 import type {
@@ -22,9 +22,9 @@ import { describeSelection, selectVoice } from './selectVoice.js';
  *   only after the provider confirms the device is live, and `MICROPHONE_STOPPED`
  *   is emitted from the provider's own end callback. The indicator follows real
  *   device state, never an optimistic UI flag.
- * - **Nothing is recorded.** Helix keeps the transcript text only; no audio is
+ * - **Nothing is recorded.** Victor keeps the transcript text only; no audio is
  *   captured, buffered or stored (spec 9).
- * - **Helix can always be interrupted.** `stopSpeaking()` cancels synthesis
+ * - **Victor can always be interrupted.** `stopSpeaking()` cancels synthesis
  *   immediately, and starting to listen cancels any speech in progress.
  * - **Refuses rather than fails obscurely.** A provider that cannot run, a
  *   network-dependent provider while offline, or a missing microphone each
@@ -150,7 +150,7 @@ export class VoiceManager {
     // must not be started only to fail mid-utterance.
     if (this.#stt.requiresNetwork) {
       if (this.#settings.get('offlineMode') === 'offline') {
-        return `${this.#stt.name} sends audio to an online service, and Helix is in offline mode.`;
+        return `${this.#stt.name} sends audio to an online service, and Victor is in offline mode.`;
       }
       if (!this.#isOnline()) {
         return `${this.#stt.name} needs a network connection, and you appear to be offline.`;
@@ -181,18 +181,18 @@ export class VoiceManager {
 
   /**
    * Start listening. Resolves with the final transcript, or an empty string if
-   * nothing was heard. Rejects with a readable HelixError when it cannot start.
+   * nothing was heard. Rejects with a readable VictorError when it cannot start.
    */
   async listen(): Promise<string> {
     const blocker = this.inputBlocker();
     if (blocker !== null) {
-      throw new HelixError('CAPABILITY_UNAVAILABLE', blocker, {
+      throw new VictorError('CAPABILITY_UNAVAILABLE', blocker, {
         technical: 'listen() called while input is blocked.',
       });
     }
     if (this.#state === 'listening') return '';
 
-    // Interrupting Helix by starting to speak is the natural gesture (spec 9).
+    // Interrupting Victor by starting to speak is the natural gesture (spec 9).
     this.stopSpeaking();
 
     // Providers that measure microphone level drive the on-screen meter, so
@@ -247,18 +247,18 @@ export class VoiceManager {
       // was denied. Allow it in your browser settings" beats "could not start".
       const specific =
         error instanceof Error && error.message.trim() !== '' ? error.message : null;
-      const helix =
-        error instanceof HelixError
+      const victor =
+        error instanceof VictorError
           ? error
-          : new HelixError(
+          : new VictorError(
               'CAPABILITY_UNAVAILABLE',
-              specific ?? 'Helix could not start listening.',
+              specific ?? 'Victor could not start listening.',
               { technical: `listen() failed: ${String(error)}` },
             );
 
-      this.#error = helix.userMessage;
+      this.#error = victor.userMessage;
       this.#setState('error');
-      throw helix;
+      throw victor;
     }
 
     // Only now is the device genuinely live.
@@ -310,7 +310,7 @@ export class VoiceManager {
    *
    * Never implies a British voice is in use when the machine has none - which
    * is not hypothetical: the machine this was written on has exactly three
-   * voices installed, all American, so the honest answer there is that Helix
+   * voices installed, all American, so the honest answer there is that Victor
    * will sound American until a British voice is added.
    */
   async describeVoice(): Promise<string> {
@@ -340,14 +340,14 @@ export class VoiceManager {
       });
     } catch (error) {
       this.#logger.warn('Speech synthesis failed.', error);
-      this.#error = 'Helix could not speak the response, but it is shown above.';
+      this.#error = 'Victor could not speak the response, but it is shown above.';
     } finally {
       token.end('completed');
       if (this.#state === 'speaking') this.#setState('idle');
     }
   }
 
-  /** Interrupt Helix mid-sentence (spec 9). */
+  /** Interrupt Victor mid-sentence (spec 9). */
   stopSpeaking(): void {
     this.#tts?.cancel();
     if (this.#state === 'speaking') this.#setState('idle');

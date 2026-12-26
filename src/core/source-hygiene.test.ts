@@ -123,7 +123,7 @@ describe('source hygiene', () => {
    * No form of address is hard-coded outside `persona/`.
    *
    * The same shape of failure as the one above: it parses, it runs, and the
-   * only symptom is Helix sounding slightly wrong. `voice.ts` exports
+   * only symptom is Victor sounding slightly wrong. `voice.ts` exports
    * `ADDRESS_FORMS` and `carriesAddress` precisely so that every matcher is
    * built from one list, and the commit that introduced the second form said
    * so - naming the orchestrator's rate check among the matchers it had
@@ -170,8 +170,8 @@ describe('source hygiene', () => {
   /**
    * The shared packages must not name an application.
    *
-   * This is the whole premise of `packages/`. A primitive that says "Helix"
-   * in a message, a database name or a default is not shared: it is Helix's,
+   * This is the whole premise of `packages/`. A primitive that says "Victor"
+   * in a message, a database name or a default is not shared: it is Victor's,
    * on loan, and the day AXUM uses it the wrong product's name appears in
    * front of a user. The leak is cheap to introduce - copying one line out of
    * `src/` is enough - and invisible until someone reads AXUM's error text.
@@ -182,7 +182,7 @@ describe('source hygiene', () => {
    * application a boundary was drawn against is useful; a name that reaches a
    * user, a database or a default is the fault.
    *
-   * `HelixError` is one allowed exception, and it is a wart rather than a
+   * `VictorError` is one allowed exception, and it is a wart rather than a
    * decision: it is the error class every package throws, renaming it touches
    * hundreds of call sites, and a type name is not something a user reads.
    *
@@ -218,13 +218,13 @@ describe('source hygiene', () => {
    * `packages/` that is not named for an application is still held to the full
    * rule, which is where the guard does its work.
    */
-  const APPLICATION_OWNED = /^packages\/(?:helix|axum)-/;
+  const APPLICATION_OWNED = /^packages\/(?:victor|axum)-/;
 
   const PROTOCOL_LITERALS = [
     // The two identities the protocol addresses. Without them there is nothing
     // to check a recipient against.
     "'axum'",
-    "'helix'",
+    "'victor'",
     // The tag marking a note as allowed to travel back. Defined by the
     // receiving side, recognised by the sender, and a tag rather than a hidden
     // setting so a person can see what is shared by looking at their notes.
@@ -232,9 +232,9 @@ describe('source hygiene', () => {
   ] as const;
   it('names no application inside the shared packages', () => {
     const offenders: string[] = [];
-    // Case-insensitive, to catch `'helix'` used as a database or file name.
-    // Everything but the identifier `HelixError`.
-    const named = /helix(?!error)|axum/i;
+    // Case-insensitive, to catch `'victor'` used as a database or file name.
+    // Everything but the identifier `VictorError`.
+    const named = /victor(?!error)|axum/i;
 
     for (const file of files) {
       const relative = file.replace(ROOT, '').replace(/\\/g, '/');
@@ -249,7 +249,7 @@ describe('source hygiene', () => {
        *
        * `link` defines the envelope and `wire` carries it, and neither can
        * address a message without naming the two endpoints: `LinkIdentity`
-       * *is* `'axum' | 'helix'`. The exemption stays as narrow as it was —
+       * *is* `'axum' | 'victor'`. The exemption stays as narrow as it was —
        * only the exact literals are removed, so a sentence, a file name or an
        * id that happens to contain a product name still fails below.
        */

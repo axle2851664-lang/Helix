@@ -164,7 +164,7 @@ export function createRegister(vocabulary: RegisterVocabulary): Register {
    * Built from `ADDRESS_FORMS` rather than written out, because this file and
    * `voice.ts` disagreeing is a silent failure: a form the composer uses and the
    * checker does not recognise slips past the rate rule and the one-per-reply
-   * rule together, and the only symptom is Helix saying it slightly too often.
+   * rule together, and the only symptom is Victor saying it slightly too often.
    */
   const ADDRESS_OCCURRENCE = addressPattern();
 
@@ -300,7 +300,7 @@ export function createRegister(vocabulary: RegisterVocabulary): Register {
   }
 
   /**
-   * Bring a model's reply into Helix's register.
+   * Bring a model's reply into Victor's register.
    *
    * Deletion and fixed substitution only. Nothing here can invent a sentence,
    * and the findings are returned so the caller can see what the model needed

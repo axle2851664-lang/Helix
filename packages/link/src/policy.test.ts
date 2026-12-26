@@ -40,7 +40,7 @@ describe('the standing grants are asymmetric by construction', () => {
    * by code that is wrong.
    */
   it('lets the portable side write notes to the host', () => {
-    const atHost = standingGrantFor('helix');
+    const atHost = standingGrantFor('victor');
     expect(authorise('notes.write', atHost).granted).toBe(true);
   });
 
@@ -60,21 +60,21 @@ describe('the standing grants are asymmetric by construction', () => {
    * total when used.
    */
   it('does not let the portable side read the host notes it writes to', () => {
-    const atHost = standingGrantFor('helix');
+    const atHost = standingGrantFor('victor');
     expect(authorise('notes.read', atHost).granted).toBe(false);
     expect(authorise('memory.read', atHost).granted).toBe(false);
     expect(authorise('settings.read', atHost).granted).toBe(false);
   });
 
   it('is a copy, so the caller cannot widen the stored policy', () => {
-    const first = standingGrantFor('helix') as Set<string>;
+    const first = standingGrantFor('victor') as Set<string>;
     // Even if a caller mutates what it was handed, the next read is unchanged.
     try {
       first.add('memory.read');
     } catch {
       // A frozen or readonly set is just as good an answer.
     }
-    expect(authorise('memory.read', standingGrantFor('helix')).granted).toBe(false);
+    expect(authorise('memory.read', standingGrantFor('victor')).granted).toBe(false);
   });
 });
 
@@ -189,11 +189,11 @@ describe('depositing conversations, granted deliberately', () => {
    */
   it('lets the portable side deposit conversations on the host', () => {
     expect(LINK_SCOPES).toContain('memory.write');
-    expect(authorise('memory.write', standingGrantFor('helix')).granted).toBe(true);
+    expect(authorise('memory.write', standingGrantFor('victor')).granted).toBe(true);
   });
 
   it('still lets notes through', () => {
-    expect(authorise('notes.write', standingGrantFor('helix')).granted).toBe(true);
+    expect(authorise('notes.write', standingGrantFor('victor')).granted).toBe(true);
   });
 
   /**
@@ -202,7 +202,7 @@ describe('depositing conversations, granted deliberately', () => {
    * to the host's standing grant would have to break this line first.
    */
   it('grants only deposits, never a read', () => {
-    const atHost = standingGrantFor('helix');
+    const atHost = standingGrantFor('victor');
     for (const scope of LINK_SCOPES) {
       if (scope === 'notes.write' || scope === 'memory.write') continue;
       expect(authorise(scope, atHost).granted).toBe(false);

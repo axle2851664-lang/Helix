@@ -46,7 +46,7 @@ describe('reactorSegments', () => {
    * This used to read "never lights reasoning, because nothing connects to a
    * model", and it was correct for as long as that held. It stopped holding
    * when a local model started answering, and the segment went on reporting
-   * REASONING as unavailable on a screen where Helix was replying - the exact
+   * REASONING as unavailable on a screen where Victor was replying - the exact
    * fabricated status this module exists to prevent, in the one direction
    * nobody thinks to check.
    *
@@ -238,11 +238,11 @@ describe('suggestedPrompts', () => {
     suggestedPrompts(promptInput(over)).map((prompt) => prompt.text);
 
   /**
-   * The rule: a suggestion is a promise. Offering the inbox makes Helix look
+   * The rule: a suggestion is a promise. Offering the inbox makes Victor look
    * like something that reads inboxes, and the honest card that comes back
    * does not undo the impression.
    */
-  it('never advertises what Helix cannot do', () => {
+  it('never advertises what Victor cannot do', () => {
     const all = texts({ memoryCount: 4, projectCount: 3, searchableFiles: 9, unindexedFiles: 2 })
       .join(' ')
       .toLowerCase();

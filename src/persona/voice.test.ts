@@ -184,7 +184,7 @@ describe('tone rules', () => {
   });
 });
 
-describe('how often Helix addresses the user', () => {
+describe('how often Victor addresses the user', () => {
   beforeEach(resetVoice);
 
   /**

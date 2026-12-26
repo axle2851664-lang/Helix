@@ -34,7 +34,7 @@ const result = (over: Partial<ResearchFinding['results'][number]> = {}) => ({
 
 describe('researchCard', () => {
   it('is a result card, not a brief', () => {
-    // A brief is Helix summarising state it holds; this is what someone
+    // A brief is Victor summarising state it holds; this is what someone
     // else's index said. The distinction drives the icon and the accent.
     expect(researchCard(finding()).kind).toBe('result');
   });
@@ -103,7 +103,7 @@ describe('researchCard', () => {
   });
 
   /**
-   * A page that tries to instruct Helix is reported, never obeyed - and the
+   * A page that tries to instruct Victor is reported, never obeyed - and the
    * card is where the user is told. Both the flag on the row and the
    * explanation section are part of that, so both are asserted.
    */

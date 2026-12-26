@@ -1,12 +1,12 @@
 import type { RegisterVocabulary } from '@hx/persona';
 
 /**
- * AXUM's register, which is not Helix's with a different name on it.
+ * AXUM's register, which is not Victor's with a different name on it.
  *
  * The two assistants fail in opposite directions, and that is the whole reason
  * this is a separate vocabulary rather than a shared default.
  *
- * Helix's risk is sounding like a machine or a costume drama — "Affirmative,
+ * Victor's risk is sounding like a machine or a costume drama — "Affirmative,
  * sir", "as you wish, my lord". Its persona is a composed British professional,
  * and a small model handed that description reaches for the butler.
  *
@@ -15,7 +15,7 @@ import type { RegisterVocabulary } from '@hx/persona';
  * composed, naturally conversational — and a model handed *that* description
  * produces "I'd be happy to help with that!", "Great question!", "Absolutely!",
  * because those are what a helpful-assistant register sounds like in the
- * training data. None of it is archaic and none of it is terminal, so Helix's
+ * training data. None of it is archaic and none of it is terminal, so Victor's
  * list would not catch a single instance.
  *
  * So the lists below overlap only where the failure is genuinely common to
@@ -97,7 +97,7 @@ const ARCHAIC_FLOURISHES = [
 /**
  * The model talking about being a model.
  *
- * Identical in shape to Helix's, because this failure belongs to the model
+ * Identical in shape to Victor's, because this failure belongs to the model
  * rather than to either character. Anchored to a sentence start so it cannot
  * swallow a sentence in which the user was genuinely asking about language
  * models.
@@ -128,14 +128,14 @@ const SERVICE_TAGS = [
 /**
  * How AXUM addresses the user.
  *
- * The same two forms as Helix, which the brief asked for directly. The forms
+ * The same two forms as Victor, which the brief asked for directly. The forms
  * being shared is not the characters being shared: what differs is the rate
  * and, below, nearly everything else.
  */
 export const ADDRESS_FORMS = ['sir', 'boss'] as const;
 
 /**
- * Target share of replies carrying the address — a fifth, against Helix's third.
+ * Target share of replies carrying the address — a fifth, against Victor's third.
  *
  * The brief's word is "sparingly", and sparingly has to mean less than the
  * assistant that already uses it at a third. There is a second reason, and it
@@ -146,7 +146,7 @@ export const ADDRESS_FORMS = ['sir', 'boss'] as const;
  *
  * A fifth also sits further from the point where the address starts reading as
  * performed deference — which matters more for AXUM, whose register is
- * professional rather than deferential. AXUM saying "sir" is warmth; Helix
+ * professional rather than deferential. AXUM saying "sir" is warmth; Victor
  * saying it is register.
  */
 export const AXUM_ADDRESS_RATE = 0.2;

@@ -107,15 +107,15 @@ describe('the other side will accept these', () => {
   });
 
   /**
-   * The tag is Helix's receiving marker — it means "AXUM may read this" — so
-   * it identifies notes that came from Helix, not ones AXUM is offering.
+   * The tag is Victor's receiving marker — it means "AXUM may read this" — so
+   * it identifies notes that came from Victor, not ones AXUM is offering.
    */
-  it('recognises a note that came from Helix by its tag', async () => {
-    await notes.save(composeNote({ content: 'from Helix', tags: [RETURN_TAG] }));
+  it('recognises a note that came from Victor by its tag', async () => {
+    await notes.save(composeNote({ content: 'from Victor', tags: [RETURN_TAG] }));
     await notes.save(composeNote({ content: 'written here' }));
 
     const list = await notes.list();
-    expect(list.filter((entry) => entry.fromHelix)).toHaveLength(1);
+    expect(list.filter((entry) => entry.fromVictor)).toHaveLength(1);
     expect(acceptReturned(await notes.forSending())).toHaveLength(1);
   });
 });
@@ -239,4 +239,12 @@ describe('titles and previews come from the writer', () => {
       `${first.slice(title.length - 1).trim()} and the fence`,
     );
   });
+});
+
+/** The list on disk gained and renamed a field; a note must not vanish for it. */
+it('still lists notes whose saved summary predates a field', async () => {
+  const { sealRecord } = await import('./vault.js');
+  const old = { id: 'axum-note-old', title: 'Roof', updatedAt: 1, preview: '' };
+  await storage.write('notes/index.json', JSON.stringify(await sealRecord(JSON.stringify([old]), key)));
+  expect((await notes.list()).map((entry) => entry.title)).toEqual(['Roof']);
 });

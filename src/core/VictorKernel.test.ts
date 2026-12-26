@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { HelixKernel } from './HelixKernel.js';
-import { HelixError } from '@hx/core';
+import { VictorKernel } from './VictorKernel.js';
+import { VictorError } from '@hx/core';
 import { MemoryKeyValueStore, type KeyValueStore } from '@hx/storage';
 import type { PlatformAdapter } from '@hx/platform';
 
@@ -35,10 +35,10 @@ function stubPlatform(overrides: Partial<PlatformAdapter> = {}): PlatformAdapter
 }
 
 function makeKernel(store: KeyValueStore = new MemoryKeyValueStore()) {
-  return new HelixKernel({ platform: stubPlatform(), store, root: '/helix' });
+  return new VictorKernel({ platform: stubPlatform(), store, root: '/victor' });
 }
 
-describe('HelixKernel', () => {
+describe('VictorKernel', () => {
   it('starts and exposes its services', async () => {
     const kernel = makeKernel();
     const services = await kernel.start();
@@ -46,16 +46,16 @@ describe('HelixKernel', () => {
     expect(kernel.status).toBe('ready');
     expect(services.bus).toBeDefined();
     expect(services.settings.loaded).toBe(true);
-    expect(services.paths.getProjectPath()).toBe('/helix/projects');
+    expect(services.paths.getProjectPath()).toBe('/victor/projects');
   });
 
   it('throws a readable error when services are used before start', () => {
     const kernel = makeKernel();
-    expect(() => kernel.services).toThrow(HelixError);
+    expect(() => kernel.services).toThrow(VictorError);
     try {
       void kernel.services;
     } catch (error) {
-      expect((error as HelixError).userMessage).toBe('Helix is still starting up.');
+      expect((error as VictorError).userMessage).toBe('Victor is still starting up.');
     }
   });
 
@@ -66,12 +66,12 @@ describe('HelixKernel', () => {
     expect(b).toBe(c);
   });
 
-  it('emits helix:ready once started', async () => {
+  it('emits victor:ready once started', async () => {
     const kernel = makeKernel();
     const services = await kernel.start();
     const handler = vi.fn();
     // Already emitted during start, so verify a fresh subscriber on a restart.
-    services.bus.on('helix:ready', handler);
+    services.bus.on('victor:ready', handler);
     await kernel.shutdown();
 
     const restarted = await makeKernel().start();
@@ -98,18 +98,18 @@ describe('HelixKernel', () => {
     const broken = new MemoryKeyValueStore();
     vi.spyOn(broken, 'get').mockRejectedValue(new Error('storage gone'));
 
-    const kernel = new HelixKernel({ platform: stubPlatform(), store: broken, root: '/helix' });
+    const kernel = new VictorKernel({ platform: stubPlatform(), store: broken, root: '/victor' });
     await kernel.start();
 
     expect(kernel.warnings.join(' ')).toContain('will be lost');
   });
 
-  // Helix must open even when persistence is broken; refusing to start is worse.
+  // Victor must open even when persistence is broken; refusing to start is worse.
   it('still reaches ready when storage fails', async () => {
     const broken = new MemoryKeyValueStore();
     vi.spyOn(broken, 'get').mockRejectedValue(new Error('storage gone'));
 
-    const kernel = new HelixKernel({ platform: stubPlatform(), store: broken, root: '/helix' });
+    const kernel = new VictorKernel({ platform: stubPlatform(), store: broken, root: '/victor' });
     await kernel.start();
     expect(kernel.status).toBe('ready');
   });
@@ -150,11 +150,11 @@ describe('HelixKernel', () => {
     await expect(makeKernel().shutdown()).resolves.toBeUndefined();
   });
 
-  it('emits helix:shutdown to subscribers', async () => {
+  it('emits victor:shutdown to subscribers', async () => {
     const kernel = makeKernel();
     const services = await kernel.start();
     const handler = vi.fn();
-    services.bus.on('helix:shutdown', handler);
+    services.bus.on('victor:shutdown', handler);
 
     await kernel.shutdown('closing');
 
@@ -175,7 +175,7 @@ describe('HelixKernel', () => {
 
 /**
  * The path taken inside the desktop shell, which no test had ever taken. The
- * shell was not exposing itself to the page, so Helix ran in it as a web page;
+ * shell was not exposing itself to the page, so Victor ran in it as a web page;
  * once it did, starting failed outright for want of an installation folder.
  */
 describe('starting inside the desktop shell', () => {
@@ -197,16 +197,16 @@ describe('starting inside the desktop shell', () => {
         event: { listen: async () => () => {} },
       },
     });
-    const kernel = new HelixKernel({ store });
+    const kernel = new VictorKernel({ store });
     return { services: await kernel.start(), calls };
   };
 
   afterEach(() => vi.unstubAllGlobals());
 
   it('starts, and knows where it is installed', async () => {
-    const { services } = await inShell({ install_root: () => 'D:\\Helix' });
+    const { services } = await inShell({ install_root: () => 'D:\\Victor' });
     expect(services.platform.kind).toBe('tauri');
-    expect(services.paths.root).toContain('Helix');
+    expect(services.paths.root).toContain('Victor');
     expect(services.paths.root).toMatch(/^D:/);
   });
 

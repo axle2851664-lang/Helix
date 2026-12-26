@@ -38,7 +38,7 @@ describe('a first unlock creates the profile', () => {
       preferences: {},
       linkKey: null,
       tailnetAuthKey: null,
-      helixOrigin: null,
+      victorOrigin: null,
     });
 
     const stored = storage.files.get(PROFILE_PATH);
@@ -367,7 +367,7 @@ describe('changing the profile after it is open', () => {
     await host.saveProfile('opfs:/axum', key, {
       ...(opened.profile as NonNullable<typeof opened.profile>),
       linkKey: new Uint8Array([1, 2, 3, 4]),
-      helixOrigin: 'http://127.0.0.1:8765',
+      victorOrigin: 'http://127.0.0.1:8765',
     });
 
     const next = startupWith(storage);
@@ -375,7 +375,7 @@ describe('changing the profile after it is open', () => {
     const reopened = await next.unlock('correct horse battery staple');
 
     expect(reopened.profile?.linkKey).toEqual(new Uint8Array([1, 2, 3, 4]));
-    expect(reopened.profile?.helixOrigin).toBe('http://127.0.0.1:8765');
+    expect(reopened.profile?.victorOrigin).toBe('http://127.0.0.1:8765');
   }, 180_000);
 
   /**
@@ -417,7 +417,7 @@ describe('changing the profile after it is open', () => {
     const key = await host.deriveKey('correct horse battery staple', 'opfs:/axum');
     await host.saveProfile('opfs:/axum', key, {
       ...(opened.profile as NonNullable<typeof opened.profile>),
-      helixOrigin: 'http://127.0.0.1:8765',
+      victorOrigin: 'http://127.0.0.1:8765',
     });
 
     const next = startupWith(storage);
@@ -433,19 +433,19 @@ describe('two changes to the profile at once', () => {
     const storage = memoryStorage();
     const host = createBrowserHost({ storage, appVersion: '0.1.0' });
     const startup = new AxumStartup(host.effects);
-    expect(await host.updateProfile({ helixOrigin: 'http://127.0.0.1:1' })).toBeNull();
+    expect(await host.updateProfile({ victorOrigin: 'http://127.0.0.1:1' })).toBeNull();
     await startup.open();
     await startup.unlock('correct horse battery staple');
 
     await Promise.all([
       host.updateProfile({ linkKey: new Uint8Array([1, 2, 3]) }),
-      host.updateProfile({ helixOrigin: 'http://127.0.0.1:8766' }),
+      host.updateProfile({ victorOrigin: 'http://127.0.0.1:8766' }),
     ]);
 
     const next = startupWith(storage);
     await next.open();
     const { profile } = await next.unlock('correct horse battery staple');
     expect(profile?.linkKey).toEqual(new Uint8Array([1, 2, 3]));
-    expect(profile?.helixOrigin).toBe('http://127.0.0.1:8766');
+    expect(profile?.victorOrigin).toBe('http://127.0.0.1:8766');
   }, 60_000);
 });

@@ -109,7 +109,7 @@ export class Journal {
    * Delete every conversation.
    *
    * This is what the "Forget all" button calls, and deliberately **not** what
-   * Exit calls. Exit deletes one item at a time, and only those Helix has
+   * Exit calls. Exit deletes one item at a time, and only those Victor has
    * acknowledged receiving; wiping wholesale in the middle of a handoff would
    * take the unacknowledged ones with it, which is precisely the data loss the
    * handoff ledger exists to prevent.

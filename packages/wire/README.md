@@ -9,11 +9,11 @@ crossed. This is that step.
 
 ```ts
 // Receiving
-const handle = linkHandler({ self: 'helix', key, grant, memory, receive });
+const handle = linkHandler({ self: 'victor', key, grant, memory, receive });
 createServer(nodeListener(handle)).listen(8765);   // @hx/wire/node
 
 // Sending
-const outcome = await new LinkClient({ origin, self: 'axum', peer: 'helix', key })
+const outcome = await new LinkClient({ origin, self: 'axum', peer: 'victor', key })
   .send('notes.write', 'data', note);
 ```
 

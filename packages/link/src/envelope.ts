@@ -1,10 +1,10 @@
 /**
- * The envelope AXUM and Helix exchange, and its canonical encoding.
+ * The envelope AXUM and Victor exchange, and its canonical encoding.
  *
  * A signed envelope, not a prompt. The distinction is the whole design: what
  * crosses this link is structured data with a stated purpose, matched against
  * the receiver's own registered tools. Nothing in `body` is ever interpolated
- * into a system prompt, so a `task` from AXUM reaches Helix the same way a
+ * into a system prompt, so a `task` from AXUM reaches Victor the same way a
  * typed instruction does and gets the same scrutiny.
  *
  * Nothing here performs any I/O, and nothing here knows about a transport.
@@ -17,7 +17,7 @@
 export const LINK_VERSION = 1;
 
 /** The two identities, named. There is no wildcard and no third party. */
-export const LINK_IDENTITIES = ['axum', 'helix'] as const;
+export const LINK_IDENTITIES = ['axum', 'victor'] as const;
 export type LinkIdentity = (typeof LINK_IDENTITIES)[number];
 
 /**

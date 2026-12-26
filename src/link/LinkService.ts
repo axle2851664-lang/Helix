@@ -11,7 +11,7 @@ import { LinkOutbox } from './Outbox.js';
 import { LinkReceiver } from './Receiver.js';
 
 /**
- * Helix's end of the link, whole.
+ * Victor's end of the link, whole.
  *
  * The desktop shell holds the socket and knows nothing about the protocol: it
  * passes a request body in as text and sends whatever text comes back. So the
@@ -29,7 +29,7 @@ export interface LinkServiceOptions {
   /**
    * Whether what is stored survives a restart.
    *
-   * Helix still opens when its database will not, on a store that lives in
+   * Victor still opens when its database will not, on a store that lives in
    * memory. The portable side deletes on an acknowledgement, so accepting a
    * deposit in that state would lose it at the next restart.
    */
@@ -61,7 +61,7 @@ export class LinkService {
       if (key === null) return REFUSED;
 
       const handle = linkHandler({
-        self: 'helix',
+        self: 'victor',
         key: await importLinkKey(key),
         grant: () => this.outbox.grant(),
         memory: this.#seen,

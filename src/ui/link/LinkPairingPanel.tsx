@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { decodeKey, encodeKey, fingerprint, newLinkKey } from '@hx/link';
 
-import { useHelix, useSettings } from '../HelixProvider.js';
+import { useVictor, useSettings } from '../VictorProvider.js';
 
 /**
  * Pairing with the portable assistant, from this side.
@@ -28,7 +28,7 @@ import { useHelix, useSettings } from '../HelixProvider.js';
  * question, and this panel says so rather than implying otherwise.
  */
 export function LinkPairingPanel() {
-  const { link, linkListener } = useHelix();
+  const { link, linkListener } = useVictor();
   const { keys } = link;
   const privacy = useSettings(['allowLongTermMemory', 'saveConversationHistory']);
   const [listening, setListening] = useState(linkListener?.status ?? null);
@@ -87,9 +87,9 @@ export function LinkPairingPanel() {
   }, [keys, refresh]);
 
   return (
-    <div className="helix-settings__note">
+    <div className="victor-settings__note">
       {problem === null ? null : (
-        <p role="alert" className="helix-settings__problem">
+        <p role="alert" className="victor-settings__problem">
           {problem}
         </p>
       )}
@@ -112,7 +112,7 @@ export function LinkPairingPanel() {
         <p>
           <input
             readOnly
-            className="helix-input"
+            className="victor-input"
             aria-label="Pairing code"
             value={code}
             onFocus={(event) => event.target.select()}
@@ -122,7 +122,7 @@ export function LinkPairingPanel() {
 
       <p>
         <input
-          className="helix-input"
+          className="victor-input"
           aria-label="Pairing code from the portable assistant"
           placeholder="paste a code"
           value={typed}
@@ -130,20 +130,20 @@ export function LinkPairingPanel() {
         />
       </p>
 
-      <div className="helix-settings__actions">
-        <button type="button" className="helix-btn" onClick={() => void make()}>
+      <div className="victor-settings__actions">
+        <button type="button" className="victor-btn" onClick={() => void make()}>
           {paired ? 'Make a new key' : 'Make a key'}
         </button>
         <button
           type="button"
-          className="helix-btn helix-btn--quiet"
+          className="victor-btn victor-btn--quiet"
           disabled={typed.trim() === ''}
           onClick={() => void accept()}
         >
           Use a pasted code
         </button>
         {paired ? (
-          <button type="button" className="helix-btn helix-btn--quiet" onClick={() => void forget()}>
+          <button type="button" className="victor-btn victor-btn--quiet" onClick={() => void forget()}>
             Forget
           </button>
         ) : null}

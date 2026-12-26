@@ -26,7 +26,7 @@ async function makeContext() {
   const settings = new SettingsManager({ store, logger });
   await settings.load();
 
-  const paths = new PathManager({ appName: 'Helix', root: 'E:/Helix' });
+  const paths = new PathManager({ appName: 'Victor', root: 'E:/Victor' });
   const projects = new ProjectManager({ store, logger, paths });
   const memory = new MemoryManager({ store, settings, logger });
   const backup = new BackupManager({ store, settings, logger });
@@ -77,8 +77,8 @@ describe('parseArchive', () => {
   // The commonest cause is picking the wrong file, and the user has to be
   // able to tell that from a corrupt one.
   it('says a file is not a backup rather than calling it invalid', () => {
-    expect(() => parseArchive('not json at all')).toThrow(/not a Helix backup/);
-    expect(() => parseArchive('{"hello":true}')).toThrow(/no Helix backup marker/);
+    expect(() => parseArchive('not json at all')).toThrow(/not a Victor backup/);
+    expect(() => parseArchive('{"hello":true}')).toThrow(/no Victor backup marker/);
   });
 
   /**
@@ -87,9 +87,9 @@ describe('parseArchive', () => {
    * is refused outright - dropping it silently would restore a partial state
    * the user believed was complete.
    */
-  it('refuses an archive naming a namespace Helix does not own', () => {
+  it('refuses an archive naming a namespace Victor does not own', () => {
     const hostile = JSON.stringify({
-      format: 'helix.backup',
+      format: 'victor.backup',
       version: 1,
       createdAt: 0,
       scope: 'full',
@@ -97,7 +97,7 @@ describe('parseArchive', () => {
       omitted: [],
     });
 
-    expect(() => parseArchive(hostile)).toThrow(/not part of Helix/);
+    expect(() => parseArchive(hostile)).toThrow(/not part of Victor/);
     expect(() => parseArchive(hostile)).toThrow(ArchiveError);
   });
 
@@ -107,21 +107,21 @@ describe('parseArchive', () => {
     expect(isArchivable('__proto__')).toBe(false);
   });
 
-  // A future archive read by an older Helix would restore a shape this code
+  // A future archive read by an older Victor would restore a shape this code
   // does not understand, and the damage would surface much later.
   it('refuses a newer version rather than guessing at it', () => {
     const future = JSON.stringify({
-      format: 'helix.backup',
+      format: 'victor.backup',
       version: ARCHIVE_VERSION + 1,
       sections: [],
     });
 
-    expect(() => parseArchive(future)).toThrow(/newer Helix/);
+    expect(() => parseArchive(future)).toThrow(/newer Victor/);
   });
 
   it('refuses a malformed section', () => {
     const broken = JSON.stringify({
-      format: 'helix.backup',
+      format: 'victor.backup',
       version: 1,
       sections: [{ namespace: 'memory', entries: 'not an array' }],
     });
@@ -131,7 +131,7 @@ describe('parseArchive', () => {
 
   it('refuses an entry that is not a key and a value', () => {
     const broken = JSON.stringify({
-      format: 'helix.backup',
+      format: 'victor.backup',
       version: 1,
       sections: [{ namespace: 'memory', entries: [['only-a-key']] }],
     });
@@ -168,7 +168,7 @@ describe('archiveFileName', () => {
   it('sorts chronologically and says what it is', () => {
     const name = archiveFileName(Date.UTC(2026, 7, 31, 9, 30), 'full');
 
-    expect(name).toMatch(/^helix-backup-2026-08-31/);
+    expect(name).toMatch(/^victor-backup-2026-08-31/);
     expect(name.endsWith('.json')).toBe(true);
   });
 
@@ -228,7 +228,7 @@ describe('BackupManager', () => {
     const exported = await context.backup.export('full');
 
     expect(exported.bytes).toBe(new TextEncoder().encode(exported.text).length);
-    expect(exported.fileName).toMatch(/^helix-backup-/);
+    expect(exported.fileName).toMatch(/^victor-backup-/);
   });
 
   /**
@@ -329,7 +329,7 @@ describe('BackupManager', () => {
 
   it('refuses a file that is not a backup, in words', async () => {
     const file = new Blob(['just some text'], { type: 'text/plain' });
-    await expect(context.backup.readFile(file)).rejects.toThrow(/not a Helix backup/);
+    await expect(context.backup.readFile(file)).rejects.toThrow(/not a Victor backup/);
   });
 
   it('reads back a file it wrote', async () => {

@@ -1,5 +1,5 @@
 /**
- * @hx/link — the AXUM ↔ Helix protocol, pure and transport-free.
+ * @hx/link — the AXUM ↔ Victor protocol, pure and transport-free.
  *
  * Nothing here opens a socket, reads a file or knows a hostname. The protocol
  * has to be completely testable before anything depends on it, and a protocol

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Helix",
+  "productName": "Victor",
   "version": "0.1.0",
-  "identifier": "com.helix.assistant",
+  "identifier": "com.victor.assistant",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:5173",
@@ -13,7 +13,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "Helix",
+        "title": "Victor",
         "width": 1440,
         "height": 900,
         "minWidth": 960,
@@ -37,6 +37,6 @@
     "copyright": "",
     "category": "Productivity",
     "shortDescription": "A portable assistant",
-    "longDescription": "Helix - a portable assistant that keeps its data beside it."
+    "longDescription": "Victor - a portable assistant that keeps its data beside it."
   }
 }

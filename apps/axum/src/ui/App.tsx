@@ -9,7 +9,7 @@ import { Pairing } from './Pairing.js';
 import { LinkClient } from '@hx/wire';
 import { importLinkKey } from '@hx/link';
 import { linkHandOff } from '../browser/exit.js';
-import { collectFromHelix } from '../browser/collect.js';
+import { collectFromVictor } from '../browser/collect.js';
 import type { Profile } from '../startup.js';
 import type { Notes } from '../browser/notes.js';
 
@@ -25,18 +25,18 @@ import type { ExitReport } from '../exit.js';
 const APP_VERSION = '0.1.0';
 
 /**
- * A client for Helix, or null when AXUM is not set up to reach it.
+ * A client for Victor, or null when AXUM is not set up to reach it.
  *
  * Both an address and a key are required. Either alone reaches nothing, and
  * trying anyway would turn an unfinished setup into what looks like a broken
- * Helix.
+ * Victor.
  */
-async function helixClient(profile: Profile | null): Promise<LinkClient | null> {
-  if (profile?.linkKey == null || profile.helixOrigin === null) return null;
+async function victorClient(profile: Profile | null): Promise<LinkClient | null> {
+  if (profile?.linkKey == null || profile.victorOrigin === null) return null;
   return new LinkClient({
-    origin: profile.helixOrigin,
+    origin: profile.victorOrigin,
     self: 'axum',
-    peer: 'helix',
+    peer: 'victor',
     key: await importLinkKey(profile.linkKey),
   });
 }
@@ -85,10 +85,10 @@ export function App(): React.ReactElement {
   }, []);
 
   /**
-   * Exit: hand what has accumulated to Helix, clear what Helix confirms, lock.
+   * Exit: hand what has accumulated to Victor, clear what Victor confirms, lock.
    *
    * No confirmation in front of it, and that is a property rather than a
-   * shortcut: an item is deleted only once Helix has acknowledged having it, so
+   * shortcut: an item is deleted only once Victor has acknowledged having it, so
    * at no point is anything in neither place. A button that cannot destroy
    * anything does not need a dialogue, and one press is what was asked for.
    *
@@ -106,7 +106,7 @@ export function App(): React.ReactElement {
     setReport(null);
     try {
       // The real transport when paired, and the stand-in when not.
-      const client = await helixClient(state?.profile ?? null);
+      const client = await victorClient(state?.profile ?? null);
       const transport = client === null ? undefined : linkHandOff({ client, journal, notes });
 
       const sequence = new ExitSequence(
@@ -121,12 +121,12 @@ export function App(): React.ReactElement {
   }, [host, lock, state]);
 
   const profile = state?.profile ?? null;
-  const canReachHelix = profile?.linkKey != null && profile.helixOrigin !== null;
+  const canReachVictor = profile?.linkKey != null && profile.victorOrigin !== null;
   const handleCollect = useCallback(async (): Promise<string> => {
-    const client = await helixClient(profile);
+    const client = await victorClient(profile);
     const notes = host.notes();
-    if (client === null || notes === null) return 'AXUM is not paired with Helix yet.';
-    return (await collectFromHelix({ client, notes })).message;
+    if (client === null || notes === null) return 'AXUM is not paired with Victor yet.';
+    return (await collectFromVictor({ client, notes })).message;
   }, [host, profile]);
 
   /**
@@ -221,7 +221,7 @@ export function App(): React.ReactElement {
         </p>
         <p className="caveat">
           Nothing here opens without the passphrase — including the keys for the private
-          network and for reaching Helix, which are inside the encrypted profile. AXUM asks
+          network and for reaching Victor, which are inside the encrypted profile. AXUM asks
           for it on every launch, and locks itself after fifteen minutes with nobody about.
         </p>
         <p className="caveat">
@@ -301,7 +301,7 @@ export function App(): React.ReactElement {
           <Running
             journal={host.journal()}
             notes={host.notes()}
-            onCollect={canReachHelix ? handleCollect : null}
+            onCollect={canReachVictor ? handleCollect : null}
             pairing={
               <Pairing
                 profile={state?.profile ?? null}

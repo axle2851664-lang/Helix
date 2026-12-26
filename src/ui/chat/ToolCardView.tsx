@@ -28,7 +28,7 @@ const KIND_ICON: Record<ToolCard['kind'], IconName> = {
   brief: 'activity',
   plan: 'check',
   requirement: 'alert',
-  // What a lookup returned, from somewhere outside Helix.
+  // What a lookup returned, from somewhere outside Victor.
   result: 'globe',
 };
 
