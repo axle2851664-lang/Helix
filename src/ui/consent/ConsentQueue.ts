@@ -101,6 +101,17 @@ export class ConsentQueue {
     this.#notify();
   }
 
+  /**
+   * Ready to ask again after `close`.
+   *
+   * React in development starts everything twice: up, down, and up again. The
+   * queue outlives that, so without this the "down" closed it for good, and
+   * every question after it was refused without anybody seeing one.
+   */
+  open(): void {
+    this.#closed = false;
+  }
+
   /** Refuse everything outstanding. Used when nothing can ask any more. */
   close(): void {
     this.#closed = true;

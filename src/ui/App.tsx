@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { ConsentGate } from './consent/ConsentGate.js';
 import { DropZone } from './intake/DropZone.js';
 import { VictorMark } from './components/VictorMark.js';
@@ -28,6 +28,8 @@ import { useAmbientLight } from './glass/useAmbientLight.js';
 import { BuildMismatch } from './BuildMismatch.js';
 import { StatusAlert } from './status/StatusAlert.js';
 import { HandsBanner } from './desktop/HandsBanner.js';
+import { ConsentQueue } from './consent/ConsentQueue.js';
+import { SideBridge, SideLocked } from './side/SideBridge.js';
 import { ScreenPanel } from './desktop/ScreenPanel.js';
 import { OwnWindowControls, PlainWindowControls } from './desktop/WindowControls.js';
 
@@ -146,7 +148,14 @@ function VictorGate() {
   );
 
   if (needed === null) return null;
-  if (needed) return <LockScreen onUnlocked={() => setNeeded(false)} />;
+  if (needed) {
+    return (
+      <>
+        <LockScreen onUnlocked={() => setNeeded(false)} />
+        <SideLocked />
+      </>
+    );
+  }
 
   return (
     <>
@@ -170,9 +179,25 @@ function VictorGate() {
 
 function VictorWorkspaceShell() {
   const { bus, platform, conversations, screen, feed, gaming } = useVictor();
+  const [consent] = useState(() => new ConsentQueue());
+  /**
+   * True while something typed in the side chat is being carried out.
+   *
+   * A reply that opens a screen opens it in this window, which may well be put
+   * away. Asked for from the side chat, the window has to come with it.
+   */
+  const fromSide = useRef(false);
+  const [sideNote, setSideNote] = useState<string | null>(null);
   /** The live view is open exactly while its panel is. */
   const [watching, setWatching] = useState(false);
-  useEffect(() => feed?.subscribe((state) => setWatching(state.open)), [feed]);
+  useEffect(
+    () =>
+      feed?.subscribe((state) => {
+        setWatching(state.open);
+        if (state.open && fromSide.current) void openMainWindow();
+      }),
+    [feed],
+  );
   const [large, setLarge] = useState(false);
   /** Animations rest while a game has the machine. */
   const [easy, setEasy] = useState(false);
@@ -296,6 +321,7 @@ function VictorWorkspaceShell() {
 
   const navigate = useCallback(
     (next: WorkspaceId) => {
+      if (fromSide.current) void openMainWindow();
       setWorkspace((previous) => {
         if (previous !== next) bus.emit('WORKSPACE_CHANGED', { workspace: next, previous });
         return next;
@@ -346,7 +372,12 @@ function VictorWorkspaceShell() {
     // the bridge rather than pretended away.
     if (ui.window === 'show') void openMainWindow();
     if (ui.window === 'hide') void hideMainWindow();
-    if (ui.overlay !== undefined) setOverlay(ui.overlay);
+    // The clock covers this whole window. Asked for beside it, the time is
+    // what was wanted.
+    if (ui.overlay === 'time' && fromSide.current) {
+      setSideNote(new Date().toLocaleString(undefined, { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }));
+    } else if (ui.overlay !== undefined) setOverlay(ui.overlay);
+    if (fromSide.current && (ui.panel?.action === 'open' || ui.sidebar === 'show')) void openMainWindow();
     if (ui.panel !== undefined) {
       const { name, action } = ui.panel;
       setPanels((open) =>
@@ -398,6 +429,18 @@ function VictorWorkspaceShell() {
     onOpenNote: openNote,
     onUi: applyUi,
   });
+
+  const saySide = async (text: string) => {
+    // `turn.busy` is a render behind, and two can arrive inside one.
+    if (fromSide.current) return;
+    fromSide.current = true;
+    setSideNote(null);
+    try {
+      await turn.send(text);
+    } finally {
+      fromSide.current = false;
+    }
+  };
 
   const openConversation = useCallback(
     (id: string) => {
@@ -599,7 +642,20 @@ function VictorWorkspaceShell() {
       {/* Mounted for the whole session: it is what lets Victor ask, and until
           something can ask, every permission and every destructive action is
           refused rather than assumed. */}
-      <ConsentGate />
+      <ConsentGate queue={consent} />
+
+      {/* The side chat's end of the line. Draws nothing here. */}
+      <SideBridge
+        turn={turn}
+        conversationId={conversationId}
+        note={sideNote}
+        consent={consent}
+        onSay={(text) => void saySide(text)}
+        onNew={() => {
+          setSideNote(null);
+          setConversationId(null);
+        }}
+      />
 
       {/* Window-wide on purpose: "from anywhere" means not having to find the
           right screen first. */}

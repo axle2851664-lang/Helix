@@ -141,3 +141,22 @@ function base(overrides: { title: string }) {
     danger: false,
   };
 }
+
+/**
+ * React in development mounts, unmounts and mounts again. The queue outlived
+ * the middle one closed, and answered no to everything from then on with
+ * nothing on screen.
+ */
+describe('starting twice', () => {
+  it('can ask again after it was closed', async () => {
+    const queue = new ConsentQueue();
+    queue.close();
+    queue.open();
+    const answer = queue.ask({
+      kind: 'permission', title: 't', detail: 'd', reason: null, note: null, allowLabel: 'Allow', denyLabel: 'Not now', danger: false,
+    });
+    expect(queue.current).not.toBeNull();
+    queue.answer(queue.current?.id ?? -1, true);
+    expect(await answer).toBe(true);
+  });
+});

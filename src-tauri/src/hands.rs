@@ -239,7 +239,7 @@ pub async fn hands_press(session: u64, window: i64, keys: String) -> Result<(), 
 #[cfg(windows)]
 pub mod platform {
     use super::{chord, may_type_into, taken, Control, Point};
-    use crate::desktop::platform::{app_of, in_front, resolve, title_of};
+    use crate::desktop::platform::{app_of, in_front, pid_of, resolve, title_of};
     use std::mem::size_of;
     use std::sync::Mutex;
     use std::time::Duration;
@@ -254,7 +254,8 @@ pub mod platform {
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         GetAncestor, GetCursorPos, GetForegroundWindow, PeekMessageW, SetCursorPos,
-        WindowFromPoint, GA_ROOT, MSG, PM_REMOVE, WHEEL_DELTA, WM_HOTKEY,
+        ShowWindow, WindowFromPoint, GA_ROOT, MSG, PM_REMOVE, SW_HIDE, SW_SHOWNOACTIVATE,
+        WHEEL_DELTA, WM_HOTKEY,
     };
 
     type Told = Box<dyn Fn(String) + Send>;
@@ -462,6 +463,31 @@ pub mod platform {
         Ok(())
     }
 
+    /// One of Victor's own windows, out of the way until this is dropped.
+    ///
+    /// The sphere and the side chat stay on top of everything, so they can be
+    /// lying over the very thing he was asked to click.
+    struct SteppedAside(HWND);
+
+    impl SteppedAside {
+        fn from(at: Point) -> Option<Self> {
+            let under = unsafe { GetAncestor(WindowFromPoint(POINT { x: at.x, y: at.y }), GA_ROOT) };
+            if under.0.is_null() || pid_of(under) != std::process::id() {
+                return None;
+            }
+            let _ = unsafe { ShowWindow(under, SW_HIDE) };
+            std::thread::sleep(Duration::from_millis(60));
+            Some(SteppedAside(under))
+        }
+    }
+
+    impl Drop for SteppedAside {
+        fn drop(&mut self) {
+            // Without taking the focus back from what was just clicked.
+            let _ = unsafe { ShowWindow(self.0, SW_SHOWNOACTIVATE) };
+        }
+    }
+
     pub fn click(session: u64, id: i64, x: i32, y: i32, button: &str, count: u32) -> Result<(), String> {
         let window = resolve(id)?;
         let (down, up) = match button {
@@ -476,6 +502,7 @@ pub mod platform {
         }
         std::thread::sleep(Duration::from_millis(40));
         still_mine(session)?;
+        let _aside = SteppedAside::from(at);
         meant(window, at)?;
         for _ in 0..count.clamp(1, 2) {
             send(&[mouse(down, 0), mouse(up, 0)])?;
@@ -486,6 +513,7 @@ pub mod platform {
     pub fn drag(session: u64, id: i64, from: Point, to: Point) -> Result<(), String> {
         let window = resolve(id)?;
         let at = go(session, from.x, from.y)?;
+        let _aside = SteppedAside::from(at);
         meant(window, at)?;
         send(&[mouse(MOUSEEVENTF_LEFTDOWN, 0)])?;
         // In steps: applications decide something is being dragged by seeing

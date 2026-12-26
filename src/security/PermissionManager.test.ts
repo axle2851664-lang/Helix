@@ -197,7 +197,7 @@ describe('require', () => {
     const victorError = error as VictorError;
     expect(victorError.code).toBe('PERMISSION_DENIED');
     expect(victorError.remedy).toBe('settings:privacy');
-    expect(victorError.userMessage).toBe('Victor needs your permission to use your microphone.');
+    expect(victorError.userMessage).toBe('You have not allowed me to use your microphone. You can change that in Settings, under Permissions.');
   });
 });
 
@@ -292,6 +292,23 @@ describe('persistence', () => {
     const manager = makeManager({ store, prompter: deny });
     await manager.load();
     expect(manager.list().every((entry) => entry.record.state === 'not-granted')).toBe(true);
+  });
+
+  it('forgets a no from before the question box could be trusted, and nothing else', async () => {
+    const records = {
+      CAMERA: { state: 'granted', decidedAt: 1, reason: null },
+      MICROPHONE: { state: 'denied', decidedAt: 1, reason: null },
+      FILES_READ: { state: 'revoked', decidedAt: 1, reason: null },
+    };
+    const after = async (version: number) => {
+      const store = new MemoryKeyValueStore();
+      await store.set('permissions', 'granted', { version, records });
+      const manager = makeManager({ store, prompter: deny });
+      await manager.load();
+      return [manager.state('CAMERA'), manager.state('MICROPHONE'), manager.state('FILES_READ')];
+    };
+    expect(await after(1)).toEqual(['granted', 'not-granted', 'revoked']);
+    expect(await after(2)).toEqual(['granted', 'denied', 'revoked']);
   });
 
   it('ignores a stored record whose state is not a real decision', async () => {

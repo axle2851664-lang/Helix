@@ -60,6 +60,11 @@ mod tests {
         assert_eq!(ask("dock", HERE, "plugin:event|listen", listen()), Ok(()));
     }
 
+    #[test]
+    fn the_side_chat_may_hear_what_to_show() {
+        assert_eq!(ask("side", HERE, "plugin:event|listen", listen()), Ok(()));
+    }
+
     /// A page off the internet, in a window of Victor's own.
     #[test]
     fn a_web_page_may_call_nothing() {

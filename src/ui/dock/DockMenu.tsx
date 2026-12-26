@@ -8,6 +8,7 @@ import {
   setAutostart,
   type AutostartStatus,
 } from '../../platform/dock.js';
+import { openSide } from '../../platform/side.js';
 
 /**
  * The dock's own menu, on a right-click.
@@ -26,9 +27,11 @@ import {
 export interface DockMenuProps {
   /** Closes the menu and gives the window its small size back. */
   onClose: () => void;
+  /** Something chosen here did not work, and this is what to say about it. */
+  onTrouble: (message: string) => void;
 }
 
-export function DockMenu({ onClose }: DockMenuProps) {
+export function DockMenu({ onClose, onTrouble }: DockMenuProps) {
   const [login, setLogin] = useState<AutostartStatus | null>(null);
 
   useEffect(() => {
@@ -61,6 +64,21 @@ export function DockMenu({ onClose }: DockMenuProps) {
       >
         <span className="hx-dockmenu__tick" aria-hidden="true" />
         <span className="hx-dockmenu__label">Open Victor</span>
+      </button>
+
+      <button
+        type="button"
+        role="menuitem"
+        className="hx-dockmenu__item"
+        onClick={() => {
+          onClose();
+          void openSide().then((problem) => {
+            if (problem !== null) onTrouble(problem);
+          });
+        }}
+      >
+        <span className="hx-dockmenu__tick" aria-hidden="true" />
+        <span className="hx-dockmenu__label">Side chat</span>
       </button>
 
       <button

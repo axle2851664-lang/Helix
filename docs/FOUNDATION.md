@@ -1291,3 +1291,33 @@ code had been written to take that refusal for "no shell here".
 
 What Wine cannot show: what is inside a window, text read from a picture,
 Chrome, and more than one monitor. Those are in `docs/REQUESTED.md`.
+
+## CHECK IT THE WAY IT IS RUN
+
+Victor is run with `npm run tauri:dev`, which is React in development, which
+mounts everything, takes it down, and mounts it again. A built page does not.
+Browser checks were made against built pages for months, and this was missed:
+the queue that holds approval questions closed itself on the way down, for
+good, and answered "no" to every permission from then on with nothing on
+screen, and the "no" was saved. Floating panels lost their place the same way.
+
+- Check the interface against `npx vite`, not only `npx vite preview`.
+- What an effect's cleanup undoes, the effect must do again. If a ref or a
+  store outlives the component, look at what the cleanup does to it.
+
+## THE SIDE CHAT IS A WINDOW ONTO VICTOR
+
+`side.rs` and `src/ui/side`. A third window with no kernel in it, like the
+sphere. The main window holds the conversation and goes on running while it is
+hidden; `SideBridge` tells the side chat what to show and does what it asks,
+through the same turn and the same question box. So the two always show one
+conversation, and it works with everything closed.
+
+It is also where he asks when the main window is put away. Before it, a
+question asked while he was only a sphere was on a hidden window, and he waited
+on it for ever.
+
+It stands beside the sphere and never over it, because the sphere is the only
+way to the microphone. Locked, it is told nothing. When he has to click
+something that one of his own windows is lying over, that window steps aside
+for the click.

@@ -304,7 +304,7 @@ export function Dock() {
         pressedAt.current = null;
       }}
     >
-      {menuOpen ? <DockMenu onClose={() => setMenu(false)} /> : null}
+      {menuOpen ? <DockMenu onClose={() => setMenu(false)} onTrouble={setTrouble} /> : null}
       {/* Said, not swallowed. A press that reached nothing must not look
           like a press that worked. */}
       {trouble !== null && !menuOpen && <p className="hx-edge__trouble">{trouble}</p>}

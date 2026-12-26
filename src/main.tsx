@@ -2,8 +2,10 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { isDockWindow } from './platform/dock.js';
+import { isSideWindow } from './platform/side.js';
 import { App } from './ui/App.js';
 import { Dock } from './ui/dock/Dock.js';
+import { SideChat } from './ui/side/SideChat.js';
 import './ui/styles/victor.css';
 import './ui/styles/shell.css';
 import './ui/styles/app.css';
@@ -16,9 +18,10 @@ if (!container) {
 }
 
 /**
- * One bundle, two windows.
+ * One bundle, three windows.
  *
- * The shell opens the dock at `index.html#dock`, and that hash is the whole
+ * The shell opens the dock at `index.html#dock` and the side chat at
+ * `index.html#side`, and that hash is the whole
  * of the difference. A second HTML entry point would mean a second Vite
  * input, a second build and a second copy of the shared code, all to render
  * one component.
@@ -34,4 +37,9 @@ if (dock) {
   void import('./ui/styles/dock.css');
 }
 
-createRoot(container).render(<StrictMode>{dock ? <Dock /> : <App />}</StrictMode>);
+const side = isSideWindow();
+if (side) void import('./ui/styles/side.css');
+
+createRoot(container).render(
+  <StrictMode>{dock ? <Dock /> : side ? <SideChat /> : <App />}</StrictMode>,
+);

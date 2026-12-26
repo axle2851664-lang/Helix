@@ -182,7 +182,7 @@ function CodeBlock({ text, language }: { text: string; language: string | null }
   );
 }
 
-function MessageBubble({ message }: { message: ConversationMessage }) {
+export function MessageBubble({ message }: { message: ConversationMessage }) {
   const failed = message.failure !== undefined;
   // Split once per render rather than per part, and only for Victor's own
   // replies - what the user typed is shown exactly as they typed it.

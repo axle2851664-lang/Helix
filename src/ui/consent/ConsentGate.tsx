@@ -1,5 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
-import { ConsentQueue, actionConsent, permissionConsent, type ConsentRequest } from './ConsentQueue.js';
+import { actionConsent, permissionConsent, type ConsentQueue, type ConsentRequest } from './ConsentQueue.js';
 import { useVictor } from '../VictorProvider.js';
 
 /**
@@ -14,11 +14,8 @@ import { useVictor } from '../VictorProvider.js';
  * both seams are unregistered and every outstanding question is refused, so a
  * promise cannot be left hanging on a dialog that is no longer on screen.
  */
-export function ConsentGate() {
+export function ConsentGate({ queue }: { queue: ConsentQueue }) {
   const { permissions, runner, bus } = useVictor();
-  const queueRef = useRef<ConsentQueue | null>(null);
-  if (queueRef.current === null) queueRef.current = new ConsentQueue();
-  const queue = queueRef.current;
 
   const current = useSyncExternalStore(
     (listener) => queue.subscribe(listener),
@@ -27,6 +24,7 @@ export function ConsentGate() {
   );
 
   useEffect(() => {
+    queue.open();
     permissions.setPrompter(async (prompt) =>
       (await queue.ask(permissionConsent(prompt))) ? 'allow' : 'deny',
     );
@@ -71,7 +69,7 @@ export function ConsentGate() {
   );
 }
 
-function ConsentDialog({
+export function ConsentDialog({
   request,
   waiting,
   onAnswer,

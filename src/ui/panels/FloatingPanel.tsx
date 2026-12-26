@@ -64,7 +64,15 @@ export function FloatingPanel({
     opened.current = true;
     layout.open(name, initial ?? {}, viewport());
   }
-  useEffect(() => () => layout.close(name), [layout, name]);
+  useEffect(() => {
+    // Again, though the first render did it. In development React takes a
+    // component down and puts it back once, and the closing below had left a
+    // panel with no place: the wrong size, and nothing to move.
+    layout.open(name, initial ?? {}, viewport());
+    return () => layout.close(name);
+    // `initial` is only ever the first position, and is a new object each time.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layout, name]);
 
   const at = layout.get(name) ?? { x: 120, y: 120, width: 320, height: 240 };
 

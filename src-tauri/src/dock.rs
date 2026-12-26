@@ -61,7 +61,7 @@ const MARGIN: f64 = 18.0;
 /// down the side of the screen all day for the sake of a menu that is open
 /// for two seconds.
 const MENU_WIDTH: f64 = 236.0;
-const MENU_HEIGHT: f64 = 236.0;
+const MENU_HEIGHT: f64 = 272.0;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -444,7 +444,9 @@ fn ensure(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
     }
 
     let window = WebviewWindowBuilder::new(app, DOCK, WebviewUrl::App("index.html#dock".into()))
-        .title("Victor")
+        // Not plain "Victor": a second start looks for a window of that name
+        // to bring forward, and this one is always in front and is not it.
+        .title("Victor sphere")
         .inner_size(DOCK_WIDTH, DOCK_HEIGHT)
         .decorations(false)
         .transparent(true)
@@ -708,6 +710,7 @@ struct LoginItem(CheckMenuItem<tauri::Wry>);
 /// exists only because the tray does.
 pub fn install_tray(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open Victor", true, None::<&str>)?;
+    let side = MenuItem::with_id(app, "side-chat", "Side chat", true, None::<&str>)?;
     // Worded the same as the dock's own right-click menu. Two menus that
     // do the same thing under two different names is two features as far
     // as the person reading them is concerned.
@@ -741,7 +744,7 @@ pub fn install_tray(app: &AppHandle) -> tauri::Result<()> {
 
     let menu = Menu::with_items(
         app,
-        &[&open, &show_dock, &hide_dock, &start_with_windows, &quit],
+        &[&open, &side, &show_dock, &hide_dock, &start_with_windows, &quit],
     )?;
 
     let mut tray = TrayIconBuilder::with_id("victor")
@@ -777,6 +780,15 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
     match event.id.as_ref() {
         "open" => {
             let _ = dock_open_main(app.clone());
+        }
+        "side-chat" => {
+            // Off this thread: it is the one a new window is made on.
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(error) = crate::side::open(app).await {
+                    eprintln!("Victor: {error}");
+                }
+            });
         }
         "show-dock" => {
             let _ = dock_show(app.clone());

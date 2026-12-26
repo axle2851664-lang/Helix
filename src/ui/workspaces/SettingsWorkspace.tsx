@@ -1,3 +1,4 @@
+import { PermissionsPanel } from '../settings/PermissionsPanel.js';
 import { useState } from 'react';
 import { useVictor, useSettings } from '../VictorProvider.js';
 import { AddDevicePanel } from '../relay/AddDevicePanel.js';
@@ -139,6 +140,7 @@ export function SettingsWorkspace() {
       <StartupPanel />
       <BrightnessPanel />
       <ScreenPanel />
+      <PermissionsPanel />
       <PasscodePanel />
       <VoicePanel />
 

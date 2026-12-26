@@ -13,7 +13,7 @@ import {
 const NAMESPACE = 'permissions';
 const RECORD_KEY = 'granted';
 /** Bump when a stored shape needs migrating; see #migrate. */
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 /**
  * The five states from the specification.
@@ -226,7 +226,7 @@ export class PermissionManager {
     if (await this.request(id, reason)) return;
 
     const descriptor = describePermission(id);
-    throw new VictorError('PERMISSION_DENIED', `Victor needs your permission to ${lowerFirst(descriptor.label)}.`, {
+    throw new VictorError('PERMISSION_DENIED', `You have not allowed me to ${lowerFirst(descriptor.label)}. You can change that in Settings, under Permissions.`, {
       remedy: 'settings:privacy',
       technical: `Permission ${id} is ${this.state(id)}.`,
     });
@@ -478,8 +478,11 @@ export class PermissionManager {
 
   /**
    * Bring an older stored record up to the current shape.
-   * Version 1 is the initial schema, so there is nothing to migrate yet; the
-   * seam exists so a future change has an obvious home.
+   *
+   * Version 2 forgets every "no" from version 1. The question box closed
+   * itself in the development build and answered no on the person's behalf, so
+   * none of those can be told from a real one. Forgetting a no only means
+   * being asked. A yes, and a yes that was taken back, are kept as they are.
    */
   #migrate(stored: StoredPermissions): StoredPermissions {
     if (typeof stored.version !== 'number' || stored.version > SCHEMA_VERSION) {
@@ -488,7 +491,13 @@ export class PermissionManager {
         supported: SCHEMA_VERSION,
       });
     }
-    return { version: SCHEMA_VERSION, records: stored.records ?? {} };
+    const records = { ...(stored.records ?? {}) };
+    if (stored.version === 1) {
+      for (const [id, raw] of Object.entries(records)) {
+        if ((raw as { state?: unknown } | null)?.state === 'denied') delete records[id];
+      }
+    }
+    return { version: SCHEMA_VERSION, records };
   }
 }
 

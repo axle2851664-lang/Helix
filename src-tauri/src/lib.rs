@@ -40,6 +40,7 @@ mod google;
 mod web;
 mod inference;
 mod link;
+mod side;
 mod sight;
 mod stamp;
 mod listen;
@@ -350,6 +351,11 @@ pub fn run() {
             hands::hands_scroll,
             hands::hands_type,
             hands::hands_press,
+            side::side_open,
+            side::side_open_if_away,
+            side::side_close,
+            side::side_ask,
+            side::side_tell,
             sight::sight_look,
             sight::sight_text,
             sight::sight_press,
