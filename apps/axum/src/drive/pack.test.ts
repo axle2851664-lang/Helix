@@ -113,7 +113,7 @@ afterEach(async () => {
 const unhashed: readonly Source[] = SOURCES.map((source) => ({ ...source, sha256: null }));
 
 const pack = (sources: readonly Source[] = unhashed) =>
-  packDrive({ destination: drive, appVersion: '0.1.0', driveLabel: 'AXUM', baseUrl, sources });
+  packDrive({ destination: drive, appVersion: '0.1.0', driveLabel: 'Axum', baseUrl, sources });
 
 describe('packing a drive', () => {
   it('fetches every model and writes a config', async () => {
@@ -257,7 +257,7 @@ describe('running it a second time', () => {
     await packDrive({
       destination: drive,
       appVersion: '0.1.0',
-      driveLabel: 'AXUM',
+      driveLabel: 'Axum',
       baseUrl,
       sources: unhashed,
     });
@@ -269,14 +269,14 @@ describe('running it a second time', () => {
     });
 
     const config = JSON.parse(await readFile(again.configPath, 'utf8')) as { driveLabel: string };
-    expect(config.driveLabel).toBe('AXUM');
+    expect(config.driveLabel).toBe('Axum');
   });
 
   it('changes the label when the second run does give one', async () => {
     await packDrive({
       destination: drive,
       appVersion: '0.1.0',
-      driveLabel: 'AXUM',
+      driveLabel: 'Axum',
       baseUrl,
       sources: unhashed,
     });
@@ -296,7 +296,7 @@ describe('running it a second time', () => {
     await packDrive({
       destination: drive,
       appVersion: '0.1.0',
-      driveLabel: 'AXUM',
+      driveLabel: 'Axum',
       baseUrl,
       sources: unhashed,
     });

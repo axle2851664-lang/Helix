@@ -1,5 +1,5 @@
 /**
- * How long AXUM stays unlocked with nobody touching it.
+ * How long Axum stays unlocked with nobody touching it.
  *
  * A drive has a natural end to a session: it gets pulled out. A browser tab
  * has none — left open on a borrowed computer it stays unlocked until someone

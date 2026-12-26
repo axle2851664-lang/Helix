@@ -46,13 +46,13 @@ Implemented modules are marked ✅; the rest are planned and named here so
 boundaries are fixed before code lands.
 
 The repository is an npm workspace. `packages/*` holds what Victor shares with
-AXUM, its portable companion; everything else is the Victor application, which
-is the root package. See [AXUM.md](AXUM.md) §6.1 for why Victor stays at the
+Axum, its portable companion; everything else is the Victor application, which
+is the root package. See [Axum.md](Axum.md) §6.1 for why Victor stays at the
 root rather than becoming `apps/victor/`.
 
 ```
 packages/
-├── core/                       @hx/core — shared with AXUM, knows neither
+├── core/                       @hx/core — shared with Axum, knows neither
 │   └── src/
 │       ├── EventBus.ts      ✅ typed pub/sub, generic over the host's event map
 │       ├── Logger.ts        ✅ structured logging, redacts secrets on write
@@ -85,7 +85,7 @@ helper/
     └── main.go             ✅ stdio protocol, temp state dir, ephemeral node
 
 apps/
-└── axum/                       @hx/axum-app — AXUM's own wiring
+└── axum/                       @hx/axum-app — Axum's own wiring
     └── src/
         ├── startup.ts       ✅ the seven steps, as six: see the README on why
         └── index.ts         ✅ the app boundary
@@ -106,11 +106,11 @@ packages/
 │       ├── register.ts      ✅ the register repair, vocabulary as a parameter
 │       ├── address.ts       ✅ the address cadence: rate, alternation, no runs
 │       └── index.ts         ✅ the package boundary
-├── axum-persona/               @hx/axum-persona — AXUM's own character
+├── axum-persona/               @hx/axum-persona — Axum's own character
 │   └── src/
-│       ├── vocabulary.ts    ✅ the service-desk failure, which is AXUM's own
+│       ├── vocabulary.ts    ✅ the service-desk failure, which is Axum's own
 │       ├── systemPrompt.ts  ✅ demonstrated failures, not only prohibitions
-│       ├── register.ts      ✅ the one AXUM register and its cadence
+│       ├── register.ts      ✅ the one Axum register and its cadence
 │       └── index.ts         ✅ the package boundary
 ├── portable/                   @hx/portable — depends on nothing
 │   └── src/
@@ -129,7 +129,7 @@ packages/
 │       ├── rules.ts         ✅ the Guardrail descriptor and the tally; not the rules
 │       ├── untrusted.ts     ✅ the injection scanner — flags, never blocks
 │       └── index.ts         ✅ the package boundary
-└── link/                       @hx/link — the AXUM protocol, no transport
+└── link/                       @hx/link — the Axum protocol, no transport
     └── src/
         ├── envelope.ts      ✅ the shape, the scopes, the canonical encoding
         ├── sign.ts          ✅ HMAC-SHA-256, constant-time compare
@@ -212,7 +212,7 @@ database name are all supplied by the caller and required, never defaulted;
 Modules communicate through [`EventBus`](../src/core/EventBus.ts) rather than
 importing each other. The mechanism lives in
 [`@hx/core`](../packages/core/src/EventBus.ts) and is generic over its event
-map; `src/core/EventBus.ts` is where it is bound to Victor's catalogue, so AXUM
+map; `src/core/EventBus.ts` is where it is bound to Victor's catalogue, so Axum
 can share the bus without sharing Victor's events. This is what keeps Camera, Spatial, Memory and Storage
 independently removable, and it is why the event catalogue is a typed map — a
 mistyped event name or payload is a compile error, not a silent no-op.

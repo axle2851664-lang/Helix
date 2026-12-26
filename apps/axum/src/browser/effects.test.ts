@@ -56,7 +56,7 @@ describe('a first unlock creates the profile', () => {
     expect(JSON.parse(storage.files.get(CONFIG_PATH) as string).appVersion).toBe('0.1.0');
     // And still knows nothing about the person.
     expect(startup.describe().knowsUser).toBe(false);
-    expect(startup.describe().identity).toBe('AXUM 0.1.0');
+    expect(startup.describe().identity).toBe('Axum 0.1.0');
   });
 });
 

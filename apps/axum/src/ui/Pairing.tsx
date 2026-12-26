@@ -161,7 +161,7 @@ export function Pairing({
       )}
 
       <p className="caveat">
-        In a browser AXUM can only reach Victor on this same machine. An address on a private
+        In a browser Axum can only reach Victor on this same machine. An address on a private
         network needs the desktop build — the page is not allowed to connect beyond loopback,
         and widening that would spend the protection it exists for.
       </p>

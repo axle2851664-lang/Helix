@@ -1,8 +1,8 @@
 import { VictorError } from '@hx/core';
 import type { KeyValueStore } from './KeyValueStore.js';
 
-export const DB_VERSION = 1;
-export const OBJECT_STORE = 'records';
+const DB_VERSION = 1;
+const OBJECT_STORE = 'records';
 
 /**
  * IndexedDB-backed persistence for the browser host.
@@ -27,8 +27,7 @@ export const OBJECT_STORE = 'records';
 export interface IndexedDbStoreOptions {
   /**
    * The IndexedDB database to open. Changing it for an existing application
-   * orphans the data already stored under the old name, unless
-   * `adoptDatabase` carries it across first.
+   * orphans the data already stored under the old name.
    */
   dbName: string;
   /** The application's own name, for the messages a user reads. */

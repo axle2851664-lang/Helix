@@ -17,7 +17,7 @@ export interface SettingsManagerOptions {
  * `SettingsManager` is used both as a value (`new SettingsManager(...)`) and as
  * a type annotation across the application, and a subclass satisfies both. That
  * is what let the extraction change no call site — `settings.get('theme')` is
- * still checked against Victor's keys, and a key AXUM adds to its own schema is
+ * still checked against Victor's keys, and a key Axum adds to its own schema is
  * still a compile error here.
  *
  * It also translates between the two announcement shapes. The package takes an

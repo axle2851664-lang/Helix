@@ -20,10 +20,10 @@ interface Turn {
 }
 
 /**
- * Talking to a local model, with AXUM's register over the top.
+ * Talking to a local model, with Axum's register over the top.
  *
  * This is where the persona layer finally does the job it was built for. Up to
- * now every sentence AXUM produced was one somebody wrote; these are written by
+ * now every sentence Axum produced was one somebody wrote; these are written by
  * a model that was *asked* to stay in character and is free to decline. The
  * repair runs on every reply before it is shown, and what it changed is
  * recorded on the turn rather than quietly applied — a personality layer that
@@ -202,7 +202,7 @@ export function Conversation({ journal }: { journal: Journal | null }): React.Re
     ];
     setTurns(complete);
     setThinking(false);
-    // The repaired text is what gets stored, because it is what AXUM said.
+    // The repaired text is what gets stored, because it is what Axum said.
     // Keeping the raw reply would mean a reload could show a sentence the
     // character layer had already rejected.
     void persist(complete);
@@ -292,7 +292,7 @@ export function Conversation({ journal }: { journal: Journal | null }): React.Re
         <input
           aria-label="Message"
           value={draft}
-          placeholder={ready ? 'Ask AXUM something' : 'No local model available'}
+          placeholder={ready ? 'Ask Axum something' : 'No local model available'}
           onChange={(event) => setDraft(event.target.value)}
           disabled={!ready || thinking}
         />

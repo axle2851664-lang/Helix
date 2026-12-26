@@ -53,11 +53,11 @@ export interface NoteSummary {
   /** First line or so, for a list that is readable without opening anything. */
   readonly preview: string;
   /**
-   * Whether the note carries Victor's share-with-AXUM tag.
+   * Whether the note carries Victor's share-with-Axum tag.
    *
-   * That tag is the *receiving* marker: Victor puts it on notes AXUM is allowed
+   * That tag is the *receiving* marker: Victor puts it on notes Axum is allowed
    * to read. So this is true of notes that came from Victor, and it is not a
-   * switch for marking one of AXUM's own notes as outbound — which is why the
+   * switch for marking one of Axum's own notes as outbound — which is why the
    * interface offers no checkbox for it. Calling the field `shared` without
    * saying this would have been the sort of half-true label that gets acted on
    * later as if it meant the other thing.

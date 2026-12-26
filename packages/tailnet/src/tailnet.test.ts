@@ -200,7 +200,7 @@ describe('host residue is recorded before the network is tried', () => {
 
 describe('what it will not believe', () => {
   /**
-   * An 'up' with no address is not up. Believing it would put AXUM on a network
+   * An 'up' with no address is not up. Believing it would put Axum on a network
    * it has no address on, and every send would then fail for a reason the
    * status had already denied.
    */

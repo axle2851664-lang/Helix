@@ -2,17 +2,17 @@ import type { HardwareProfile } from '@hx/platform';
 import type { DriveCatalogue, HostPlan } from '@hx/modelfit';
 
 /**
- * AXUM's startup, as the seven steps the brief asks for.
+ * Axum's startup, as the seven steps the brief asks for.
  *
  * Written as a sequence with an explicit state rather than one long function,
- * for a reason that is specific to this program: AXUM starts on machines it has
+ * for a reason that is specific to this program: Axum starts on machines it has
  * never seen, from a drive that may be slow, half-full, or missing a build for
  * the host. Most of the ways it fails to start are ordinary and expected, and
  * the user is standing there waiting. **What it says while it is starting, and
  * what it says when it cannot finish, is most of the product.**
  *
  * A long function would report that by throwing, and a thrown error cannot say
- * "I got as far as reading the drive's configuration, so I know I am AXUM
+ * "I got as far as reading the drive's configuration, so I know I am Axum
  * version 0.1 and I know nothing else about you yet."
  *
  * ## Two properties this file exists to make structural
@@ -35,7 +35,7 @@ import type { DriveCatalogue, HostPlan } from '@hx/modelfit';
  *
  * **2. A status may never claim more than the sequence has reached.**
  *
- * Before the profile is loaded, AXUM knows its own name and version and nothing
+ * Before the profile is loaded, Axum knows its own name and version and nothing
  * whatever about the person. The interesting failure is not a crash; it is a
  * greeting that reads as though the drive had been unlocked when it has not.
  * `describe()` is derived from the stage reached rather than written per
@@ -69,7 +69,7 @@ export const STARTUP_STAGES: readonly StartupStage[] = [
 /**
  * Why a start stopped.
  *
- * Each one is a sentence AXUM can say to someone standing at a borrowed
+ * Each one is a sentence Axum can say to someone standing at a borrowed
  * computer, which is the test for belonging on this list. "Unknown error" is
  * not on it.
  */
@@ -81,11 +81,11 @@ export type StartupFailure =
   | 'profile-undecryptable'
   | 'interface-unavailable';
 
-/** What AXUM knows about itself before the drive is unlocked. Non-secret by definition. */
+/** What Axum knows about itself before the drive is unlocked. Non-secret by definition. */
 export interface DriveConfig {
   /** The config format version, so a newer drive in an older launcher says so. */
   readonly formatVersion: number;
-  /** AXUM's own version, as shipped on this drive. */
+  /** Axum's own version, as shipped on this drive. */
   readonly appVersion: string;
   /** Present only so a user with two drives can tell them apart. Not a secret. */
   readonly driveLabel: string | null;
@@ -151,10 +151,10 @@ export interface Profile {
 }
 
 /**
- * The engine AXUM ended up with, which is allowed to be none.
+ * The engine Axum ended up with, which is allowed to be none.
  *
  * A borrowed machine with no build for its architecture, or too little memory
- * for the smallest model on the drive, is **not a failed start**. AXUM still
+ * for the smallest model on the drive, is **not a failed start**. Axum still
  * runs, still holds the profile, still writes notes, and still syncs when it
  * gets home. It simply cannot think locally, and says so.
  *
@@ -206,11 +206,11 @@ export interface StartupState {
  */
 export interface StartupEffects {
   /**
-   * Where AXUM lives, from the running executable's own location.
+   * Where Axum lives, from the running executable's own location.
    *
    * Never a drive letter, never a mount point, never a filesystem assumption —
    * the brief is explicit and the reasons are ordinary: the same stick is `E:`
-   * on one machine, `/Volumes/AXUM` on the next, and `/run/media/user/AXUM` on
+   * on one machine, `/Volumes/Axum` on the next, and `/run/media/user/Axum` on
    * the third.
    */
   resolveRoot(): Promise<string | null>;
@@ -273,7 +273,7 @@ export class AxumStartup {
   /**
    * Run as far as the drive's own configuration, before any passphrase.
    *
-   * Split from the rest deliberately. This is the part that lets AXUM put its
+   * Split from the rest deliberately. This is the part that lets Axum put its
    * name and version on the unlock screen, and it must be possible to reach it
    * without holding anything secret — otherwise the only honest unlock screen
    * would be a blank one.
@@ -343,7 +343,7 @@ export class AxumStartup {
   }
 
   /**
-   * What AXUM may honestly say about itself right now.
+   * What Axum may honestly say about itself right now.
    *
    * Derived from the stage reached rather than written per screen, because a
    * sentence written on a screen is a sentence that can overstate. Before the
@@ -352,7 +352,7 @@ export class AxumStartup {
    */
   describe(): { identity: string; knowsUser: boolean; canThinkLocally: boolean; detail: string } {
     const { reached, failure, config, engine } = this.#state;
-    const identity = config === null ? 'AXUM' : `AXUM ${config.appVersion}`;
+    const identity = config === null ? 'Axum' : `Axum ${config.appVersion}`;
     const knowsUser = reached === 'load-profile' || reached === 'start-interface' || this.running;
 
     if (failure !== null) {
@@ -398,11 +398,11 @@ const STAGE_DETAIL: Readonly<Record<StartupStage, string>> = {
  */
 const FAILURE_DETAIL: Readonly<Record<StartupFailure, string>> = {
   'root-not-found':
-    'AXUM could not work out which drive it is running from, so it cannot find its own files.',
+    'Axum could not work out which drive it is running from, so it cannot find its own files.',
   'config-unreadable':
     "The drive's configuration is missing or unreadable. The drive may not have finished copying.",
   'config-unsupported-version':
-    'This drive was written by a newer version of AXUM than the one in this launcher. Update the launcher rather than running this one.',
+    'This drive was written by a newer version of Axum than the one in this launcher. Update the launcher rather than running this one.',
   'profile-missing': 'There is no profile on this drive yet.',
   'profile-undecryptable':
     'The profile did not open. Either the passphrase is wrong or the profile is damaged — from here the two look identical.',

@@ -25,7 +25,7 @@ import type { ExitReport } from '../exit.js';
 const APP_VERSION = '0.1.0';
 
 /**
- * A client for Victor, or null when AXUM is not set up to reach it.
+ * A client for Victor, or null when Axum is not set up to reach it.
  *
  * Both an address and a key are required. Either alone reaches nothing, and
  * trying anyway would turn an unfinished setup into what looks like a broken
@@ -125,7 +125,7 @@ export function App(): React.ReactElement {
   const handleCollect = useCallback(async (): Promise<string> => {
     const client = await victorClient(profile);
     const notes = host.notes();
-    if (client === null || notes === null) return 'AXUM is not paired with Victor yet.';
+    if (client === null || notes === null) return 'Axum is not paired with Victor yet.';
     return (await collectFromVictor({ client, notes })).message;
   }, [host, profile]);
 
@@ -164,7 +164,7 @@ export function App(): React.ReactElement {
   /**
    * Open as soon as the page does, rather than behind a button.
    *
-   * There was a "Start AXUM" button, and locking exposed it as pointless:
+   * There was a "Start Axum" button, and locking exposed it as pointless:
    * after Lock you landed on it instead of on the passphrase box, which is one
    * press between a person and the thing they came to do. Loading the page
    * *is* plugging the drive in. Nothing secret is read by opening — the config
@@ -216,12 +216,12 @@ export function App(): React.ReactElement {
         <h2>Where this is kept</h2>
         <p>
           <strong>On this computer, in this browser.</strong> Not on a drive, and not
-          synchronised anywhere. Opening AXUM in a different browser, or on a different
+          synchronised anywhere. Opening Axum in a different browser, or on a different
           machine, will not find this profile.
         </p>
         <p className="caveat">
           Nothing here opens without the passphrase — including the keys for the private
-          network and for reaching Victor, which are inside the encrypted profile. AXUM asks
+          network and for reaching Victor, which are inside the encrypted profile. Axum asks
           for it on every launch, and locks itself after fifteen minutes with nobody about.
         </p>
         <p className="caveat">
@@ -334,9 +334,9 @@ export function App(): React.ReactElement {
 }
 
 /**
- * What AXUM says once it is up.
+ * What Axum says once it is up.
  *
- * The greeting is put through AXUM's own register check, which is the point of
+ * The greeting is put through Axum's own register check, which is the point of
  * having one: a fixed string could not be got wrong, but the moment a model
  * writes this sentence it can be, and the check is the same either way.
  */
@@ -354,7 +354,7 @@ function Running({
   const greeting = axumRegister.repair('Profile open. Everything is local to this machine.');
 
   return (
-    <section className="running" aria-label="AXUM is running">
+    <section className="running" aria-label="Axum is running">
       <p>{greeting.text}</p>
       {/*
         No second opinion about the local runtime here.
@@ -366,7 +366,7 @@ function Running({
         statement now, because it is the one that can refresh it.
       */}
       <details>
-        <summary>What AXUM has been told about itself</summary>
+        <summary>What Axum has been told about itself</summary>
         <pre>{AXUM_SYSTEM_PROMPT}</pre>
       </details>
       <Conversation journal={journal} />

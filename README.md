@@ -106,18 +106,18 @@ npm run verify
 - [SECURITY.md](docs/SECURITY.md) — permissions, secrets, sensor indicators
 - [PROVIDERS.md](docs/PROVIDERS.md) — local / cloud / hybrid provider model
 - [DEVELOPMENT.md](docs/DEVELOPMENT.md) — conventions, testing, troubleshooting
-- [AXUM.md](docs/AXUM.md) — AXUM, the portable companion: boundaries, the shared-package layout, phase plan
-- [packages/core/README.md](packages/core/README.md) — `@hx/core`, the primitives Victor and AXUM share
+- [Axum.md](docs/Axum.md) — Axum, the portable companion: boundaries, the shared-package layout, phase plan
+- [packages/core/README.md](packages/core/README.md) — `@hx/core`, the primitives Victor and Axum share
 - [packages/storage/README.md](packages/storage/README.md) — `@hx/storage`, portable paths, key-value stores and the room-left arithmetic
 - [packages/platform/README.md](packages/platform/README.md) — `@hx/platform`, the host boundary and what it will and will not claim
 - [packages/settings/README.md](packages/settings/README.md) — `@hx/settings`, field descriptors and a schema-generic manager
 - [packages/guardrails/README.md](packages/guardrails/README.md) — `@hx/guardrails`, the standing-rule descriptor and the untrusted-text scanner
-- [apps/axum/BROWSER.md](apps/axum/BROWSER.md) — running AXUM in a browser, with no drive
-- [apps/axum/README.md](apps/axum/README.md) — `@hx/axum-app`, AXUM's wiring and the seven-step startup
+- [apps/axum/BROWSER.md](apps/axum/BROWSER.md) — running Axum in a browser, with no drive
+- [apps/axum/README.md](apps/axum/README.md) — `@hx/axum-app`, Axum's wiring and the seven-step startup
 - [packages/ollama/README.md](packages/ollama/README.md) — `@hx/ollama`, finding a local runtime and telling three failures apart
 - [packages/tailnet/README.md](packages/tailnet/README.md) — `@hx/tailnet`, joining a private network without overstating it
 - [packages/persona/README.md](packages/persona/README.md) — `@hx/persona`, keeping a voice when the words come from a model
-- [packages/axum-persona/README.md](packages/axum-persona/README.md) — `@hx/axum-persona`, who AXUM is: the vocabulary and the prompt
+- [packages/axum-persona/README.md](packages/axum-persona/README.md) — `@hx/axum-persona`, who Axum is: the vocabulary and the prompt
 - [packages/portable/README.md](packages/portable/README.md) — `@hx/portable`, what was left on a host machine and what may honestly be removed
 - [packages/modelfit/README.md](packages/modelfit/README.md) — `@hx/modelfit`, whether a model runs on this machine and which of several should start
-- [packages/link/README.md](packages/link/README.md) — `@hx/link`, the AXUM↔Victor protocol: signed envelopes, replay window, scopes that default to none
+- [packages/link/README.md](packages/link/README.md) — `@hx/link`, the Axum↔Victor protocol: signed envelopes, replay window, scopes that default to none

@@ -4,7 +4,7 @@ import { Notes as NotesStore, composeNote } from '../browser/notes.js';
 import type { Note, NoteSummary } from '../browser/notes.js';
 
 /**
- * Writing things down, which is the part of AXUM that works with nothing else
+ * Writing things down, which is the part of Axum that works with nothing else
  * connected.
  *
  * A note needs no model, no network and no Victor. It is the one feature that
@@ -16,7 +16,7 @@ export function NotesPanel({
   onCollect,
 }: {
   notes: NotesStore | null;
-  /** Null until AXUM is paired and knows where Victor is. */
+  /** Null until Axum is paired and knows where Victor is. */
   onCollect: (() => Promise<string>) | null;
 }): React.ReactElement | null {
   const [said, setSaid] = useState<string | null>(null);

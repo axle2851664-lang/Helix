@@ -1,6 +1,6 @@
-# AXUM — Phase 1: discovery, boundaries and proposed architecture
+# Axum — Phase 1: discovery, boundaries and proposed architecture
 
-> **Status: Phase 2b is under way; no AXUM code exists yet.** This began as the
+> **Status: Phase 2b is under way; no Axum code exists yet.** This began as the
 > Phase 1 deliverable — what was inspected, what was found, what was proposed.
 > Both decisions it asked for have since been answered by the owner and are
 > recorded at the two **DECISION** headings below:
@@ -33,7 +33,7 @@ npx vitest run     -> 55 files passed, 1 skipped; 1195 tests passed, 1 skipped
 Those are the figures as first inspected. The suite now stands at 1221 tests in
 56 files, and `npm run verify` exits 0; see the table below for what changed.
 
-That number is the contract for everything below: AXUM must not reduce it.
+That number is the contract for everything below: Axum must not reduce it.
 
 **`npm run verify` was red when this document was written, and is now green.**
 `tsc --build --force` reported three errors, none of which the test suite
@@ -91,25 +91,25 @@ to different work:
 **DECISION 1 — answered: (a).** The owner confirms Victor is the main AI the
 brief calls HAVOC. Where the brief says HAVOC, read Victor.
 
-**Renamed to Victor on 26 December, at the owner's instruction.** This document
-was written under the previous name and has been updated throughout. What the
-rename had to handle beyond text:
+**Renamed to Victor on 26 December, at the owner's instruction**, and the
+previous name removed entirely a few hours later at the same instruction. This
+document was written under the old name and has been updated throughout.
 
-- **Saved data.** On first start `adoptDatabase` copies the old database into
-  the new one, and the desktop shell moves its data folder. The new database is
-  not used until the copy is complete, and the old one is left alone.
-- **Backups** made before the rename still restore.
-- **The phone.** The relay now expects `victor-key:`, sends `victor-do:` and
-  replies with the subject `Victor`. Any Shortcut written for the old words has
-  to be changed to match. No relay had ever run: until 25 December the desktop
-  app could not reach its own shell.
+Nothing in the repository now carries it, including the code that had been
+carrying saved data across on first start. The consequence is stated plainly
+because it is the whole cost of the decision: **anything saved under the
+previous name is not loaded.** It is not deleted either — it sits in a
+database and a folder that nothing opens — so it can be brought back if it is
+ever wanted.
 
-The previous name survives in two constants, `src/core/previousName.ts` and
-`src-tauri/src/previous_name.rs`, because old data cannot be found without it.
+The phone relay now expects `victor-key:`, sends `victor-do:` and replies with
+the subject `Victor`. Any Shortcut written for the old words has to be changed
+to match. No relay had ever run: until 25 December the desktop app could not
+reach its own shell.
 
 ## 3. The overlap problem, stated second
 
-This matters more than the name. The brief describes AXUM as "a portable AI
+This matters more than the name. The brief describes Axum as "a portable AI
 identity whose memory, settings and personal data travel with the user, running
 locally or through the cloud depending on the device", with a
 F.R.I.D.A.Y.-inspired persona that says "sir" and "boss" sparingly.
@@ -118,7 +118,7 @@ Victor is already that. From `README.md`, line 3: *"a modular, portable Windows
 AI assistant… designed to run from a portable SSD or USB drive"*. Concretely,
 and verified in code rather than in documentation:
 
-| AXUM requirement (brief §) | Already in Victor | Where |
+| Axum requirement (brief §) | Already in Victor | Where |
 |---|---|---|
 | Portable storage, drive-letter independent (§3) | Built and tested | `src/storage/PathManager.ts`, 14 named directories, `toPortable`/`fromPortable`, traversal clamping |
 | Storage ceiling, cache eviction under pressure (§3) | Built and tested | `src/storage/StorageManager.ts`, `budget.ts`, `pressure.ts` |
@@ -131,12 +131,12 @@ and verified in code rather than in documentation:
 | "sir"/"boss" used sparingly, rate-enforced (§1) | Built and tested | `src/persona/voice.ts` — `ADDRESS_RATE = 0.33`, rolling window, strict alternation |
 | Granular privacy gating of what persists (§8) | Built | `saveConversationHistory`, `allowLongTermMemory`, `offlineMode` in `src/settings/schema.ts` |
 
-That is the majority of the AXUM brief, already written and under test. Building
-AXUM as a from-scratch second project would duplicate all of it, and the two
+That is the majority of the Axum brief, already written and under test. Building
+Axum as a from-scratch second project would duplicate all of it, and the two
 copies would diverge — the same persona bug fixed twice, the same path bug fixed
 once.
 
-**What is genuinely new in the AXUM brief**, and absent from Victor today:
+**What is genuinely new in the Axum brief**, and absent from Victor today:
 
 1. A **second, distinct persona** — female voice preference, different
    character. Victor's `selectVoice.ts` actively ranks female voices *down*
@@ -176,7 +176,7 @@ the package boundaries are shaped as they are.
 
 ## 4. What Victor is, architecturally
 
-Enough detail to show where AXUM attaches, and nothing more.
+Enough detail to show where Axum attaches, and nothing more.
 
 **Shell.** Browser-first React 19 + TypeScript 5.9 strict, Vite 8, with a Tauri
 2 shell in `src-tauri/`. The split exists because a browser page cannot hold a
@@ -220,14 +220,14 @@ model `unavailable` when `resources.ts` says it will not fit, distinguishing
 small model may decline it". The address rate is enforced over a rolling window
 that governs scripted *and* generated sentences, so the two halves cannot drift.
 
-**Remote channels — the precedent AXUM's link must follow.**
+**Remote channels — the precedent Axum's link must follow.**
 `src/relay/command.ts` takes an email and refuses to act on it unless three
 independent checks pass: owner address, shared secret compared in constant time,
 and the body treated as data rather than as a prompt. `src-tauri/src/listen.rs`
 does the same for a direct TCP connection: peer address checked against
 configured CIDR ranges *before a byte of the request is read*, constant-time key
 comparison, 16 KiB body cap, 180-second reply timeout. Both files state the rule
-AXUM's link must inherit verbatim: **authentic is not authorised.** Passing every
+Axum's link must inherit verbatim: **authentic is not authorised.** Passing every
 check proves the message is genuine; anything that sends, spends or deletes still
 needs confirming at the machine, and not through the same channel.
 
@@ -238,36 +238,36 @@ rule nothing enforces stays labelled `promise` on screen until the code lands.
 blocks. `src/outbound/outbound.ts` gates anything leaving the machine behind a
 per-draft confirmation that goes stale and cannot be edited after approval.
 
-## 5. How AXUM integrates without compromising Victor
+## 5. How Axum integrates without compromising Victor
 
 Five rules. Each is checkable, and Phase 2 adds a test for each.
 
-1. **Victor's public surface does not change.** AXUM may import from a shared
+1. **Victor's public surface does not change.** Axum may import from a shared
    package; it may not require a signature change in `VictorOrchestrator`,
    `VictorKernel` or `PlatformAdapter`. Where Victor needs a new capability to
-   serve AXUM (the link endpoint), it arrives as a **new registered
+   serve Axum (the link endpoint), it arrives as a **new registered
    `VictorTool`** plus a new `KernelServices` field typed `| null` — the
    established pattern for `relay` and `listener`.
-2. **The persona split is physical.** AXUM gets `packages/axum-persona/`.
+2. **The persona split is physical.** Axum gets `packages/axum-persona/`.
    Victor's `src/persona/` is not edited. The one shared mechanism worth
    parameterising is `scoreVoice`, which takes a voice-preference argument
-   instead of being forked — Victor passes its current preference, AXUM passes
+   instead of being forked — Victor passes its current preference, Axum passes
    the opposite, and Victor's existing voice tests keep their current
    expectations.
 3. **Storage namespaces cannot collide.** Victor's IndexedDB namespaces and
-   `PathManager` directories stay as they are. AXUM's live under its own root
+   `PathManager` directories stay as they are. Axum's live under its own root
    and its own namespace prefix, and `archive.ts`'s `ARCHIVABLE` allowlist —
    which already refuses to restore into a namespace it does not own — is what
-   proves it. A test asserts an AXUM archive cannot write into a Victor
+   proves it. A test asserts an Axum archive cannot write into a Victor
    namespace and vice versa.
-4. **Credentials are separate and scoped.** AXUM holds an AXUM key. It is not
+4. **Credentials are separate and scoped.** Axum holds an Axum key. It is not
    Victor's key, it cannot be used as Victor's key, and it authorises a *scope*
-   (see §6.5) rather than "everything Victor can do". Revoking AXUM does not
+   (see §6.5) rather than "everything Victor can do". Revoking Axum does not
    touch Victor's own relay secret.
 5. **The test count only goes up.** 1221 is the floor. `npm run verify`
    (typecheck + test + build) passes at every commit.
 
-## 6. Proposed AXUM architecture
+## 6. Proposed Axum architecture
 
 ### 6.1 Repository shape
 
@@ -284,13 +284,13 @@ victor/                          (the repository root IS the Victor app)
 │   ├── platform/      DONE  PlatformAdapter + Browser/Tauri implementations
 │   ├── settings/      DONE  the schema machinery (not the schema contents)
 │   ├── guardrails/    DONE  untrusted.ts, rules machinery
-│   ├── link/          DONE  the AXUM <-> Victor protocol, pure and transport-free
+│   ├── link/          DONE  the Axum <-> Victor protocol, pure and transport-free
 │   ├── modelfit/      DONE  which model fits this machine, and which build
 │   ├── portable/      DONE  host residue, exit handoff
 │   ├── persona/       DONE  the register mechanism, vocabulary as a parameter
-│   └── axum-persona/  DONE  the AXUM character
+│   └── axum-persona/  DONE  the Axum character
 ├── apps/
-│   └── axum/                AXUM's own kernel wiring, tools, settings, UI
+│   └── axum/                Axum's own kernel wiring, tools, settings, UI
 └── services/
     └── axum-cloud/          the backend, deployable or absent
 ```
@@ -319,8 +319,8 @@ is the line this package is drawn along.
 
 `EventBus` could not simply be moved. It typed itself directly against
 `VictorEventMap`: Victor's 31 events, covering projects, spatial mode, camera and
-3D model generation. Shared as written, AXUM would have inherited compile-time
-knowledge of features it does not have, and adding an AXUM event would have
+3D model generation. Shared as written, Axum would have inherited compile-time
+knowledge of features it does not have, and adding an Axum event would have
 meant editing Victor's catalogue. So the bus is now generic over its map, and
 each application binds its own:
 
@@ -364,7 +364,7 @@ re-exports it, so no adapter or caller changed.
 
 The move exposed something the `core` extraction had also done, and had got
 away with: **a shared package that still names one application is not shared.**
-Three leaks, each of which would have shown the wrong product's name to AXUM's
+Three leaks, each of which would have shown the wrong product's name to Axum's
 users, and one of which was worse than cosmetic:
 
 - `IndexedDbStore` took no constructor arguments and opened a database
@@ -382,7 +382,7 @@ users, and one of which was worse than cosmetic:
   one application. All three are **required, not defaulted** — a default is
   the same leak, deferred to whichever caller forgets.
 - `@hx/core`, extracted in the previous commit, had two of its own that nobody
-  had noticed: `Logger`'s scope defaulted to `'victor'`, so AXUM's log lines
+  had noticed: `Logger`'s scope defaulted to `'victor'`, so Axum's log lines
   would have been tagged with Victor's name, and `toUserMessage`'s fallback
   read "Victor hit an unexpected problem" for any error that was not a
   `VictorError`. The scope is now required (all twenty call sites already
@@ -443,7 +443,7 @@ and an alias that points at an empty directory is a trap for the next person.
 
 Moved: the field descriptors, the coercion rules and the manager. Not moved:
 Victor's 548 lines of actual settings, which are a product decision — Victor has
-a camera, gestures, a relay and a spatial mode, and AXUM will not have that
+a camera, gestures, a relay and a spatial mode, and Axum will not have that
 list.
 
 The thing that made this file one application's rather than shared was a single
@@ -485,7 +485,7 @@ key.
 
 Moved: the `Guardrail` descriptor, the arithmetic over a list of rules, and the
 whole untrusted-text scanner. Not moved: the rules themselves. Victor's name
-outbound messages, the relay and spending; AXUM will not have those and will
+outbound messages, the relay and spending; Axum will not have those and will
 declare its own list against the same shape.
 
 The leak here was subtler than a string. `tallyEnforcement(rules = GUARDRAILS)`
@@ -507,18 +507,18 @@ left implicit.** Recall against straightforward phrasings is ten out of ten in
 the adversarial probe suite; against trivial evasions — `ig nore`, an em-dash
 substitution, a misspelling, `y0u are now` — it produces zero findings. It is a
 tripwire for honest documents, not a defence against a determined author, and
-AXUM inheriting it must inherit that caveat too.
+Axum inheriting it must inherit that caveat too.
 
 ### 6.2 The USB client
 
-Reuses `PathManager` unchanged. AXUM's root is resolved at runtime from the
+Reuses `PathManager` unchanged. Axum's root is resolved at runtime from the
 executable's own location — never a drive letter, never an assumption about
-mount point or filesystem. Layout under the AXUM root: `config/`, `profile/`
+mount point or filesystem. Layout under the Axum root: `config/`, `profile/`
 (encrypted), `conversations/`, `notes/`, `models/`, `skills/`, `sync/`,
 `logs/`, `temp/`, `cache/`.
 
 Startup, matching the brief's seven steps: resolve root → read `config/` (plain,
-non-secret, so AXUM can report what it is before unlocking) → authenticate →
+non-secret, so Axum can report what it is before unlocking) → authenticate →
 derive the profile key → decrypt and load the profile → start the interface →
 initialise whichever AI engine the hardware and connectivity permit → on exit,
 the Safe Eject sequence already specified in `docs/PORTABLE.md` (stop AI → flush
@@ -529,11 +529,11 @@ on current Windows, macOS or Linux — AutoRun for removable media has been
 disabled by default on Windows since 2011 and never existed on the others. The
 portable experience is: plug in, open the drive, run the launcher. One
 double-click, honestly described. Flash endurance and the write-reduction
-measures in `docs/PORTABLE.md` apply to AXUM too, and matter more because AXUM
+measures in `docs/PORTABLE.md` apply to Axum too, and matter more because Axum
 writes a conversation log.
 
 **Host residue.** A desktop app cannot avoid leaving some trace on the host
-(WebView2 cache, temp files, OS prefetch). AXUM minimises what it controls,
+(WebView2 cache, temp files, OS prefetch). Axum minimises what it controls,
 documents what it cannot, and cleans up on exit where it is safe to. It will not
 be described as leaving no trace. Built as `@hx/portable`; see 6.6f.
 
@@ -546,17 +546,17 @@ sync controls, Victor-link status, and an explicit indicator of where each piece
 of data lives — on the drive, synchronised, or cloud-only.
 
 iOS constraints, stated plainly: an iPhone cannot execute a desktop binary from
-a USB drive, cannot run AXUM in place of iOS, and cannot read a drive that is
+a USB drive, cannot run Axum in place of iOS, and cannot read a drive that is
 not connected to it. Safari supports installing a PWA to the home screen but
 restricts background execution and push compared to a native app. On iPhone,
-AXUM is a web client; local inference on the phone is out of scope.
+Axum is a web client; local inference on the phone is out of scope.
 
 ### 6.4 The cloud backend
 
 `services/axum-cloud/`, modular enough that the domain and host can change
 without touching the clients. Responsibilities: authentication and sessions,
 device registration and revocation, cloud inference brokering (so a provider key
-lives only here), AXUM↔Victor relaying when the two are not on the same mesh
+lives only here), Axum↔Victor relaying when the two are not on the same mesh
 network, sync storage for the categories the user has authorised, and audit
 logs.
 
@@ -567,10 +567,10 @@ second host.
 
 **This costs money and needs decisions that have not been made** — domain
 registration, a hosting provider, a managed database, and per-request inference
-billing. None of it is assumed. Until it exists, AXUM runs in portable-first
+billing. None of it is assumed. Until it exists, Axum runs in portable-first
 mode with sync disabled, which is a complete product.
 
-### 6.5 The link: AXUM ↔ Victor
+### 6.5 The link: Axum ↔ Victor
 
 The piece the brief calls core, and the piece most worth getting right before
 anything depends on it.
@@ -604,11 +604,11 @@ body, which authenticates the *sender* but does not bind the key to the
 (60 seconds) because both ends are machines with clocks.
 
 **Authorisation is separate from authentication**, and this is the rule the
-whole design rests on. A valid MAC proves the envelope came from AXUM. It does
-not entitle AXUM to anything. `scope` is a closed enumeration — `notes.read`,
+whole design rests on. A valid MAC proves the envelope came from Axum. It does
+not entitle Axum to anything. `scope` is a closed enumeration — `notes.read`,
 `notes.write`, `memory.read`, `files.summarise`, `task.analyse`,
 `settings.read` — each independently grantable and revocable in Victor's
-settings, and defaulting to **none**. A scope AXUM was not granted is refused
+settings, and defaulting to **none**. A scope Axum was not granted is refused
 with a reason, and the refusal is logged on Victor's side where a forger cannot
 see it. Following `src/relay/command.ts`: rejections are never answered in a way
 that turns the endpoint into an oracle.
@@ -617,8 +617,8 @@ that turns the endpoint into an oracle.
 against Victor's registered tools exactly as a typed instruction is, through
 `VictorOrchestrator.submit`. Text inside it is scanned by
 `guardrails/untrusted.ts` and findings travel with it, reported and not obeyed.
-AXUM presenting Victor's result in AXUM's own voice is a *rendering* step in
-AXUM; AXUM never signs an envelope whose body a model composed, for the same
+Axum presenting Victor's result in Axum's own voice is a *rendering* step in
+Axum; Axum never signs an envelope whose body a model composed, for the same
 reason `relay/directives.ts` refuses to let a model write a phone directive.
 
 **Nothing outward-facing crosses the link unattended.** The link may carry a
@@ -670,20 +670,20 @@ signs a body containing a passphrase and asserts the record does not contain it.
 machine. (2) The existing mesh-VPN listener — `listen.rs` already has the peer
 check, the key, the size cap and the timeout; it gains an envelope-aware route.
 (3) The cloud relay, for when the two are on different networks, carrying
-envelopes it cannot read. (4) Nothing — and then AXUM says so and carries on
+envelopes it cannot read. (4) Nothing — and then Axum says so and carries on
 locally. Offline is a state to report, never to fake.
 
 **Transfers are logged on both sides** with what was asked, what scope was
 used, and what was returned. Anything that can act on your behalf owes you an
 account of what it did — `guardrails/rules.ts` already says so.
 
-### 6.6 AXUM's AI engine
+### 6.6 Axum's AI engine
 
 Reuses `InferenceProvider`, `AIRouter`, `resources.ts` and `localModels.ts`
 unchanged — they are already provider-agnostic and already refuse to offer a
-model that will not fit. AXUM adds:
+model that will not fit. Axum adds:
 
-- A **`HavocDelegationTool`** registered in AXUM's own orchestrator. Delegation
+- A **`HavocDelegationTool`** registered in Axum's own orchestrator. Delegation
   is a *tool*, not an inference provider: it is not "a bigger model", it is
   another system with its own tools, permissions and user, and modelling it as a
   provider would make a scope-checked cross-system call look like a model
@@ -721,7 +721,7 @@ exactly that origin, `src-tauri/src/inference.rs` proxies it from the shell,
 `src/settings/schema.ts` exposes the base URL as a setting, and
 `ModelsWorkspace.tsx` shows what is installed. Its header already states the
 intent: *"this is meant to be the primary brain: normal conversation should not
-need a paid cloud API."* AXUM inherits all of it.
+need a paid cloud API."* Axum inherits all of it.
 
 No model name is hard-coded anywhere. The runtime is asked what it has
 (`/api/tags`) and `localModels.ts` judges each against measured hardware. So
@@ -781,17 +781,17 @@ tooling, not a product).
 
 What is actually available, in descending order of closeness:
 
-- **Plug in, open the drive, double-click `AXUM.exe`.** One double-click. This
+- **Plug in, open the drive, double-click `Axum.exe`.** One double-click. This
   is what every portable application does, and it is honest.
-- **One-time registration per computer.** Once AXUM has been run on a machine,
+- **One-time registration per computer.** Once Axum has been run on a machine,
   Windows allows an application to register as an AutoPlay handler, so
-  inserting that drive afterwards shows "Open with AXUM" as the offered
+  inserting that drive afterwards shows "Open with Axum" as the offered
   action — one click, on that machine, and still the user's choice. It is the
   closest thing to the request that exists, and it requires something installed
   on the host, which is a trade against the portable-first rule, so it should
   be optional and off by default.
 - **A per-machine shortcut**, created with the user's consent, that launches
-  AXUM from the drive. Still a double-click, but a familiar one.
+  Axum from the drive. Still a double-click, but a familiar one.
 
 Hiding this behind a Startup-folder entry or a scheduled task on the host would
 technically produce an auto-opening window, and would also mean installing a
@@ -821,7 +821,7 @@ the one of the four with no existing code behind it.
 Two explicit modes, as the brief requires.
 
 **Portable-first.** The drive is the source of truth. Nothing is copied to the
-host beyond unavoidable runtime residue. Sync is off. AXUM works to the limits
+host beyond unavoidable runtime residue. Sync is off. Axum works to the limits
 of what it has locally.
 
 **Connected.** Authorised categories — memories, notes, conversations, files,
@@ -831,10 +831,10 @@ silently resolved by timestamp. The interface states, per item, whether it is
 local, synchronised, or cloud-only.
 
 **The thing that must not be fudged:** a phone cannot read a drive that is not
-plugged into it. Remote access to AXUM's data means a cloud copy of the
+plugged into it. Remote access to Axum's data means a cloud copy of the
 categories the user authorised. That will be said in those words in the
 interface, with encryption, a stated retention period and a deletion path that
-actually deletes. AXUM will never describe cloud-hosted data as living only on
+actually deletes. Axum will never describe cloud-hosted data as living only on
 the drive.
 
 ### 6.8 Security
@@ -851,7 +851,7 @@ portable drive by default.
 What will not be claimed: that a flash drive is secure because the files are on
 it. An unencrypted drive is readable by anyone holding it, and a drive encrypted
 with a weak passphrase is readable by anyone patient. Both get said plainly, and
-`guardrails/rules.ts` gets AXUM entries marked `promise` until the code lands.
+`guardrails/rules.ts` gets Axum entries marked `promise` until the code lands.
 
 ## 6.6b Three more requirements, and the two that need correcting
 
@@ -1099,7 +1099,7 @@ The other half of the notes sync exists, on another branch of this repository,
 with its format documented and implemented. It was read directly rather than
 taken on report, which is the only reason the following is stated as fact.
 
-AXUM's half is now `packages/link/src/notes.ts`, written against that
+Axum's half is now `packages/link/src/notes.ts`, written against that
 implementation. The format: `id`, `content`, `updatedAt`, optional `title` and
 `tags`, sent as a batch, with the envelope left to the protocol.
 
@@ -1266,7 +1266,7 @@ Nothing large goes on the host: **the web view's data folder is pointed at the
 drive.** That is the load-bearing change and it is worth naming, because the
 default is the opposite — a desktop web view puts its cache, local storage and
 databases under the host user's profile, which on Windows means
-`%LOCALAPPDATA%`. Left alone, the single biggest thing AXUM leaves behind would
+`%LOCALAPPDATA%`. Left alone, the single biggest thing Axum leaves behind would
 be on the host by default.
 
 With the redirection, what remains on the host is caches and scratch in
@@ -1335,7 +1335,7 @@ A person who reads the third and unplugs has lost nothing.
 ### Where "all data of itself" stops
 
 Short of the profile: preferences, persona, and the link key. Wiping those
-would reset AXUM to a stranger on every use, which is not what anyone means by
+would reset Axum to a stranger on every use, which is not what anyone means by
 clearing out logs. The distinction is **accumulated** data — logs, history,
 notes, unbounded, and what the request is actually about — against the
 **profile**, which is small, bounded and what makes it itself.
@@ -1346,7 +1346,7 @@ remember into something that cannot happen.
 
 This reading should be confirmed rather than assumed. If they did mean *all*
 of it, including preferences and persona, that is buildable — it simply means
-AXUM starts fresh on every use, and they should choose that knowingly.
+Axum starts fresh on every use, and they should choose that knowingly.
 
 ### Tailscale: described, not built, and why
 
@@ -1382,16 +1382,16 @@ and the handoff built above works over any transport, so this decision does not
 block it.
 
 
-## 6.6h AXUM core, first piece: the character
+## 6.6h Axum core, first piece: the character
 
-`Start AXUM core` — the persona, which the plan had marked next, and which is
-the right first piece because everything AXUM says passes through it.
+`Start Axum core` — the persona, which the plan had marked next, and which is
+the right first piece because everything Axum says passes through it.
 
 ### The mechanism was extracted; the character was not
 
 Victor's register repair is 375 lines of hard-won matching, and every phrase in
 it was measured rather than imagined — each one is something a small local model
-actually produced. Duplicating that for AXUM would have been the worst of the
+actually produced. Duplicating that for Axum would have been the worst of the
 options: two copies of the same machinery drifting apart, with the measurements
 attached to only one of them.
 
@@ -1402,40 +1402,40 @@ evidence that Victor's voice did not move when the mechanism went under it** —
 which was the thing at risk, the brief being explicit that Victor's personality
 is not to be silently changed.
 
-### AXUM fails in the opposite direction, and that is the whole point
+### Axum fails in the opposite direction, and that is the whole point
 
 This is the finding worth recording. Victor is described as a composed British
 professional, and a small model handed that description reaches for the butler:
 `Affirmative, sir`, `as you wish, my lord`. Its vocabulary catches exactly that.
 
-AXUM is asked to be intelligent, professional, efficient and naturally
+Axum is asked to be intelligent, professional, efficient and naturally
 conversational — and a model handed *that* produces `Absolutely! I'd be happy to
 help. Great question!`
 
 **None of that is archaic and none of it is terminal.** Victor's list, applied to
-AXUM, would not catch a single instance. The eager service desk is AXUM's own
+Axum, would not catch a single instance. The eager service desk is Axum's own
 failure mode and it is the likelier of the two, because it is what a
 helpful-assistant register sounds like in the training data.
 
 So the vocabularies overlap only where the failure belongs to both — the console
-openers, and the model talking about being a model. AXUM adds enthusiasm openers,
+openers, and the model talking about being a model. Axum adds enthusiasm openers,
 enthusiasm flourishes, over-familiar address (`buddy`, `pal`, `my friend`) and
 trailing cheer. And it deliberately **omits** the costume-drama vocabulary,
-because AXUM is in no danger of it and a list nobody can justify grows by
+because Axum is in no danger of it and a list nobody can justify grows by
 superstition. There is a test asserting the omission, so a future tidy-up that
 "unifies" the lists fails rather than quietly converging the two characters.
 
 ### The address rate is a separation mechanism
 
-A fifth for AXUM against Victor's third. The brief's word is "sparingly", which
+A fifth for Axum against Victor's third. The brief's word is "sparingly", which
 has to mean less than the assistant already at a third — but the stronger reason
 is that **two assistants using the same two forms at the same cadence are one
 assistant with two names.** The rate is one of the few levers that separates
 them in ordinary conversation, and spending it is cheap.
 
 There is a difference in kind too: Victor's register *is* deferential, so "sir"
-is part of its voice. AXUM's is professional rather than deferential, so "sir"
-from AXUM is warmth — which works at a fifth and reads as performance at a third.
+is part of its voice. Axum's is professional rather than deferential, so "sir"
+from Axum is warmth — which works at a fifth and reads as performance at a third.
 
 `AddressWindow` now carries the rate as a constructor argument for that reason
 rather than for configurability.
@@ -1445,7 +1445,7 @@ rather than for configurability.
 Both would erode quietly rather than break loudly, which is why they are
 assertions and not intentions:
 
-- **AXUM is not a replacement.** The prompt tells it there is another assistant
+- **Axum is not a replacement.** The prompt tells it there is another assistant
   with tools it does not have, and to hand work over rather than attempt it
   badly. The brief is explicit on this and a persona prompt is exactly where it
   would slide.
@@ -1456,7 +1456,7 @@ assertions and not intentions:
 
 ### The hygiene guard, narrowed rather than widened
 
-`packages/axum-persona/` names AXUM throughout, as it must. The guard's rule was
+`packages/axum-persona/` names Axum throughout, as it must. The guard's rule was
 "no package names an application", which is the right rule for *shared* code and
 the wrong one for a package that belongs to one application by name.
 
@@ -1467,7 +1467,7 @@ application is still held to the full rule, verified by planting both product
 names in `packages/persona/` and watching both fail.
 
 An application-owned package may also name the *other* application, and that is
-deliberate: AXUM's prompt cannot tell it that it is not a replacement for Victor
+deliberate: Axum's prompt cannot tell it that it is not a replacement for Victor
 without naming Victor.
 
 ### The startup, and the step that was removed
@@ -1483,20 +1483,20 @@ the profile decrypts at all. So no stage compares a passphrase to anything,
 because nothing is stored to compare it to.
 
 The consequence is stated rather than hidden: a wrong passphrase and a damaged
-profile arrive as the same failure, `profile-undecryptable`, and AXUM says the
+profile arrive as the same failure, `profile-undecryptable`, and Axum says the
 two look identical from where it stands. They do.
 
 Two further properties were made structural rather than left to the screens:
 
 - **A status may not claim more than the sequence has reached.** Before the
-  profile loads AXUM knows its name and version and nothing about the person.
+  profile loads Axum knows its name and version and nothing about the person.
   `describe()` derives that from the stage reached, so a screen cannot overstate
   it. `open()` is split from `unlock()` so the unlock screen can still carry
-  AXUM's name — the drive config is non-secret precisely so the only honest
+  Axum's name — the drive config is non-secret precisely so the only honest
   unlock screen is not a blank one.
 - **A machine with no engine still starts.** A borrowed machine with no build for
   its architecture, or too little memory for the smallest model, is not a failed
-  start: AXUM holds the profile, writes notes and syncs when it gets home. It
+  start: Axum holds the profile, writes notes and syncs when it gets home. It
   reports no local engine using the sentence `planForHost` already composes.
   Treating it as a failure would refuse exactly the machines the drive exists
   for.
@@ -1506,9 +1506,9 @@ contains "error", "unknown" or "failed". A wrong passphrase leaves the drive ope
 rather than shut, so a mistype returns to the unlock screen and not to drive
 detection.
 
-### 6.6j AXUM runs, in a browser, with no drive at all
+### 6.6j Axum runs, in a browser, with no drive at all
 
-`npm run dev:axum`. Open the page, choose a passphrase, and AXUM is running —
+`npm run dev:axum`. Open the page, choose a passphrase, and Axum is running —
 no stick, no Tauri, no Tailscale account. Driven end to end in a real Chromium
 against real origin-private storage: it names itself while locked, creates the
 profile on a first unlock in 236 ms at 600,000 PBKDF2 rounds, stores only an
@@ -1517,7 +1517,7 @@ the honest both-look-identical message for a wrong passphrase, reopens with the
 right one, and logs no console errors.
 
 **The stick was never a dependency.** `resolveRoot()` returns a path and nothing
-parses its shape — a decision made so that `E:\` and `/Volumes/AXUM` could both
+parses its shape — a decision made so that `E:\` and `/Volumes/Axum` could both
 work, and which turns out to let a browser hand back `opfs:/axum`, which is not
 a path at all. Running without a drive is strictly *easier*: no residue
 tracking, no per-OS builds, no safe eject.
@@ -1531,7 +1531,7 @@ own layer; the composition was wrong. The fact moved to
 `DriveConfig.profileExists` — the non-secret pre-unlock layer, and the one that
 genuinely knows.
 
-This is the second instance of that defect class in AXUM, after `planForHost`.
+This is the second instance of that defect class in Axum, after `planForHost`.
 Both times: every function correct, the composition not, and no test of either
 one catching it.
 
@@ -1562,21 +1562,21 @@ OPFS rather than `showDirectoryPicker()` because the picker is Chromium-only and
 the brief names iPhone, Mac and Chromebook in one sentence. The picker is the
 upgrade, not the default.
 
-### 6.6k AXUM talks to Ollama
+### 6.6k Axum talks to Ollama
 
-Driven end to end in a real browser against a stub runtime. AXUM finds it,
+Driven end to end in a real browser against a stub runtime. Axum finds it,
 lists its models, sends the system prompt, gets a reply, and puts that reply
 through its own register before showing it:
 
 ```
 model sent back : "Absolutely! The ferry leaves at 06:40, sir. Let me know if there's anything else, sir!"
-AXUM showed     : "The ferry leaves at 06:40, sir."
+Axum showed     : "The ferry leaves at 06:40, sir."
 corrections     : terminal: Absolutely!
                   address-repeat: sir
                   service-tag: Let me know if there's anything else, sir!
 ```
 
-That is the persona layer finally doing the job it was built for. Every AXUM
+That is the persona layer finally doing the job it was built for. Every Axum
 sentence until now was one somebody wrote; this one was written by something
 asked to stay in character and free to decline. The corrections are recorded on
 the turn and shown on request rather than applied quietly — a personality layer
@@ -1597,7 +1597,7 @@ distinct sentences naming distinct fixes.
 
 Victor's provider is left alone. It goes through a native proxy, has no CORS
 problem, and **its user-facing sentences are woven through it in Victor's own
-register** — reusing it directly would have given AXUM Victor's voice. That file
+register** — reusing it directly would have given Axum Victor's voice. That file
 lives in `src/`, so the hygiene guard had never scanned it for exactly this.
 
 #### What the rendered page caught that no test did
@@ -1623,7 +1623,7 @@ browser. And the second contradiction was two probes at two moments both
 volunteering an opinion, so the conversation panel — the one that can
 refresh — now owns that statement alone.
 
-**Third instance of this defect class in AXUM**, after `planForHost` and
+**Third instance of this defect class in Axum**, after `planForHost` and
 `profileExists`. Every function correct, the composition not. The pattern is
 worth naming: it is never caught by a test of either part, and twice now it took
 looking at the actual output.
@@ -1641,7 +1641,7 @@ already rejected.
 
 **They are not in the profile**, and that is the point. The split is the one
 `PROFILE_KEEPS` already draws: the profile is small, bounded and the thing that
-makes AXUM itself; a conversation log is accumulated data that grows without
+makes Axum itself; a conversation log is accumulated data that grows without
 limit and is what Exit wipes. One file for both would make the distinction
 unenforceable.
 
@@ -1653,7 +1653,7 @@ leaves the recoverable state.
 
 What the sealing does not hide, stated rather than glossed: file count, sizes
 and modification times. Someone with the computer but not the passphrase can
-tell AXUM has been used and roughly how much — not what about.
+tell Axum has been used and roughly how much — not what about.
 
 And the profile key never enters the component tree. A secret in React state is
 a secret in every dev-tools inspector and every serialised error report, so the
@@ -1661,12 +1661,12 @@ key stays in the closure and components get a `Journal` that holds it.
 
 ### 6.6m The password on every launch, confirmed — and the lock that was missing
 
-Asked for on a call: AXUM should ask for a password every time the stick goes
+Asked for on a call: Axum should ask for a password every time the stick goes
 in, like Victor. **It already did**, and that is now proven rather than
 asserted — a test writes a profile with both the link key and the network key
 populated and checks that neither appears anywhere in storage, and another
 launches three times over the same storage to confirm there is no path to a
-running AXUM without the passphrase. Both keys are fields inside the profile
+running Axum without the passphrase. Both keys are fields inside the profile
 ciphertext, so there is nothing to open until the key is derived.
 
 What was genuinely missing is the other half. **A drive ends its session by
@@ -1681,13 +1681,13 @@ to stop holding the closure — rebuilding the host drops the key and the journa
 with it. A flag would have left the key in memory behind a boolean, which is a
 lock only until somebody reads the heap.
 
-Lock also removed something: the "Start AXUM" button. Locking landed on it
+Lock also removed something: the "Start Axum" button. Locking landed on it
 rather than on the passphrase box, one press between a person and what they
 came for. Loading the page *is* plugging the drive in, and nothing secret is
 read by opening, so there was nothing for a button to guard.
 
 One honest note for the brief's "do not interfere with the operating system":
-this locks AXUM, not the computer. It does not and will not lock the machine,
+this locks Axum, not the computer. It does not and will not lock the machine,
 hold the screen, or wait for the drive to be removed.
 
 ### 6.6n Exit
@@ -1701,7 +1701,7 @@ report says :
   and nothing has been cleared.
   2 items still in this browser, because Victor has not confirmed having
   them. Nothing has been lost.
-  Signed out, and AXUM is locked.
+  Signed out, and Axum is locked.
 mentions a drive : false      locked now : true
 files still stored : 3   (kept, because Victor never confirmed)
 ```
@@ -1752,7 +1752,7 @@ correct and the arrangement of them wrong.
    caught by asking whether the browser's whole report mentioned a drive
    anywhere.
 
-### 6.6o AXUM is purple
+### 6.6o Axum is purple
 
 Asked for on a call, with no shade named. The choice is a deep aubergine
 ground with a lavender accent — purple enough to read as purple at a glance,
@@ -1796,7 +1796,7 @@ fill level, which would be one more near-identical purple to keep in step: both
 speakers share a background and the user's own words carry an accent rule down
 the side, which also survives for anyone who cannot tell the fills apart.
 
-Victor's own appearance is untouched — `git diff -- src/` is empty. AXUM's
+Victor's own appearance is untouched — `git diff -- src/` is empty. Axum's
 stylesheet has always been its own file, which is why this was a one-file
 change.
 
@@ -1854,8 +1854,8 @@ unchanged afterwards, which is what makes the extraction safe to believe.**
 #### Two labels that were half-true
 
 A `shared` flag on each note actually meant "carries Victor's
-share-with-AXUM tag" — which is Victor's *receiving* marker, so it identifies
-notes that came **from** Victor, not ones AXUM is offering. Renamed `fromVictor`,
+share-with-Axum tag" — which is Victor's *receiving* marker, so it identifies
+notes that came **from** Victor, not ones Axum is offering. Renamed `fromVictor`,
 and the interface offers no checkbox for it.
 
 And every row read its own title twice, because the preview started from the
@@ -1868,7 +1868,7 @@ none at all.
 `@hx/link` had every part of a link except the wire. It could sign, verify,
 remember nonces, check scopes and turn a verdict into an answer — but nothing
 could carry an envelope from one machine to another, so nothing had ever
-crossed. `@hx/wire` is that step, and with it **a note written in AXUM now
+crossed. `@hx/wire` is that step, and with it **a note written in Axum now
 reaches Victor over a real socket and the local copy is deleted**, proven by a
 test that stubs nothing.
 
@@ -1880,7 +1880,7 @@ local copy deleted <-- acknowledged <----------------+
 
 #### `ok: true` means stored, not received
 
-The worst defect this repository could have: AXUM deletes an item only on an
+The worst defect this repository could have: Axum deletes an item only on an
 acknowledgement, so an acknowledgement that raced the write would delete the
 user's only copy of something Victor had not yet saved. The handler awaits the
 store before composing its answer, and a store that throws produces a refusal.
@@ -1915,7 +1915,7 @@ needed it to work.
 #### Both sides now, and what is still out of reach
 
 ```
-BEFORE   1 note, 1 conversation on the AXUM side
+BEFORE   1 note, 1 conversation on the Axum side
 
 WHAT CROSSED (over TCP, signed, verified)
   scope memory.write   when is the ferry
@@ -1937,7 +1937,7 @@ And both granted scopes are **deposits**. Neither lets the portable side take
 anything: `notes.read` and `memory.read` remain ungranted, a test walks every
 scope in the vocabulary to keep it that way, and another checks that a
 `memory.read` request over the real socket comes back refused. The portable
-side's own grant is still empty, so nothing arrives at AXUM unasked either.
+side's own grant is still empty, so nothing arrives at Axum unasked either.
 
 #### Still not connected to the user's Victor
 
@@ -2077,7 +2077,7 @@ stopped, and believing it means trying to load a model that is not there.
 ### 6.6t Putting the models on an actual drive
 
 ```
-npm run pack:drive -- --to /Volumes/AXUM --label AXUM
+npm run pack:drive -- --to /Volumes/Axum --label Axum
 ```
 
 Run end to end against a local host: three models fetched, verified, the
@@ -2156,7 +2156,7 @@ broken script rather than a blocked host.
 
 ### 6.6u Pairing, and the first handover from the interface
 
-Everything was built and nothing could use it: there was no way to tell AXUM
+Everything was built and nothing could use it: there was no way to tell Axum
 where Victor is, and no shared key. Now there is, and a note written in the
 browser reaches Victor and is cleared.
 
@@ -2164,7 +2164,7 @@ browser reaches Victor and is cleared.
 1. paired          : Paired · 6C-XJH
 2. reachability    : Victor answered.
 3. exit report     : 1 item handed to Victor and cleared.
-                     Signed out, and AXUM is locked.
+                     Signed out, and Axum is locked.
 
 what reached Victor : { scope: notes.write,
                        content: "Ferry leaves 06:40 from the north quay." }
@@ -2275,25 +2275,25 @@ not been wired.
 
 ### 6.6w Both directions, between two running applications
 
-Run with the Victor desktop build and AXUM in Chromium, through their own
+Run with the Victor desktop build and Axum in Chromium, through their own
 screens, on one Linux machine:
 
 ```
 pair, listen on 8766      both show the same six characters
-AXUM exits                a note and a conversation reach Victor, AXUM clears
-Victor lends the note      "Lend to AXUM", beside one memory
-AXUM collects             1 note; a second collect finds nothing
-edited in AXUM, exits     the same memory in Victor is updated, not duplicated
+Axum exits                a note and a conversation reach Victor, Axum clears
+Victor lends the note      "Lend to Axum", beside one memory
+Axum collects             1 note; a second collect finds nothing
+edited in Axum, exits     the same memory in Victor is updated, not duplicated
 Victor restarts            note and conversation are both still there
 ```
 
-**How something comes back.** A page cannot be connected to, so AXUM asks and
+**How something comes back.** A page cannot be connected to, so Axum asks and
 Victor answers. The answer is a signed envelope bound to the question by id.
 `notes.read` is still in no standing grant: it exists only while somebody has
-pressed "Lend to AXUM", covers that one memory, lapses after five minutes and
+pressed "Lend to Axum", covers that one memory, lapses after five minutes and
 is spent when used. If the answer is lost, the memory is lent again.
 
-**Two ways Victor could have lost data, both fixed.** AXUM deletes on "yes", so
+**Two ways Victor could have lost data, both fixed.** Axum deletes on "yes", so
 "yes" has to be true:
 
 - A conversation was accepted into memory even with "Keep conversation
@@ -2314,7 +2314,7 @@ Not yet tried: Windows, a real private network, or two separate machines. The
 phone listener and the Google connection are now reachable, and neither has
 been exercised.
 
-### Still to come in AXUM core
+### Still to come in Axum core
 
 The settings schema, the event catalogue, and the interface itself.
 
@@ -2409,7 +2409,7 @@ still prove which assistant it is.
 
 A Tailscale account, an ephemeral auth key, and a first real connection between
 two machines. None of it can be done from this container, and the key must be
-generated by the user rather than requested by AXUM.
+generated by the user rather than requested by Axum.
 
 
 ## 7. Limitations and unresolved choices
@@ -2441,9 +2441,9 @@ generated by the user rather than requested by AXUM.
    browser-untestable and must be written behind `PlatformAdapter` with an
    honest `unavailableReason`.
 5. iOS cannot run a desktop binary, cannot be replaced by a USB device, and
-   restricts PWA background execution. AXUM on iPhone is a web client.
+   restricts PWA background execution. Axum on iPhone is a web client.
 6. 7.8 GB of RAM, no dedicated VRAM. Local inference is a 3–4B q4 ceiling on
-   this machine; a different device may do better and AXUM must ask rather than
+   this machine; a different device may do better and Axum must ask rather than
    assume.
 
 **Unresolved, and needing the owner's decision when each phase is reached:**
@@ -2456,7 +2456,7 @@ generated by the user rather than requested by AXUM.
 10. Authentication on the drive: passphrase only, or passphrase plus a hardware
     factor.
 11. Retention: how long the cloud keeps a synchronised record after deletion.
-12. Whether AXUM gets a voice *clone* or a selected system voice. A cloned
+12. Whether Axum gets a voice *clone* or a selected system voice. A cloned
     voice of a real person is a consent question before it is a technical one.
 
 ## 8. Phase plan
@@ -2469,7 +2469,7 @@ without a check is a claim.
 | 1 | This document | Inspection recorded; 1221 tests green, `npm run verify` exits 0 |
 | 2a | `packages/link` — the protocol, pure | **Done**: 67 tests — MAC verify, per-field tamper, replay, clock skew in both directions, unknown version, scope refusal, malformed input, oracle-free refusals |
 | 2b | Workspace extraction | **Complete**: `core`, `storage`, `platform`, `settings`, `guardrails`. `npm run verify` exits 0, 1262 tests |
-| 2c | AXUM core: kernel wiring, settings namespace, persona, tool registry | AXUM boots, says who it is, refuses what it cannot do |
+| 2c | Axum core: kernel wiring, settings namespace, persona, tool registry | Axum boots, says who it is, refuses what it cannot do |
 | 3 | Portable profile: paths, encryption, notes, conversations | Wrong passphrase refuses; drive-letter change invisible; namespace isolation test |
 | 4 | Web client and backend skeleton | Sign-in, a conversation, responsive on a real iPhone |
 | 5 | AI engine: local model measured, cloud adapter | Measured tokens/second per candidate on real hardware, from flash |
@@ -2483,7 +2483,7 @@ No phase begins while the previous one is broken — the rule already in
 
 ## 9. Recommended first step
 
-**Build `packages/link`: the AXUM↔Victor protocol as a pure, transport-free,
+**Build `packages/link`: the Axum↔Victor protocol as a pure, transport-free,
 fully tested module. Nothing else.**
 
 Why this one:
@@ -2509,4 +2509,4 @@ timestamp, an unknown version, a wrong key, and every scope refusal. Plus a
 `guardrails/rules.ts` entry for the link marked `promise`, because at that point
 nothing enforces it anywhere but in the tests.
 
-Then, and only then, the extraction and the AXUM shell.
+Then, and only then, the extraction and the Axum shell.

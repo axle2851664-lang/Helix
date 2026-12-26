@@ -4,7 +4,7 @@ import type { VolumeStats } from '@hx/storage';
  * The host boundary.
  *
  * Victor is developed browser-first and wrapped in a Tauri shell (see
- * docs/ARCHITECTURE.md, "Shell strategy"); AXUM is a portable desktop
+ * docs/ARCHITECTURE.md, "Shell strategy"); Axum is a portable desktop
  * application on the same shell. Every capability that differs between those
  * hosts is declared here, so feature code depends on this interface and never
  * on `window.__TAURI__` or on a browser global directly. Swapping

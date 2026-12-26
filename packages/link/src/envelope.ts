@@ -1,10 +1,10 @@
 /**
- * The envelope AXUM and Victor exchange, and its canonical encoding.
+ * The envelope Axum and Victor exchange, and its canonical encoding.
  *
  * A signed envelope, not a prompt. The distinction is the whole design: what
  * crosses this link is structured data with a stated purpose, matched against
  * the receiver's own registered tools. Nothing in `body` is ever interpolated
- * into a system prompt, so a `task` from AXUM reaches Victor the same way a
+ * into a system prompt, so a `task` from Axum reaches Victor the same way a
  * typed instruction does and gets the same scrutiny.
  *
  * Nothing here performs any I/O, and nothing here knows about a transport.

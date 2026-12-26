@@ -182,14 +182,14 @@ export function MemoryWorkspace() {
                     <button
                       type="button"
                       className="hx-btn hx-btn--quiet"
-                      title="AXUM may collect this once, within five minutes"
+                      title="Axum may collect this once, within five minutes"
                       onClick={() =>
                         lent.has(record.id)
                           ? link.outbox.withdraw(record.id)
                           : link.outbox.release(record.id)
                       }
                     >
-                      {lent.has(record.id) ? 'Waiting for AXUM' : 'Lend to AXUM'}
+                      {lent.has(record.id) ? 'Waiting for Axum' : 'Lend to Axum'}
                     </button>
                   )}
                   <button

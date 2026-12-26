@@ -38,7 +38,7 @@ import {
  * ## `ok: true` means stored, not received
  *
  * This is the property Exit depends on, and getting it wrong would be the
- * worst defect in this repository: AXUM deletes an item **only** on an
+ * worst defect in this repository: Axum deletes an item **only** on an
  * acknowledgement, so an acknowledgement that raced the write would delete the
  * user's only copy of something this side had not yet saved. The handler is
  * therefore awaited before the answer is composed, and if it throws the answer

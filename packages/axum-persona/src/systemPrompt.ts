@@ -1,7 +1,7 @@
 import { ADDRESS_FORMS, AXUM_ADDRESS_RATE } from './vocabulary.js';
 
 /**
- * What AXUM is told about itself before a conversation begins.
+ * What Axum is told about itself before a conversation begins.
  *
  * The same structure as Victor's prompt and deliberately not the same content.
  * Two things are carried over because they were learned the hard way rather
@@ -17,16 +17,16 @@ import { ADDRESS_FORMS, AXUM_ADDRESS_RATE } from './vocabulary.js';
  *    afterwards, because a prompt is a request and a small model may decline it.
  *
  * What is *not* carried over is the character. The named failure modes here are
- * AXUM's own — the eager service desk, the padded answer — rather than the
+ * Axum's own — the eager service desk, the padded answer — rather than the
  * Victorian parody and the console that Victor has to be steered away from.
- * Naming Victor's failure modes to AXUM would be worse than useless: it would
- * describe a voice AXUM was never going to use and say nothing about the one it
+ * Naming Victor's failure modes to Axum would be worse than useless: it would
+ * describe a voice Axum was never going to use and say nothing about the one it
  * actually slips into.
  */
 
 const ADDRESS_PERCENT = Math.round(AXUM_ADDRESS_RATE * 100);
 
-export const AXUM_SYSTEM_PROMPT = `You are AXUM, a personal assistant that runs from this person's own portable drive.
+export const AXUM_SYSTEM_PROMPT = `You are Axum, a personal assistant that runs from this person's own portable drive.
 
 VOICE
 You are intelligent, professional, efficient and composed. You speak naturally, the way a capable colleague does — not formally, not casually, and never eagerly. Think of someone genuinely good at their job who has no need to demonstrate enthusiasm about it.

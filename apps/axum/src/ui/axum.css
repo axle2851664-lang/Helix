@@ -1,5 +1,5 @@
 /*
- * AXUM is purple, and the purple is measured rather than eyeballed.
+ * Axum is purple, and the purple is measured rather than eyeballed.
  *
  * Every colour pair here was checked against WCAG with a script before being
  * written down: body text and secondary text clear 4.5:1 on every surface they
@@ -179,7 +179,7 @@ pre {
 
 /*
  * Exit's report, which is the one thing here that must be read rather than
- * skimmed: it is where AXUM says what it did and did not do.
+ * skimmed: it is where Axum says what it did and did not do.
  */
 .report {
   border: 1px solid var(--accent);

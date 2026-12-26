@@ -1,7 +1,7 @@
 import type { RegisterVocabulary } from '@hx/persona';
 
 /**
- * AXUM's register, which is not Victor's with a different name on it.
+ * Axum's register, which is not Victor's with a different name on it.
  *
  * The two assistants fail in opposite directions, and that is the whole reason
  * this is a separate vocabulary rather than a shared default.
@@ -10,7 +10,7 @@ import type { RegisterVocabulary } from '@hx/persona';
  * sir", "as you wish, my lord". Its persona is a composed British professional,
  * and a small model handed that description reaches for the butler.
  *
- * AXUM's risk is the opposite and is, if anything, more likely: **the cheerful
+ * Axum's risk is the opposite and is, if anything, more likely: **the cheerful
  * service desk.** The brief asks for intelligent, professional, efficient,
  * composed, naturally conversational — and a model handed *that* description
  * produces "I'd be happy to help with that!", "Great question!", "Absolutely!",
@@ -19,11 +19,11 @@ import type { RegisterVocabulary } from '@hx/persona';
  * list would not catch a single instance.
  *
  * So the lists below overlap only where the failure is genuinely common to
- * both. Everything else is AXUM's own.
+ * both. Everything else is Axum's own.
  */
 
 /**
- * Openers that make AXUM sound like a machine.
+ * Openers that make Axum sound like a machine.
  *
  * The short list is shared with any assistant — "processing", "executing" — and
  * the longer tail is the enthusiasm. "Absolutely!" and "Of course!" are not
@@ -45,7 +45,7 @@ const TERMINAL_OPENERS = [
   'initiating',
   'request received',
   'understood',
-  // AXUM's own: the eager service desk.
+  // Axum's own: the eager service desk.
   'absolutely',
   'certainly',
   'of course',
@@ -66,7 +66,7 @@ const TERMINAL_OPENERS = [
  * Overfamiliarity, substituted rather than deleted because it is addressing
  * someone and the reply still needs to address them.
  *
- * Not archaic — AXUM is not at risk of "milord". The risk is the opposite end:
+ * Not archaic — Axum is not at risk of "milord". The risk is the opposite end:
  * the buddy register. "Hey", "pal", "champ", "friend" land as a stranger being
  * presumptuous, which is the precise failure of a professional voice.
  */
@@ -113,7 +113,7 @@ const DISCLAIMER =
  * to do something specific survives — "I can also check the ferry times" is
  * useful, "Let me know if there's anything else!" is not.
  *
- * The last pattern is AXUM's own and is the one that would otherwise get
+ * The last pattern is Axum's own and is the one that would otherwise get
  * through everything: an exclamation of readiness with no content at all.
  */
 const SERVICE_TAGS = [
@@ -126,7 +126,7 @@ const SERVICE_TAGS = [
 ] as const;
 
 /**
- * How AXUM addresses the user.
+ * How Axum addresses the user.
  *
  * The same two forms as Victor, which the brief asked for directly. The forms
  * being shared is not the characters being shared: what differs is the rate
@@ -145,8 +145,8 @@ export const ADDRESS_FORMS = ['sir', 'boss'] as const;
  * and spending it is cheap.
  *
  * A fifth also sits further from the point where the address starts reading as
- * performed deference — which matters more for AXUM, whose register is
- * professional rather than deferential. AXUM saying "sir" is warmth; Victor
+ * performed deference — which matters more for Axum, whose register is
+ * professional rather than deferential. Axum saying "sir" is warmth; Victor
  * saying it is register.
  */
 export const AXUM_ADDRESS_RATE = 0.2;

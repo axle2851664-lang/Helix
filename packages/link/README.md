@@ -1,6 +1,6 @@
 # `@hx/link`
 
-The AXUM ↔ Victor protocol: signed envelopes, a bounded replay window, and
+The Axum ↔ Victor protocol: signed envelopes, a bounded replay window, and
 scopes that default to none.
 
 **Nothing here opens a socket, reads a file, or knows a hostname.** The
@@ -136,7 +136,7 @@ would appear, still fails the build.
 ## Not yet wired to anything
 
 Deliberately. Nothing imports this package: the transport, the Victor-side route
-and AXUM itself are later phases. What exists is the protocol, proved.
+and Axum itself are later phases. What exists is the protocol, proved.
 
 ## Dependencies
 

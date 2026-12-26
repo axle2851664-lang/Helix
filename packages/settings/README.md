@@ -5,7 +5,7 @@ The settings machinery, not the settings.
 ## The line
 
 A settings key is a product decision. Victor has a camera, gestures, a relay and
-a spatial mode; AXUM will not have that list. What both applications need is
+a spatial mode; Axum will not have that list. What both applications need is
 identical: declare a field once and get a TypeScript type, a default, runtime
 validation of untrusted persisted data, a migration seam, and somewhere for a
 screen to read its label from.

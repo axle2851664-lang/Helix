@@ -268,7 +268,7 @@ describe('the answer is an answer, not an oracle', () => {
 
 describe('an acknowledgement means stored', () => {
   /**
-   * The property Exit depends on. AXUM deletes an item only on an
+   * The property Exit depends on. Axum deletes an item only on an
    * acknowledgement, so an acknowledgement that raced the write would delete
    * the user's only copy of something this side had not yet saved.
    */

@@ -20,7 +20,7 @@ export interface ParsedArgs {
 export const USAGE = `
 Put the models on a drive.
 
-  npm run pack:drive -- --to /Volumes/AXUM [--label AXUM]
+  npm run pack:drive -- --to /Volumes/Axum [--label Axum]
 
   --to <path>       where the drive is mounted. Required.
   --label <name>    what the drive calls itself. Optional.

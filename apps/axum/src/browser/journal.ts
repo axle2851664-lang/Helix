@@ -8,7 +8,7 @@ import type { Storage } from './storage.js';
  *
  * The split is the one `PROFILE_KEEPS` already draws and this was the first
  * thing to sit on the other side of it. The profile is small, bounded, and the
- * thing that makes AXUM itself — preferences, persona, the two keys. A
+ * thing that makes Axum itself — preferences, persona, the two keys. A
  * conversation log is **accumulated data**: it grows without limit, it is what
  * "clear everything out" is actually about, and it is what Exit clears.
  *
@@ -25,7 +25,7 @@ import type { Storage } from './storage.js';
  * files, their sizes and their modification times are not**, and cannot be
  * without padding and rewriting that would cost more than it buys here.
  *
- * So someone with the computer, but not the passphrase, can tell that AXUM has
+ * So someone with the computer, but not the passphrase, can tell that Axum has
  * been used, roughly how much, and roughly when. They cannot tell what about.
  * That is the honest boundary and it is stated rather than glossed.
  */

@@ -1,6 +1,6 @@
 # `@hx/storage`
 
-Storage primitives shared by Victor and AXUM: portable path algebra, key-value
+Storage primitives shared by Victor and Axum: portable path algebra, key-value
 persistence, and the arithmetic of how much room is left.
 
 ## What is in here, and what is not
@@ -20,7 +20,7 @@ fields are Victor's own subsystems.
 ## The package does not know whose it is
 
 Three things here used to say "Victor", and each would have shown the wrong
-product's name to AXUM's users:
+product's name to Axum's users:
 
 - **Messages.** `PathManager` and `IndexedDbStore` take `appName` and
   interpolate it. It is required, not defaulted: a default is the leak,

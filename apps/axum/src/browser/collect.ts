@@ -6,20 +6,20 @@ import { composeNote, titleFor } from './notes.js';
 import type { Note, Notes } from './notes.js';
 
 /**
- * Asking Victor for what a person there has released to AXUM.
+ * Asking Victor for what a person there has released to Axum.
  *
- * AXUM asks and Victor answers, because a page cannot be connected to. Victor
+ * Axum asks and Victor answers, because a page cannot be connected to. Victor
  * hands over only what somebody pressed a button to lend, and each of those
  * only once.
  *
- * Nothing already here is overwritten. A note that arrives under an id AXUM
+ * Nothing already here is overwritten. A note that arrives under an id Axum
  * holds with different words is kept as a second note, because from here
  * there is no telling which of the two somebody wanted.
  */
 
 export interface CollectReport {
   readonly collected: number;
-  /** What AXUM says about it. */
+  /** What Axum says about it. */
   readonly message: string;
 }
 
@@ -48,7 +48,7 @@ export async function collectFromVictor(options: {
     case 'nothing':
       // One word covers both, by design of the protocol.
       return none(
-        'Victor has nothing waiting for AXUM. If something was released there, it may have lapsed after five minutes, or the two may not hold the same key.',
+        'Victor has nothing waiting for Axum. If something was released there, it may have lapsed after five minutes, or the two may not hold the same key.',
       );
     case 'answered':
       break;

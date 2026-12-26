@@ -171,7 +171,7 @@ export class TailnetSession {
         const addrs = record['addrs'];
         const addresses = Array.isArray(addrs) ? addrs.filter((a): a is string => typeof a === 'string') : [];
         // An 'up' with no address is not up. The helper should not send one,
-        // and if it does, believing it would put AXUM on a network it has no
+        // and if it does, believing it would put Axum on a network it has no
         // address on.
         if (addresses.length === 0) return this.#fail('tailnet-refused');
         this.#status = { ...this.#status, node: 'up', addresses, failure: null };
@@ -199,7 +199,7 @@ export class TailnetSession {
 }
 
 /**
- * Turn the helper's reason into one of the failures AXUM can explain.
+ * Turn the helper's reason into one of the failures Axum can explain.
  *
  * Deliberately a short list of substrings rather than a parse of Tailscale's
  * error text: the text is not a contract and will change. Anything unrecognised

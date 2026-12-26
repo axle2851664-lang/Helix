@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
  * This lives in the application rather than in `@hx/platform` alongside
  * `TauriPlatform`, because it asserts about *this* project's
  * `src-tauri/tauri.conf.json` — its content security policy and its dev
- * server. AXUM will have a shell configuration of its own to assert about, and
+ * server. Axum will have a shell configuration of its own to assert about, and
  * a shared package that reached up into one application's config directory
  * would be reaching into the wrong one half the time.
  */

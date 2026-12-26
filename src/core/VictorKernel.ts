@@ -2,14 +2,12 @@ import { EventBus } from './EventBus.js';
 import { VictorError } from '@hx/core';
 import { ConsoleSink, Logger, MemorySink, type LogLevel } from '@hx/core';
 import {
-  adoptDatabase,
   assessDiskPressure,
   IndexedDbStore,
   MemoryKeyValueStore,
   PathManager,
   type KeyValueStore,
 } from '@hx/storage';
-import { PREVIOUS_NAME, upgradeStored } from './previousName.js';
 import { SettingsManager } from '../settings/SettingsManager.js';
 import { BrowserPlatform, detectTauri, installRoot, TauriPlatform } from '@hx/platform';
 import type { PlatformAdapter } from '@hx/platform';
@@ -191,7 +189,7 @@ export class VictorKernel {
     // arithmetic honest and testable without implying a real filesystem.
     // It also stands in when the shell cannot name its own folder.
     const root = this.#options.root ?? ((inShell ? await installRoot() : null) ?? '/victor');
-    // The name is passed, not assumed: PathManager is shared with AXUM, and its
+    // The name is passed, not assumed: PathManager is shared with Axum, and its
     // messages are read by whichever application constructed it.
     const paths = new PathManager({ appName: 'Victor', root, portable: true });
 
@@ -708,22 +706,7 @@ export class VictorKernel {
       return new MemoryKeyValueStore();
     }
 
-    // Anything saved before the assistant was renamed is brought across first.
-    // If that fails, this session goes on using the old database, where
-    // everything still is, and the next start tries again.
-    let dbName = 'victor';
-    try {
-      const carried = await adoptDatabase({
-        from: PREVIOUS_NAME,
-        to: dbName,
-        upgrade: upgradeStored,
-      });
-      if (carried > 0) logger.info('Brought saved data across to the new name.', { carried });
-    } catch (error) {
-      logger.error('Could not bring saved data across; still using the old database.', error);
-      dbName = PREVIOUS_NAME;
-    }
-    const candidate = new IndexedDbStore({ dbName, appName: 'Victor' });
+    const candidate = new IndexedDbStore({ dbName: 'victor', appName: 'Victor' });
     try {
       // Prove the database actually opens before committing to it. A private
       // window can expose the API and still refuse to open a database.

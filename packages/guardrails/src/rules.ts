@@ -3,7 +3,7 @@
  * The
  * rules themselves belong to each application: Victor's are in
  * `src/guardrails/rules.ts`, and they name Victor's own features - outbound
- * messages, the relay, spending - which AXUM does not have.
+ * messages, the relay, spending - which Axum does not have.
  *
  * Writing rules into a file that the application itself renders is the point:
  * a rule that lives only in a conversation is a rule nobody can check, and a

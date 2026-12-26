@@ -97,7 +97,7 @@ describe('nothing is readable without the passphrase', () => {
   /**
    * The honest boundary. Contents are sealed; file count, sizes and
    * modification times are not, and cannot be without padding that would cost
-   * more than it buys. Someone with the computer can tell AXUM has been used
+   * more than it buys. Someone with the computer can tell Axum has been used
    * and roughly how much — not what about.
    */
   it('does not hide that conversations exist', async () => {

@@ -42,7 +42,7 @@ describe('collecting what Victor released', () => {
     expect((await notes.list())[0]?.fromVictor).toBe(true);
   });
 
-  /** It has no AXUM prefix, and clearing used to go by the prefix. */
+  /** It has no Axum prefix, and clearing used to go by the prefix. */
   it('can be handed back and cleared like any other note', async () => {
     await collectFromVictor({ client: answered(lent('victor-mem_1', 'Roof')), notes });
     const [item] = await itemsToHandOff({ journal, notes });
@@ -70,7 +70,7 @@ describe('collecting what Victor released', () => {
     expect([...files.keys()].sort()).toEqual(['notes/index.json', 'notes/ok-1.json']);
   });
 
-  it('drops a note that was not marked for AXUM', async () => {
+  it('drops a note that was not marked for Axum', async () => {
     const report = await collectFromVictor({ client: answered(lent('victor-1', 'x', [])), notes });
     expect(report.collected).toBe(0);
   });

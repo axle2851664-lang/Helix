@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import { fileURLToPath, URL } from 'node:url';
 
 /**
- * The AXUM browser build.
+ * The Axum browser build.
  *
  * A second config rather than a second entry in the first, because the two
  * applications have different roots, different CSP and different asset trees,
@@ -14,8 +14,8 @@ import { fileURLToPath, URL } from 'node:url';
  * changes, or a subdirectory on a host — and absolute asset paths break both.
  *
  * The `@hx/*` aliases are repeated here deliberately. Importing them from the
- * other config would make AXUM's build fail whenever that file was edited for
- * reasons that have nothing to do with AXUM, and the list is six lines.
+ * other config would make Axum's build fail whenever that file was edited for
+ * reasons that have nothing to do with Axum, and the list is six lines.
  */
 export default defineConfig({
   root: fileURLToPath(new URL('./apps/axum', import.meta.url)),

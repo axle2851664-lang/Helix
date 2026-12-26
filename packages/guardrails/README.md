@@ -11,7 +11,7 @@ nobody can check is indistinguishable from a rule that was quietly dropped.
 
 What is shared is the `Guardrail` shape and the arithmetic over a list of them.
 What is **not** shared is the list. Victor's rules name outbound messages, the
-relay and spending; AXUM will not have those, and will declare its own list
+relay and spending; Axum will not have those, and will declare its own list
 against the same descriptor. `tallyEnforcement`, `weakenedByShell` and
 `guardrail` therefore take the list as an argument and have no default — the
 default used to be Victor's own array, which is what quietly made these

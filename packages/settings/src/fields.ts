@@ -3,7 +3,7 @@
  * validation and a place in the interface.
  *
  * These are the machinery, not the contents. Victor's own schema lives in
- * `src/settings/schema.ts` and AXUM will have its own; neither belongs here,
+ * `src/settings/schema.ts` and Axum will have its own; neither belongs here,
  * because a settings key is a product decision and the two products do not
  * have the same settings.
  *

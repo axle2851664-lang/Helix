@@ -25,7 +25,7 @@ never pulls Node types in behind it.
 ## `ok: true` means stored
 
 This is the property Exit depends on, and getting it wrong would be the worst
-defect in this repository. AXUM deletes an item **only** on an
+defect in this repository. Axum deletes an item **only** on an
 acknowledgement, so an acknowledgement that raced the write would delete the
 user's only copy of something the far side had not yet saved.
 

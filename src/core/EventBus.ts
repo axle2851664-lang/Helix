@@ -6,9 +6,9 @@ import type { VictorEventMap } from './events.js';
  *
  * The bus itself lives in `@hx/core` and knows nothing about Victor. This file
  * is where the two meet, and it exists so that the catalogue stays here, with
- * the application that owns it. AXUM binds the same class to its own map and
- * the two cannot see each other's events — adding an AXUM event is not an edit
- * to Victor's catalogue, and a Victor event name is not in scope inside AXUM.
+ * the application that owns it. Axum binds the same class to its own map and
+ * the two cannot see each other's events — adding an Axum event is not an edit
+ * to Victor's catalogue, and a Victor event name is not in scope inside Axum.
  *
  * Declared as a subclass rather than a type alias because `EventBus` is used
  * both as a value (`new EventBus()`) and as a type annotation across twenty-odd

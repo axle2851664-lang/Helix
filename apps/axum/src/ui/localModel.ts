@@ -1,13 +1,13 @@
 import type { ChatFailure, Reachability } from '@hx/ollama';
 
 /**
- * AXUM's words for what the local runtime is doing.
+ * Axum's words for what the local runtime is doing.
  *
  * Separate from `@hx/ollama`, which returns states and never sentences. Which
  * words describe "the runtime is refusing this page" is a question about a
  * character, and the other assistant answers it differently — its provider has
  * its own phrasing woven through it, in its own register. Sharing the
- * sentences would have given AXUM that voice.
+ * sentences would have given Axum that voice.
  *
  * Each sentence names the fix where there is one. "Local AI unavailable" is
  * the failure these are written against: true, useless, and the same for three
@@ -45,11 +45,11 @@ export function describeRuntime(
     case 'absent':
       return `Nothing is listening at ${origin}. Ollama is not running on this machine, or it is on a different port.`;
     case 'unknown':
-      return `Something is answering at ${origin}, but not in a way AXUM recognises. It may not be Ollama.`;
+      return `Something is answering at ${origin}, but not in a way Axum recognises. It may not be Ollama.`;
   }
 }
 
-/** AXUM's words for a turn that did not produce a reply. */
+/** Axum's words for a turn that did not produce a reply. */
 export function describeChatFailure(failure: ChatFailure, model: string): string {
   switch (failure) {
     case 'unreachable':

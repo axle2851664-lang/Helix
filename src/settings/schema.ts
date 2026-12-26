@@ -24,7 +24,7 @@ import {
  * validation of persisted data, and a place to migrate from older shapes. The
  * descriptors and the validation rules are in `@hx/settings`; what is here is
  * Victor's own list of settings, which is a product decision and is not shared
- * with AXUM.
+ * with Axum.
  *
  * Persisted settings are untrusted input: they can be stale, hand-edited, or
  * written by an older Victor, so every value is validated on load.
@@ -330,7 +330,7 @@ export const SETTINGS_SCHEMA = {
   linkListenerEnabled: {
     kind: 'boolean',
     section: 'link',
-    label: 'Listen for AXUM',
+    label: 'Listen for Axum',
     description: 'Accept notes and conversations from the portable assistant. Needs the desktop shell and a pairing.',
     default: false,
   },
@@ -339,7 +339,7 @@ export const SETTINGS_SCHEMA = {
     kind: 'number',
     section: 'link',
     label: 'Port',
-    description: 'The port AXUM connects to. Changing it takes effect after a restart.',
+    description: 'The port Axum connects to. Changing it takes effect after a restart.',
     min: 1024,
     max: 65535,
     step: 1,

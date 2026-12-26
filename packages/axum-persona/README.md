@@ -1,36 +1,36 @@
 # `@hx/axum-persona`
 
-Who AXUM is. The vocabulary and the prompt — the machinery that applies them is
+Who Axum is. The vocabulary and the prompt — the machinery that applies them is
 `@hx/persona`, shared with the other assistant.
 
 What is here is precisely the part that **must not** be shared.
 
-## AXUM's voice fails in the opposite direction
+## Axum's voice fails in the opposite direction
 
 The other assistant is a composed British professional, and a small model handed
 that description reaches for the butler: "Affirmative, sir", "as you wish, my
 lord". Its vocabulary is built to catch that.
 
-AXUM is asked to be intelligent, professional, efficient, composed and naturally
+Axum is asked to be intelligent, professional, efficient, composed and naturally
 conversational — and a model handed *that* produces:
 
 > Absolutely! I'd be happy to help with that. Great question!
 
 None of which is archaic, and none of which is terminal. **The other
 assistant's list would not catch a single instance.** The eager service desk is
-AXUM's own failure mode and it is the likelier of the two, because it is what a
+Axum's own failure mode and it is the likelier of the two, because it is what a
 helpful-assistant register sounds like in the training data.
 
 So the two vocabularies overlap only where the failure genuinely belongs to both
 — the console openers, and the model talking about being a model. Everything
-else is AXUM's.
+else is Axum's.
 
-Concretely, AXUM's lists catch what the other's do not: enthusiasm openers
+Concretely, Axum's lists catch what the other's do not: enthusiasm openers
 (`absolutely`, `sure thing`, `great question`), enthusiasm flourishes (`I'd be
 happy to`, `thanks for asking`, `feel free to`), over-familiar address (`buddy`,
 `pal`, `my friend`), and trailing cheer (`hope that helps`, `ready when you
 are`). And they deliberately **omit** the costume-drama vocabulary, because
-AXUM is in no danger of it and a list nobody can justify grows by superstition.
+Axum is in no danger of it and a list nobody can justify grows by superstition.
 
 ## Addressed less often, and that is deliberate
 
@@ -42,8 +42,8 @@ the same two forms at the same cadence, the user would have one assistant with
 two names.
 
 There is a difference in kind, too. The other assistant's register *is*
-deferential, so "sir" is part of its voice. AXUM's is professional rather than
-deferential, so "sir" from AXUM is warmth — which works at a fifth and starts to
+deferential, so "sir" is part of its voice. Axum's is professional rather than
+deferential, so "sir" from Axum is warmth — which works at a fifth and starts to
 read as performance at a third.
 
 ## The prompt demonstrates rather than forbids
@@ -57,7 +57,7 @@ Two lessons carried over, both learned expensively:
    and the bad half is written out in full.
 2. **The prompt is not the enforcement.** The register check runs afterwards.
 
-What is *not* carried over is Victor's named failure modes. Telling AXUM to avoid
+What is *not* carried over is Victor's named failure modes. Telling Axum to avoid
 the Victorian parody would describe a voice it was never going to use and say
 nothing about the one it actually slips into.
 
@@ -65,9 +65,9 @@ nothing about the one it actually slips into.
 
 Because they would erode quietly rather than break loudly:
 
-- **AXUM is not a replacement.** The brief is explicit that it must not replace
+- **Axum is not a replacement.** The brief is explicit that it must not replace
   the other assistant or demote it, and a persona prompt is exactly where that
-  would slide. The prompt tells AXUM there is another assistant with tools it
+  would slide. The prompt tells Axum there is another assistant with tools it
   does not have, and to hand things over rather than attempt them badly. A test
   asserts that.
 - **"I sent it" and "it arrived" are different sentences.** The prompt forbids

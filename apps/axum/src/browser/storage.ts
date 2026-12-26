@@ -22,7 +22,7 @@
  *
  * ## Why not the File System Access API
  *
- * `showDirectoryPicker()` would let AXUM write to a real folder the user picks,
+ * `showDirectoryPicker()` would let Axum write to a real folder the user picks,
  * which is closer to the drive story and allows an actual stick later. It is
  * Chromium-only: Safari and Firefox do not implement it, and the brief names
  * iPhone, Mac and Chromebook in the same sentence. A build that works on one
@@ -38,7 +38,7 @@ export const DIRECTORIES = ['config', 'profile', 'conversations', 'notes', 'logs
  * A stable stand-in for a filesystem path.
  *
  * The startup sequence passes its root through unexamined — deliberately,
- * because the same drive is `E:\` on one machine and `/Volumes/AXUM` on the
+ * because the same drive is `E:\` on one machine and `/Volumes/Axum` on the
  * next — and that decision is what lets a browser hand it something that is not
  * a path at all.
  */

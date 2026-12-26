@@ -40,7 +40,7 @@ const SECTION_LABELS: Record<SettingsSection, string> = {
   gestures: 'Hand tracking',
   providers: 'AI providers',
   relay: 'Phone relay',
-  link: 'AXUM',
+  link: 'Axum',
   storage: 'Storage',
   privacy: 'Privacy',
   advanced: 'Advanced',

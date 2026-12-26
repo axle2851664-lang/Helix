@@ -1,5 +1,5 @@
 /**
- * @hx/axum-persona — who AXUM is.
+ * @hx/axum-persona — who Axum is.
  *
  * The vocabulary and the prompt, nothing else. The machinery that applies them
  * is `@hx/persona`, shared with the other assistant; what is here is the part

@@ -163,12 +163,12 @@ export function LinkPairingPanel() {
 
       {/* Said here because the other side is only ever told "refused". */}
       {privacy.allowLongTermMemory ? null : (
-        <p>Long-term memory is off, so notes will be declined and will stay with AXUM.</p>
+        <p>Long-term memory is off, so notes will be declined and will stay with Axum.</p>
       )}
       {privacy.saveConversationHistory ? null : (
         <p>
           Conversation history is not being kept, so conversations will be declined and will stay
-          with AXUM. Accepting one would mean losing it when I next close.
+          with Axum. Accepting one would mean losing it when I next close.
         </p>
       )}
     </div>

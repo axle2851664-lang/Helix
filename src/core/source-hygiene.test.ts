@@ -172,9 +172,9 @@ describe('source hygiene', () => {
    *
    * This is the whole premise of `packages/`. A primitive that says "Victor"
    * in a message, a database name or a default is not shared: it is Victor's,
-   * on loan, and the day AXUM uses it the wrong product's name appears in
+   * on loan, and the day Axum uses it the wrong product's name appears in
    * front of a user. The leak is cheap to introduce - copying one line out of
-   * `src/` is enough - and invisible until someone reads AXUM's error text.
+   * `src/` is enough - and invisible until someone reads Axum's error text.
    * The names come from the caller: see `PathManagerOptions.appName` and
    * `IndexedDbStoreOptions.dbName`.
    *
@@ -204,11 +204,11 @@ describe('source hygiene', () => {
    * product, because shared code is read by both and a name in it is one
    * product's vocabulary appearing in the other's output. A package whose
    * directory is named for an application is not shared — `axum-persona` is
-   * AXUM's character, the way `src/persona/` is the other's — so there is
+   * Axum's character, the way `src/persona/` is the other's — so there is
    * nothing for the rule to protect there.
    *
    * It may also name the *other* application, and that is deliberate rather
-   * than tolerated: AXUM's system prompt has to tell it that it is not the only
+   * than tolerated: Axum's system prompt has to tell it that it is not the only
    * assistant and not a replacement for the one on the user's own machine,
    * which cannot be said without naming it. A test in that package asserts the
    * prompt says so.

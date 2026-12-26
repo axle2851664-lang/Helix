@@ -316,7 +316,7 @@ const ROLE_LABEL: Readonly<Record<MessageRole, string>> = {
   user: 'You',
   victor: 'Victor',
   system: 'System',
-  axum: 'AXUM',
+  axum: 'Axum',
 };
 
 function MessageBubble({ message }: { message: ConversationMessage }) {

@@ -12,13 +12,13 @@ using it, and that is the constraint that keeps it shareable.
 
 ## The rule for this package
 
-**No identity-specific knowledge.** No Victor event names, no AXUM event names,
+**No identity-specific knowledge.** No Victor event names, no Axum event names,
 no persona, no settings schema, no storage layout. A module that needs to know
 whose it is belongs in that app, not here.
 
 `EventBus` is the worked example. It was previously typed directly against
 `VictorEventMap` — Victor's catalogue of 31 events, covering projects, spatial
-mode, camera and 3D generation. Shared as written, AXUM would have inherited
+mode, camera and 3D generation. Shared as written, Axum would have inherited
 compile-time knowledge of features it does not have. It is now generic over its
 map, and each app binds it to its own catalogue:
 

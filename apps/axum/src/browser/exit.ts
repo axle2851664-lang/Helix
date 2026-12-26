@@ -14,7 +14,7 @@ import type { Notes } from './notes.js';
  * There is no drive to remove, so none of the wording may mention one — hence
  * the separate vocabulary rather than the drive's.
  *
- * And there is no host residue to clean, because in a browser **AXUM's data is
+ * And there is no host residue to clean, because in a browser **Axum's data is
  * already on the computer**. The drive build's residue ledger tracks the
  * caches and scratch files a portable run leaves on a borrowed machine; here
  * there is no such distinction to draw. Reporting an empty cleanup plan is the
@@ -24,7 +24,7 @@ import type { Notes } from './notes.js';
  */
 export const BROWSER_CLOSING: ClosingWords = {
   whereKept: 'in this browser',
-  safe: 'Signed out, and AXUM is locked.',
+  safe: 'Signed out, and Axum is locked.',
   stillWriting: 'Still finishing writing. One moment before you close the tab.',
   stillCleaning: 'Still clearing up.',
 };
@@ -59,7 +59,7 @@ export function browserExit(options: BrowserExitOptions): ExitEffects {
      * Delete one item, from whichever store holds it.
      *
      * Asked of the store rather than read off the id. It used to go by the
-     * prefix AXUM gives its own notes, which a note collected from Victor does
+     * prefix Axum gives its own notes, which a note collected from Victor does
      * not have, so one of those could never have been cleared.
      */
     clear: async (id) => {

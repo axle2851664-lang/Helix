@@ -219,15 +219,15 @@ describe('what the drive says about starting here', () => {
 
 describe('the drive\u2019s own config file', () => {
   it('round-trips the catalogue it was generated from', () => {
-    const json = driveConfigJson({ appVersion: '0.1.0', driveLabel: 'AXUM' });
+    const json = driveConfigJson({ appVersion: '0.1.0', driveLabel: 'Axum' });
     expect(readCatalogue(json)).toEqual(carriedCatalogue());
   });
 
   it('records the version and the label', () => {
-    const parsed = JSON.parse(driveConfigJson({ appVersion: '0.1.0', driveLabel: 'AXUM' }));
+    const parsed = JSON.parse(driveConfigJson({ appVersion: '0.1.0', driveLabel: 'Axum' }));
     expect(parsed.formatVersion).toBe(1);
     expect(parsed.appVersion).toBe('0.1.0');
-    expect(parsed.driveLabel).toBe('AXUM');
+    expect(parsed.driveLabel).toBe('Axum');
   });
 
   it('allows a drive with no label', () => {

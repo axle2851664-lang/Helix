@@ -138,7 +138,7 @@ export interface ExitReport {
   readonly elapsedMs: number;
   readonly withinBudget: boolean;
   readonly safeToRemove: boolean;
-  /** What AXUM says, in order. */
+  /** What Axum says, in order. */
   readonly lines: readonly string[];
 }
 
@@ -312,7 +312,7 @@ export class ExitSequence {
     }
     if (plan.keep.length > 0) {
       lines.push(
-        'This computer still records that a program ran. AXUM removes its own files and does not rewrite the system\u2019s logs.',
+        'This computer still records that a program ran. Axum removes its own files and does not rewrite the system\u2019s logs.',
       );
     }
 

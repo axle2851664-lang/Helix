@@ -28,7 +28,6 @@ mod inference;
 mod link;
 mod link_bridge;
 mod listen;
-mod previous_name;
 
 use serde::Serialize;
 use sysinfo::Disks;
@@ -156,13 +155,6 @@ fn shell_version() -> String {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    if let Err(problem) = previous_name::adopt_data_folder() {
-        // Opening anyway would show an empty Victor, and create the new folder,
-        // so the data would never be looked for again.
-        eprintln!("{problem}");
-        std::process::exit(1);
-    }
-
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             volume_stats,

@@ -34,7 +34,7 @@ import type { ProfileEnvelope } from './vault.js';
  * already treats as a working start rather than a failure.
  *
  * Where a local runtime *is* already on the machine, that is the opening: the
- * other assistant speaks to one over HTTP on this same computer, and AXUM can
+ * other assistant speaks to one over HTTP on this same computer, and Axum can
  * reuse it rather than shipping a second copy.
  */
 
@@ -144,7 +144,7 @@ export function browserEffects(
    */
   const provided = options.storage !== undefined;
   const storage = options.storage ?? browserStorage();
-  const platform = new BrowserPlatform({ appName: 'AXUM' });
+  const platform = new BrowserPlatform({ appName: 'Axum' });
 
   /**
    * The parameters the current key was derived from.

@@ -20,7 +20,7 @@ import { MINIMUM_ITERATIONS, deriveKey, newSalt } from './vault.js';
  *
  * Real encrypted stores on one side, a real HTTP server on the other, real
  * HMAC in between, and real deletion at the end. This is the test that decides
- * whether "AXUM can hand its work to Victor" is a claim or a fact, so none of
+ * whether "Axum can hand its work to Victor" is a claim or a fact, so none of
  * it is stubbed.
  */
 

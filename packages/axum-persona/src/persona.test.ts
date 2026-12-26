@@ -11,7 +11,7 @@ import {
 /**
  * Every bad reply below is the shape a small model actually produces when told
  * to be "professional, efficient and naturally conversational". The point of
- * this suite is that AXUM's register catches the *service-desk* failure, which
+ * this suite is that Axum's register catches the *service-desk* failure, which
  * is its own, and which the other assistant's list would not catch at all.
  */
 describe('the eager service desk, which is how this voice goes wrong', () => {
@@ -149,27 +149,27 @@ describe('the address', () => {
   });
 });
 
-describe('AXUM does not sound like the other assistant', () => {
+describe('Axum does not sound like the other assistant', () => {
   /**
    * The test this package exists for. If the two characters converge, the user
    * has one assistant with two names — and convergence happens by drift, not by
    * decision, which is why it is asserted rather than trusted.
    */
   it('addresses the user less often, as "sparingly" requires', () => {
-    // Victor's rate is a third; AXUM's must be meaningfully below it.
+    // Victor's rate is a third; Axum's must be meaningfully below it.
     expect(AXUM_ADDRESS_RATE).toBeLessThan(0.33);
     expect(AXUM_ADDRESS_RATE).toBeGreaterThan(0);
   });
 
   it('bans the eager openers that the other assistant has no reason to', () => {
-    // These are the service-desk failure and are AXUM's own concern.
+    // These are the service-desk failure and are Axum's own concern.
     for (const opener of ['absolutely', 'great question', 'no problem', 'sure thing']) {
       expect(AXUM_VOCABULARY.terminalOpeners).toContain(opener);
     }
   });
 
   /**
-   * And it does not inherit the other assistant's problem. AXUM is in no danger
+   * And it does not inherit the other assistant's problem. Axum is in no danger
    * of costume drama, so carrying "milord" would be dead vocabulary — a list
    * nobody can justify is a list that grows by superstition.
    */
@@ -200,11 +200,11 @@ describe('the system prompt', () => {
   });
 
   /**
-   * The brief is explicit that AXUM must not replace the other assistant or
+   * The brief is explicit that Axum must not replace the other assistant or
    * demote it to a secondary role. A persona prompt is exactly where that would
    * erode, so it is asserted.
    */
-  it('tells AXUM it is not the only assistant and not a replacement', () => {
+  it('tells Axum it is not the only assistant and not a replacement', () => {
     expect(AXUM_SYSTEM_PROMPT).toMatch(/not a replacement/i);
     expect(AXUM_SYSTEM_PROMPT).toMatch(/tools you do not/i);
   });

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { describeChatFailure, describeRuntime } from './localModel.js';
 
 /**
- * AXUM's own words for the local runtime.
+ * Axum's own words for the local runtime.
  *
  * Each sentence has to name the fix where there is one. "Local AI
  * unavailable" is the failure these are written against: true, useless, and

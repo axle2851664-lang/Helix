@@ -8,8 +8,8 @@ export type Unsubscribe = () => void;
  * itself directly against `VictorEventMap` - Victor's catalogue of 31 events,
  * covering projects, spatial mode, camera and 3D model generation. That was
  * correct while Victor was the only thing in the repository, and wrong the
- * moment this module became shared: AXUM would have been handed compile-time
- * knowledge of features it does not have, and adding an AXUM event would have
+ * moment this module became shared: Axum would have been handed compile-time
+ * knowledge of features it does not have, and adding an Axum event would have
  * meant editing Victor's catalogue.
  *
  * So the map arrives as a type parameter and each application binds its own.

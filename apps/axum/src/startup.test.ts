@@ -38,7 +38,7 @@ const CATALOGUE: DriveCatalogue = {
     {
       operatingSystem: 'macos',
       architectures: ['x64', 'arm64'],
-      path: 'mac/AXUM.app',
+      path: 'mac/Axum.app',
       diskBytes: 1.1 * 1024 ** 3,
       caveat: null,
     },
@@ -91,7 +91,7 @@ async function drivePlanEngine(
 
 function effects(overrides: Partial<StartupEffects> = {}): StartupEffects {
   return {
-    resolveRoot: async () => '/Volumes/AXUM',
+    resolveRoot: async () => '/Volumes/Axum',
     readConfig: async () => CONFIG,
     deriveKey: async () => ({}) as CryptoKey,
     loadProfile: async () => PROFILE,
@@ -134,7 +134,7 @@ describe('the seven steps, in order', () => {
    * silently running open() for it would hide the bug rather than fix it.
    */
   it('does not quietly run the earlier steps for a caller that skipped them', async () => {
-    const resolveRoot = vi.fn(async () => '/Volumes/AXUM');
+    const resolveRoot = vi.fn(async () => '/Volumes/Axum');
     const startup = new AxumStartup(effects({ resolveRoot }));
     await expect(startup.unlock('x')).rejects.toThrow();
     expect(resolveRoot).not.toHaveBeenCalled();
@@ -202,12 +202,12 @@ describe('the passphrase derives the key; it does not gate a window', () => {
     const startup = new AxumStartup(effects({ deriveKey }));
     await startup.open();
     await startup.unlock('correct horse');
-    expect(deriveKey).toHaveBeenCalledWith('correct horse', '/Volumes/AXUM');
+    expect(deriveKey).toHaveBeenCalledWith('correct horse', '/Volumes/Axum');
   });
 
   /**
    * And the consequence, which is the honest part: a wrong passphrase and a
-   * damaged profile are the same event to the cryptography, so AXUM does not
+   * damaged profile are the same event to the cryptography, so Axum does not
    * claim to tell them apart.
    */
   it('reports a wrong passphrase and a damaged profile identically', async () => {
@@ -246,7 +246,7 @@ describe('the passphrase derives the key; it does not gate a window', () => {
 describe('a machine with no engine still starts', () => {
   /**
    * The easy mistake, and the wrong one. A borrowed machine with no build or
-   * too little memory is not a failed start: AXUM still holds the profile,
+   * too little memory is not a failed start: Axum still holds the profile,
    * still writes notes, still syncs when it gets home. Refusing to start there
    * would be a refusal on exactly the machines the drive exists for.
    */
@@ -296,7 +296,7 @@ describe('a status may not claim more than the sequence has reached', () => {
     expect(open.knowsUser).toBe(false);
     // It may still name itself: the configuration is non-secret on purpose, so
     // the unlock screen need not be blank.
-    expect(open.identity).toBe('AXUM 0.1.0');
+    expect(open.identity).toBe('Axum 0.1.0');
     expect(open.detail).toMatch(/locked/i);
   });
 
@@ -313,7 +313,7 @@ describe('a status may not claim more than the sequence has reached', () => {
   });
 
   it('gives a name even when it has not read the configuration', () => {
-    expect(startup.describe().identity).toBe('AXUM');
+    expect(startup.describe().identity).toBe('Axum');
     expect(startup.describe().detail).toBe('Looking for the drive.');
   });
 
@@ -384,12 +384,12 @@ describe('the two secrets are kept apart', () => {
 
 describe('the drive makes no assumption about where it is mounted', () => {
   /**
-   * The same stick is E: on one machine, /Volumes/AXUM on the next and
-   * /run/media/user/AXUM on the third. The root comes from the executable's own
+   * The same stick is E: on one machine, /Volumes/Axum on the next and
+   * /run/media/user/Axum on the third. The root comes from the executable's own
    * location and is passed through; nothing here parses or validates its shape.
    */
   it('accepts any root shape the host gives it', async () => {
-    for (const root of ['E:\\', '/Volumes/AXUM', '/run/media/user/AXUM', '/mnt/d/axum']) {
+    for (const root of ['E:\\', '/Volumes/Axum', '/run/media/user/Axum', '/mnt/d/axum']) {
       const startup = new AxumStartup(effects({ resolveRoot: async () => root }));
       expect((await startup.open()).root).toBe(root);
     }

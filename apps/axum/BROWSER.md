@@ -1,4 +1,4 @@
-# Running AXUM in a browser
+# Running Axum in a browser
 
 ```
 npm run dev:axum      # development server
@@ -6,7 +6,7 @@ npm run build:axum    # production bundle into dist-axum/
 ```
 
 No stick, no Tauri, no Tailscale account. Open the page, choose a passphrase,
-and AXUM is running.
+and Axum is running.
 
 ## Verified, not asserted
 
@@ -14,7 +14,7 @@ Driven end to end in a real Chromium against real origin-private storage:
 
 | | |
 |---|---|
-| Names itself before unlock | `AXUM 0.1.0 — Ready. The profile is locked.` |
+| Names itself before unlock | `Axum 0.1.0 — Ready. The profile is locked.` |
 | First run asks to *create* | `Choose a passphrase…` |
 | Unlock at 600,000 rounds | 236 ms on this machine |
 | On disk | `{"version":1,"kdf":"PBKDF2-SHA256","iterations":600000,"salt":…}` |
@@ -49,7 +49,7 @@ what the browser actually answered rather than the fact that it asked.
 **No local model.** A page carries no weights and cannot load a 5 GB GGUF. The
 engine stage reports that plainly, and the sequence treats it as a working
 start rather than a failure — which it is: notes, settings and the profile all
-work. Where a local runtime is already on the machine, AXUM can reuse it.
+work. Where a local runtime is already on the machine, Axum can reuse it.
 
 ## Conversations are kept, encrypted, and separate from the profile
 
@@ -68,14 +68,14 @@ after Forget all : conversations []  profile still there: true
 
 Note the second turn. The model had actually said *"Absolutely! The ferry
 leaves at 06:40, sir."* — what is stored is the **repaired** text, because that
-is what AXUM said. Keeping the raw reply would let a reload resurrect a
+is what Axum said. Keeping the raw reply would let a reload resurrect a
 sentence the character layer had already rejected.
 
 ### Why they are not in the profile
 
 The split is the one `PROFILE_KEEPS` already draws, and this is the first thing
 on the other side of it. The profile is small, bounded, and the thing that
-makes AXUM itself. A conversation log is **accumulated data**: it grows without
+makes Axum itself. A conversation log is **accumulated data**: it grows without
 limit, it is what "clear everything out" is actually about, and it is what Exit
 wipes. One file holding both would make that distinction unenforceable.
 
@@ -102,7 +102,7 @@ is not relied on — it does not fire reliably on mobile at all.
 Contents and titles are sealed, including the index. **File count, sizes and
 modification times are not**, and cannot be without padding that would cost
 more than it buys here. Someone with the computer but not the passphrase can
-tell AXUM has been used, roughly how much and roughly when — not what about.
+tell Axum has been used, roughly how much and roughly when — not what about.
 That is the honest boundary.
 
 ### The key never enters the component tree
@@ -128,7 +128,7 @@ both populated and asserts that nothing resembling either appears anywhere in
 storage.
 
 There is no "remember me", and there is no code path that reaches a running
-AXUM without a passphrase — a test launches three times over the same storage
+Axum without a passphrase — a test launches three times over the same storage
 and checks it each time.
 
 ### Locking throws the host away rather than setting a flag
@@ -150,7 +150,7 @@ figure is a default, not a finding.
 The watcher only runs while unlocked; arming it on a locked page would be a
 timer watching a screen with nothing on it.
 
-### There is no "Start AXUM" button any more
+### There is no "Start Axum" button any more
 
 There was, and Lock exposed it as pointless: locking landed you on the button
 rather than the passphrase box, one press between a person and the thing they

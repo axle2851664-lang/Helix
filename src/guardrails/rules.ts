@@ -12,8 +12,8 @@ export type { Enforcement, Guardrail, GuardrailTally } from '@hx/guardrails';
  * Victor's standing rules, as data.
  *
  * The shape and the arithmetic are in `@hx/guardrails`; what is here is the
- * list, which is Victor's own. Several of these name Victor features that AXUM
- * will not have - outbound messages, the relay, spending - and AXUM will
+ * list, which is Victor's own. Several of these name Victor features that Axum
+ * will not have - outbound messages, the relay, spending - and Axum will
  * declare its own list against the same descriptor.
  *
  * The honesty that matters is in `enforcement`. Marking everything `code`

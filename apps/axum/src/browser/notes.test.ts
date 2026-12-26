@@ -107,8 +107,8 @@ describe('the other side will accept these', () => {
   });
 
   /**
-   * The tag is Victor's receiving marker — it means "AXUM may read this" — so
-   * it identifies notes that came from Victor, not ones AXUM is offering.
+   * The tag is Victor's receiving marker — it means "Axum may read this" — so
+   * it identifies notes that came from Victor, not ones Axum is offering.
    */
   it('recognises a note that came from Victor by its tag', async () => {
     await notes.save(composeNote({ content: 'from Victor', tags: [RETURN_TAG] }));

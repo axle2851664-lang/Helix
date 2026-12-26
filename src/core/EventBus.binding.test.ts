@@ -62,7 +62,7 @@ describe('the Victor event bus', () => {
   /**
    * What the extraction was for. An event name Victor does not declare is a
    * compile error, and so is a payload of the wrong shape - which is what
-   * stops AXUM's catalogue and Victor's from merging into one list that both
+   * stops Axum's catalogue and Victor's from merging into one list that both
    * have to carry.
    */
   it('rejects an unknown event name and a mistyped payload at compile time', () => {

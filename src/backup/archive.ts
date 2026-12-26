@@ -22,7 +22,6 @@
  *    file someone might hand you.
  */
 
-import { upgradeStored } from '../core/previousName.js';
 
 export const ARCHIVE_FORMAT = 'victor.backup';
 export const ARCHIVE_VERSION = 1;
@@ -167,8 +166,7 @@ export function serialiseArchive(archive: Archive): string {
 export function parseArchive(text: string): Archive {
   let raw: unknown;
   try {
-    // A backup made before the rename is still a backup.
-    raw = upgradeStored(JSON.parse(text));
+    raw = JSON.parse(text);
   } catch {
     throw new ArchiveError('That file is not a Victor backup - it is not readable as JSON.');
   }

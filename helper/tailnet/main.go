@@ -1,4 +1,4 @@
-// Command axum-tailnet is the network helper AXUM shells out to.
+// Command axum-tailnet is the network helper Axum shells out to.
 //
 // # Why a separate process at all
 //
@@ -51,7 +51,7 @@ import (
 type config struct {
 	AuthKey  string `json:"authKey"`
 	Hostname string `json:"hostname"`
-	// Always true in AXUM's use. Present so the field is explicit in the
+	// Always true in Axum's use. Present so the field is explicit in the
 	// protocol rather than implied by this program's defaults.
 	Ephemeral bool `json:"ephemeral"`
 	// How long to wait for the tailnet to come up before giving up and saying
@@ -60,7 +60,7 @@ type config struct {
 	TimeoutSeconds int `json:"timeoutSeconds"`
 }
 
-// event is one JSON line on stdout. Every state AXUM can be in is one of these,
+// event is one JSON line on stdout. Every state Axum can be in is one of these,
 // and there is no state that is reported by the absence of a line.
 type event struct {
 	Kind string `json:"kind"`
