@@ -47,6 +47,8 @@ export function desktopTool(options: DesktopToolOptions): VictorTool {
 
   const run = async (id: string, params: Record<string, unknown> = {}) => reply(await options.run(id, params));
 
+  const isOpen = async (name: string) => desktop !== null && findWindow(await desktop.windows(), name).among.length > 0;
+
   /** A window's words, agreed to, and a model's answer about them. */
   const explain = async (question: string): Promise<VictorResponse> => {
     if (desktop === null) return refusal(NO_DESKTOP);
@@ -111,8 +113,16 @@ export function desktopTool(options: DesktopToolOptions): VictorTool {
       case 'desktop': {
         if (desktop === null) return 'sure' in to && !to.sure ? null : refusal(NO_DESKTOP);
         switch (to.do) {
-          case 'click': case 'double-click': case 'right-click': return run('desktop.click', { target: to.target, how: to.do });
-          case 'type': return run('desktop.type', { text: to.text, ...(to.into ? { into: to.into } : {}) });
+          case 'click': case 'double-click': case 'right-click': {
+            // "Send in Chrome" is Send, in Chrome, if there is a Chrome.
+            const placed = /^(.+) (?:in|on) (?:the |my )?(.+)$/i.exec(to.target);
+            const inside = placed?.[1] !== undefined && placed[2] !== undefined && (await isOpen(placed[2]));
+            return run('desktop.click', { target: inside ? placed[1] : to.target, how: to.do, ...(inside ? { where: placed[2] } : {}) });
+          }
+          case 'type': {
+            const inside = to.into !== undefined && (await isOpen(to.into));
+            return run('desktop.type', { text: to.text, ...(to.into ? { [inside ? 'where' : 'into']: to.into } : {}) });
+          }
           case 'press': return run('desktop.press', { keys: to.keys });
           case 'scroll': return run('desktop.scroll', { direction: to.direction });
           case 'list': return run('desktop.windows');

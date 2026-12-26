@@ -1358,3 +1358,34 @@ look like something he is not.
 
 Not seen working here: the search sites cannot be reached from the container,
 so the reader was tested on pages of the same shape.
+
+## TALKING OR TYPING, AND NEVER BOTH
+
+A left click on either sphere is a call, and another hangs up. The side chat is
+for typing. It opens from the right-click menu and from nowhere else, and
+opening it hangs up: the microphone closes, whatever he was working out is
+written down and not spoken, and a question he was asking goes with it. Calling
+him shuts the side chat.
+
+`Call.ts` is the call. It is one object for the whole application, held by
+`useCall`, because both spheres start and end the same one. It holds no window
+and no kernel, so all of it is tested with a made-up telephone line.
+
+ON A CALL HE ASKS OUT LOUD. There may be no window to put a question in. A yes
+has to be the whole of what was said; any word of refusal is a no; two answers
+he cannot make out are a no, and so is hanging up. A question he could not say
+aloud is shown beside the sphere before an answer to it is taken. With no call
+and no side chat, the sphere says there is a question and a tap hears it.
+
+What he says is not what he writes. `speech.ts` drops links, source numbers and
+code, and when a reply only says that something is on screen it adds the first
+three things that are. The time is said, not shown.
+
+`steady.ts` keeps the listening at pace while the main window is hidden, where
+a browser may slow a page's timers to one a second.
+
+AN ORDER BELONGS TO WHAT IT NAMES. With the clock up, every order that named no
+part of Victor was carried over to the clock, so asking the time and then for a
+search gave the time again. `carry` in `understand.ts` now lets a thing that is
+only shown take an order only when the sentence names nothing else, and lets
+nothing that is open take a search of the web.

@@ -146,7 +146,10 @@ describe('asking first', () => {
 
     t.state.approve = false;
     expect((await t.say('click send'))?.text).toContain('Cancelled');
-    expect(t.questions).toEqual(['Click "Send" in Google Chrome. This may send something to other people.']);
+    // The button is Send, and Chrome is where it is.
+    expect((await t.say('click send in chrome'))?.text).toContain('Cancelled');
+    const asked = 'Click "Send" in Google Chrome. This may send something to other people.';
+    expect(t.questions).toEqual([asked, asked]);
     expect(t.fake.did).toEqual(['press Bold']);
 
     t.state.approve = true;

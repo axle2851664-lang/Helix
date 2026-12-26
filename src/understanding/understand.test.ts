@@ -326,3 +326,24 @@ describe('the transcript this was tightened for', () => {
     }
   });
 });
+
+describe('an order that names something else, with something open', () => {
+  const heard = (text: string, kind: string) => {
+    const state = new ConversationState();
+    state.advance();
+    state.setTopic(kind);
+    state.focusOn({ kind, id: kind, label: kind } as never);
+    state.advance();
+    const step = understand(text, state).steps[0];
+    return step === undefined || step.outcome === 'decline' ? null : `${step.match?.capability.id} ${step.match?.verb}`;
+  };
+
+  it.each(['search for the best laptop for school', 'find me a cheap flight to Rome', 'add milk', 'open youtube', 'open spotify', 'close chrome', 'open a new tab in chrome', 'show me my screen'])(
+    '%j has nothing to do with the clock', (text) => expect(heard(text, 'clock')).toBeNull());
+  it.each([['close it', 'clock close'], ['show it again', 'clock open'], ['get rid of it', 'clock close'], ['you can close it now', 'clock close']])(
+    '%j still does', (text, meant) => expect(heard(text, 'clock')).toBe(meant));
+  it.each(['search for the best laptop for school', 'search the web for laptops', 'look up black holes'])(
+    '%j is not a search of the notes', (text) => expect(heard(text, 'notepad')).toBeNull());
+  it.each(['find the one about the website', 'search for the milk one', 'search my notes for milk'])(
+    '%j is', (text) => expect(heard(text, 'notepad')).toBe('notepad search'));
+});

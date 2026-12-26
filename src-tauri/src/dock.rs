@@ -314,6 +314,10 @@ pub fn dock_remember(app: AppHandle) -> Result<(), String> {
 pub struct DockVoice {
     pub listening: bool,
     pub speaking: bool,
+    /// On a call, whatever he is doing in it.
+    pub live: bool,
+    /// He has a question nobody has answered.
+    pub asking: bool,
 }
 
 /// Press the sphere: start talking, without opening anything.
@@ -344,13 +348,25 @@ pub fn dock_summon(app: AppHandle) -> Result<(), String> {
 /// you. The main window is the only thing that knows, so it reports, and
 /// the dock animates on what it is told rather than on a guess.
 #[tauri::command]
-pub fn dock_voice(app: AppHandle, listening: bool, speaking: bool) -> Result<(), String> {
+pub fn dock_voice(app: AppHandle, listening: bool, speaking: bool, live: bool, asking: bool) -> Result<(), String> {
     // Not an error when the dock is hidden: the person took it off the
     // sidebar, and the main window should not start failing because of it.
     if let Some(dock) = app.get_webview_window(DOCK) {
-        let _ = dock.emit("dock:voice", DockVoice { listening, speaking });
+        let _ = dock.emit("dock:voice", DockVoice { listening, speaking, live, asking });
     }
     Ok(())
+}
+
+/// Put a line beside the sphere, when the main window is away and there is
+/// nowhere else to read it.
+#[tauri::command]
+pub fn dock_say(app: AppHandle, text: String) {
+    let here = app.get_webview_window(MAIN).is_some_and(|main| {
+        main.is_visible().unwrap_or(false) && !main.is_minimized().unwrap_or(false)
+    });
+    if let Some(dock) = app.get_webview_window(DOCK).filter(|_| !here) {
+        let _ = dock.emit("dock:say", text);
+    }
 }
 
 /// Make room for the dock's own right-click menu, or take it away again.

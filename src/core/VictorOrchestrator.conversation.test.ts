@@ -512,6 +512,12 @@ describe('sir and boss', () => {
     const response = await orchestrator.submit({ text: 'Open Notepad.', conversationId: id, spoken: true });
     expect(response.text).not.toMatch(/\b(sir|boss)\b/);
   });
+
+  it('says the time on a call, where there may be no clock to look at', async () => {
+    const { orchestrator, id } = await talk();
+    const response = await orchestrator.submit({ text: 'what time is it', conversationId: id, spoken: true });
+    expect(response.text).toMatch(/^It is \d{1,2}:\d{2} [AP]M, \w+day, \w+ \d+\.$/);
+  });
 });
 
 /**

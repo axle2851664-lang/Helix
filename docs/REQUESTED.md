@@ -353,7 +353,11 @@ devices. Plus the swipe question above.
 Tested against a stand-in, and not yet seen working on Windows. In this order,
 because later ones lean on earlier ones.
 
-1. Tap the small sphere on the edge of the screen. It should listen.
+1. Tap the small sphere on the edge of the screen, with Victor's own window put
+   away. That is a call. Say "what time is it", then "search for ...", then
+   "open a new tab in Chrome", without tapping again. Tap to hang up. Then,
+   while he is talking, right-click and choose Side chat: he should stop, and
+   answer in writing from there on.
 2. "What's on my screen?" with Chrome open. It should name the page and count
    the tabs. This is the first real test of `sight.rs`.
 3. "Open a new tab in Chrome", "switch to my ... tab", "close this tab".

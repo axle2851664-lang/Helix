@@ -28,7 +28,7 @@ import { DockMenu } from './DockMenu.js';
  * It is also no longer a doorway. Pressing it used to open the main window,
  * which is the one thing it was asked not to do: the point of a sphere on
  * the edge of the screen is that Victor is there without a window being
- * there. A press now wakes the microphone and nothing moves. The window
+ * there. A press calls him, another hangs up, and nothing moves. The window
  * opens when Victor is asked out loud to open it, and from the right-click
  * menu, and from the tray - three deliberate ways, none of them a press.
  *
@@ -83,7 +83,7 @@ const SETTLED_MS = 450;
 export function Dock() {
   const [reduceMotion, setReduceMotion] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [voice, setVoice] = useState<DockVoice>({ listening: false, speaking: false });
+  const [voice, setVoice] = useState<DockVoice>({ listening: false, speaking: false, live: false, asking: false });
   const [trouble, setTrouble] = useState<string | null>(null);
   const [side, setSide] = useState<DockSide>('left');
 
@@ -101,7 +101,7 @@ export function Dock() {
    */
   useEffect(() => {
     if (trouble === null) return;
-    void dockMenu(true);
+    void dockMenu(true).then(setSide);
     const timer = window.setTimeout(() => setTrouble(null), 6000);
     return () => {
       window.clearTimeout(timer);
@@ -124,10 +124,12 @@ export function Dock() {
     void (async () => {
       try {
         const { listen } = await import('@tauri-apps/api/event');
-        const unlisten = await listen<DockVoice>('dock:voice', (event) => {
-          setVoice(event.payload);
-          if (event.payload.listening) setTrouble(null);
-        });
+        const stops = [
+          await listen<DockVoice>('dock:voice', (event) => setVoice(event.payload)),
+          // What he could not say aloud, with nowhere else to read it.
+          await listen<string>('dock:say', (event) => setTrouble(event.payload)),
+        ];
+        const unlisten = () => stops.forEach((off) => off());
         if (live) stop = unlisten;
         else unlisten();
       } catch {
@@ -327,8 +329,8 @@ export function Dock() {
           }
           void summonVoice().then(setTrouble);
         }}
-        label={voice.listening ? 'Victor is listening' : 'Talk to Victor'}
-        state={voice.listening ? 'listening' : voice.speaking ? 'speaking' : 'idle'}
+        label={voice.live ? 'Hang up' : 'Call Victor'}
+        state={voice.listening ? 'listening' : voice.speaking ? 'speaking' : voice.asking ? 'awaiting' : voice.live ? 'thinking' : 'idle'}
         size={112}
       />
     </div>

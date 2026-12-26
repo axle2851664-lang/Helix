@@ -122,7 +122,7 @@ it('nothing else in Victor asks for a microphone', () => {
   expect(asks.sort()).toEqual([
     'camera/CameraManager.ts', // The camera. Asks for video only.
     'core/VictorKernel.ts', // Runs the voice check while the microphone is live.
-    'ui/hero/CoreDock.tsx', // The sphere.
+    'voice/Call.ts', // The call, which only a tap on a sphere starts.
     'voice/ElevenLabsProvider.ts',
     'voice/LocalWhisperProvider.ts',
     'voice/VoiceManager.ts', // Holds the door the two providers are behind.

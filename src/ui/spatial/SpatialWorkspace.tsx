@@ -163,7 +163,7 @@ export function SpatialWorkspace({
               return;
             }
             say(`Asking Victor about ${object.label}.`);
-            void askRef.current(`Tell me about ${object.label}.`, { speak: true });
+            void askRef.current(`Tell me about ${object.label}.`, { speak: { ready: () => Promise.resolve(), wanted: () => true } });
           },
           onOpenInterface: () => {
             // Through the same channel Victor's own replies use, so there is

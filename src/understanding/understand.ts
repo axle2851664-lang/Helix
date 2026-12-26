@@ -6,6 +6,32 @@ import { vocabulary } from './registry.js';
 import { segment } from './segment.js';
 import type { ConversationState, FocusedObject } from './state.js';
 
+/** Up or not, and that is all. Nothing can be added to one or found in it. */
+const ONLY_SHOWN: ReadonlySet<string> = new Set(['clock', 'window', 'sidebar', 'performance', 'weather']);
+
+const SAYS_NOTHING: ReadonlySet<string> = new Set(
+  "it that this the one a of rid now again please just can could would will you i i'd we me my want need like to up down away back out off then and so ok okay victor".split(' '),
+);
+
+/** Asks the web, whatever is open. "Search for the milk one" does not. */
+const ASKS_THE_WEB =
+  /^(?:please )?(?:google|look up|research|search (?:the )?(?:web|internet|google|online)|search(?: for)?(?! (?:for )?(?:it|that|this)\b)(?!.*\b(?:ones?|notes?|files?|documents?|projects?|tasks?|emails?)\b))\b/;
+
+/**
+ * What an order that names nothing means for whatever is open.
+ *
+ * With the clock up, every order used to be about the clock: "search for the
+ * best laptop", "add milk" and "close Chrome" each came back as the time. A
+ * thing that is only shown can be shown or put away, and that is meant only
+ * when the sentence is a verb and names nothing else.
+ */
+function carry(kind: string, said: string): Match | undefined {
+  if (ASKS_THE_WEB.test(said)) return undefined;
+  const best = matchCapabilities(`${kind} ${said}`)[0];
+  if (best === undefined || !ONLY_SHOWN.has(kind)) return best;
+  return said.split(/[^a-z']+/).filter((word) => word !== '' && !SAYS_NOTHING.has(word)).length <= 1 ? best : undefined;
+}
+
 /**
  * The pipeline: a sentence in, a decision out.
  *
@@ -293,8 +319,7 @@ export function understandClause(text: string, state: ConversationState): Unders
    * follow-up used to go.
    */
   if (!best && resolved && !states(normalised)) {
-    const carried = matchCapabilities(`${resolved.object.kind} ${effective}`);
-    best = carried[0];
+    best = carry(resolved.object.kind, effective);
     if (best) because.push(`carried on from ${resolved.object.label}`);
   }
 
@@ -315,8 +340,7 @@ export function understandClause(text: string, state: ConversationState): Unders
    */
   const open = state.referent();
   if (!best && open && namesAnAction(normalised)) {
-    const carried = matchCapabilities(`${open.kind} ${effective}`);
-    best = carried[0];
+    best = carry(open.kind, effective);
     if (best) because.push(`${open.label} is open, so this applies to it`);
   }
 
@@ -334,8 +358,7 @@ export function understandClause(text: string, state: ConversationState): Unders
    */
   const topic = state.topic;
   if (!best && topic !== null && namesAnAction(normalised)) {
-    const carried = matchCapabilities(`${topic} ${effective}`);
-    best = carried[0];
+    best = carry(topic, effective);
     if (best) because.push(`this conversation is about the ${topic}`);
   }
 

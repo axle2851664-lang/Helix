@@ -7,8 +7,8 @@
 //! Two of them writing one settings file is how a setting stops staying
 //! changed.
 //!
-//! IT IS ALSO WHERE HE ASKS when the main window is put away. A question on a
-//! hidden window is one nobody can answer, and he would wait on it for ever.
+//! IT NEVER OPENS BY ITSELF. Right-click the sphere and choose it. That also
+//! ends a call, because it is for typing and the sphere is for talking.
 
 use serde_json::Value;
 use tauri::{
@@ -104,25 +104,15 @@ pub async fn open(app: AppHandle) -> Result<(), String> {
     }
     window.show().map_err(|error| error.to_string())?;
     let _ = window.set_focus();
+    // Said from here as well as by the page, which may still be loading. A
+    // call ends when this opens, not a second later.
+    let _ = app.emit_to(MAIN, "side:ask", serde_json::json!({ "do": "hello" }));
     Ok(())
 }
 
 #[tauri::command]
 pub async fn side_open(app: AppHandle) -> Result<(), String> {
     open(app).await
-}
-
-/// Open it only if there is nowhere else to see a question: the main window is
-/// hidden or minimised.
-#[tauri::command]
-pub async fn side_open_if_away(app: AppHandle) -> Result<bool, String> {
-    let here = app.get_webview_window(MAIN).is_some_and(|main| {
-        main.is_visible().unwrap_or(false) && !main.is_minimized().unwrap_or(false)
-    });
-    if here {
-        return Ok(false);
-    }
-    open(app).await.map(|()| true)
 }
 
 #[tauri::command]

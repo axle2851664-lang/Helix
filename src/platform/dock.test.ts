@@ -7,7 +7,7 @@ import {
   dockAvailable,
   dockMenu,
   rememberDock,
-  reportVoice,
+  reportCall,
   summonVoice,
   dockState,
   hideDock,
@@ -102,10 +102,10 @@ describe('pressing the sphere', () => {
 
   it('passes the microphone state through to the dock', async () => {
     const shell = fakeShell(null);
-    await reportVoice({ listening: true, speaking: false }, shell.invoke);
+    await reportCall({ listening: true, speaking: false, live: true, asking: false }, shell.invoke);
 
     expect(shell.calls).toEqual(['dock_voice']);
-    expect(shell.args).toEqual([{ listening: true, speaking: false }]);
+    expect(shell.args).toEqual([{ listening: true, speaking: false, live: true, asking: false }]);
   });
 });
 

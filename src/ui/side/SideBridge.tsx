@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ConversationMessage } from '../../conversations/ConversationStore.js';
-import { openMainWindow } from '../../platform/dock.js';
-import { hear, openSideIfAway, tellSide } from '../../platform/side.js';
+import { openMainWindow, sayOnDock } from '../../platform/dock.js';
+import { closeSide, hear, tellSide } from '../../platform/side.js';
 import { LOCKED, readAsk, type SideAsk, type SideState } from '../../side/protocol.js';
 import type { Turn } from '../chat/useTurn.js';
 import type { ConsentQueue } from '../consent/ConsentQueue.js';
+import type { CallControl } from '../hero/useCall.js';
 import { useSettings, useVictor } from '../VictorProvider.js';
 
 /** Enough to read back through. The rest is in the main window. */
@@ -18,9 +19,13 @@ const EVERY_MS = 60;
  * It draws nothing. It tells the side chat what there is to show and does what
  * it asks, through the same turn, the same conversation and the same question
  * box as everything else.
+ *
+ * TALKING OR TYPING, AND NEVER BOTH. Opening the side chat hangs up, and
+ * calling him shuts it. It is only ever opened by asking for it.
  */
-export function SideBridge({ turn, conversationId, note, consent, onSay, onNew }: {
+export function SideBridge({ turn, call, conversationId, note, consent, onSay, onNew }: {
   turn: Turn;
+  call: CallControl;
   conversationId: string | null;
   note: string | null;
   consent: ConsentQueue;
@@ -51,12 +56,6 @@ export function SideBridge({ turn, conversationId, note, consent, onSay, onNew }
   useEffect(() => desktop?.subscribe((state) => setHands(state.active ? state.doing : null)), [desktop]);
 
   const question = useSyncExternalStore((listener) => consent.subscribe(listener), () => consent.current, () => null);
-  // A question on a window that is put away is one nobody can answer, and he
-  // would wait on it for ever.
-  useEffect(() => {
-    if (question !== null) void openSideIfAway();
-  }, [question]);
-
   const state: SideState = {
     locked: false, busy: turn.busy, doing, streaming: turn.streaming, messages, question, note, hands, theme, calm: reduceMotion,
   };
@@ -66,6 +65,22 @@ export function SideBridge({ turn, conversationId, note, consent, onSay, onNew }
   /** Whether anybody is looking. Nothing is sent to a side chat that is shut. */
   const open = useRef(false);
   const timer = useRef<number | null>(null);
+
+  const { live } = call;
+  useEffect(() => {
+    if (!live) return;
+    open.current = false;
+    void closeSide();
+  }, [live]);
+
+  // On a call he asks aloud, and in the side chat it is on the screen. With
+  // neither, the small sphere says there is something, and a tap hears it.
+  // The side chat used to open itself for this. It does not come uninvited.
+  const waiting = question?.id ?? null;
+  useEffect(() => {
+    if (waiting !== null && !live && !open.current) void sayOnDock('I have a question for you. Tap me and I will ask it.');
+  }, [waiting, live]);
+
   const tell = () => {
     if (!open.current || timer.current !== null) return;
     timer.current = window.setTimeout(() => {
@@ -82,7 +97,11 @@ export function SideBridge({ turn, conversationId, note, consent, onSay, onNew }
   const act = useRef<(ask: SideAsk) => void>(() => undefined);
   act.current = (ask) => {
     switch (ask.do) {
-      case 'hello': open.current = true; return tell();
+      case 'hello':
+        open.current = true;
+        // What he was asking goes to the side chat with them.
+        call.end({ keepQuestion: true });
+        return tell();
       case 'bye': open.current = false; return;
       case 'say': return turn.busy ? undefined : onSay(ask.text);
       case 'new': return onNew();

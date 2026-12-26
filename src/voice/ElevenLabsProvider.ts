@@ -1,3 +1,4 @@
+import { every } from './steady.js';
 import type {
   ProviderAvailability,
   SpeechRecognitionError,
@@ -107,7 +108,7 @@ export class ElevenLabsSpeechToText implements SpeechToTextProvider {
   #stream: MediaStream | null = null;
   #recorder: MediaRecorder | null = null;
   #context: AudioContext | null = null;
-  #levelTimer: ReturnType<typeof setInterval> | null = null;
+  #levelTimer: (() => void) | null = null;
   #chunks: Blob[] = [];
   #listening = false;
   #level = 0;
@@ -207,7 +208,7 @@ export class ElevenLabsSpeechToText implements SpeechToTextProvider {
     // setInterval, not requestAnimationFrame: RAF is throttled to a standstill
     // in a background tab, which would leave the microphone open and the turn
     // never ending.
-    this.#levelTimer = setInterval(() => {
+    this.#levelTimer = every(LEVEL_INTERVAL_MS, () => {
       analyser.getByteTimeDomainData(buffer);
       const level = rmsFromBytes(buffer);
       this.#level = level;
@@ -220,7 +221,7 @@ export class ElevenLabsSpeechToText implements SpeechToTextProvider {
         handlers.onError({ code: 'no-speech', message: 'I did not hear anything.' });
       }
       this.stop();
-    }, LEVEL_INTERVAL_MS);
+    });
 
     recorder.start();
     this.#listening = true;
@@ -295,7 +296,7 @@ export class ElevenLabsSpeechToText implements SpeechToTextProvider {
 
   stop(): void {
     if (this.#levelTimer !== null) {
-      clearInterval(this.#levelTimer);
+      this.#levelTimer();
       this.#levelTimer = null;
     }
 
@@ -359,7 +360,7 @@ export class ElevenLabsTextToSpeech implements TextToSpeechProvider {
    */
   #context: AudioContext | null = null;
   #analyser: AnalyserNode | null = null;
-  #levelTimer: ReturnType<typeof setInterval> | null = null;
+  #levelTimer: (() => void) | null = null;
   #onLevel: ((level: number) => void) | null = null;
   #level = 0;
   /** Incremented by every cancel, so a reply in flight knows it is stale. */
@@ -550,13 +551,13 @@ export class ElevenLabsTextToSpeech implements TextToSpeechProvider {
       this.#analyser = analyser;
 
       const buffer = new Uint8Array(analyser.fftSize);
-      this.#levelTimer = setInterval(() => {
+      this.#levelTimer = every(LEVEL_INTERVAL_MS, () => {
         analyser.getByteTimeDomainData(buffer);
         // Scaled: speech RMS sits well below 1, and an unscaled level barely
         // moves the core. Capped so a loud passage cannot exceed the range.
         this.#level = Math.min(1, rmsFromBytes(buffer) * 4);
         this.#onLevel?.(this.#level);
-      }, LEVEL_INTERVAL_MS);
+      });
     } catch {
       // No measurement this time. The core will not swell, which is the same
       // honest failure as a synthesiser that reports no word boundaries.
@@ -566,7 +567,7 @@ export class ElevenLabsTextToSpeech implements TextToSpeechProvider {
 
   #release(): void {
     if (this.#levelTimer !== null) {
-      clearInterval(this.#levelTimer);
+      this.#levelTimer();
       this.#levelTimer = null;
     }
     this.#analyser?.disconnect();

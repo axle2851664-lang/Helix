@@ -20,8 +20,6 @@ async function call(command: string, args?: Record<string, unknown>): Promise<st
 }
 
 export const openSide = () => call('side_open');
-/** Only if the main window is put away, so a question can be seen somewhere. */
-export const openSideIfAway = () => call('side_open_if_away');
 export const closeSide = () => call('side_close');
 export const askVictor = (ask: SideAsk) => call('side_ask', { ask });
 export const tellSide = (state: SideState) => call('side_tell', { state });

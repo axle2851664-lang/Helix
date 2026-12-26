@@ -1,3 +1,4 @@
+import { every } from './steady.js';
 import type {
   ProviderAvailability,
   SpeechRecognitionError,
@@ -69,7 +70,7 @@ export class LocalWhisperProvider implements SpeechToTextProvider {
   #stream: MediaStream | null = null;
   #recorder: MediaRecorder | null = null;
   #context: AudioContext | null = null;
-  #levelTimer: ReturnType<typeof setInterval> | null = null;
+  #levelTimer: (() => void) | null = null;
   #chunks: Blob[] = [];
   #listening = false;
 
@@ -253,7 +254,7 @@ export class LocalWhisperProvider implements SpeechToTextProvider {
 
     // setInterval, not requestAnimationFrame: RAF stops in a background tab
     // and the microphone would stay open with no turn ever ending.
-    this.#levelTimer = setInterval(() => {
+    this.#levelTimer = every(LEVEL_INTERVAL_MS, () => {
       analyser.getByteTimeDomainData(buffer);
       const level = rmsFromBytes(buffer);
       this.#level = level;
@@ -266,7 +267,7 @@ export class LocalWhisperProvider implements SpeechToTextProvider {
         handlers.onError({ code: 'no-speech', message: 'I did not hear anything.' });
       }
       this.stop();
-    }, LEVEL_INTERVAL_MS);
+    });
 
     recorder.start();
     this.#listening = true;
@@ -345,7 +346,7 @@ export class LocalWhisperProvider implements SpeechToTextProvider {
 
   stop(): void {
     if (this.#levelTimer !== null) {
-      clearInterval(this.#levelTimer);
+      this.#levelTimer();
       this.#levelTimer = null;
     }
 

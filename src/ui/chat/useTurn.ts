@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useVictor } from '../VictorProvider.js';
+import { forSpeech, withTopOf } from '../../voice/speech.js';
 import type { VictorResponse } from '../../core/VictorOrchestrator.js';
 import type { WorkspaceId } from '../workspaces/registry.js';
 
@@ -33,9 +34,17 @@ export interface TurnOptions {
   onUi: (ui: VictorResponse['ui']) => void;
 }
 
+export interface Speak {
+  readonly ready: () => Promise<void>;
+  readonly wanted: () => boolean;
+}
+
 export interface Turn {
-  /** Submit text. `speak` reads the short reply aloud; the card is not read. */
-  send: (text: string, options?: { speak?: boolean }) => Promise<void>;
+  /**
+   * Submit text. `speak` is a call: the reply is said aloud when `ready`, and
+   * only if it is still `wanted`. It is written down either way.
+   */
+  send: (text: string, options?: { speak?: Speak }) => Promise<void>;
   busy: boolean;
   /** The reply so far, while it is still arriving. */
   streaming: string;
@@ -71,14 +80,14 @@ export function useTurn(options: TurnOptions): Turn {
   }, [bus, conversationId]);
 
   const send = useCallback(
-    async (text: string, sendOptions: { speak?: boolean } = {}) => {
+    async (text: string, sendOptions: { speak?: Speak } = {}) => {
       const current = latest.current;
       setStreaming('');
       setBusy(true);
       try {
         const id = await current.ensureConversation();
         // A call with nothing able to speak is a text reply after all.
-        const spoken = sendOptions.speak === true && voice.outputBlocker() === null;
+        const spoken = sendOptions.speak !== undefined && voice.outputBlocker() === null;
         const response = await orchestrator.submit({ text, conversationId: id, spoken });
 
         // The interface first: showing a panel or a clock sits over whatever
@@ -93,11 +102,12 @@ export function useTurn(options: TurnOptions): Turn {
         else if (response.openNoteId) current.onOpenNote(response.openNoteId);
         else if (response.navigateTo) current.onNavigate(response.navigateTo);
 
-        // Only the short line is ever spoken. The card is deliberately left
-        // on screen unread - it exists precisely so Victor does not recite a
-        // list.
-        if (spoken) {
-          await voice.speak(response.text);
+        // Hung up before it was ready. It is written down, and saying it now
+        // would be talking to a room.
+        const { speak } = sendOptions;
+        if (spoken && speak !== undefined && speak.wanted()) {
+          await speak.ready();
+          if (speak.wanted()) await voice.speak(forSpeech(withTopOf(response.text, response.card)));
         }
       } finally {
         setStreaming('');

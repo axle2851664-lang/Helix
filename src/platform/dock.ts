@@ -119,6 +119,10 @@ export async function rememberDock(invoke?: TauriInvoke | null): Promise<void> {
 export interface DockVoice {
   listening: boolean;
   speaking: boolean;
+  /** On a call, whatever he is doing in it. */
+  live: boolean;
+  /** He has a question nobody has answered. */
+  asking: boolean;
 }
 
 /**
@@ -142,12 +146,20 @@ export async function summonVoice(invoke?: TauriInvoke | null): Promise<string |
   }
 }
 
-/** Tell the dock what the microphone is doing. Sent by the main window. */
-export async function reportVoice(
+/** Tell the small sphere how the call is going. Sent by the main window. */
+export async function reportCall(
   state: DockVoice,
   invoke?: TauriInvoke | null,
 ): Promise<void> {
   await call<null>('dock_voice', invoke ?? null, null, { ...state });
+}
+
+/**
+ * Put a line beside the small sphere, when the main window is away and there
+ * is nowhere else to read it.
+ */
+export async function sayOnDock(text: string, invoke?: TauriInvoke | null): Promise<void> {
+  await call<null>('dock_say', invoke ?? null, null, { text });
 }
 
 export async function quitVictor(invoke?: TauriInvoke | null): Promise<void> {

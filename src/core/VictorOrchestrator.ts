@@ -138,6 +138,8 @@ import { repair } from '../persona/register.js';
  * without editing this class (spec: "Do NOT hard-code every command").
  */
 
+const ON_A_CALL = '\n\nYou are on a voice call. Your reply is read aloud and nothing you write is seen. Answer in one to three short spoken sentences, the answer first. No lists, headings, links, code or symbols.';
+
 export type IntentKind = 'navigate' | 'converse' | 'unknown';
 
 export interface VictorRequest {
@@ -470,6 +472,8 @@ export class VictorOrchestrator {
    */
   /** Which of "sir" and "boss" comes next. */
   #addressTurn = 0;
+  /** Whether the message being answered was said on a call. */
+  #onCall = false;
 
   async submit(request: VictorRequest): Promise<VictorResponse> {
     const text = request.text.trim();
@@ -478,6 +482,7 @@ export class VictorOrchestrator {
     }
 
     await this.#conversations.appendMessage(request.conversationId, { role: 'user', text });
+    this.#onCall = request.spoken === true;
 
     // One turn per message, before anything is resolved against it. Staleness
     // of "it" and of a pending question are both measured in turns.
@@ -847,7 +852,7 @@ export class VictorOrchestrator {
       const messages = [
         {
           role: 'system' as const,
-          content: (local ? BRIEF_SYSTEM_PROMPT : SYSTEM_PROMPT) + knowledge + routine,
+          content: (local ? BRIEF_SYSTEM_PROMPT : SYSTEM_PROMPT) + knowledge + routine + this.#howToAnswer(),
         },
         ...demonstrations,
         // Before the conversation's own turns, so the model reads it as
@@ -1685,8 +1690,11 @@ ${lines}${notice}`,
       state.focusOn({ kind: 'clock', id: 'clock', label: 'the clock' });
       return {
         // The claim is exactly what is true: this is the machine's clock,
-        // read in the browser, to whatever resolution it reports.
-        text: observe('System clock'),
+        // read in the browser, to whatever resolution it reports. On a call
+        // there may be no clock to look at, so it is said.
+        text: request.spoken === true
+          ? `It is ${new Date().toLocaleString('en-US', { hour: 'numeric', minute: '2-digit' })}, ${new Date().toLocaleString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}.`
+          : observe('System clock'),
         handled: true,
         ui: { overlay: 'time' },
       };
@@ -3835,7 +3843,7 @@ ${lines}${more}`,
         try {
           const result = await this.#ai.generate(
             [
-              { role: 'system', content: SYSTEM_PROMPT },
+              { role: 'system', content: SYSTEM_PROMPT + this.#howToAnswer() },
               // As a user turn, like search results: words off a screen must
               // never sit where a model looks for authority.
               { role: 'user', content: evidence },
@@ -3873,6 +3881,11 @@ ${lines}${more}`,
    * web" carries the authority of a search whether or not one succeeded. That
    * is the specific dishonesty this method is arranged to prevent.
    */
+  /** On a call the reply is heard once and cannot be looked back at. */
+  #howToAnswer(): string {
+    return this.#onCall ? ON_A_CALL : '';
+  }
+
   async #searchAndAnswer(query: string): Promise<VictorResponse> {
     const research = this.#research;
     if (!research) {
@@ -3916,7 +3929,7 @@ ${lines}${more}`,
     try {
       result = await this.#ai.generate(
         [
-          { role: 'system', content: SYSTEM_PROMPT },
+          { role: 'system', content: SYSTEM_PROMPT + this.#howToAnswer() },
           // The evidence goes in as a user turn deliberately. A model treats its
           // system prompt as authority, and web text must never sit there.
           { role: 'user', content: asEvidence(finding) },

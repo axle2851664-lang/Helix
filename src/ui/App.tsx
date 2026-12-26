@@ -17,9 +17,10 @@ import { VictorProvider, useVictor, useVictorState, useSettings } from './Victor
 import { WorkspaceView } from './workspaces/index.js';
 import { WORKSPACES, isWorkspaceId, type WorkspaceId } from './workspaces/registry.js';
 import { useTurn } from './chat/useTurn.js';
-import { hideMainWindow, openMainWindow } from '../platform/dock.js';
+import { dockState, hideMainWindow, openMainWindow } from '../platform/dock.js';
 import { PanelLayout } from '../windows/PanelLayout.js';
 import { CoreDock } from './hero/CoreDock.js';
+import { useCall } from './hero/useCall.js';
 import { TimeOverlay } from './time/TimeOverlay.js';
 import { TimeRail } from './time/TimeRail.js';
 import { StopSpeaking } from './voice/StopSpeaking.js';
@@ -181,12 +182,13 @@ function VictorWorkspaceShell() {
   const { bus, platform, conversations, screen, feed, gaming } = useVictor();
   const [consent] = useState(() => new ConsentQueue());
   /**
-   * True while something typed in the side chat is being carried out.
+   * Where the thing being carried out was asked from, when it was not here.
    *
    * A reply that opens a screen opens it in this window, which may well be put
-   * away. Asked for from the side chat, the window has to come with it.
+   * away. Asked for from the side chat or on a call, the window has to come
+   * with it.
    */
-  const fromSide = useRef(false);
+  const from = useRef<'side' | 'call' | null>(null);
   const [sideNote, setSideNote] = useState<string | null>(null);
   /** The live view is open exactly while its panel is. */
   const [watching, setWatching] = useState(false);
@@ -194,7 +196,7 @@ function VictorWorkspaceShell() {
     () =>
       feed?.subscribe((state) => {
         setWatching(state.open);
-        if (state.open && fromSide.current) void openMainWindow();
+        if (state.open && from.current !== null) void openMainWindow();
       }),
     [feed],
   );
@@ -321,7 +323,7 @@ function VictorWorkspaceShell() {
 
   const navigate = useCallback(
     (next: WorkspaceId) => {
-      if (fromSide.current) void openMainWindow();
+      if (from.current !== null) void openMainWindow();
       setWorkspace((previous) => {
         if (previous !== next) bus.emit('WORKSPACE_CHANGED', { workspace: next, previous });
         return next;
@@ -374,10 +376,14 @@ function VictorWorkspaceShell() {
     if (ui.window === 'hide') void hideMainWindow();
     // The clock covers this whole window. Asked for beside it, the time is
     // what was wanted.
-    if (ui.overlay === 'time' && fromSide.current) {
+    if (ui.overlay === 'time' && from.current === 'call') {
+      // He says it. The clock comes up as well only if there is a window to
+      // see it in, or it would be sitting there the next time one is opened.
+      void dockState().then(({ mainVisible }) => { if (mainVisible) setOverlay('time'); });
+    } else if (ui.overlay === 'time' && from.current === 'side') {
       setSideNote(new Date().toLocaleString(undefined, { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }));
     } else if (ui.overlay !== undefined) setOverlay(ui.overlay);
-    if (fromSide.current && (ui.panel?.action === 'open' || ui.sidebar === 'show')) void openMainWindow();
+    if (from.current !== null && (ui.panel?.action === 'open' || ui.sidebar === 'show')) void openMainWindow();
     if (ui.panel !== undefined) {
       const { name, action } = ui.panel;
       setPanels((open) =>
@@ -432,15 +438,25 @@ function VictorWorkspaceShell() {
 
   const saySide = async (text: string) => {
     // `turn.busy` is a render behind, and two can arrive inside one.
-    if (fromSide.current) return;
-    fromSide.current = true;
+    if (from.current === 'side') return;
+    from.current = 'side';
     setSideNote(null);
     try {
       await turn.send(text);
     } finally {
-      fromSide.current = false;
+      if (from.current === 'side') from.current = null;
     }
   };
+
+  const call = useCall(async (text, options) => {
+    from.current = 'call';
+    try {
+      await turn.send(text, options);
+    } finally {
+      // Unless the side chat has taken over since.
+      if (from.current === 'call') from.current = null;
+    }
+  }, consent);
 
   const openConversation = useCallback(
     (id: string) => {
@@ -519,7 +535,7 @@ function VictorWorkspaceShell() {
         permanent sphere means. It was inside the home workspace before, which
         made it a feature of one screen.
       */}
-      <CoreDock turn={turn} aside />
+      <CoreDock call={call} aside />
 
       <div className="hx-main">
         <TopBar
@@ -647,6 +663,7 @@ function VictorWorkspaceShell() {
       {/* The side chat's end of the line. Draws nothing here. */}
       <SideBridge
         turn={turn}
+        call={call}
         conversationId={conversationId}
         note={sideNote}
         consent={consent}
