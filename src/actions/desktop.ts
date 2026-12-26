@@ -271,6 +271,7 @@ export function desktopActions(options: DesktopActionOptions): ActionDefinition[
       parameters: { what: text('What would be sent.', true, 400), to: text('The model.', true, 80) },
       describe: (params) => `Send ${readString(params, 'what')} to ${readString(params, 'to')}, so he can answer. Only words, no picture, and never what is in a password box.`,
       escalate: () => (settings.get('screenSharing') === 'always' ? 'none' : 'always'),
+      standing: { label: 'Yes, and stop asking', remember: () => settings.set('screenSharing', 'always') },
       run: async () => {
         if (settings.get('screenSharing') === 'never') invalid('Sending words from your screen is switched off in Settings, under Privacy.');
         return { message: 'Agreed.' };

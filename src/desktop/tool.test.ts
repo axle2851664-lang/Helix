@@ -238,6 +238,23 @@ describe('what is on the screen stays on the computer', () => {
   });
 });
 
+describe('the way to end a question', () => {
+  it('is offered for sending words to a model, and for nothing that cannot be undone', async () => {
+    const offered = t.registry.list().filter((action) => action.standing !== undefined);
+    expect(offered.map((action) => action.id)).toEqual(['screen.share']);
+
+    await t.granted('SCREEN_VIEW', 'SCREEN_SHARE');
+    const w = t.fake.win('setup.exe', 'Installer');
+    t.fake.texts.set(w.id, 'Error 0x80070070');
+    await t.say('What does this error mean?');
+    expect(t.questions).toHaveLength(1);
+    await offered[0]?.standing?.remember();
+    await t.say('What does this error mean?');
+    expect(t.questions).toHaveLength(1);
+    expect(t.answer).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('the live view', () => {
   it('opens and closes on request, for a window or a monitor', async () => {
     await t.granted('SCREEN_VIEW');

@@ -928,7 +928,7 @@ export const SETTINGS_SCHEMA = {
     section: 'privacy',
     label: 'Allow computer control',
     description:
-      'Off takes away the mouse, keyboard, windows and Chrome at once. It turns on when you approve him the first time. Sending, buying, deleting and installing are always asked about.',
+      'Off takes away the mouse, keyboard, windows and Chrome at once. On, he uses them when you ask and does not check first. Sending, buying, deleting and installing are always asked about.',
     default: false,
   },
 

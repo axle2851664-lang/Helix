@@ -5,6 +5,8 @@ describe('what the side chat may ask', () => {
   it('takes what it is meant to send', () => {
     expect(readAsk({ do: 'say', text: '  hello ' })).toEqual({ do: 'say', text: 'hello' });
     expect(readAsk({ do: 'answer', id: 3, allowed: true })).toEqual({ do: 'answer', id: 3, allowed: true });
+    expect(readAsk({ do: 'answer', id: 3, allowed: true, always: true })).toMatchObject({ always: true });
+    expect(readAsk({ do: 'answer', id: 3, allowed: true, always: 'yes' })).toEqual({ do: 'answer', id: 3, allowed: true });
     expect(readAsk({ do: 'hello', extra: 1 })).toEqual({ do: 'hello' });
   });
 

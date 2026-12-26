@@ -167,7 +167,7 @@ export function SideChat() {
           key={state.question.id}
           request={state.question}
           waiting={0}
-          onAnswer={(allowed) => ask({ do: 'answer', id: state.question?.id ?? -1, allowed })}
+          onAnswer={(allowed, always) => ask({ do: 'answer', id: state.question?.id ?? -1, allowed, ...(always ? { always: true } : {}) })}
         />
       )}
     </div>

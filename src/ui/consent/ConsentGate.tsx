@@ -28,7 +28,10 @@ export function ConsentGate({ queue }: { queue: ConsentQueue }) {
     permissions.setPrompter(async (prompt) =>
       (await queue.ask(permissionConsent(prompt))) ? 'allow' : 'deny',
     );
-    runner.setConfirmer((request) => queue.ask(actionConsent(request)));
+    runner.setConfirmer((request) => {
+      const { standing } = request.action;
+      return queue.ask(actionConsent(request), standing && (() => void standing.remember()));
+    });
 
     return () => {
       permissions.setPrompter(undefined);
@@ -64,7 +67,7 @@ export function ConsentGate({ queue }: { queue: ConsentQueue }) {
       key={current.id}
       request={current}
       waiting={queue.waiting}
-      onAnswer={(allowed) => queue.answer(current.id, allowed)}
+      onAnswer={(allowed, always) => queue.answer(current.id, allowed, always)}
     />
   );
 }
@@ -76,7 +79,7 @@ export function ConsentDialog({
 }: {
   request: ConsentRequest;
   waiting: number;
-  onAnswer: (allowed: boolean) => void;
+  onAnswer: (allowed: boolean, always?: boolean) => void;
 }) {
   const denyRef = useRef<HTMLButtonElement>(null);
 
@@ -135,6 +138,11 @@ export function ConsentDialog({
           >
             {request.allowLabel}
           </button>
+          {request.alwaysLabel !== null && (
+            <button type="button" className="hx-btn" onClick={() => onAnswer(true, true)}>
+              {request.alwaysLabel}
+            </button>
+          )}
         </div>
 
         {waiting > 0 && (

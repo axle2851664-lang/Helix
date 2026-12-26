@@ -2380,6 +2380,8 @@
   justify-content: flex-end;
   gap: 8px;
   margin-top: 20px;
+  /* Three do not fit across the side chat. */
+  flex-wrap: wrap;
 }
 
 .hx-consent__queued {

@@ -28,7 +28,9 @@ const byId = (list: ActionDefinition[], id: string) => {
 describe('how these are gated', () => {
   it('puts every one behind the high-risk computer permission', () => {
     for (const action of actions(vi.fn())) {
-      expect(action.permission, action.id).toBe('SYSTEM_ACTIONS');
+      // The clipboard may hold a password that was just copied.
+      const asks = /[cC]lipboard/.test(action.id);
+      expect(action.permission, action.id).toBe(asks ? 'SYSTEM_ACTIONS' : 'DESKTOP_CONTROL');
     }
   });
 

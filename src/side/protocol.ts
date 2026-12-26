@@ -33,7 +33,7 @@ export const LOCKED: SideState = {
 export type SideAsk =
   | { readonly do: 'hello' | 'bye' | 'new' | 'stop' | 'open' }
   | { readonly do: 'say'; readonly text: string }
-  | { readonly do: 'answer'; readonly id: number; readonly allowed: boolean };
+  | { readonly do: 'answer'; readonly id: number; readonly allowed: boolean; readonly always?: true };
 
 const LONGEST = 20_000;
 
@@ -53,7 +53,7 @@ export function readAsk(value: unknown): SideAsk | null {
     }
     case 'answer':
       return typeof ask['id'] === 'number' && typeof ask['allowed'] === 'boolean'
-        ? { do: 'answer', id: ask['id'], allowed: ask['allowed'] }
+        ? { do: 'answer', id: ask['id'], allowed: ask['allowed'], ...(ask['always'] === true ? { always: true as const } : {}) }
         : null;
     default:
       return null;

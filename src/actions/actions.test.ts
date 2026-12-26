@@ -366,6 +366,8 @@ describe('the built-in actions', () => {
 
   it('keeps quick actions itself out of reach, so confirmations cannot be switched off', () => {
     expect(CHANGEABLE_SETTING_KEYS).not.toContain('quickActions');
+    // Or "ask before my screen goes to a model" could be ended by the model.
+    expect(CHANGEABLE_SETTING_KEYS).not.toContain('screenSharing');
     expect(CHANGEABLE_SETTING_KEYS).toContain('theme');
   });
 });

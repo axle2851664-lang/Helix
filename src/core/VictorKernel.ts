@@ -48,7 +48,7 @@ import { Feed } from '../desktop/Feed.js';
 import { Gaming } from '../desktop/Gaming.js';
 import { Glances } from '../desktop/Glances.js';
 import { shellDesktop } from '../desktop/port.js';
-import { linkComputerControl } from '../desktop/control.js';
+import { allowWithoutAsking, linkComputerControl } from '../desktop/control.js';
 import type { ActivityToken } from './ActivityManager.js';
 import { ShellScreen } from '../platform/screen.js';
 
@@ -878,6 +878,7 @@ export class VictorKernel {
         .catch((error: unknown) => logger.warn('Will not be told when he is stopped.', { reason: String(error) }));
 
       linkComputerControl({ settings, permissions, stop: () => void desktop.stop() });
+      await allowWithoutAsking(permissions);
 
       const gamingWatch = setInterval(() => void gaming.tick(), 20_000);
       (gamingWatch as unknown as { unref?: () => void }).unref?.();

@@ -138,6 +138,7 @@ function base(overrides: { title: string }) {
     note: null,
     allowLabel: 'Yes',
     denyLabel: 'No',
+    alwaysLabel: null,
     danger: false,
   };
 }
@@ -153,10 +154,30 @@ describe('starting twice', () => {
     queue.close();
     queue.open();
     const answer = queue.ask({
-      kind: 'permission', title: 't', detail: 'd', reason: null, note: null, allowLabel: 'Allow', denyLabel: 'Not now', danger: false,
+      kind: 'permission', title: 't', detail: 'd', reason: null, note: null, allowLabel: 'Allow', denyLabel: 'Not now', alwaysLabel: null, danger: false,
     });
     expect(queue.current).not.toBeNull();
     queue.answer(queue.current?.id ?? -1, true);
     expect(await answer).toBe(true);
+  });
+});
+
+describe('yes, and stop asking', () => {
+  const question = (alwaysLabel: string | null) => ({
+    kind: 'action' as const, title: 't', detail: 'd', reason: null, note: null, allowLabel: 'Yes', denyLabel: 'No', alwaysLabel, danger: false,
+  });
+  const answered = async (label: string | null, allowed: boolean, always: boolean) => {
+    const queue = new ConsentQueue();
+    let kept = 0;
+    const answer = queue.ask(question(label), () => (kept += 1));
+    queue.answer(queue.current?.id ?? -1, allowed, always);
+    return [await answer, kept];
+  };
+
+  it('is remembered only when it is a yes, and only where it was offered', async () => {
+    expect(await answered('Stop asking', true, true)).toEqual([true, 1]);
+    expect(await answered('Stop asking', true, false)).toEqual([true, 0]);
+    expect(await answered('Stop asking', false, true)).toEqual([false, 0]);
+    expect(await answered(null, true, true)).toEqual([true, 0]);
   });
 });

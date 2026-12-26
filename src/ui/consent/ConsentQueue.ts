@@ -38,11 +38,13 @@ export interface ConsentRequest {
   note: string | null;
   allowLabel: string;
   denyLabel: string;
+  /** A yes that ends the question for good, or null when there is not one. */
+  alwaysLabel: string | null;
   /** Irreversible, or reaching outside Victor. Styles the button accordingly. */
   danger: boolean;
 }
 
-type PendingEntry = { request: ConsentRequest; settle: (allowed: boolean) => void };
+type PendingEntry = { request: ConsentRequest; settle: (allowed: boolean) => void; always: (() => void) | undefined };
 
 export class ConsentQueue {
   #queue: PendingEntry[] = [];
@@ -65,7 +67,8 @@ export class ConsentQueue {
     return () => this.#listeners.delete(listener);
   }
 
-  ask(request: Omit<ConsentRequest, 'id'>): Promise<boolean> {
+  /** `always` is run when the answer was yes for good. */
+  ask(request: Omit<ConsentRequest, 'id'>, always?: () => void): Promise<boolean> {
     if (this.#closed) {
       // Nothing can be shown, so nothing can be agreed to.
       return Promise.resolve(false);
@@ -75,6 +78,7 @@ export class ConsentQueue {
       let settled = false;
       this.#queue.push({
         request: { ...request, id: this.#nextId++ },
+        always,
         settle: (allowed) => {
           // A question is answered once. Belt and braces against a double
           // click racing the queue advance.
@@ -93,10 +97,12 @@ export class ConsentQueue {
    * Ignores an id that is not currently being asked, which is what makes a
    * late click harmless rather than an answer to the wrong question.
    */
-  answer(id: number, allowed: boolean): void {
+  answer(id: number, allowed: boolean, always = false): void {
     const head = this.#queue[0];
     if (!head || head.request.id !== id) return;
     this.#queue.shift();
+    // Only where it was offered, whoever is asking for it.
+    if (allowed && always && head.request.alwaysLabel !== null) head.always?.();
     head.settle(allowed);
     this.#notify();
   }
@@ -146,6 +152,7 @@ export function permissionConsent(prompt: PermissionPrompt): Omit<ConsentRequest
         : `Allowing this is not the whole decision: ${permission.secondGate} will ask you separately.`,
     allowLabel: 'Allow',
     denyLabel: 'Not now',
+    alwaysLabel: null,
     danger: permission.risk === 'high',
   };
 }
@@ -165,6 +172,7 @@ export function actionConsent(request: ConfirmationRequest): Omit<ConsentRequest
     note: request.reversible ? null : 'This cannot be undone.',
     allowLabel: request.reversible ? 'Yes, do it' : request.action.label,
     denyLabel: 'Cancel',
+    alwaysLabel: request.action.standing?.label ?? null,
     danger: !request.reversible,
   };
 }

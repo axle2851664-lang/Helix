@@ -145,6 +145,14 @@ export interface ActionDefinition {
    * runner asks first. Shown only to the person, it is nobody's business.
    */
   discloses?(params: ActionParams): Promise<string> | string;
+  /**
+   * A way to say yes for good, offered beside the question.
+   *
+   * Only for something the person would sensibly agree to once. Never on an
+   * action that sends, buys, deletes or installs: those are asked about each
+   * time because each time is a different thing.
+   */
+  readonly standing?: { readonly label: string; remember(): unknown };
   /** Part of the machinery. Not offered to a model as something to do. */
   internal?: true;
 }

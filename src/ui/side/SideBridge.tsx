@@ -86,7 +86,7 @@ export function SideBridge({ turn, conversationId, note, consent, onSay, onNew }
       case 'bye': open.current = false; return;
       case 'say': return turn.busy ? undefined : onSay(ask.text);
       case 'new': return onNew();
-      case 'answer': return consent.answer(ask.id, ask.allowed);
+      case 'answer': return consent.answer(ask.id, ask.allowed, ask.always);
       case 'stop': voice.stopSpeaking(); return void desktop?.stop();
       case 'open': return void openMainWindow();
     }

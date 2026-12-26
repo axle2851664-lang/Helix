@@ -99,10 +99,10 @@ export function computerActions(services: ComputerActionServices): ActionDefinit
     {
       id: 'computer.lock',
       label: 'Lock the screen',
-      group: 'system',
+      group: 'desktop',
       summary: 'Lock this computer, so it asks for your Windows password.',
       parameters: {},
-      permission: 'SYSTEM_ACTIONS',
+      permission: 'DESKTOP_CONTROL',
       // Confirmed anyway by the permission, which always confirms. Stated
       // here too so reading this definition tells the whole story.
       confirmation: 'none',
@@ -122,7 +122,7 @@ export function computerActions(services: ComputerActionServices): ActionDefinit
     {
       id: 'computer.launch',
       label: 'Open an application',
-      group: 'system',
+      group: 'desktop',
       summary: 'Open one of the applications Victor knows how to open.',
       parameters: {
         program: {
@@ -132,7 +132,7 @@ export function computerActions(services: ComputerActionServices): ActionDefinit
           maxLength: 40,
         },
       },
-      permission: 'SYSTEM_ACTIONS',
+      permission: 'DESKTOP_CONTROL',
       confirmation: 'none',
       reversible: true,
       appliesTo: [],
@@ -157,7 +157,7 @@ export function computerActions(services: ComputerActionServices): ActionDefinit
     {
       id: 'computer.reveal',
       label: 'Show a folder',
-      group: 'system',
+      group: 'desktop',
       summary: 'Open a folder Victor is allowed to open, in File Explorer.',
       parameters: {
         path: {
@@ -167,7 +167,7 @@ export function computerActions(services: ComputerActionServices): ActionDefinit
           maxLength: 500,
         },
       },
-      permission: 'SYSTEM_ACTIONS',
+      permission: 'DESKTOP_CONTROL',
       confirmation: 'none',
       reversible: true,
       appliesTo: [],
@@ -193,7 +193,7 @@ export function computerActions(services: ComputerActionServices): ActionDefinit
     {
       id: 'computer.focusWindow',
       label: 'Bring a window to the front',
-      group: 'system',
+      group: 'desktop',
       summary: 'Raise an open window by part of its title.',
       parameters: {
         title: {
@@ -203,7 +203,7 @@ export function computerActions(services: ComputerActionServices): ActionDefinit
           maxLength: 120,
         },
       },
-      permission: 'SYSTEM_ACTIONS',
+      permission: 'DESKTOP_CONTROL',
       confirmation: 'none',
       reversible: true,
       appliesTo: [],
@@ -244,10 +244,11 @@ export function computerActions(services: ComputerActionServices): ActionDefinit
     {
       id: 'computer.listWindows',
       label: 'List open windows',
-      group: 'system',
+      group: 'desktop',
       summary: 'The ordinary windows open on the desktop, with their positions.',
       parameters: {},
-      permission: 'SYSTEM_ACTIONS',
+      permission: 'DESKTOP_CONTROL',
+      discloses: () => 'the titles of your open windows',
       confirmation: 'none',
       reversible: true,
       appliesTo: [],
@@ -277,7 +278,7 @@ export function computerActions(services: ComputerActionServices): ActionDefinit
     {
       id: 'computer.placeWindow',
       label: 'Move or resize a window',
-      group: 'system',
+      group: 'desktop',
       summary: 'Put a window at a position and size, by the handle a listing gave.',
       parameters: {
         id: { type: 'number', description: 'The window handle from a listing.', required: true },
@@ -286,7 +287,7 @@ export function computerActions(services: ComputerActionServices): ActionDefinit
         width: { type: 'number', description: 'Width in pixels.', required: true, min: 1 },
         height: { type: 'number', description: 'Height in pixels.', required: true, min: 1 },
       },
-      permission: 'SYSTEM_ACTIONS',
+      permission: 'DESKTOP_CONTROL',
       confirmation: 'none',
       reversible: true,
       appliesTo: [],
@@ -308,7 +309,7 @@ export function computerActions(services: ComputerActionServices): ActionDefinit
     {
       id: 'computer.setWindowState',
       label: 'Minimise or maximise a window',
-      group: 'system',
+      group: 'desktop',
       summary: 'Minimise, maximise or restore a window by its handle.',
       parameters: {
         id: { type: 'number', description: 'The window handle from a listing.', required: true },
@@ -319,7 +320,7 @@ export function computerActions(services: ComputerActionServices): ActionDefinit
           options: ['restored', 'minimised', 'maximised'],
         },
       },
-      permission: 'SYSTEM_ACTIONS',
+      permission: 'DESKTOP_CONTROL',
       confirmation: 'none',
       reversible: true,
       appliesTo: [],

@@ -3,7 +3,7 @@ import { Logger } from '../core/Logger.js';
 import { PermissionManager } from '../security/PermissionManager.js';
 import { SettingsManager } from '../settings/SettingsManager.js';
 import { MemoryKeyValueStore } from '../storage/KeyValueStore.js';
-import { linkComputerControl } from './control.js';
+import { allowWithoutAsking, linkComputerControl } from './control.js';
 
 let settings: SettingsManager;
 let permissions: PermissionManager;
@@ -49,5 +49,24 @@ describe('the computer control switch', () => {
     await settle();
     expect(permissions.state('BROWSER_CONTROL')).toBe('granted');
     expect(permissions.state('DESKTOP_CONTROL')).toBe('not-granted');
+  });
+});
+
+describe('not having to ask', () => {
+  it('covers the screen, the desktop and Chrome, and nothing that reaches further', async () => {
+    await allowWithoutAsking(permissions);
+    const granted = permissions.list().filter((entry) => entry.record.state === 'granted').map((entry) => entry.descriptor.id);
+    expect(granted.sort()).toEqual(['BROWSER_CONTROL', 'DESKTOP_CONTROL', 'SCREEN_SHARE', 'SCREEN_VIEW']);
+    // Sending words to a model is still asked about until the person ends it.
+    expect(settings.get('screenSharing')).toBe('ask');
+  });
+
+  it('does not overrule a no, or a yes that was taken back', async () => {
+    await permissions.deny('BROWSER_CONTROL');
+    await permissions.grant('DESKTOP_CONTROL');
+    await permissions.revoke('DESKTOP_CONTROL');
+    await allowWithoutAsking(permissions);
+    expect(permissions.state('BROWSER_CONTROL')).toBe('denied');
+    expect(permissions.state('DESKTOP_CONTROL')).toBe('revoked');
   });
 });

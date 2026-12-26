@@ -1321,3 +1321,17 @@ It stands beside the sphere and never over it, because the sphere is the only
 way to the microphone. Locked, it is told nothing. When he has to click
 something that one of his own windows is lying over, that window steps aside
 for the click.
+
+## WHAT HE NO LONGER ASKS ABOUT
+
+Vice said he does not have to ask. Seeing the screen, and using windows, the
+mouse, the keyboard and Chrome, are allowed from the start
+(`allowWithoutAsking`), and a no or a "Take back" in Settings still stands.
+
+Two questions are left on purpose. Buttons that send, buy, delete, install,
+agree or lower a guard, every time: that is Vice's own standing rule. And
+sending words from the screen to a model on the internet, which the brief said
+needs consent: that question has a "Yes, and stop asking" on it (`standing`),
+so ending it is Vice's to do and not something read into a sentence.
+`standing` belongs on nothing that cannot be undone, and a test holds it to
+the one action that has it.

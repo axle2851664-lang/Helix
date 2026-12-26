@@ -5,6 +5,27 @@ import type { SettingsManager } from '../settings/SettingsManager.js';
 const HANDS = ['DESKTOP_CONTROL', 'BROWSER_CONTROL'] as const;
 
 /**
+ * What he may do without asking, because the person said he need not.
+ *
+ * Seeing the screen, and using windows, the mouse, the keyboard and Chrome,
+ * when they ask him to. What can be undone or does no harm. Sending, buying,
+ * deleting and installing are not decided here at all: `risk.ts` asks about
+ * each one, whatever is allowed.
+ *
+ * `SCREEN_SHARE` is only the right to ask. Whether words from the screen go to
+ * a model on the internet is the `screenSharing` setting, which starts at
+ * "ask" and is the person's to change.
+ */
+const WITHOUT_ASKING = ['SCREEN_VIEW', 'DESKTOP_CONTROL', 'BROWSER_CONTROL', 'SCREEN_SHARE'] as const;
+
+/** Given once. A no, or a yes that was taken back in Settings, stays that way. */
+export async function allowWithoutAsking(permissions: PermissionManager): Promise<void> {
+  for (const id of WITHOUT_ASKING) {
+    if (permissions.state(id) === 'not-granted') await permissions.grant(id, 'You said he does not have to ask.');
+  }
+}
+
+/**
  * Tie the "Allow computer control" switch to the permissions it speaks for.
  *
  * Off takes both away at once and stops whatever is moving. Saying yes to
