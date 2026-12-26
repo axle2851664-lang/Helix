@@ -76,6 +76,21 @@ windows = { version = "0.58", features = [
   "Win32_System_Rpc",
   "Win32_System_Ole",
   "Win32_Security",
+  # Real applications and windows: which are open, which monitor they are on,
+  # whether they answer, and the Start menu's own list of what is installed.
+  # See desktop.rs.
+  "Win32_Graphics_Dwm",
+  "Win32_UI_HiDpi",
+  "Win32_UI_Shell",
+  "Win32_UI_Shell_Common",
+  "Win32_UI_Shell_PropertiesSystem",
+  # Moving the mouse and pressing keys, and the emergency stop. See hands.rs.
+  "Win32_UI_Input_KeyboardAndMouse",
+  # Reading text out of a picture, on this computer. See screen.rs.
+  "Media_Ocr",
+  "Graphics_Imaging",
+  "Storage_Streams",
+  "Globalization",
 ] }
 # PNG encoding for captured frames. Pure Rust, and only on Windows, because
 # nowhere else can capture one.

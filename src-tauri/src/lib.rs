@@ -22,12 +22,14 @@
 //! that Victor never writes outside its own folders survives the move only if
 //! this file refuses to offer the means.
 
+mod hands;
 mod instance;
 mod offload;
 mod computer;
 mod acl;
 mod autostart;
 mod display;
+mod desktop;
 mod dock;
 mod screen;
 mod env_file;
@@ -36,6 +38,7 @@ mod google;
 mod web;
 mod inference;
 mod link;
+mod sight;
 mod stamp;
 mod listen;
 mod tailscale;
@@ -311,6 +314,28 @@ pub fn run() {
             vault::vault_catalogue,
             vault::vault_home,
             env_file::env_file_report,
+            desktop::desktop_windows,
+            desktop::desktop_monitors,
+            desktop::desktop_activate,
+            desktop::desktop_close,
+            desktop::desktop_applications,
+            desktop::desktop_open,
+            hands::hands_begin,
+            hands::hands_end,
+            hands::hands_stop,
+            hands::hands_status,
+            hands::hands_pointer,
+            hands::hands_move,
+            hands::hands_click,
+            hands::hands_drag,
+            hands::hands_scroll,
+            hands::hands_type,
+            hands::hands_press,
+            sight::sight_look,
+            sight::sight_text,
+            sight::sight_press,
+            sight::sight_focus,
+            sight::sight_point,
             computer::computer_programs,
             computer::computer_lock,
             computer::computer_launch,

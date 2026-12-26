@@ -108,6 +108,9 @@ pub async fn screen_grab() -> Result<Option<Frame>, ScreenError> {
 }
 
 #[cfg(windows)]
+pub use platform::{com, focused_is_password as typing_a_password};
+
+#[cfg(windows)]
 mod platform {
     use super::{Foreground, Frame, Look, ScreenError};
     use redact::Rect;
@@ -131,7 +134,8 @@ mod platform {
         UIA_IsPasswordPropertyId,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, GetSystemMetrics, GetWindowTextW, GetWindowThreadProcessId,
+        GetClassNameW, GetForegroundWindow, GetGUIThreadInfo, GetSystemMetrics, GetWindowLongW,
+        GetWindowTextW, GetWindowThreadProcessId, GUITHREADINFO, GWL_STYLE,
         SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
     };
 
@@ -144,7 +148,7 @@ mod platform {
 
     /// COM, once per thread. A second call on a thread that already has an
     /// apartment returns an error that is not a failure, so it is ignored.
-    fn com() {
+    pub fn com() {
         unsafe {
             let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         }
@@ -235,9 +239,40 @@ mod platform {
         })
     }
 
+    /// The answer for a plain Windows text box, or `None` for anything else.
+    ///
+    /// Only a class that is known to use the password style is trusted. A
+    /// browser's window would say "no" to this about every page it shows.
+    fn classic_box_is_password() -> Option<bool> {
+        const ES_PASSWORD: u32 = 0x0020;
+        unsafe {
+            let mut info = GUITHREADINFO {
+                cbSize: size_of::<GUITHREADINFO>() as u32,
+                ..Default::default()
+            };
+            let thread = GetWindowThreadProcessId(foreground_window()?, None);
+            GetGUIThreadInfo(thread, &mut info).ok()?;
+            if info.hwndFocus.0.is_null() {
+                return None;
+            }
+            let mut class = [0u16; 64];
+            let length = GetClassNameW(info.hwndFocus, &mut class).max(0) as usize;
+            let class = String::from_utf16_lossy(&class[..length]).to_lowercase();
+            if class != "edit" && !class.starts_with("richedit") {
+                return None;
+            }
+            Some(GetWindowLongW(info.hwndFocus, GWL_STYLE) as u32 & ES_PASSWORD != 0)
+        }
+    }
+
     /// Is the caret in a password box? `None` means the question could not be
     /// answered, which the caller treats as the worst case.
-    fn focused_is_password() -> Option<bool> {
+    pub fn focused_is_password() -> Option<bool> {
+        // A classic Windows text box says so itself, and says it even where
+        // the accessibility tree cannot be asked.
+        if let Some(answer) = classic_box_is_password() {
+            return Some(answer);
+        }
         let automation = automation()?;
         let focused: IUIAutomationElement = unsafe { automation.GetFocusedElement() }.ok()?;
         let is_password = unsafe { focused.CurrentIsPassword() }.ok()?;

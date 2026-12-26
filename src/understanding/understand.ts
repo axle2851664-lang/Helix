@@ -168,7 +168,8 @@ export function isStatement(text: string): boolean {
 
 function states(normalised: Normalised): boolean {
   const first = normalised.tokens[0];
-  if (first === undefined) return false;
+  // "What windows are open" asks. It has the shape of a statement after "what".
+  if (first === undefined || QUESTION_OPENERS.has(first)) return false;
   if (SUBJECTS.has(first)) return !REQUEST.test(normalised.text);
   if (UNMISTAKABLE.has(first)) return false;
 
