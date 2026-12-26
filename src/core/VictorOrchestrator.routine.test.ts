@@ -38,7 +38,9 @@ async function makeContext() {
   const routine = new RoutineMemory({ store: kv, clock: () => clockNow });
 
   const prompts: string[] = [];
+  const asked: string[] = [];
   const reply = (messages: unknown) => {
+    asked.push(JSON.stringify((messages as Array<{ content: string }>).slice(1)));
     const first = (messages as Array<{ role: string; content: string }>)[0];
     prompts.push(first?.content ?? '');
     return {
@@ -78,7 +80,9 @@ async function makeContext() {
   const say = (text: string) =>
     orchestrator.submit({ conversationId: conversation.id, text });
 
-  return { say, routine, prompts };
+  const shown = async () => (await conversations.get(conversation.id))!.messages.at(-1)!;
+
+  return { say, routine, prompts, asked, shown };
 }
 
 describe('recording what happened', () => {
@@ -142,6 +146,42 @@ describe('asking before remembering', () => {
     expect(response.text).toContain('Want me to remember that');
     expect(response.text).toContain('I prefer short answers');
     expect(await routine.preferences()).toEqual([]);
+  });
+
+  /**
+   * The chat draws what is stored. The question was only ever in the returned
+   * text, which nothing but the voice reads, so typed conversations never
+   * showed it and every test here still passed.
+   */
+  it('puts the question where the chat can show it', async () => {
+    const { say, shown } = await makeContext();
+    await say('I prefer short answers');
+    expect((await shown()).aside).toBe('Want me to remember that - "I prefer short answers"?');
+    expect((await shown()).text).not.toContain('remember');
+  });
+
+  it('answers a yes itself, and shows that', async () => {
+    const { say, shown, asked } = await makeContext();
+    await say('I prefer short answers');
+    const before = asked.length;
+    await say('yes');
+    expect((await shown()).text).toMatch(/^Noted - I'll keep that in mind, (sir|boss)\.$/);
+    expect(asked.length).toBe(before);
+  });
+
+  it('never shows the model the question, so it cannot answer for it', async () => {
+    const { say, asked } = await makeContext();
+    await say('I prefer short answers');
+    await say('why is the sky blue');
+    expect(asked.at(-1)).not.toContain('Want me to remember');
+  });
+
+  it('does not ask after carrying out an order, or about being called sir', async () => {
+    const { say, shown } = await makeContext();
+    await say('stop the timer now');
+    expect((await shown()).aside).toBeUndefined();
+    await say('stop calling me boss');
+    expect((await shown()).aside).toBeUndefined();
   });
 
   it('saves it on yes', async () => {

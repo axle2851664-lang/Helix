@@ -74,6 +74,31 @@ const COUNTERFACTUAL = /\bif\b.*\b(?:would|'d)\b|\b(?:would|'d)\b.*\bif\b/;
 /** A clause about somebody else. */
 const THIRD_PARTY = /^(?:he|she|they|it|we|you|my \w+|his|her|their)\b/;
 
+/**
+ * True only of this moment, so there is nothing to remember.
+ *
+ * "Never mind", "stop", "I like that", "don't open it" and "I want a picture
+ * of a dog" all have the shape of a preference. Written down and read back
+ * next week, none of them means anything. "I want" and "make sure" count only
+ * with a word that makes them last.
+ */
+const LASTING =
+  /\b(?:always|never|every|each|whenever|usually|normally|by default|from now on|anymore|any more|unless|in general|all the time)\b/;
+
+function isMomentary(clause: string): boolean {
+  const lower = clause.toLowerCase().replace(/[^a-z' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (LASTING.test(lower.replace(/^never mind\b/, ''))) return false;
+  return (
+    lower.split(' ').length < 3 ||
+    /^never ?mind\b/.test(lower) ||
+    // "Stop the timer" is an order. "Stop reading my notes aloud" is a rule.
+    /^stop (?!\w+ing\b)/.test(lower) ||
+    /\b(?:it|that|this|these|those|them)(?: one)?$/.test(lower) ||
+    /\bi want\b|\bmake sure\b/.test(lower) ||
+    /\bcall me (?:back|in|at|on|when|if|later|tomorrow|tonight|a|an)\b/.test(lower)
+  );
+}
+
 interface Rule {
   kind: PreferenceKind;
   pattern: RegExp;
@@ -143,6 +168,7 @@ export function detectPreferences(utterance: string): DetectedPreference[] {
     if (clause.includes('?') || QUESTION_OPENERS.test(lower)) continue;
     if (HYPOTHETICAL.test(lower) || COUNTERFACTUAL.test(lower)) continue;
     if (THIRD_PARTY.test(lower)) continue;
+    if (isMomentary(clause)) continue;
 
     for (const rule of RULES) {
       const match = rule.pattern.exec(lower);
@@ -161,6 +187,13 @@ export function detectPreferences(utterance: string): DetectedPreference[] {
   return found;
 }
 
+/** What may follow a yes or a no without making it something else. */
+const ONLY_POLITE = new Set([
+  'please', 'thanks', 'thank', 'you', 'victor', 'do', 'it', 'that', 'this', 'remember', 'save',
+  'go', 'ahead', 'yes', 'yeah', 'no', 'sure', 'ok', 'okay', "don't", 'not', 'need', 'to', 'of',
+  'course', 'bother',
+]);
+
 /**
  * Yes, no, or neither.
  *
@@ -173,15 +206,13 @@ export function detectPreferences(utterance: string): DetectedPreference[] {
 export function readAnswer(utterance: string): boolean | null {
   const text = utterance.trim().toLowerCase().replace(/[.!]+$/, '');
 
-  // Only a short reply is an answer to a yes/no question. "Yes, and also
-  // open the notepad and find my notes about the invoice" is a new request.
-  if (text.split(/\s+/).length > 4) return null;
+  // Only an answer and nothing more. "Ok open the notepad" is a new request
+  // that happens to begin with "ok": reading it as a yes saved something, and
+  // "no, open the notepad" stopped Victor ever asking again.
+  const rest = /^(yes|yeah|yep|yup|ye|sure|ok|okay|k|please do|go ahead|do it|save it|remember it|correct|right|no|nope|nah|don't|do not|forget it|skip it|leave it|never mind|nevermind)\b(.*)$/.exec(text);
+  if (rest === null) return null;
+  const extra = (rest[2] ?? '').replace(/[^a-z' ]+/g, ' ').split(/\s+/).filter(Boolean);
+  if (!extra.every((word) => ONLY_POLITE.has(word))) return null;
 
-  if (/^(?:yes|yeah|yep|yup|ye|sure|ok|okay|k|please do|go ahead|do it|save it|remember it|correct|right)\b/.test(text)) {
-    return true;
-  }
-  if (/^(?:no|nope|nah|don't|do not|forget it|skip it|leave it|never mind|nevermind)\b/.test(text)) {
-    return false;
-  }
-  return null;
+  return !/^(?:no|nope|nah|don't|do not|forget it|skip it|leave it|never mind|nevermind)\b/.test(text);
 }

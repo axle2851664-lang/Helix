@@ -36,6 +36,14 @@ export interface ConversationMessage {
    * round trip through storage unchanged.
    */
   card?: ToolCard;
+  /**
+   * Something said alongside the reply, such as "want me to remember that?".
+   *
+   * Shown under it, and kept apart from `text` because `text` is what a model
+   * is given as history. Handed the question, a later "yes" to something else
+   * would have it claim to have saved a preference that it had not.
+   */
+  aside?: string;
 }
 
 export interface Conversation {

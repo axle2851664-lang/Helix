@@ -198,6 +198,7 @@ function MessageBubble({ message }: { message: ConversationMessage }) {
         )}
         {message.card && <ToolCardView card={message.card} />}
       </div>
+      {message.aside !== undefined && <div className="hx-msg__aside">{message.aside}</div>}
     </div>
   );
 }

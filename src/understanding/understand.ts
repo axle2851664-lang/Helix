@@ -137,10 +137,58 @@ export function isQuestion(text: string): boolean {
   return opensWithAQuestion(normalise(text, vocabulary()));
 }
 
+/** Whoever opens a sentence that tells Victor something. */
+const SUBJECTS = new Set([
+  'i', "i'm", "i've", "i'll", "i'd", 'we', "we're", "we've", "we'll", 'he', "he's", 'she', "she's",
+  'they', "they're", "they've", 'you', "you're", 'my', 'our', 'your', 'his', 'her', 'their',
+  'someone', 'somebody', 'everyone', 'everybody', 'nobody', 'people',
+]);
+
+/** Openings that have a subject and still ask for something. */
+const REQUEST =
+  /^(?:(?:i|we)(?:'d| would)? (?:want|need|like|love|wish)(?: you)? to|(?:i|we) (?:want|need) (?:it|that|this|them|those|these)|i wanna|we (?:should|can|could)|i(?:'m| am) trying to|i (?:said|meant|mean|told you|asked)|you (?:can|could|should|may|need to|have to))\b/;
+
+/** "The shop is open", "it was closed": the word describes, it does not ask. */
+const DESCRIBING = new Set([
+  'is', 'are', 'was', 'were', 'be', 'been', 'being', 'stays', 'stayed', 'looks', 'looked',
+  'seems', 'seemed', 'had', 'has', 'have', 'will', 'would', 'might', 'may',
+]);
+
+/**
+ * Is this somebody telling Victor something, rather than asking for it?
+ *
+ * An order leads with its verb and a statement leads with whoever it is
+ * about. Without this, any sentence holding one of the action words was an
+ * order for whatever was open: with the clock up, "my back hurts" closed it,
+ * and with the notepad up, "I will save money this year" became a note.
+ */
+export function isStatement(text: string): boolean {
+  return states(normalise(text, vocabulary()));
+}
+
+function states(normalised: Normalised): boolean {
+  const first = normalised.tokens[0];
+  if (first === undefined) return false;
+  if (SUBJECTS.has(first)) return !REQUEST.test(normalised.text);
+  if (UNMISTAKABLE.has(first)) return false;
+
+  const action = normalised.tokens.findIndex((token) => UNMISTAKABLE.has(token));
+  if (action === -1) return false;
+  return normalised.tokens.slice(1, action).some((token) => DESCRIBING.has(token));
+}
+
 function namesAnAction(normalised: Normalised): boolean {
   const first = normalised.tokens[0];
   if (first !== undefined && QUESTION_OPENERS.has(first)) return false;
-  return normalised.tokens.some((token) => UNMISTAKABLE.has(token));
+  if (states(normalised)) return false;
+
+  // A word that only became an action by having its spelling corrected counts
+  // when it leads - "clsoe it" - and not in the middle of a sentence,
+  // where "short" one edit from "show" is just the word "short".
+  const corrected = new Set(normalised.repairs.map(([, right]) => right));
+  return normalised.tokens.some(
+    (token, index) => UNMISTAKABLE.has(token) && (index === 0 || !corrected.has(token)),
+  );
 }
 
 /**
@@ -243,7 +291,7 @@ export function understandClause(text: string, state: ConversationState): Unders
    * and without this it falls through to conversation - which is where every
    * follow-up used to go.
    */
-  if (!best && resolved) {
+  if (!best && resolved && !states(normalised)) {
     const carried = matchCapabilities(`${resolved.object.kind} ${effective}`);
     best = carried[0];
     if (best) because.push(`carried on from ${resolved.object.label}`);

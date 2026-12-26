@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { detectPreferences } from './preferences.js';
+import { detectPreferences, readAnswer } from './preferences.js';
 
 const kinds = (text: string) => detectPreferences(text).map((p) => p.kind);
 
@@ -110,4 +110,30 @@ describe('two preferences in one breath', () => {
   it('splits two sentences', () => {
     expect(kinds("Call me Alex. I don't like nicknames.")).toEqual(['address', 'dislike']);
   });
+});
+
+/* Each has the shape of a preference and is about this moment only. */
+describe('what is not worth remembering', () => {
+  it.each([
+    'stop', 'never mind', 'never mind that', "don't open that", 'I like that', "I don't want that",
+    'I want you to write me an essay', 'I want a picture of a dog', 'make sure you save it',
+    'call me back later', 'stop the timer', 'stop the music please',
+  ])('does not ask about %j', (text) => expect(detectPreferences(text)).toEqual([]));
+
+  it.each([
+    'I always want short answers', 'from now on use metric', 'never open the sidebar unless I ask',
+    'I always work late', 'I prefer short meetings', 'Call me Vice',
+  ])('still asks about %j', (text) => expect(detectPreferences(text)).toHaveLength(1));
+});
+
+describe('reading a yes or a no', () => {
+  it.each(['yes', 'yes please', 'yeah remember that', 'go ahead', 'do it'])('%j is a yes', (text) =>
+    expect(readAnswer(text)).toBe(true));
+  it.each(['no', 'no thanks', 'nah', "don't"])('%j is a no', (text) =>
+    expect(readAnswer(text)).toBe(false));
+  // These used to save, or refuse for good, and then run the request as well.
+  it.each(['ok open the notepad', 'no open the notepad', 'right what time'])(
+    '%j is a new request',
+    (text) => expect(readAnswer(text)).toBeNull(),
+  );
 });

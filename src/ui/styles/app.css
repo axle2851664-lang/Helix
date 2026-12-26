@@ -464,6 +464,15 @@
   color: var(--hx-warn);
 }
 
+/* A question that goes with a reply without being part of it. */
+.hx-msg__aside {
+  margin-top: 10px;
+  padding-left: 10px;
+  border-left: 2px solid var(--victor-accent);
+  font-size: 13px;
+  color: var(--hx-text-dim);
+}
+
 /* ---------------------------- composer ------------------------ */
 .hx-composer-wrap {
   flex: none;

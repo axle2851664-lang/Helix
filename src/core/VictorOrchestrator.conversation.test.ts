@@ -513,3 +513,52 @@ describe('sir and boss', () => {
     expect(response.text).not.toMatch(/\b(sir|boss)\b/);
   });
 });
+
+/**
+ * With something open, any sentence holding "open", "show", "back", "save" and
+ * so on was an order for it. "Short" counted too, corrected to "show".
+ */
+describe('telling Victor something is not an order', () => {
+  const told = [
+    'I prefer short meetings', 'my back hurts', 'I think the shop is open', 'I will save money this year',
+    'my friend moved back home', 'the store was open late', 'she wants to add milk', 'I had enough to eat',
+  ];
+
+  it.each(told)('%j leaves the clock alone', async (text) => {
+    const { say } = await talk();
+    await say('what time is it');
+    expect((await say(text)).ui).toBeUndefined();
+  });
+
+  it.each(told)('%j is not written into the notepad', async (text) => {
+    const { say, notepad } = await talk();
+    await say('open my notes');
+    const before = (await notepad.list()).length;
+    await say(text);
+    expect((await notepad.list()).length).toBe(before);
+  });
+
+  it.each(['close it', 'clsoe it', 'I want to close it', 'I need you to close it', "that's enough", 'go back', 'you can close it now'])(
+    '%j still closes the clock',
+    async (text) => {
+      const { say } = await talk();
+      await say('what time is it');
+      expect((await say(text)).ui).toEqual({ overlay: null });
+    },
+  );
+
+  it.each(['show it again', 'I want to open it', 'can you show it'])(
+    '%j still shows it',
+    async (text) => {
+      const { say } = await talk();
+      await say('what time is it');
+      expect((await say(text)).ui).toEqual({ overlay: 'time' });
+    },
+  );
+
+  it('still adds to the open note', async () => {
+    const { say } = await talk();
+    await say('Create a note called Website.');
+    expect((await say('add the login issue')).text).toContain('Added to "Website"');
+  });
+});

@@ -21,7 +21,7 @@ import {
 } from '../time/TimeKeeper.js';
 import { formatDuration, parseClockTime, parseDuration, parseLabel } from '../time/parse.js';
 import {
-  isQuestion,
+  isQuestion, isStatement,
   understand,
   understandClause,
   type Understanding,
@@ -482,7 +482,12 @@ export class VictorOrchestrator {
 
     const state = this.#states.for(request.conversationId);
     const actionBefore = state.lastAction;
-    const [routed, handler] = await this.#route({ ...request, text });
+    // A yes or a no was the whole message, so what became of it is the whole
+    // reply. Routed as well, a model was left to make sense of a bare "yes".
+    const [routed, handler]: [VictorResponse, string | null] =
+      answered === null
+        ? await this.#route({ ...request, text })
+        : [{ text: answered, handled: true }, null];
     // Here and nowhere else, so every reply gets one and none gets two.
     const response: VictorResponse =
       request.spoken === true
@@ -498,23 +503,25 @@ export class VictorOrchestrator {
             }),
           };
     await this.#noteWhatHappened(state.lastAction, actionBefore, response, handler);
-    const asking = await this.#askAboutPreference(text);
+    // Not after something was carried out: "stop the timer" was an order.
+    const asking =
+      answered === null && handler === null ? await this.#askAboutPreference(text) : null;
 
     await this.#conversations.appendMessage(request.conversationId, {
       role: 'victor',
       text: response.text,
       ...(response.failure !== undefined ? { failure: response.failure } : {}),
       ...(response.card !== undefined ? { card: response.card } : {}),
+      // Stored, because the chat draws what is stored and nothing else. It was
+      // left out, so in a typed conversation the question was never seen.
+      ...(asking !== null ? { aside: asking } : {}),
     });
 
-    // Appended after the reply is stored, so the transcript holds what
-    // Victor actually said and the question is not re-asked on a reload.
-    const tail = [answered, asking].filter((line) => line !== null).join(' ');
-    if (tail === '') return response;
+    if (asking === null) return response;
     return {
       ...response,
-      text: `${response.text}\n\n${tail}`,
-      ...(response.plainText !== undefined ? { plainText: `${response.plainText}\n\n${tail}` } : {}),
+      text: `${response.text}\n\n${asking}`,
+      ...(response.plainText !== undefined ? { plainText: `${response.plainText}\n\n${asking}` } : {}),
     };
   }
 
@@ -604,6 +611,9 @@ export class VictorOrchestrator {
     try {
       const [candidate] = await this.#routine.propose(text);
       if (candidate === undefined) return null;
+      // "Stop calling me boss" is not his to remember: the word is added by
+      // the app, so offering would promise something that would not happen.
+      if (/\b(?:sir|boss)\b/i.test(candidate.text)) return null;
 
       this.#routine.offer(candidate);
       return `Want me to remember that - "${candidate.text}"?`;
@@ -2698,7 +2708,8 @@ ${lines}`,
         // "Why is it open" is not a request to open anything. It contained
         // "open", which was enough to send Victor looking for a project called
         // "why" and answering "You have no projects as yet".
-        if (isQuestion(request.text)) return false;
+        // Nor is "the shop is open", which got the same answer.
+        if (isQuestion(request.text) || isStatement(request.text)) return false;
         const lower = request.text.toLowerCase();
         if (!verbs.some((verb) => lower.includes(verb))) return false;
         // Requires something to search for beyond filler words.
@@ -3856,7 +3867,7 @@ ${lines}${more}`,
       priority: 100,
       matches: (request) => {
         const lower = request.text.toLowerCase();
-        if (isQuestion(request.text)) return false;
+        if (isQuestion(request.text) || isStatement(request.text)) return false;
         if (!verbs.some((verb) => lower.includes(verb))) return false;
         return resolveWorkspace(lower) !== null;
       },
