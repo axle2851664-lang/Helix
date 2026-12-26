@@ -365,6 +365,9 @@ because later ones lean on earlier ones.
    laptop for school", "what about cheaper ones", "open the second one", "close
    it", "and for gaming?". The second and last depend on how well Mistral says a
    follow-up in full, which has only been tried with a stand-in.
+   The small sphere has no title bar and no grey line round it, after each of:
+   a click, a right-click and closing the menu, dragging it to the other
+   monitor, and opening and closing Victor's window.
 2. "What's on my screen?" with Chrome open. It should name the page and count
    the tabs. This is the first real test of `sight.rs`.
 3. "Open a new tab in Chrome", "switch to my ... tab", "close this tab".

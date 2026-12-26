@@ -564,34 +564,106 @@ fn frameless(style: u32) -> u32 {
     (style & !(CAPTION | SYSTEM_MENU | SIZING_BORDER | MINIMISE | MAXIMISE)) | POPUP
 }
 
-/// Take the title bar off for real. Best effort, like the shape.
+/// Take the title bar off, and keep it off. Best effort, like the shape.
+///
+/// Taking it off was not enough by itself. The library keeps its own record of
+/// what the style should be, with the title bar in it, and writes the whole of
+/// that back whenever anything about the window changes: shown, hidden, moved
+/// to a monitor of another scale. It came back at some moment nobody had
+/// thought of, so the window itself now refuses it.
 #[cfg(windows)]
 fn strip_the_frame(window: &tauri::WebviewWindow) {
+    let Ok(handle) = window.hwnd() else { return };
+    let raw = handle.0 as isize;
+    // A window can only be given this by the thread it belongs to, and the
+    // sphere is sometimes shown from another.
+    let _ = window.run_on_main_thread(move || {
+        refuse_a_frame(windows::Win32::Foundation::HWND(raw as *mut core::ffi::c_void));
+    });
+}
+
+#[cfg(windows)]
+fn refuse_a_frame(hwnd: windows::Win32::Foundation::HWND) {
+    use windows::Win32::Foundation::{HWND, RECT};
+    use windows::Win32::Graphics::Gdi::{GetWindowDC, PatBlt, ReleaseDC, BLACKNESS};
+    use windows::Win32::UI::Shell::SetWindowSubclass;
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWL_STYLE, SWP_FRAMECHANGED,
-        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+        GetWindowLongPtrW, GetWindowRect, SetWindowLongPtrW, SetWindowPos, GWL_STYLE,
+        SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
     };
 
-    let Ok(handle) = window.hwnd() else { return };
-    let hwnd = windows::Win32::Foundation::HWND(handle.0 as *mut core::ffi::c_void);
-
     unsafe {
+        // Asked again for the same window, this changes nothing.
+        let _ = SetWindowSubclass(hwnd, Some(without_a_frame), FRAME_GUARD, 0);
+
         let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
-        let bare = frameless(style);
-        if bare == style {
-            return;
+        if frameless(style) != style {
+            SetWindowLongPtrW(hwnd, GWL_STYLE, frameless(style) as isize);
+            // Windows caches the frame until it is told the style changed.
+            let _ = SetWindowPos(
+                hwnd,
+                HWND::default(),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+            );
         }
-        SetWindowLongPtrW(hwnd, GWL_STYLE, bare as isize);
-        // Windows caches the frame until it is told the style changed.
-        let _ = SetWindowPos(
-            hwnd,
-            windows::Win32::Foundation::HWND::default(),
-            0,
-            0,
-            0,
-            0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
-        );
+
+        // What was drawn before is still there, behind a sphere that can be
+        // seen through, and nothing else would ever paint over it. Black with
+        // no alpha, which is what this leaves, is clear.
+        let mut area = RECT::default();
+        if GetWindowRect(hwnd, &mut area).is_ok() {
+            let dc = GetWindowDC(hwnd);
+            if !dc.is_invalid() {
+                let _ = PatBlt(dc, 0, 0, area.right - area.left, area.bottom - area.top, BLACKNESS);
+                ReleaseDC(hwnd, dc);
+            }
+        }
+    }
+}
+
+#[cfg(windows)]
+const FRAME_GUARD: usize = 0x5649_4354;
+
+/// Sees every message to the sphere's window before the library does.
+#[cfg(windows)]
+unsafe extern "system" fn without_a_frame(
+    hwnd: windows::Win32::Foundation::HWND,
+    message: u32,
+    wparam: windows::Win32::Foundation::WPARAM,
+    lparam: windows::Win32::Foundation::LPARAM,
+    _guard: usize,
+    _data: usize,
+) -> windows::Win32::Foundation::LRESULT {
+    use windows::Win32::Foundation::{LPARAM, LRESULT};
+    use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GWL_STYLE, STYLESTRUCT, WM_NCACTIVATE, WM_NCDESTROY, WM_NCPAINT, WM_STYLECHANGING,
+    };
+    /// Windows asking itself to draw a themed title bar and border. Not in its
+    /// headers, and sent all the same when a window's title or style changes.
+    const DRAW_CAPTION: u32 = 0x00AE;
+    const DRAW_FRAME: u32 = 0x00AF;
+
+    match message {
+        // Whoever is changing the style, the title bar is taken out on the way.
+        WM_STYLECHANGING if wparam.0 as i32 == GWL_STYLE.0 && lparam.0 != 0 => {
+            let change = &mut *(lparam.0 as *mut STYLESTRUCT);
+            change.styleNew = frameless(change.styleNew);
+            DefSubclassProc(hwnd, message, wparam, lparam)
+        }
+        WM_NCPAINT | DRAW_CAPTION | DRAW_FRAME => LRESULT(0),
+        // The library has to know about this one. The -1 is Windows' own way
+        // of saying not to repaint the title bar for it.
+        WM_NCACTIVATE => DefSubclassProc(hwnd, message, wparam, LPARAM(-1)),
+        WM_NCDESTROY => {
+            let _ = RemoveWindowSubclass(hwnd, Some(without_a_frame), FRAME_GUARD);
+            DefSubclassProc(hwnd, message, wparam, lparam)
+        }
+        _ => DefSubclassProc(hwnd, message, wparam, lparam),
     }
 }
 
@@ -633,7 +705,8 @@ pub fn dock_show(app: AppHandle) -> Result<(), String> {
     // between shows leaves a region cut for the wrong size.
     round_the_window(&window);
     window.show().map_err(|error| error.to_string())?;
-    // Again after showing, because showing puts the frame styles back.
+    // Showing writes the style again. It is refused, and this clears anything
+    // that was drawn before there was something to refuse it.
     strip_the_frame(&window);
     Ok(())
 }
@@ -921,5 +994,79 @@ mod tests {
         let spot = Spot { x: 5000, y: 5000 };
         let got = settle(spot, W, H, &[], None);
         assert_eq!((got.x, got.y), (5000, 5000));
+    }
+
+    /// A window made and treated the way the library treats the sphere's, and
+    /// what is on the screen where a title bar would be.
+    #[cfg(windows)]
+    fn drawn_across_the_top(refusing: bool) -> (u32, Vec<u32>) {
+        use super::refuse_a_frame;
+        use windows::core::w;
+        use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+        use windows::Win32::Graphics::Gdi::{
+            CreateEllipticRgn, GetPixel, GetWindowDC, PatBlt, ReleaseDC, SetWindowRgn, BLACKNESS,
+        };
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DefWindowProcW, DestroyWindow, GetWindowLongPtrW, RegisterClassW,
+            SendMessageW, SetWindowLongPtrW, SetWindowPos, SetWindowTextW, GWL_STYLE, HMENU, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+            SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WM_NCACTIVATE, WM_NCPAINT, WNDCLASSW, WS_CAPTION,
+            WS_EX_TOPMOST, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_SYSMENU, WS_VISIBLE,
+        };
+
+        /// The library also says the title bar takes no room. Windows with its
+        /// older theme draws over that and Wine does not, so here it has room.
+        unsafe extern "system" fn plain(hwnd: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+            DefWindowProcW(hwnd, message, w, l)
+        }
+
+        let theirs = WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_VISIBLE;
+        unsafe {
+            // The second time it is there already, and that is fine.
+            RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(plain), lpszClassName: w!("VictorSphereTest"), ..Default::default() });
+            let hwnd = CreateWindowExW(
+                WS_EX_TOPMOST, w!("VictorSphereTest"), w!("Victor sphere"), theirs, 40, 40, 165, 165,
+                HWND::default(), HMENU::default(), None, None,
+            )
+            .expect("a window");
+            if refusing {
+                refuse_a_frame(hwnd);
+            }
+            SetWindowRgn(hwnd, CreateEllipticRgn(0, 0, 166, 166), true);
+            let dc = GetWindowDC(hwnd);
+            let _ = PatBlt(dc, 0, 0, 165, 165, BLACKNESS);
+
+            // Something about it changes, and the whole style is written back.
+            SetWindowLongPtrW(hwnd, GWL_STYLE, theirs.0 as isize);
+            let _ = SetWindowPos(
+                hwnd, HWND::default(), 0, 0, 0, 0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+            );
+            // It is clicked, and clicked away from, and given a title.
+            for active in [1usize, 0, 1] {
+                SendMessageW(hwnd, WM_NCACTIVATE, WPARAM(active), LPARAM(0));
+            }
+            SendMessageW(hwnd, WM_NCPAINT, WPARAM(1), LPARAM(0));
+            let _ = SetWindowTextW(hwnd, w!("Victor sphere"));
+
+            let seen = (50..116).step_by(6).map(|x| GetPixel(dc, x, 12).0).collect();
+            let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
+            ReleaseDC(hwnd, dc);
+            let _ = DestroyWindow(hwnd);
+            (style, seen)
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_title_bar_put_back_is_refused_and_never_drawn() {
+        const CAPTION: u32 = 0x00C0_0000;
+        // First that this is how it came back, or the rest proves nothing.
+        let (style, seen) = drawn_across_the_top(false);
+        assert_eq!(style & CAPTION, CAPTION);
+        assert!(seen.iter().any(|colour| *colour != 0), "nothing was drawn to begin with");
+
+        let (style, seen) = drawn_across_the_top(true);
+        assert_eq!(style & CAPTION, 0, "{style:#x}");
+        assert!(seen.iter().all(|colour| *colour == 0), "{seen:x?}");
     }
 }
