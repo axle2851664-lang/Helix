@@ -33,6 +33,7 @@ mod desktop;
 mod dock;
 mod screen;
 mod env_file;
+mod frame;
 mod keys;
 mod google;
 mod web;
@@ -199,6 +200,8 @@ pub fn run() {
           still. The dock stays reachable from the main window either way.
         */
         .setup(|app| {
+            frame::restore(app.handle());
+
             if let Err(error) = dock::install_tray(app.handle()) {
                 eprintln!("Victor: the tray icon could not be created: {error}");
             }
@@ -266,9 +269,13 @@ pub fn run() {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == dock::MAIN {
                     api.prevent_close();
-                    let _ = window.hide();
-                    let _ = dock::dock_show(window.app_handle().clone());
+                    frame::close_asked(window.app_handle());
                 }
+            }
+            if matches!(event, tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_))
+                && window.label() == dock::MAIN
+            {
+                frame::moved(window);
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -323,6 +330,13 @@ pub fn run() {
             desktop::desktop_close,
             desktop::desktop_applications,
             desktop::desktop_open,
+            desktop::desktop_chrome,
+            frame::frame_minimise,
+            frame::frame_maximise,
+            frame::frame_maximised,
+            frame::frame_close_heard,
+            frame::frame_hide,
+            frame::frame_drag,
             hands::hands_begin,
             hands::hands_end,
             hands::hands_stop,

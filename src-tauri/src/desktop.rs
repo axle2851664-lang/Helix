@@ -139,6 +139,37 @@ pub async fn desktop_open(id: String) -> Result<String, ComputerError> {
     crate::offload::off_thread(move || platform::open(&id).map_err(ComputerError::from)).await
 }
 
+/// What Chrome is started with, or why it will not be.
+///
+/// Only an ordinary web address, and only as one argument after `--`, which
+/// ends the options: a value that looks like a switch cannot be read as one.
+/// No profile, no debugging port and no other switch is ever passed.
+pub fn chrome_arguments(url: &str, new_window: bool) -> Result<Vec<String>, String> {
+    let mut arguments = Vec::new();
+    if new_window {
+        arguments.push("--new-window".to_string());
+    }
+    if !url.is_empty() {
+        let address = url::Url::parse(url).map_err(|_| "That is not a web address.".to_string())?;
+        if !matches!(address.scheme(), "http" | "https") || address.host_str().is_none() {
+            return Err("I only open ordinary web addresses in Chrome.".into());
+        }
+        arguments.push("--".to_string());
+        arguments.push(address.to_string());
+    }
+    Ok(arguments)
+}
+
+/// Start the person's own Chrome, or open an address in the one running.
+#[tauri::command]
+pub async fn desktop_chrome(url: String, new_window: bool) -> Result<(), ComputerError> {
+    crate::offload::off_thread(move || {
+        let arguments = chrome_arguments(&url, new_window).map_err(ComputerError::from)?;
+        platform::chrome(&arguments).map_err(ComputerError::from)
+    })
+    .await
+}
+
 #[cfg(windows)]
 pub mod platform {
     use super::{monitor_of, number_monitors, rank, Application, Monitor, OpenWindow};
@@ -420,6 +451,45 @@ pub mod platform {
         }))
     }
 
+    /// Where Windows says Chrome is. Never searched for by name, which would
+    /// run whatever `chrome.exe` came first.
+    fn chrome_path() -> Option<String> {
+        use windows::Win32::System::Registry::{
+            RegGetValueW, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ,
+        };
+        let key =
+            HSTRING::from("Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\chrome.exe");
+        [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE].into_iter().find_map(|root| {
+            let mut buffer = [0u16; 1024];
+            let mut size = (buffer.len() * 2) as u32;
+            unsafe {
+                RegGetValueW(
+                    root,
+                    &key,
+                    PCWSTR::null(),
+                    RRF_RT_REG_SZ,
+                    None,
+                    Some(buffer.as_mut_ptr() as *mut _),
+                    Some(&mut size),
+                )
+            }
+            .ok()
+            .ok()?;
+            let text = String::from_utf16_lossy(&buffer[..(size as usize / 2).saturating_sub(1)]);
+            let path = text.trim_matches('"').to_string();
+            std::path::Path::new(&path).is_file().then_some(path)
+        })
+    }
+
+    pub fn chrome(arguments: &[String]) -> Result<(), String> {
+        let path = chrome_path().ok_or("Google Chrome is not installed on this computer.")?;
+        std::process::Command::new(path)
+            .args(arguments)
+            .spawn()
+            .map(|_| ())
+            .map_err(|error| format!("Chrome would not start: {error}"))
+    }
+
     fn name_of(item: &IShellItem, form: SIGDN) -> Option<String> {
         unsafe {
             let text = item.GetDisplayName(form).ok()?;
@@ -511,6 +581,9 @@ pub mod platform {
     pub fn open(_: &str) -> Result<String, String> {
         Err(ELSEWHERE.into())
     }
+    pub fn chrome(_: &[String]) -> Result<(), String> {
+        Err(ELSEWHERE.into())
+    }
 }
 
 #[cfg(test)]
@@ -539,6 +612,21 @@ mod tests {
         assert_eq!(monitor_of(1800, 100, 800, 600, &two), 2);
         // Minimised windows are parked far away. They are not on monitor 0.
         assert_eq!(monitor_of(-32000, -32000, 160, 30, &two), 1);
+    }
+
+    #[test]
+    fn chrome_is_given_a_web_address_and_nothing_else() {
+        assert_eq!(chrome_arguments("", false), Ok(vec![]));
+        assert_eq!(
+            chrome_arguments("https://example.com/a?b=c", true),
+            Ok(vec!["--new-window".into(), "--".into(), "https://example.com/a?b=c".into()])
+        );
+        for bad in [
+            "--remote-debugging-port=9222", "file:///C:/secret.txt", "javascript:alert(1)",
+            "chrome://settings", "C:\\x.exe", "https://", "data:text/html,x",
+        ] {
+            assert!(chrome_arguments(bad, false).is_err(), "{bad}");
+        }
     }
 
     #[test]
