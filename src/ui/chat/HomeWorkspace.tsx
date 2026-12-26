@@ -133,7 +133,17 @@ export function HomeWorkspace({ conversationId, turn }: HomeWorkspaceProps) {
         </div>
       )}
 
-      <Composer value={draft} onChange={setDraft} onSubmit={(t) => void send(t)} busy={busy} autoFocus />
+      <Composer
+        value={draft}
+        onChange={setDraft}
+        onSubmit={(text) => {
+          // Here, because the box belongs to this screen and `send` does not.
+          setDraft('');
+          void send(text);
+        }}
+        busy={busy}
+        autoFocus
+      />
       </div>
     </div>
   );
