@@ -347,3 +347,30 @@ the video and game brightness preset with the restore, and live screen
 awareness with the password blanking - built and switched off, waiting for
 you to turn it on. Two left: messages and calls, and following you between
 devices. Plus the swipe question above.
+
+## The real desktop: to check on the real computer
+
+Tested against a stand-in, and not yet seen working on Windows. In this order,
+because later ones lean on earlier ones.
+
+1. Tap the small sphere on the edge of the screen. It should listen.
+2. "What's on my screen?" with Chrome open. It should name the page and count
+   the tabs. This is the first real test of `sight.rs`.
+3. "Open a new tab in Chrome", "switch to my ... tab", "close this tab".
+4. "Search for ... in Chrome". The search should be what was asked for, not a
+   suggestion Chrome finished it with.
+5. "Show me my screen". Victor should not be in the picture. Then open a
+   password manager: it should be a black rectangle in the right place, on a
+   screen scaled to 125% or 150% as well.
+6. "Type hello into Notepad", and move the mouse while he types. He should stop
+   and say why. Then the same with Ctrl+Alt+Esc.
+7. "What does this error mean?" It should name the window and the model before
+   sending anything.
+8. Minimise, maximise, drag by the top, resize by the edges, close, and open
+   again from the tray. Then close it on a second monitor, unplug that, and
+   open it.
+9. "Click new game" in a game's menu, or anything else that describes nothing.
+
+Not built: choosing a region of the screen by hand (the shell can look at one),
+recognising a picture with no words on it, saving files from Victor's own
+browser, and a Chrome extension.

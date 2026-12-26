@@ -2,7 +2,7 @@ import { messageFrom } from '../ai/transport.js';
 import { VictorError } from '../core/VictorError.js';
 import { appName, findElement, findNamed, findWindow, subject, whereabouts, type Found } from './find.js';
 import { excludedApps } from '../screen/policy.js';
-import type { Application, DesktopPort, Element, Look, OpenWindow, Point, TextLine } from './port.js';
+import type { Application, DesktopPort, Element, Look, OpenWindow, Point, Target, TextLine } from './port.js';
 import { consequenceOf, consequenceOfKeys, type Consequence } from './risk.js';
 
 /**
@@ -22,6 +22,8 @@ export interface Clicking {
   readonly window: OpenWindow;
   readonly element: Element;
   readonly consequence: Consequence | null;
+  /** Found as words in the picture. What the picture there looked like. */
+  readonly seen?: { readonly area: Target; readonly mark: string };
 }
 
 export interface HandsState {
@@ -229,9 +231,56 @@ export class Desktop {
     const window = await this.window(where);
     const look = await this.look(window);
     const found = findElement(look.elements, asked);
+    if (found.among.length === 0) {
+      const pictured = await this.#inPicture(asked, window);
+      if (pictured !== null) return pictured;
+    }
     if (found.best === null) return this.#cannotChoose(asked, window, look, found);
     const around = [window.title, ...look.dialogs, ...look.elements.filter((e) => e.role === 'text' && !e.inPage).map((e) => e.name)].join(' ');
     return { window, element: found.best, consequence: consequenceOf(found.best.name, around) };
+  }
+
+  /**
+   * For a window that does not say what is in it: the words in its picture.
+   *
+   * The last way, because a word in a picture is not a button. What the place
+   * looks like is remembered, and it has to look the same when it is clicked.
+   */
+  async #inPicture(asked: string, window: OpenWindow): Promise<Clicking | null> {
+    const lines = await this.picture(window);
+    const words = asked.replace(/^(?:the|a|an|my)\s+/i, '').replace(/\s+(?:button|link|icon|tab|menu|option)$/i, '');
+    const line = findNamed(lines.map((entry) => ({ ...entry, name: entry.text })), words).best;
+    if (line === null) return null;
+    const area: Target = { kind: 'region', x: line.x - 12, y: line.y - 12, width: line.width + 24, height: line.height + 24 };
+    const shown = await this.port.frame(area, 480, '', await this.#never());
+    if (shown.why !== '') return null;
+    return {
+      window,
+      element: {
+        id: 0, role: 'words', name: line.text, value: '', enabled: true, focused: false, selected: false, password: false,
+        inPage: false, pressable: false, x: line.x, y: line.y, width: line.width, height: line.height,
+      },
+      consequence: consequenceOf(line.text, [window.title, ...lines.map((entry) => entry.text)].join(' ')),
+      seen: { area, mark: shown.mark },
+    };
+  }
+
+  async #clickPicture(plan: Clicking, seen: NonNullable<Clicking['seen']>, how: 'click' | 'double-click' | 'right-click'): Promise<string> {
+    const { window, element } = plan;
+    const whole: Target = { kind: 'window', window: window.id };
+    const never = await this.#never();
+    let before = '';
+    await this.#with(`Clicking "${element.name}"`, async (session) => {
+      await this.#forward(window);
+      before = (await this.port.frame(whole, 640, '', never)).mark;
+      if ((await this.port.frame(seen.area, 480, seen.mark, never)).changed) {
+        fail(`The screen changed before I could click "${element.name}", so I did not.`);
+      }
+      const at = { x: Math.round(element.x + element.width / 2), y: Math.round(element.y + element.height / 2) };
+      await this.port.click(session, window.id, at, how === 'right-click' ? 'right' : 'left', how === 'double-click' ? 2 : 1);
+    });
+    const changed = await this.#until(1500, async () => (await this.port.frame(whole, 640, before, never)).changed);
+    return `Clicked where it says "${element.name}" in ${appName(window)}. ${changed ? 'The window changed.' : 'Nothing in the window changed that I can see.'}`;
   }
 
   #cannotChoose(asked: string, window: OpenWindow, look: Look, found: Found<Element>): never {
@@ -245,7 +294,9 @@ export class Desktop {
   }
 
   async click(asked: string, how: 'click' | 'double-click' | 'right-click' = 'click', where = 'this'): Promise<string> {
-    const { window, element } = await this.plan(asked, where);
+    const plan = await this.plan(asked, where);
+    if (plan.seen !== undefined) return this.#clickPicture(plan, plan.seen, how);
+    const { window, element } = plan;
     const before = await this.look(window);
     // Looking again renumbers everything, so find it again in the new look.
     const target = before.elements.find((e) => e.name === element.name && e.role === element.role && e.x === element.x && e.y === element.y)
@@ -349,7 +400,9 @@ export class Desktop {
     const { window, element } = await this.plan(asked, where);
     await this.#with(`Pointing at "${element.name}"`, async (session) => {
       await this.#forward(window);
-      const at = await this.port.point(element.id, element.name);
+      const at = element.id === 0
+        ? { x: Math.round(element.x + element.width / 2), y: Math.round(element.y + element.height / 2) }
+        : await this.port.point(element.id, element.name);
       await this.port.move(session, at.x, at.y);
     });
     return `The pointer is on "${element.name}", ${whereabouts(element, window)} of ${appName(window)}`;

@@ -1,4 +1,4 @@
-import type { DesktopPort, Element, Look, OpenWindow } from './port.js';
+import type { DesktopPort, Element, Look, OpenWindow, TextLine } from './port.js';
 
 /** A desktop for tests. It behaves, until a test tells it not to. */
 export class FakeDesktop {
@@ -13,6 +13,10 @@ export class FakeDesktop {
   onPress: (name: string) => boolean = () => true;
   onType: (text: string) => void = () => {};
   texts = new Map<number, string>();
+  /** Words in the picture, for a window that describes nothing. */
+  words: TextLine[] = [];
+  regionMark: () => string = () => 'same';
+  windowMark: () => string = () => 'same';
   #next = 100;
 
   win(app: string, title: string): OpenWindow {
@@ -57,8 +61,8 @@ export class FakeDesktop {
       scroll: async (s, _w, n) => { this.#live(s); note(`scroll ${n}`); },
       type: async (s, _w, text) => { this.#live(s); note(`type ${text}`); this.onType(text); },
       keys: async (s, w, keys) => { this.#live(s); note(keys); this.onKeys(keys, w); },
-      frame: async () => ({ image: '', mark: '', changed: false, width: 0, height: 0, covered: 0, why: '' }),
-      ocr: async () => [], release: async () => {},
+      frame: async (of, _most, seen) => { const mark = of.kind === 'region' ? this.regionMark() : this.windowMark(); return { image: '', mark, changed: mark !== seen, width: 0, height: 0, covered: 0, why: '' }; },
+      ocr: async () => this.words, release: async () => {},
     };
   }
 }

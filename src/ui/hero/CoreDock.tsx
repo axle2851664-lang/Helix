@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import { Core } from './Core.js';
 import { coreStateFor } from './coreState.js';
 import { useVictor, useSettings } from '../VictorProvider.js';
@@ -65,7 +65,10 @@ export function CoreDock({ turn, aside = true }: { turn: Turn; aside?: boolean }
     refresh();
     return status.subscribe(refresh);
   }, [status]);
-  const statusTint = tintFor(code);
+  // Kept while the code is the same. A new one every render restarted the
+  // drawing, and while somebody speaks that is twenty times a second: the
+  // rings stood still exactly when they should have been moving.
+  const statusTint = useMemo(() => tintFor(code), [code]);
 
   const { activity, voice, bus, settings, gaming } = useVictor();
   const [easy, setEasy] = useState(false);

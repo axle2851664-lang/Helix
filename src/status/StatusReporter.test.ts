@@ -111,13 +111,20 @@ describe('orange: waiting for you', () => {
   it('clears when the consent question goes away', () => {
     const { bus, engine } = setup();
     bus.emit('CONSENT_PENDING', { pending: true, what: 'deleting a note' });
-    bus.emit('CONSENT_PENDING', { pending: false, what: 'deleting a note' });
+    // As the gate really sends it: the question has gone, and so has its name.
+    bus.emit('CONSENT_PENDING', { pending: false, what: '' });
     expect(engine.current()).toBe('white');
   });
 
-  it('raises when an action stopped for want of confirmation', () => {
+  it('does not raise an alert about being told no', () => {
     const { bus, engine } = setup();
     bus.emit('ACTION_PERFORMED', { action: 'notepad.delete', status: 'refused', reason: 'not-confirmed' });
+    expect(engine.current()).toBe('white');
+  });
+
+  it('raises when an action needs approval and nobody can be asked', () => {
+    const { bus, engine } = setup();
+    bus.emit('ACTION_PERFORMED', { action: 'notepad.delete', status: 'refused', reason: 'cannot-ask' });
     expect(engine.current()).toBe('orange');
   });
 });
@@ -126,14 +133,14 @@ describe('black: restricted', () => {
   /* One event, two codes: a wall and a pause are different things. */
   it('raises when an action was not permitted', () => {
     const { bus, engine } = setup();
-    bus.emit('ACTION_PERFORMED', { action: 'computer.reveal', status: 'refused', reason: 'permission-denied' });
+    bus.emit('ACTION_PERFORMED', { action: 'computer.reveal', status: 'refused', reason: 'permission' });
     expect(engine.current()).toBe('black');
   });
 
   it('does not confuse a refusal for permission with one for confirmation', () => {
     const { bus, engine } = setup();
-    bus.emit('ACTION_PERFORMED', { action: 'a', status: 'refused', reason: 'not-confirmed' });
-    bus.emit('ACTION_PERFORMED', { action: 'b', status: 'refused', reason: 'permission-denied' });
+    bus.emit('ACTION_PERFORMED', { action: 'a', status: 'refused', reason: 'cannot-ask' });
+    bus.emit('ACTION_PERFORMED', { action: 'b', status: 'refused', reason: 'permission' });
     const codes = engine.live().map((event) => event.code);
     expect(codes).toContain('orange');
     expect(codes).toContain('black');

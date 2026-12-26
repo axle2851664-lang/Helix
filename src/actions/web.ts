@@ -28,7 +28,7 @@ export function pageText(html: string): { title: string; text: string } {
   const text = decode(
     html
       .replace(/<!--[\s\S]*?-->/g, ' ')
-      .replace(/<(script|style|noscript|svg|nav|footer|header|form|iframe|template)\b[\s\S]*?<\/\1>/gi, ' ')
+      .replace(/<(head|script|style|noscript|svg|nav|footer|header|form|iframe|template)\b[\s\S]*?<\/\1>/gi, ' ')
       .replace(/<\/(?:p|div|li|h[1-6]|tr|section|article|blockquote)>|<br\s*\/?>/gi, '\n')
       .replace(/<li\b[^>]*>/gi, '- ')
       .replace(/<[^>]+>/g, ' '),

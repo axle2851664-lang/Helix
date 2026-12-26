@@ -123,7 +123,12 @@ export interface VictorEventMap {
 
   // --- Actions (spec 5). Every action Victor performs is announced, so the
   //     user can see what it did without reading the log. ---
-  ACTION_PERFORMED: { action: string; status: string; reason?: string };
+  ACTION_PERFORMED: {
+    action: string;
+    status: string;
+    // Its own type, so that listening for a reason nothing sends cannot compile.
+    reason?: import('../actions/ActionRunner.js').RefusalReason;
+  };
 
   // --- Permissions (spec 6). A capability is gated on a decision the user
   //     made, so the UI must be able to see both the asking and the answer. ---

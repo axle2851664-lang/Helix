@@ -1235,3 +1235,59 @@ mean Victor has stopped.
 **The alert says only "We have a code X."** No explanation, by design:
 an alert that explains itself is read instead of opened. Victor speaks
 it once, never for white, never over a reply in progress.
+
+## TWO PLACES TO WORK, AND THE PERSON SAYS WHICH
+
+Victor works inside himself, in the background, or on the person's real
+desktop. `src/desktop/route.ts` decides which, from the instruction, by rules
+and never by a model. A search with no place named is done in the background
+because that is never in the way. Where either would do and one of them takes
+the screen, he asks, and a reply that is not an answer drops the question.
+
+Everything on the desktop goes one way, whoever asked:
+
+    sentence -> route.ts -> tool.ts -> ActionRunner -> actions/desktop.ts
+             -> Desktop.ts -> port.ts -> the shell
+
+In the shell: `desktop.rs` windows, applications, monitors and Chrome;
+`hands.rs` mouse, keyboard and the stop; `sight.rs` what is in a window, by
+name; `screen.rs` pictures, and text read from them; `frame.rs` Victor's own
+window; `browser.rs` his own browser.
+
+Rules that hold here, each in one place:
+
+- **Nothing moves outside a session** (`hands.rs`). Ctrl+Alt+Esc, the person
+  taking the mouse, or the stop button kills it, and the next key or click
+  finds out for itself.
+- **Name first, picture last** (`Desktop.ts`). Words in the picture are used
+  only for a window that describes nothing, and only if the place still looks
+  the same at the moment of clicking.
+- **Look again before saying it worked.** Every action reports what it saw
+  afterwards, including nothing.
+- **Some buttons are asked about every time** (`risk.ts`, `escalate`). Quick
+  actions do not skip them. The question names the button.
+- **The screen does not reach a model without a yes** (`discloses`,
+  `Audience`). The runner asks before a model on the internet is given
+  anything read off the screen. Add `discloses` to any new action that hands
+  back what it saw.
+- **No typing into anything that runs what is typed**, no password boxes, and
+  no application on the never-look list. In the shell, so no caller can skip it.
+- **Background work has no hands** (`connectAgent({ background: true })`).
+
+Chrome is worked from outside: its tabs and address bar by name, and its own
+shortcuts. An extension with native messaging would see more of a page, and
+would mean installing something in the person's browser and a registry entry,
+so it was not done without asking. A debugging port was ruled out: anything on
+the computer could use it.
+
+## THE SHELL'S TESTS CAN BE RUN NOW
+
+`scripts/windows-tests.sh` builds them for Windows and runs them under Wine,
+including tests that drive real windows. Before it, none of the Windows code
+had been executed here. The first thing it found was that Tauri refused every
+built-in command, listening for events among them, for want of a file in
+`capabilities/`: the small sphere could be pressed and nothing heard it. The
+code had been written to take that refusal for "no shell here".
+
+What Wine cannot show: what is inside a window, text read from a picture,
+Chrome, and more than one monitor. Those are in `docs/REQUESTED.md`.

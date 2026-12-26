@@ -133,11 +133,13 @@ export function reportStatus({ bus, engine }: ReporterOptions): () => void {
 
     // --- ORANGE: Victor is stopped, waiting for you ---------------------
     bus.on('CONSENT_PENDING', ({ pending, what }) => {
-      const key = `consent:${what}`;
-      if (!pending) {
-        closeCondition(key);
-        return;
-      }
+      // One question is on screen at a time, so there is one condition, and the
+      // last answer ends it. It was kept under the question's name, and the
+      // question goes away without one, so every answered card left its code
+      // behind.
+      const key = 'consent';
+      closeCondition(key);
+      if (!pending) return;
       openCondition(key, () =>
         engine.raise({
           code: 'orange',
@@ -150,15 +152,18 @@ export function reportStatus({ bus, engine }: ReporterOptions): () => void {
 
     // --- BLACK / ORANGE: how an action was refused ----------------------
     /*
-      One event, two codes, decided by the reason. A refusal for want
-      of permission is BLACK - a wall, and the dashboard should talk
-      about authorisation. A refusal for want of confirmation is
+      One event, two codes, decided by the reason. A refusal for want of
+      permission is BLACK - a wall, and the dashboard should talk about
+      authorisation. Something that needs approval with nobody there to ask is
       ORANGE - not a wall at all, just Victor waiting.
+
+      Being told no is neither. It is an answer, and raising an alert about
+      the person's own answer would teach them to ignore alerts.
     */
     bus.on('ACTION_PERFORMED', ({ action, status, reason }) => {
       if (status !== 'refused' || reason === undefined) return;
 
-      if (reason === 'not-confirmed') {
+      if (reason === 'cannot-ask') {
         engine.raise({
           code: 'orange',
           subsystem: 'actions',
@@ -167,7 +172,7 @@ export function reportStatus({ bus, engine }: ReporterOptions): () => void {
         return;
       }
 
-      if (reason === 'permission-denied' || reason === 'not-permitted') {
+      if (reason === 'permission') {
         engine.raise({
           code: 'black',
           subsystem: 'actions',

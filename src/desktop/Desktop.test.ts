@@ -48,6 +48,37 @@ describe('clicking', () => {
   });
 });
 
+describe('a window that does not say what is in it', () => {
+  const line = (text: string, y: number) => ({ text, x: 100, y, width: 80, height: 20 });
+  beforeEach(() => {
+    fake.win('game.exe', 'Game');
+    fake.words = [line('New Game', 100), line('Quit', 200)];
+  });
+
+  it('is clicked where the words are, and checked', async () => {
+    let clicked = false;
+    const port = fake.port();
+    fake.windowMark = () => (clicked ? 'after' : 'before');
+    const click = port.click;
+    port.click = async (...args) => { expect(args[2]).toEqual({ x: 140, y: 110 }); clicked = true; return click(...args); };
+    const other = new Desktop({ port, now: () => fake.time, wait: async (ms) => void (fake.time += ms) });
+    expect(await other.click('the new game button')).toBe('Clicked where it says "New Game" in Game. The window changed.');
+  });
+
+  it('is not clicked when the screen changed in between', async () => {
+    let looks = 0;
+    fake.regionMark = () => String((looks += 1));
+    await expect(desktop.click('new game')).rejects.toThrow(/changed before I could click/);
+    expect(fake.did).toEqual([]);
+  });
+
+  it('still knows what the words would do', async () => {
+    fake.words = [line('Buy now', 50)];
+    expect((await desktop.plan('buy now')).consequence).toBe('buys');
+    await expect(desktop.click('options')).rejects.toThrow(/does not say what is in its window/);
+  });
+});
+
 describe('stopping', () => {
   it('ends in the middle, and says why', async () => {
     const w = fake.win('chrome.exe', 'Shop - Google Chrome');
