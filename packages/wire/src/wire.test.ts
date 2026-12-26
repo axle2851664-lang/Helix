@@ -34,7 +34,7 @@ const OTHER_SECRET = new Uint8Array(32).fill(9);
 
 let key: LinkKey;
 let wrongKey: LinkKey;
-let server: Server;
+let server: Server | null = null;
 let origin: string;
 let stored: Delivery[];
 let log: TransferRecord[];
@@ -51,9 +51,10 @@ async function listen(options: { grant?: readonly string[]; maxBytes?: number } 
     ...(options.maxBytes === undefined ? {} : { maxBytes: options.maxBytes }),
   });
 
-  server = createServer(nodeListener(handler, options.maxBytes === undefined ? {} : { maxBytes: options.maxBytes + 1024 }));
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const opened = createServer(nodeListener(handler, options.maxBytes === undefined ? {} : { maxBytes: options.maxBytes + 1024 }));
+  await new Promise<void>((resolve) => opened.listen(0, '127.0.0.1', resolve));
+  server = opened;
+  origin = `http://127.0.0.1:${(opened.address() as AddressInfo).port}`;
 }
 
 function client(options: { key?: LinkKey; peer?: 'victor' | 'axum' } = {}): LinkClient {
@@ -79,7 +80,10 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await new Promise<void>((resolve) => server.close(() => resolve()));
+  // Not every test here opens a server, and any of them may run first.
+  const open = server;
+  server = null;
+  if (open !== null) await new Promise<void>((resolve) => open.close(() => resolve()));
 });
 
 describe('a real, authenticated transfer', () => {
