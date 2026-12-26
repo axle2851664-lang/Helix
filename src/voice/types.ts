@@ -9,6 +9,8 @@
  * before anything asks it to listen or speak.
  */
 
+import type { TalkOver } from './overlap.js';
+
 export interface ProviderAvailability {
   available: boolean;
   /** Present when unavailable: what is missing, in plain language. */
@@ -44,6 +46,12 @@ export interface SpeechRecognitionError {
   cause?: string;
 }
 
+export interface RecognitionHandlers {
+  onResult: (result: SpeechRecognitionResult) => void;
+  onError: (error: SpeechRecognitionError) => void;
+  onEnd: () => void;
+}
+
 export interface SpeechToTextProvider {
   readonly id: string;
   readonly name: string;
@@ -63,11 +71,13 @@ export interface SpeechToTextProvider {
    * provider knows what went wrong and can say something actionable, which
    * VoiceManager surfaces verbatim.
    */
-  start(handlers: {
-    onResult: (result: SpeechRecognitionResult) => void;
-    onError: (error: SpeechRecognitionError) => void;
-    onEnd: () => void;
-  }): Promise<void>;
+  start(handlers: RecognitionHandlers, over?: TalkOver): Promise<void>;
+
+  /**
+   * Whether it can listen while Victor speaks, given `over`. It needs the
+   * loudness of the microphone, which not every recogniser is given.
+   */
+  readonly canTalkOver?: boolean;
 
   stop(): void;
   /** True while the microphone is genuinely open. */
@@ -101,6 +111,18 @@ export interface TextToSpeechProvider {
   /** Stop immediately. Required so the user can interrupt Victor (spec 9). */
   cancel(): void;
   readonly speaking: boolean;
+
+  /**
+   * Hold a sentence, and go on with it. Only where the sound is played by this
+   * page: that is also what lets the browser take his voice back out of the
+   * microphone, so without these he cannot be talked over.
+   */
+  pause?(): void;
+  resume?(): void;
+  /** How far through the sentence he is, 0 to 1. Null when not known. */
+  readonly progress?: number | null;
+  /** How loud he is at this moment, 0 to 1. */
+  readonly level?: number;
 
   /**
    * Called as each word begins, where the synthesiser reports it.

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConsentQueue } from '../ui/consent/ConsentQueue.js';
-import { Call, aloud, readApproval, type CallOptions } from './Call.js';
+import { readApproval } from './approval.js';
+import { Call, aloud, type CallOptions } from './Call.js';
 import { forSpeech, withTopOf } from './speech.js';
 
 const question = (over = {}) => ({
@@ -31,6 +32,12 @@ function line() {
       return new Promise<string>((resolve) => { waiting = resolve; });
     },
     speak: async (text: string) => { said.push(text); await Promise.resolve(); },
+    sayAndHear: (text: string) => {
+      const done = voice.speak(text);
+      const heard = done.then(() => (state.open ? voice.listen() : ''));
+      heard.catch(() => undefined);
+      return { done, heard };
+    },
     stopSpeaking: vi.fn(),
     get snapshot() { return { error: state.error }; },
   } as unknown as CallOptions['voice'];
@@ -41,8 +48,7 @@ function line() {
       sent.push(text);
       const reply = await turn(text);
       if (reply === null || !spoken.wanted()) return;
-      await spoken.ready();
-      await voice.speak(reply);
+      await spoken.say(reply);
     },
     later: (work) => { slow = work; return () => { slow = null; }; },
   });
@@ -263,7 +269,7 @@ describe('how things sound', () => {
   it('puts a question the way a person would', () => {
     expect(aloud({ id: 1, ...question({ kind: 'permission', title: 'Use your camera' }) } as never)).toBe('I need your permission to use your camera. Shall I?');
     expect(aloud({ id: 1, ...question({ detail: 'Send the words in "Setup" (Google Chrome) to Mistral 5 Flash, so he can answer. Only words, no picture.', alwaysLabel: 'x' }) } as never))
-      .toBe('Send the words in "Setup" (Google Chrome) to Mistral 5 Flash, so he can answer. Shall I? You can say yes, and stop asking.');
+      .toBe('Send the words in "Setup" (Google Chrome) to Mistral 5 Flash, so he can answer. You can say yes, or yes and stop asking. Shall I?');
   });
 
   it('leaves out what is only for reading', () => {

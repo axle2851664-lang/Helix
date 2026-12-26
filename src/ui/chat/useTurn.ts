@@ -35,14 +35,15 @@ export interface TurnOptions {
 }
 
 export interface Speak {
-  readonly ready: () => Promise<void>;
+  /** Resolves when he has finished, or been cut off. */
+  readonly say: (reply: string) => Promise<void>;
   readonly wanted: () => boolean;
 }
 
 export interface Turn {
   /**
-   * Submit text. `speak` is a call: the reply is said aloud when `ready`, and
-   * only if it is still `wanted`. It is written down either way.
+   * Submit text. `speak` is a call: the reply is said aloud, if it is still
+   * `wanted` by then. It is written down either way.
    */
   send: (text: string, options?: { speak?: Speak }) => Promise<void>;
   busy: boolean;
@@ -106,8 +107,7 @@ export function useTurn(options: TurnOptions): Turn {
         // would be talking to a room.
         const { speak } = sendOptions;
         if (spoken && speak !== undefined && speak.wanted()) {
-          await speak.ready();
-          if (speak.wanted()) await voice.speak(forSpeech(withTopOf(response.text, response.card)));
+          await speak.say(forSpeech(withTopOf(response.text, response.card)));
         }
       } finally {
         setStreaming('');

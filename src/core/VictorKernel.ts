@@ -565,8 +565,11 @@ export class VictorKernel {
     // that outlived the first would be Victor listening after he had stopped.
     let watching = false;
     voice.subscribe((now) => {
-      if (now.micLive === watching) return;
-      watching = now.micLive;
+      // Not while he is speaking, when the microphone is open so that he can be
+      // talked over. It would be checking whether Victor sounds like the owner.
+      const theirs = now.micLive && now.state !== 'speaking';
+      if (theirs === watching) return;
+      watching = theirs;
       void (watching ? voiceWatch.start() : voiceWatch.stop()).catch(() => undefined);
     });
     /**

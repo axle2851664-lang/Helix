@@ -79,7 +79,9 @@ export function useCall(send: Turn['send'], questions: ConsentQueue): CallContro
   useEffect(() => {
     let before = '';
     const report = () => {
-      const now = { listening: voice.snapshot.micLive, speaking: voice.snapshot.state === 'speaking', live, asking: questions.current !== null };
+      const speaking = voice.snapshot.state === 'speaking';
+      // It is open while he speaks as well, so that he can be talked over.
+      const now = { listening: voice.snapshot.micLive && !speaking, speaking, live, asking: questions.current !== null };
       const key = JSON.stringify(now);
       // The level changes twenty times a second and none of this does.
       if (key === before) return;

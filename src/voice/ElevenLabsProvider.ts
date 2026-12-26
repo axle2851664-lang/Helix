@@ -1,13 +1,14 @@
+import { LiveTurn } from './turn.js';
+import type { TalkOver } from './overlap.js';
 import { every } from './steady.js';
 import type {
   ProviderAvailability,
-  SpeechRecognitionError,
-  SpeechRecognitionResult,
+  RecognitionHandlers,
   SpeechToTextProvider,
   SpeechVoice,
   TextToSpeechProvider,
 } from './types.js';
-import { rmsFromBytes, SilenceDetector } from './silence.js';
+import { rmsFromBytes } from './silence.js';
 import { messageFrom } from '../ai/transport.js';
 
 /**
@@ -37,6 +38,7 @@ import { messageFrom } from '../ai/transport.js';
 
 /** How often the microphone level is sampled. Matches the local provider. */
 const LEVEL_INTERVAL_MS = 50;
+const REWIND_S = 0.4;
 
 /** Too short to contain a word. Sending it would spend a request on noise. */
 const MIN_AUDIO_BYTES = 2048;
@@ -105,11 +107,8 @@ export class ElevenLabsSpeechToText implements SpeechToTextProvider {
   readonly #invoke: ShellInvoke | null;
   readonly #mediaDevices: MediaDevices | undefined;
 
-  #stream: MediaStream | null = null;
-  #recorder: MediaRecorder | null = null;
-  #context: AudioContext | null = null;
-  #levelTimer: (() => void) | null = null;
-  #chunks: Blob[] = [];
+  #turn: LiveTurn | null = null;
+  #handlers: RecognitionHandlers | null = null;
   #listening = false;
   #level = 0;
   #onLevel: ((level: number) => void) | null = null;
@@ -154,11 +153,9 @@ export class ElevenLabsSpeechToText implements SpeechToTextProvider {
     return { available: true };
   }
 
-  async start(handlers: {
-    onResult: (result: SpeechRecognitionResult) => void;
-    onError: (error: SpeechRecognitionError) => void;
-    onEnd: () => void;
-  }): Promise<void> {
+  readonly canTalkOver = true;
+
+  async start(handlers: RecognitionHandlers, over?: TalkOver): Promise<void> {
     const availability = this.isAvailable();
     if (!availability.available) {
       throw new Error(availability.reason ?? 'Speech recognition is unavailable.');
@@ -182,59 +179,22 @@ export class ElevenLabsSpeechToText implements SpeechToTextProvider {
       );
     }
 
-    this.#stream = stream;
-    this.#chunks = [];
-
-    const context = new AudioContext();
-    this.#context = context;
-    const source = context.createMediaStreamSource(stream);
-    const analyser = context.createAnalyser();
-    analyser.fftSize = 1024;
-    source.connect(analyser);
-
-    const buffer = new Uint8Array(analyser.fftSize);
-    const detector = new SilenceDetector();
-
-    const recorder = new MediaRecorder(stream);
-    this.#recorder = recorder;
-
-    recorder.addEventListener('dataavailable', (event) => {
-      if (event.data.size > 0) this.#chunks.push(event.data);
+    this.#handlers = handlers;
+    this.#turn = new LiveTurn(stream, {
+      over,
+      level: (level) => {
+        this.#level = level;
+        this.#onLevel?.(level);
+      },
+      ended: (why) => {
+        if (why === 'no-speech') handlers.onError({ code: 'no-speech', message: 'I did not hear anything.' });
+        this.stop();
+      },
     });
-    recorder.addEventListener('stop', () => {
-      void this.#finish(handlers);
-    });
-
-    // setInterval, not requestAnimationFrame: RAF is throttled to a standstill
-    // in a background tab, which would leave the microphone open and the turn
-    // never ending.
-    this.#levelTimer = every(LEVEL_INTERVAL_MS, () => {
-      analyser.getByteTimeDomainData(buffer);
-      const level = rmsFromBytes(buffer);
-      this.#level = level;
-      this.#onLevel?.(level);
-
-      const verdict = detector.push(level, performance.now());
-      if (!verdict.end) return;
-
-      if (verdict.reason === 'no-speech') {
-        handlers.onError({ code: 'no-speech', message: 'I did not hear anything.' });
-      }
-      this.stop();
-    });
-
-    recorder.start();
     this.#listening = true;
   }
 
-  async #finish(handlers: {
-    onResult: (result: SpeechRecognitionResult) => void;
-    onError: (error: SpeechRecognitionError) => void;
-    onEnd: () => void;
-  }): Promise<void> {
-    const chunks = this.#chunks;
-    this.#chunks = [];
-
+  async #finish(chunks: readonly Blob[], handlers: RecognitionHandlers): Promise<void> {
     try {
       const invoke = this.#invoke;
       if (chunks.length === 0 || !invoke) {
@@ -243,7 +203,7 @@ export class ElevenLabsSpeechToText implements SpeechToTextProvider {
       }
 
       const type = chunks[0]?.type ?? 'audio/webm';
-      const blob = new Blob(chunks, { type });
+      const blob = new Blob([...chunks], { type });
 
       // Nothing is sent for a turn that cannot contain a word. A remote
       // request costs money as well as time, so this check matters more here
@@ -295,31 +255,12 @@ export class ElevenLabsSpeechToText implements SpeechToTextProvider {
   }
 
   stop(): void {
-    if (this.#levelTimer !== null) {
-      this.#levelTimer();
-      this.#levelTimer = null;
-    }
-
-    if (this.#recorder && this.#recorder.state !== 'inactive') {
-      try {
-        this.#recorder.stop();
-      } catch {
-        // Already stopped.
-      }
-    }
-    this.#recorder = null;
-
-    for (const track of this.#stream?.getTracks() ?? []) {
-      try {
-        track.stop();
-      } catch {
-        // Already stopped.
-      }
-    }
-    this.#stream = null;
-
-    void this.#context?.close().catch(() => undefined);
-    this.#context = null;
+    const turn = this.#turn;
+    const handlers = this.#handlers;
+    this.#turn = null;
+    this.#handlers = null;
+    // Transcribed once the last of it is in. The microphone is shut already.
+    if (turn !== null && handlers !== null) void turn.close().then((chunks) => this.#finish(chunks, handlers));
 
     this.#level = 0;
     this.#onLevel?.(0);
@@ -363,6 +304,8 @@ export class ElevenLabsTextToSpeech implements TextToSpeechProvider {
   #levelTimer: (() => void) | null = null;
   #onLevel: ((level: number) => void) | null = null;
   #level = 0;
+  /** Lets go of whoever is waiting for the end of a sentence. */
+  #cutOff: (() => void) | null = null;
   /** Incremented by every cancel, so a reply in flight knows it is stale. */
   #generation = 0;
 
@@ -498,6 +441,9 @@ export class ElevenLabsTextToSpeech implements TextToSpeechProvider {
 
     try {
       await new Promise<void>((resolve, reject) => {
+        // Cut off is finished too. This never settled, so whatever had asked
+        // him to speak waited for ever, and a call went no further.
+        this.#cutOff = resolve;
         audio.addEventListener('ended', () => resolve());
         audio.addEventListener('error', () =>
           reject(new Error('The synthesised audio could not be played.')),
@@ -519,6 +465,25 @@ export class ElevenLabsTextToSpeech implements TextToSpeechProvider {
       // Not playing.
     }
     this.#release();
+    this.#cutOff?.();
+    this.#cutOff = null;
+  }
+
+  pause(): void {
+    this.#audio?.pause();
+  }
+
+  /** From a moment before, so that no word is lost to having been stopped. */
+  resume(): void {
+    const audio = this.#audio;
+    if (audio === null) return;
+    audio.currentTime = Math.max(0, audio.currentTime - REWIND_S);
+    void audio.play().catch(() => this.cancel());
+  }
+
+  get progress(): number | null {
+    const audio = this.#audio;
+    return audio !== null && Number.isFinite(audio.duration) && audio.duration > 0 ? audio.currentTime / audio.duration : null;
   }
 
   /**

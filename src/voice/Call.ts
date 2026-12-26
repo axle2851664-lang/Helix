@@ -1,6 +1,8 @@
 import { toUserMessage } from '../core/VictorError.js';
 import type { ConsentQueue, ConsentRequest } from '../ui/consent/ConsentQueue.js';
+import { readApproval } from './approval.js';
 import { endsTheCall } from './goodbye.js';
+import { judgeAnswer } from './interruption.js';
 import type { VoiceManager } from './VoiceManager.js';
 
 /**
@@ -14,13 +16,16 @@ import type { VoiceManager } from './VoiceManager.js';
  * "send this?". He takes a plain yes, asks once more if he is not sure what he
  * heard, and after that it is no. Hanging up is no as well.
  *
+ * HE CAN BE TALKED OVER. What is said over him is the next thing heard, or a
+ * "wait", or nothing; see `interruption.ts`.
+ *
  * IT ENDS WHEN IT ENDS. A reply still being worked out when the person hangs
  * up is written down and not spoken into the room.
  */
 export interface CallOptions {
-  readonly voice: Pick<VoiceManager, 'inputBlocker' | 'outputBlocker' | 'beginSession' | 'endSession' | 'sessionOpen' | 'listen' | 'speak' | 'stopSpeaking' | 'snapshot'>;
+  readonly voice: Pick<VoiceManager, 'inputBlocker' | 'outputBlocker' | 'beginSession' | 'endSession' | 'sessionOpen' | 'listen' | 'speak' | 'sayAndHear' | 'stopSpeaking' | 'snapshot'>;
   /** Carry out what was said and say the reply, unless it is no longer wanted. */
-  readonly send: (text: string, spoken: { ready: () => Promise<void>; wanted: () => boolean }) => Promise<void>;
+  readonly send: (text: string, spoken: { say: (reply: string) => Promise<void>; wanted: () => boolean }) => Promise<void>;
   readonly questions: Pick<ConsentQueue, 'current' | 'subscribe' | 'answer'>;
   readonly oneTurn: () => boolean;
   /** Something the person has to know that cannot be said aloud. */
@@ -42,6 +47,8 @@ export class Call {
   #asking: number | null = null;
   /** While the person is talking. A question waits until they have finished. */
   #hearing = false;
+  /** What they say over a reply or after it, which is already being heard. */
+  #next: Promise<string> | null = null;
   /** The last thing said here, so the next does not talk over it. */
   #saying: Promise<void> = Promise.resolve();
 
@@ -104,6 +111,7 @@ export class Call {
     const run = ++this.#run;
     const on = () => this.#live && run === this.#run && voice.sessionOpen;
     this.#hearing = false;
+    this.#next = null;
     this.#set(true);
     voice.beginSession();
     const stop = questions.subscribe(() => void this.#ask(run, on));
@@ -115,7 +123,9 @@ export class Call {
       await this.#ask(run, on);
       while (on()) {
         this.#hearing = true;
-        const heard = (await voice.listen().finally(() => { if (run === this.#run) this.#hearing = false; })).trim();
+        const hearing = this.#next ?? voice.listen();
+        this.#next = null;
+        const heard = (await hearing.finally(() => { if (run === this.#run) this.#hearing = false; })).trim();
         if (!on()) break;
 
         if (heard === '') {
@@ -139,12 +149,13 @@ export class Call {
         // One that came up while they were talking goes first.
         await this.#ask(run, on);
         if (!on()) break;
-        await this.#turn(heard, on);
+        const last = this.#options.oneTurn() || endsTheCall(heard);
+        await this.#turn(heard, last, on);
         if (!on()) break;
         // The reply was meant to be heard. Read now, because listening again
         // clears it, which is how a rejected key came to look like silence.
         if (voice.snapshot.error !== null) notice(voice.snapshot.error);
-        if (this.#options.oneTurn() || endsTheCall(heard)) break;
+        if (last) break;
       }
     } catch (error) {
       if (run === this.#run) notice(toUserMessage(error));
@@ -158,7 +169,7 @@ export class Call {
     }
   }
 
-  async #turn(heard: string, on: () => boolean): Promise<void> {
+  async #turn(heard: string, last: boolean, on: () => boolean): Promise<void> {
     const later = this.#options.later ?? ((work, ms) => {
       const timer = setTimeout(work, ms);
       return () => clearTimeout(timer);
@@ -169,9 +180,16 @@ export class Call {
     }, QUIET_MS);
     try {
       await this.#options.send(heard, {
-        ready: async () => {
+        say: async (reply) => {
           quiet();
           await this.#saying.catch(() => undefined);
+          if (!on()) return;
+          if (last) return this.#options.voice.speak(reply);
+          const { done, heard: next } = this.#options.voice.sayAndHear(reply);
+          // From here they may be talking, and a question waits for that.
+          this.#hearing = true;
+          this.#next = next;
+          await done;
         },
         wanted: on,
       });
@@ -189,17 +207,19 @@ export class Call {
       for (let question = questions.current; question !== null && on(); question = questions.current) {
         const { id } = question;
         const open = () => on() && questions.current?.id === id;
-        await this.#say(aloud(question));
-        // A yes to something that was never heard is not a yes. If it could
-        // not be said, it is shown.
-        if (open() && (voice.outputBlocker() !== null || voice.snapshot.error !== null)) notice(aloud(question));
         for (let attempt = 0; attempt < 2 && open(); attempt += 1) {
-          if (attempt > 0) await this.#say('Yes, or no?');
+          await this.#saying.catch(() => undefined);
           if (!open()) break;
-          const heard = await voice.listen();
+          const words = attempt === 0 ? aloud(question) : 'Yes, or no?';
+          const { done, heard } = voice.sayAndHear(words, judgeAnswer);
+          this.#saying = done;
+          await done;
+          // A yes to something that was never heard is not a yes. If it could
+          // not be said, it is shown.
+          if (open() && (voice.outputBlocker() !== null || voice.snapshot.error !== null)) notice(words);
+          const answer = readApproval(await heard, question.alwaysLabel !== null);
           if (!open()) break;
           if (voice.snapshot.error !== null) notice(voice.snapshot.error);
-          const answer = readApproval(heard, question.alwaysLabel !== null);
           if (answer !== null) questions.answer(id, answer.allowed, answer.always);
         }
         if (open()) questions.answer(id, false);
@@ -226,27 +246,7 @@ export function aloud(question: ConsentRequest): string {
   }
   const said = question.detail.split(/(?<=[.!?])\s+(?=[A-Z])/);
   const what = said.slice(0, question.alwaysLabel === null ? 3 : 1).join(' ');
-  return `${what}${question.note === null ? '' : ` ${question.note}`} Shall I?${question.alwaysLabel === null ? '' : ' You can say yes, and stop asking.'}`;
-}
-
-const YES = /^(?:yes|yeah|yep|yup|sure|ok|okay|please do|do it|go ahead|go for it|confirm|confirmed|absolutely|definitely|of course)\b/;
-const NO = /\b(?:no|nope|nah|not|don'?t|do not|cancel|stop|wait|never ?mind|leave it|hold on)\b/;
-const FOR_GOOD = /\b(?:and )?(?:stop asking(?: me)?|don'?t ask(?: me)?(?: again)?|always(?: allow(?: it)?)?)\b/;
-const FILLER = /\b(?:yes|yeah|yep|yup|sure|ok|okay|please|do|it|that|go|ahead|for|confirm|confirmed|absolutely|definitely|of|course|thanks|thank|you|victor|sir|send|now|and)\b/g;
-
-/**
- * Yes, no, or could not tell.
- *
- * Any word of refusal makes it a no, wherever it comes. A yes has to be the
- * whole of what was said, because "yes, and tell her I am running late" is
- * more than an answer and only part of it was asked about.
- */
-export function readApproval(heard: string, mayBeForGood = false): { allowed: boolean; always: boolean } | null {
-  let said = heard.toLowerCase().replace(/[\u2019]/g, "'").replace(/[^a-z' ]+/g, ' ').replace(/\s+/g, ' ').trim();
-  const always = mayBeForGood && FOR_GOOD.test(said);
-  if (always) said = said.replace(FOR_GOOD, ' ').trim() || 'yes';
-  if (said === '') return null;
-  if (NO.test(said)) return { allowed: false, always: false };
-  if (!YES.test(said) || said.replace(FILLER, '').trim() !== '') return null;
-  return { allowed: true, always };
+  // "Shall I?" is last. By then he has said all of it, and nothing after it
+  // can be heard coming back as an answer.
+  return `${what}${question.note === null ? '' : ` ${question.note}`}${question.alwaysLabel === null ? '' : ' You can say yes, or yes and stop asking.'} Shall I?`;
 }

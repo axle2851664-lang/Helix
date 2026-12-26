@@ -116,6 +116,14 @@ export const SETTINGS_SCHEMA = {
     },
     default: 'conversation',
   },
+  talkOver: {
+    kind: 'boolean',
+    section: 'voice',
+    label: 'Let me interrupt by talking',
+    description:
+      'On a call, the microphone stays open while Victor speaks, so you can talk over him. Nothing is kept or sent unless you do. Turn it off if he keeps stopping himself.',
+    default: true,
+  },
   speechToTextProvider: {
     kind: 'enum',
     section: 'voice',

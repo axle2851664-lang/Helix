@@ -11,6 +11,8 @@ import type {
   TextToSpeechProvider,
   VoiceState,
 } from './types.js';
+import { judge, wantsMore, type Judgement, type Overheard } from './interruption.js';
+import { OverlapDetector, type TalkOver } from './overlap.js';
 import { describeSelection, selectVoice } from './selectVoice.js';
 
 /**
@@ -55,6 +57,8 @@ export interface VoiceSnapshot {
   level: number;
 }
 
+const MOST_FOR_NOTHING = 4;
+
 export type VoiceListener = (snapshot: VoiceSnapshot) => void;
 
 export class VoiceManager {
@@ -75,6 +79,8 @@ export class VoiceManager {
   /** True between a tap on the sphere and the end of what it started. */
   #session = false;
   #offLevel: (() => void) | null = null;
+  /** Tells them from him. One for the whole time, since it learns the room. */
+  readonly #ears = new OverlapDetector();
   /**
    * The chosen voice, resolved once. `undefined` means not yet looked up;
    * `null` means looked up and this machine has no voices at all - two states
@@ -210,6 +216,109 @@ export class VoiceManager {
    * nothing was heard. Rejects with a readable VictorError when it cannot start.
    */
   async listen(): Promise<string> {
+    return this.#hear({});
+  }
+
+  /** Whether he can be talked over: by these providers, and by choice. */
+  get canTalkOver(): boolean {
+    return this.#settings.get('talkOver')
+      && this.#settings.get('micSession') !== 'one-turn'
+      && this.#stt?.canTalkOver === true
+      && typeof this.#tts?.pause === 'function'
+      && this.inputBlocker() === null
+      && this.outputBlocker() === null;
+  }
+
+  /**
+   * Say something, and hear what comes next: over him, or after him.
+   *
+   * `done` is when he has stopped, having finished or been cut off. `heard` is
+   * what they said, and is always worth waiting for afterwards. The microphone
+   * is open for both and is the same one, so nothing said at the join is lost.
+   *
+   * Only during a call. The door is `beginSession`, as it is for `listen`.
+   */
+  sayAndHear(text: string, meaning: (over: Overheard) => Judgement = judge): { done: Promise<void>; heard: Promise<string> } {
+    let said = false;
+    const speaking = this.speak(text).finally(() => {
+      said = true;
+    });
+    const heard = this.#overlap(text, meaning, speaking, () => said);
+    // Whoever asked may have hung up before getting to it.
+    heard.catch(() => undefined);
+    return { done: speaking, heard };
+  }
+
+  async #overlap(saying: string, meaning: (over: Overheard) => Judgement, speaking: Promise<void>, said: () => boolean): Promise<string> {
+    const after = async () => {
+      await speaking;
+      return this.#session ? this.listen() : '';
+    };
+    if (!this.canTalkOver) return after();
+    this.#ears.begin();
+    /** Times he was stopped for nothing. After a few he just finishes. */
+    let forNothing = 0;
+
+    while (this.#session && forNothing < MOST_FOR_NOTHING) {
+      let talking = false;
+      let progress: number | null = null;
+      let afterMs = 0;
+      const over: TalkOver = {
+        push: (level, at) => this.#ears.push(level, this.#tts?.level ?? 0, at),
+        done: said,
+        began: (because) => {
+          if (because === 'talking') {
+            talking = true;
+            progress = this.#tts?.progress ?? null;
+            this.#tts?.pause?.();
+          }
+        },
+        settled: (ms) => {
+          afterMs = ms;
+        },
+      };
+
+      let heard: string;
+      try {
+        heard = await this.#hear({ over });
+      } catch {
+        // No microphone just now. He finishes, and then it is tried again,
+        // where it failing is something to say.
+        break;
+      }
+      if (!this.#session) break;
+      // He had finished, so this is simply what they said next.
+      if (!talking) return heard;
+
+      const { meant, himself } = this.#error === null ? meaning({ heard, saying, progress, afterMs }) : { meant: 'go on' as const, himself: undefined };
+      if (meant === 'take') {
+        this.stopSpeaking();
+        return heard;
+      }
+      if (meant === 'hold') {
+        const next = await this.#hear({ held: true });
+        if (said() || !wantsMore(next)) {
+          this.stopSpeaking();
+          return next;
+        }
+      } else {
+        forNothing += 1;
+        if (himself === true) this.#ears.mistaken();
+      }
+      if (said()) continue;
+      this.#ears.begin();
+      this.#setState('speaking');
+      this.#tts?.resume?.();
+    }
+    if (!this.#session) {
+      this.stopSpeaking();
+      return '';
+    }
+    return after();
+  }
+
+  /** `over`: while he speaks. `held`: he is stopped and may yet go on. */
+  async #hear({ over, held = false }: { over?: TalkOver; held?: boolean }): Promise<string> {
     if (!this.#session) {
       throw new VictorError('CAPABILITY_UNAVAILABLE', 'I only listen after you tap the sphere.', {
         technical: 'listen() called outside a session.',
@@ -224,13 +333,16 @@ export class VoiceManager {
     if (this.#state === 'listening') return '';
 
     // Interrupting Victor by starting to speak is the natural gesture (spec 9).
-    this.stopSpeaking();
+    if (over === undefined && !held) this.stopSpeaking();
+    /** Until they talk, or he is done, the level on the sphere is his. */
+    let live = over === undefined;
 
     // Providers that measure microphone level drive the on-screen meter, so
     // the user can see the microphone is genuinely hearing something.
     const metered = this.#stt as { onLevel?: (h: (l: number) => void) => () => void };
     if (typeof metered.onLevel === 'function') {
       this.#offLevel = metered.onLevel((level) => {
+        if (!live) return;
         this.#level = level;
         this.#emit();
       });
@@ -241,6 +353,10 @@ export class VoiceManager {
     this.#error = null;
 
     let finalTranscript = '';
+    const listening = () => {
+      this.#activityToken = this.#activity.begin('listening');
+      this.#setState('listening');
+    };
 
     try {
       await stt.start({
@@ -269,6 +385,15 @@ export class VoiceManager {
           const resolve = this.#pending;
           this.#pending = null;
           resolve?.(finalTranscript.trim());
+        },
+      }, over === undefined ? undefined : {
+        ...over,
+        began: (because) => {
+          live = true;
+          // So an error read afterwards is about this turn.
+          if (because === 'done') this.#error = null;
+          over.began(because);
+          listening();
         },
       });
     } catch (error) {
@@ -302,8 +427,8 @@ export class VoiceManager {
 
     // Only now is the device genuinely live.
     this.#bus?.emit('MICROPHONE_STARTED', { deviceId: null });
-    this.#activityToken = this.#activity.begin('listening');
-    this.#setState('listening');
+    if (live && this.#activityToken === null) listening();
+    this.#emit();
 
     return new Promise<string>((resolve) => {
       this.#pending = resolve;
@@ -412,6 +537,8 @@ export class VoiceManager {
     const offLevel =
       typeof metered.onLevel === 'function'
         ? metered.onLevel((level) => {
+            // Stopped, so the level is theirs.
+            if (this.#state !== 'speaking') return;
             this.#level = level;
             this.#emit();
           })

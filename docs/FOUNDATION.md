@@ -1389,3 +1389,34 @@ part of Victor was carried over to the clock, so asking the time and then for a
 search gave the time again. `carry` in `understand.ts` now lets a thing that is
 only shown take an order only when the sentence names nothing else, and lets
 nothing that is open take a search of the web.
+
+## TALKING OVER HIM
+
+On a call the microphone is open while he speaks, so talking is enough to stop
+him. It is the same microphone that hears the answer afterwards. The door is
+still `beginSession`: no call, no microphone. Nothing is recorded until
+somebody might be talking, and if they were not it is dropped unread.
+
+HIM OR THEM. On loudspeakers the microphone hears both. The browser removes
+most of his voice and `OverlapDetector` learns what is left: how loud the
+microphone is for how loud he is. Somebody talking is well above that for about
+a quarter of a second. It leans towards letting him finish, and after four
+stops for nothing in one reply he finishes it regardless. This needs his voice
+to be played by the page, so it works with ElevenLabs and not with the voices
+that come with the browser.
+
+WHAT THEY MEANT. `interruption.ts` decides, after he has stopped. A cough, a
+"yeah" or his own words coming back: he goes on, from just before where he was.
+"Wait": he is quiet and listens, and "go on" picks it up again. Anything else is
+the next thing said to him.
+
+A QUESTION IS DIFFERENT. A no counts at once. A yes counts only when he has got
+as far as "Shall I?", which is always the last thing he says, so that nobody
+agrees to something from its first three words and his own voice saying "yes"
+is never an answer.
+
+The voice check does not run while he speaks. It would be checking whether
+Victor sounds like the owner.
+
+`cancel` on the ElevenLabs voice now ends the sentence for whoever was waiting.
+It did not, so cutting him off left the call waiting for ever.

@@ -1,11 +1,10 @@
-import { every } from './steady.js';
+import { LiveTurn } from './turn.js';
+import type { TalkOver } from './overlap.js';
 import type {
   ProviderAvailability,
-  SpeechRecognitionError,
-  SpeechRecognitionResult,
+  RecognitionHandlers,
   SpeechToTextProvider,
 } from './types.js';
-import { rmsFromBytes, SilenceDetector } from './silence.js';
 
 /**
  * Speech recognition using Whisper, running on this machine.
@@ -29,8 +28,6 @@ import { rmsFromBytes, SilenceDetector } from './silence.js';
  *   most confusing failure this design can have.
  */
 
-/** How often the microphone level is sampled. */
-const LEVEL_INTERVAL_MS = 50;
 
 /** Whisper expects 16 kHz mono. */
 const TARGET_SAMPLE_RATE = 16_000;
@@ -67,11 +64,8 @@ export class LocalWhisperProvider implements SpeechToTextProvider {
   #transcribe: TranscribeFn | null = null;
   #loading: Promise<void> | null = null;
 
-  #stream: MediaStream | null = null;
-  #recorder: MediaRecorder | null = null;
-  #context: AudioContext | null = null;
-  #levelTimer: (() => void) | null = null;
-  #chunks: Blob[] = [];
+  #turn: LiveTurn | null = null;
+  #handlers: RecognitionHandlers | null = null;
   #listening = false;
 
   /** Latest measured level, 0..1, for the UI meter. */
@@ -197,11 +191,9 @@ export class LocalWhisperProvider implements SpeechToTextProvider {
     }
   }
 
-  async start(handlers: {
-    onResult: (result: SpeechRecognitionResult) => void;
-    onError: (error: SpeechRecognitionError) => void;
-    onEnd: () => void;
-  }): Promise<void> {
+  readonly canTalkOver = true;
+
+  async start(handlers: RecognitionHandlers, over?: TalkOver): Promise<void> {
     const availability = this.isAvailable();
     if (!availability.available) {
       throw new Error(availability.reason ?? 'Speech recognition is unavailable.');
@@ -227,68 +219,30 @@ export class LocalWhisperProvider implements SpeechToTextProvider {
       );
     }
 
-    this.#stream = stream;
-    this.#chunks = [];
-
-    // --- level metering, for both the meter and the turn decision ---
-    const context = new AudioContext();
-    this.#context = context;
-    const source = context.createMediaStreamSource(stream);
-    const analyser = context.createAnalyser();
-    analyser.fftSize = 1024;
-    source.connect(analyser);
-
-    const buffer = new Uint8Array(analyser.fftSize);
-    const detector = new SilenceDetector();
-
-    const recorder = new MediaRecorder(stream);
-    this.#recorder = recorder;
-
-    recorder.addEventListener('dataavailable', (event) => {
-      if (event.data.size > 0) this.#chunks.push(event.data);
+    this.#handlers = handlers;
+    this.#turn = new LiveTurn(stream, {
+      over,
+      level: (level) => {
+        this.#level = level;
+        this.#onLevel?.(level);
+      },
+      ended: (why) => {
+        if (why === 'no-speech') handlers.onError({ code: 'no-speech', message: 'I did not hear anything.' });
+        this.stop();
+      },
     });
-
-    recorder.addEventListener('stop', () => {
-      void this.#finish(handlers);
-    });
-
-    // setInterval, not requestAnimationFrame: RAF stops in a background tab
-    // and the microphone would stay open with no turn ever ending.
-    this.#levelTimer = every(LEVEL_INTERVAL_MS, () => {
-      analyser.getByteTimeDomainData(buffer);
-      const level = rmsFromBytes(buffer);
-      this.#level = level;
-      this.#onLevel?.(level);
-
-      const verdict = detector.push(level, performance.now());
-      if (!verdict.end) return;
-
-      if (verdict.reason === 'no-speech') {
-        handlers.onError({ code: 'no-speech', message: 'I did not hear anything.' });
-      }
-      this.stop();
-    });
-
-    recorder.start();
     this.#listening = true;
   }
 
   /** Transcribe the captured audio and report the result. */
-  async #finish(handlers: {
-    onResult: (result: SpeechRecognitionResult) => void;
-    onError: (error: SpeechRecognitionError) => void;
-    onEnd: () => void;
-  }): Promise<void> {
-    const chunks = this.#chunks;
-    this.#chunks = [];
-
+  async #finish(chunks: readonly Blob[], handlers: RecognitionHandlers): Promise<void> {
     try {
       if (chunks.length === 0 || !this.#transcribe) {
         handlers.onEnd();
         return;
       }
 
-      const blob = new Blob(chunks, { type: chunks[0]?.type ?? 'audio/webm' });
+      const blob = new Blob([...chunks], { type: chunks[0]?.type ?? 'audio/webm' });
       const samples = await this.#decode(blob);
 
       // Too short to contain a word; transcribing would return noise.
@@ -345,32 +299,12 @@ export class LocalWhisperProvider implements SpeechToTextProvider {
   }
 
   stop(): void {
-    if (this.#levelTimer !== null) {
-      this.#levelTimer();
-      this.#levelTimer = null;
-    }
-
-    if (this.#recorder && this.#recorder.state !== 'inactive') {
-      try {
-        // Fires 'stop', which triggers transcription.
-        this.#recorder.stop();
-      } catch {
-        // Already stopped.
-      }
-    }
-    this.#recorder = null;
-
-    for (const track of this.#stream?.getTracks() ?? []) {
-      try {
-        track.stop();
-      } catch {
-        // Already stopped.
-      }
-    }
-    this.#stream = null;
-
-    void this.#context?.close().catch(() => undefined);
-    this.#context = null;
+    const turn = this.#turn;
+    const handlers = this.#handlers;
+    this.#turn = null;
+    this.#handlers = null;
+    // Transcribed once the last of it is in. The microphone is shut already.
+    if (turn !== null && handlers !== null) void turn.close().then((chunks) => this.#finish(chunks, handlers));
 
     this.#level = 0;
     this.#onLevel?.(0);

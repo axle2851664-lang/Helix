@@ -5,6 +5,7 @@ import type {
   SpeechRecognitionResult,
   SpeechToTextProvider,
 } from './types.js';
+import type { TalkOver } from './overlap.js';
 
 /**
  * Speech recognition with a fallback.
@@ -146,13 +147,18 @@ export class SpeechChain implements SpeechToTextProvider {
     onResult: (result: SpeechRecognitionResult) => void;
     onError: (error: SpeechRecognitionError) => void;
     onEnd: () => void;
-  }): Promise<void> {
+  }, over?: TalkOver): Promise<void> {
     const usable = this.usable;
     if (usable.length === 0) {
       throw new Error(this.isAvailable().reason ?? 'Speech recognition is unavailable.');
     }
 
-    await this.#attempt(usable, 0, null, handlers);
+    await this.#attempt(usable, 0, null, handlers, over);
+  }
+
+  /** The one that would be tried first is the one that matters. */
+  get canTalkOver(): boolean {
+    return this.usable[0]?.canTalkOver === true;
   }
 
   /**
@@ -173,6 +179,7 @@ export class SpeechChain implements SpeechToTextProvider {
       onError: (error: SpeechRecognitionError) => void;
       onEnd: () => void;
     },
+    over?: TalkOver,
   ): Promise<void> {
     const provider = usable[index];
     if (!provider) return;
@@ -204,7 +211,7 @@ export class SpeechChain implements SpeechToTextProvider {
         onEnd: () => {
           if (!(failed && !gotResult)) handlers.onEnd();
         },
-      });
+      }, over);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       if (!hasFallback) throw error;

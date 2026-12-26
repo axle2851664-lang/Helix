@@ -358,6 +358,9 @@ because later ones lean on earlier ones.
    "open a new tab in Chrome", without tapping again. Tap to hang up. Then,
    while he is talking, right-click and choose Side chat: he should stop, and
    answer in writing from there on.
+   On the same call, on loudspeakers and not headphones: ask for something long
+   and let him finish, to see that he does not stop at his own voice. Then talk
+   over him, then say "wait" over him, and then "go on".
 2. "What's on my screen?" with Chrome open. It should name the page and count
    the tabs. This is the first real test of `sight.rs`.
 3. "Open a new tab in Chrome", "switch to my ... tab", "close this tab".

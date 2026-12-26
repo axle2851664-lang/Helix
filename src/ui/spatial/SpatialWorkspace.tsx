@@ -47,7 +47,7 @@ export function SpatialWorkspace({
   panelLayout?: PanelLayout;
   turn: Turn;
 }) {
-  const { camera, projects, logger, bus, actions, runner, imageResults } = useVictor();
+  const { camera, projects, logger, bus, actions, runner, imageResults, voice } = useVictor();
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const providerRef = useRef<MediaPipeGestureProvider | null>(null);
@@ -163,7 +163,7 @@ export function SpatialWorkspace({
               return;
             }
             say(`Asking Victor about ${object.label}.`);
-            void askRef.current(`Tell me about ${object.label}.`, { speak: { ready: () => Promise.resolve(), wanted: () => true } });
+            void askRef.current(`Tell me about ${object.label}.`, { speak: { say: (reply) => voice.speak(reply), wanted: () => true } });
           },
           onOpenInterface: () => {
             // Through the same channel Victor's own replies use, so there is
