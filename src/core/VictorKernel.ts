@@ -112,6 +112,9 @@ export interface KernelOptions {
   consoleLogging?: boolean;
 }
 
+/** The database Victor opens. Named here so the import screen can name it too. */
+export const VICTOR_DATABASE = 'victor';
+
 export type KernelStatus = 'idle' | 'starting' | 'ready' | 'failed';
 
 export class VictorKernel {
@@ -706,7 +709,7 @@ export class VictorKernel {
       return new MemoryKeyValueStore();
     }
 
-    const candidate = new IndexedDbStore({ dbName: 'victor', appName: 'Victor' });
+    const candidate = new IndexedDbStore({ dbName: VICTOR_DATABASE, appName: 'Victor' });
     try {
       // Prove the database actually opens before committing to it. A private
       // window can expose the API and still refuse to open a database.

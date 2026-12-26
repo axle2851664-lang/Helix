@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Icon } from '../components/Icon.js';
+import { ImportPanel } from './ImportPanel.js';
 import { BackupPanel } from './BackupPanel.js';
 import { useVictor, useSettings } from '../VictorProvider.js';
 import { formatBytes, pressure, pressureNotice } from '@hx/storage';
@@ -211,6 +212,7 @@ export function StorageWorkspace() {
       </section>
 
       <BackupPanel />
+      <ImportPanel />
 
       <section className="hx-panel">
         <h2 className="hx-panel__title">What this build cannot see</h2>

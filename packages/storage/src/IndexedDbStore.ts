@@ -1,8 +1,8 @@
 import { VictorError } from '@hx/core';
 import type { KeyValueStore } from './KeyValueStore.js';
 
-const DB_VERSION = 1;
-const OBJECT_STORE = 'records';
+export const DB_VERSION = 1;
+export const OBJECT_STORE = 'records';
 
 /**
  * IndexedDB-backed persistence for the browser host.

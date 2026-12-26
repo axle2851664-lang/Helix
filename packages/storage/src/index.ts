@@ -21,6 +21,9 @@ export type { KeyValueStore } from './KeyValueStore.js';
 export { IndexedDbStore } from './IndexedDbStore.js';
 export type { IndexedDbStoreOptions } from './IndexedDbStore.js';
 
+export { inspectDatabase, importFrom } from './importFrom.js';
+export type { DatabaseContents, ImportOutcome, ImportOptions } from './importFrom.js';
+
 export type { VolumeStats } from './volume.js';
 
 export {
