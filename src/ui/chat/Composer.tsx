@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Icon } from '../components/Icon.js';
 import { useVictor } from '../VictorProvider.js';
-import { toUserMessage } from '../../core/VictorError.js';
 import type { VoiceSnapshot } from '../../voice/VoiceManager.js';
 
 /**
@@ -30,7 +29,6 @@ export function Composer({ value, onChange, onSubmit, busy, autoFocus }: Compose
   useEffect(() => voice.subscribe(setVoiceState), [voice]);
 
   const listening = voiceState.state === 'listening';
-  const voiceBlocker = voice.inputBlocker();
 
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
@@ -50,33 +48,6 @@ export function Composer({ value, onChange, onSubmit, busy, autoFocus }: Compose
   const say = (message: string) => {
     setNotice(message);
     window.setTimeout(() => setNotice(null), 5000);
-  };
-
-  const toggleListening = async () => {
-    if (listening) {
-      voice.stopListening();
-      return;
-    }
-
-    const blocker = voice.inputBlocker();
-    if (blocker !== null) {
-      say(blocker);
-      return;
-    }
-
-    try {
-      const transcript = await voice.listen();
-      if (transcript.trim() === '') {
-        say("I didn't catch that.");
-        return;
-      }
-      // Fills the composer rather than sending, so the user can correct a
-      // misheard word before Victor acts on it.
-      onChange(transcript);
-      textareaRef.current?.focus();
-    } catch (error) {
-      say(toUserMessage(error));
-    }
   };
 
   return (
@@ -109,24 +80,13 @@ export function Composer({ value, onChange, onSubmit, busy, autoFocus }: Compose
           {voiceState.transcript && (
             <span className="hx-listening__text">{voiceState.transcript}</span>
           )}
-          <button type="button" className="hx-btn hx-btn--quiet" onClick={() => voice.stopListening()}>
+          <button type="button" className="hx-btn hx-btn--quiet" onClick={() => voice.endSession()}>
             Stop
           </button>
         </div>
       )}
 
       <form className="hx-composer" onSubmit={submit}>
-        <button
-          type="button"
-          className={`hx-iconbtn${listening ? ' hx-iconbtn--live' : ''}`}
-          aria-label={listening ? 'Stop listening' : 'Speak to Victor'}
-          aria-pressed={listening}
-          title={voiceBlocker ?? 'Speak to Victor'}
-          onClick={() => void toggleListening()}
-        >
-          <Icon name="microphone" size={19} />
-        </button>
-
         <button
           type="button"
           className="hx-iconbtn"

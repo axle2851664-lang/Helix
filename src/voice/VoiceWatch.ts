@@ -20,6 +20,10 @@ import { MIN_UTTERANCE_MS, profileFrom } from './voiceprint.js';
  * challenge, no error in the user's face about a feature they did not
  * ask to fail.
  *
+ * ONLY WHILE VICTOR IS LISTENING. It is started when the microphone goes
+ * live after a tap on the sphere and stopped when that ends. It used to
+ * start with Victor, which held a microphone open all day.
+ *
  * NOTHING IS KEPT. Blocks accumulate in memory for the length of one
  * utterance, become a handful of numbers, and are dropped. Nothing is
  * written, and nothing is sent anywhere.
@@ -53,6 +57,8 @@ export class VoiceWatch {
   #stream: MediaStream | null = null;
   #context: AudioContext | null = null;
   #rate = 48000;
+  /** Bumped by every start and stop, so a late device knows it is unwanted. */
+  #run = 0;
 
   constructor(options: VoiceWatchOptions) {
     this.#identity = options.identity;
@@ -79,8 +85,15 @@ export class VoiceWatch {
       return false;
     }
 
+    const run = ++this.#run;
     try {
-      this.#stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (run !== this.#run) {
+        // Stopped while the device was opening. It must not stay open.
+        for (const track of stream.getTracks()) track.stop();
+        return false;
+      }
+      this.#stream = stream;
       const context = new AudioContext();
       this.#context = context;
       this.#rate = context.sampleRate;
@@ -110,6 +123,7 @@ export class VoiceWatch {
   }
 
   async stop(): Promise<void> {
+    this.#run += 1;
     // The microphone closes first, whatever else fails after it.
     for (const track of this.#stream?.getTracks() ?? []) track.stop();
     this.#stream = null;

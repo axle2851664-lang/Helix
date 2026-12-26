@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "victor",
+  "description": "Victor's own two windows: hear events from the shell, and let the sphere be dragged. Nothing here applies to a web page, wherever it is shown.",
+  "local": true,
+  "windows": ["main", "dock"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-start-dragging"
+  ]
+}

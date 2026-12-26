@@ -67,7 +67,7 @@ export function CoreDock({ turn, aside = true }: { turn: Turn; aside?: boolean }
   }, [status]);
   const statusTint = tintFor(code);
 
-  const { activity, voice, bus } = useVictor();
+  const { activity, voice, bus, settings } = useVictor();
   const config = useSettings(['reduceMotion']);
 
   const [voiceState, setVoiceState] = useState<VoiceSnapshot>(() => voice.snapshot);
@@ -244,7 +244,7 @@ export function CoreDock({ turn, aside = true }: { turn: Turn; aside?: boolean }
     // is in. This is the barge-in gesture and the hang-up gesture at once.
     if (inCall.current) {
       inCall.current = false;
-      voice.stopListening();
+      voice.endSession();
       voice.stopSpeaking();
       return;
     }
@@ -261,6 +261,7 @@ export function CoreDock({ turn, aside = true }: { turn: Turn; aside?: boolean }
     if (mute !== null) notice(`I can hear you, but I cannot speak. ${mute}`);
 
     inCall.current = true;
+    voice.beginSession();
     /** Two empty turns in a row end the call; one is just a pause. */
     let emptyTurns = 0;
 
@@ -270,8 +271,9 @@ export function CoreDock({ turn, aside = true }: { turn: Turn; aside?: boolean }
 
         // Ended while the microphone was open - the press above, or a stop
         // from anywhere else. Checked after every await, because each one is
-        // a point where the user may have hung up.
-        if (!inCall.current) break;
+        // a point where the user may have hung up. The session is asked as
+        // well, because Escape and the stop button close it from outside.
+        if (!inCall.current || !voice.sessionOpen) break;
 
         if (transcript === '') {
           /**
@@ -299,12 +301,14 @@ export function CoreDock({ turn, aside = true }: { turn: Turn; aside?: boolean }
         emptyTurns = 0;
         await send.current(transcript, { speak: true });
 
-        if (!inCall.current) break;
+        if (!inCall.current || !voice.sessionOpen) break;
 
         // The reply was meant to be heard. Read now, because listening again
         // clears it - which is how a rejected key came to look like silence.
         const unspoken = voice.snapshot.error;
         if (unspoken !== null) notice(unspoken);
+
+        if (settings.get('micSession') === 'one-turn') break;
 
         // Saying goodbye ends a call. Checked on the transcript rather than
         // asked of a model: it is four words, and a model deciding whether
@@ -322,6 +326,8 @@ export function CoreDock({ turn, aside = true }: { turn: Turn; aside?: boolean }
       // set - a stale true would make the next press hang up a call that is
       // not happening, and the core would stop responding entirely.
       inCall.current = false;
+      // And the microphone with it, whichever way the call ended.
+      voice.endSession();
     }
   };
 
@@ -329,7 +335,7 @@ export function CoreDock({ turn, aside = true }: { turn: Turn; aside?: boolean }
   useEffect(
     () => () => {
       inCall.current = false;
-      voice.stopListening();
+      voice.endSession();
       voice.stopSpeaking();
     },
     [voice],

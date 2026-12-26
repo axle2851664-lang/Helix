@@ -104,6 +104,7 @@ async function makeVoice(
     online?: boolean;
     sttSetting?: string;
     ttsSetting?: string;
+    tapped?: boolean;
   } = {},
 ) {
   const store = new MemoryKeyValueStore();
@@ -126,6 +127,10 @@ async function makeVoice(
     isOnline: () => options.online ?? true,
     ...(options.bus ? { bus: options.bus } : {}),
   });
+
+  // Every test here is about what happens after the sphere is tapped, except
+  // the ones that say otherwise.
+  if (options.tapped !== false) voice.beginSession();
 
   return { voice, stt, tts, settings, activity };
 }

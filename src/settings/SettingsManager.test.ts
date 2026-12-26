@@ -60,9 +60,9 @@ describe('schema validation', () => {
   });
 
   it('truncates an over-long string', () => {
-    const report = validateSettings({ wakeWord: 'x'.repeat(500) });
-    expect(report.settings.wakeWord).toHaveLength(32);
-    expect(report.repaired).toContain('wakeWord');
+    const report = validateSettings({ elevenLabsVoice1: 'x'.repeat(500) });
+    expect(report.settings.elevenLabsVoice1).toHaveLength(64);
+    expect(report.repaired).toContain('elevenLabsVoice1');
   });
 
   it('reports keys the schema no longer defines', () => {

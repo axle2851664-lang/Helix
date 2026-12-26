@@ -72,6 +72,8 @@ export class VoiceManager {
   #error: string | null = null;
   #activityToken: ActivityToken | null = null;
   #level = 0;
+  /** True between a tap on the sphere and the end of what it started. */
+  #session = false;
   #offLevel: (() => void) | null = null;
   /**
    * The chosen voice, resolved once. `undefined` means not yet looked up;
@@ -182,10 +184,37 @@ export class VoiceManager {
   }
 
   /**
+   * The sphere was tapped: listening is allowed until `endSession`.
+   *
+   * The one door to the microphone. `listen` refuses without it, so no
+   * keyboard shortcut, timer, model or future feature can open a microphone
+   * by calling it, and there is no wake word because nothing is ever heard
+   * before the tap.
+   */
+  beginSession(): void {
+    this.#session = true;
+  }
+
+  /** Stop listening now, and allow nothing further until the next tap. */
+  endSession(): void {
+    this.#session = false;
+    this.stopListening();
+  }
+
+  get sessionOpen(): boolean {
+    return this.#session;
+  }
+
+  /**
    * Start listening. Resolves with the final transcript, or an empty string if
    * nothing was heard. Rejects with a readable VictorError when it cannot start.
    */
   async listen(): Promise<string> {
+    if (!this.#session) {
+      throw new VictorError('CAPABILITY_UNAVAILABLE', 'I only listen after you tap the sphere.', {
+        technical: 'listen() called outside a session.',
+      });
+    }
     const blocker = this.inputBlocker();
     if (blocker !== null) {
       throw new VictorError('CAPABILITY_UNAVAILABLE', blocker, {
@@ -261,6 +290,14 @@ export class VoiceManager {
       this.#error = victor.userMessage;
       this.#setState('error');
       throw victor;
+    }
+
+    // Ended while the microphone was still being opened - a permission prompt
+    // can take a while. Without this the stop would find nothing to stop, and
+    // the microphone would then open after being told not to.
+    if (!this.#session) {
+      stt.stop();
+      return '';
     }
 
     // Only now is the device genuinely live.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shouldInterrupt } from './StopSpeaking.js';
+import { shouldInterrupt, shouldStopListening } from './StopSpeaking.js';
 
 /**
  * Escape cuts Victor off, and does nothing else.
@@ -29,5 +29,15 @@ describe('shouldInterrupt', () => {
   it('is not fooled by a key with a similar name', () => {
     expect(shouldInterrupt('speaking', 'Esc')).toBe(false);
     expect(shouldInterrupt('speaking', 'escape')).toBe(false);
+  });
+});
+
+describe('shouldStopListening', () => {
+  it('closes the microphone on Escape, and only while it is open', () => {
+    expect(shouldStopListening('listening', 'Escape')).toBe(true);
+    for (const state of ['idle', 'speaking', 'processing', 'error']) {
+      expect(shouldStopListening(state, 'Escape')).toBe(false);
+    }
+    expect(shouldStopListening('listening', 'a')).toBe(false);
   });
 });

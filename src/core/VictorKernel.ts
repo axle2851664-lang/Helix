@@ -415,16 +415,8 @@ export class VictorKernel {
     */
     await voiceIdentity.load();
 
-    /*
-      Started only when a voice is enrolled and the check is on, and it
-      gives up quietly if the machine will not give it a second
-      microphone. Not awaited: a permission prompt here would hold up
-      the whole of startup behind a feature Victor works fine without.
-    */
+    // Not started here. It follows the microphone; see where `voice` is made.
     const voiceWatch = new VoiceWatch({ identity: voiceIdentity, logger, bus });
-    if (voiceIdentity.active) {
-      void voiceWatch.start().catch(() => undefined);
-    }
 
     const knowledge = new KnowledgeIndex({ store, projects, logger, bus });
     /*
@@ -551,6 +543,15 @@ export class VictorKernel {
           ? { tts: new BrowserSpeechSynthesis() }
           : {};
       })(),
+    });
+
+    // The voice check listens exactly when Victor does. A second microphone
+    // that outlived the first would be Victor listening after he had stopped.
+    let watching = false;
+    voice.subscribe((now) => {
+      if (now.micLive === watching) return;
+      watching = now.micLive;
+      void (watching ? voiceWatch.start() : voiceWatch.stop()).catch(() => undefined);
     });
     /**
      * The brain.

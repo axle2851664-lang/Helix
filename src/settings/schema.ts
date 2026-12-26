@@ -99,27 +99,22 @@ export const SETTINGS_SCHEMA = {
   },
 
   // --------------------------------------------------------------------- voice
-  voiceInputMode: {
+  /**
+   * How long one tap on the sphere lasts. There is no setting that listens
+   * without a tap: a wake word would mean a microphone that is always open.
+   */
+  micSession: {
     kind: 'enum',
     section: 'voice',
-    label: 'Voice input mode',
-    description: 'How Victor begins listening.',
-    options: ['push-to-talk', 'wake-word', 'continuous', 'disabled'],
+    label: 'After you tap the sphere',
+    description:
+      'Victor never listens until you tap the sphere. Tap again, press Escape or say goodbye to stop.',
+    options: ['conversation', 'one-turn'],
     optionLabels: {
-      'push-to-talk': 'Push to talk',
-      'wake-word': 'Wake word',
-      continuous: 'Continuous',
-      disabled: 'Disabled',
+      conversation: 'Keep talking until I stop',
+      'one-turn': 'Listen once, then stop',
     },
-    default: 'push-to-talk',
-  },
-  wakeWord: {
-    kind: 'string',
-    section: 'voice',
-    label: 'Wake word',
-    maxLength: 32,
-    placeholder: 'Victor',
-    default: 'Victor',
+    default: 'conversation',
   },
   speechToTextProvider: {
     kind: 'enum',

@@ -41,45 +41,59 @@ export function shouldInterrupt(state: string, key: string): boolean {
   return state === 'speaking' && key === 'Escape';
 }
 
+/**
+ * Whether a key press should close the microphone.
+ *
+ * Separate from the rule above because it does more: a microphone told to
+ * stop must stop, so this ends the session rather than one sentence of it.
+ */
+export function shouldStopListening(state: string, key: string): boolean {
+  return state === 'listening' && key === 'Escape';
+}
+
 export function StopSpeaking() {
   const { voice } = useVictor();
-  const [speaking, setSpeaking] = useState(false);
+  const [state, setState] = useState<string>('idle');
 
   useEffect(() => {
     if (!voice) return;
-    const apply = (snapshot: VoiceSnapshot) => setSpeaking(snapshot.state === 'speaking');
+    const apply = (snapshot: VoiceSnapshot) => setState(snapshot.state);
     apply(voice.snapshot);
     return voice.subscribe(apply);
   }, [voice]);
 
+  const active = state === 'speaking' || state === 'listening';
+
   /*
-    Escape, while he is speaking and only then. Bound narrowly on
-    purpose: Escape closes panels and dismisses overlays elsewhere,
-    and a listener that swallowed it whenever Victor existed would
-    break all of those.
+    Escape, while he is speaking or listening and only then. Bound narrowly
+    on purpose: Escape closes panels and dismisses overlays elsewhere, and a
+    listener that swallowed it whenever Victor existed would break all of
+    those.
   */
   useEffect(() => {
-    if (!voice || !speaking) return;
+    if (!voice || !active) return;
     const onKey = (event: KeyboardEvent) => {
-      if (!shouldInterrupt('speaking', event.key)) return;
+      if (shouldInterrupt(state, event.key)) voice.stopSpeaking();
+      else if (shouldStopListening(state, event.key)) voice.endSession();
+      else return;
       event.preventDefault();
-      voice.stopSpeaking();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [voice, speaking]);
+  }, [voice, state, active]);
 
-  if (!speaking) return null;
+  if (!active) return null;
+  const listening = state === 'listening';
 
   return (
     <button
       className="hx-hush"
-      onClick={() => voice?.stopSpeaking()}
-      title="Stop Victor talking (Escape)"
+      onClick={() => (listening ? voice?.endSession() : voice?.stopSpeaking())}
+      title={listening ? 'Close the microphone (Escape)' : 'Stop Victor talking (Escape)'}
       type="button"
     >
       <span aria-hidden="true" className="hx-hush__bar" />
-      <span>Stop talking</span>
+      <span>{listening ? 'Stop listening' : 'Stop talking'}</span>
     </button>
   );
 }

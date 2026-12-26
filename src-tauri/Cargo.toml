@@ -81,6 +81,10 @@ windows = { version = "0.58", features = [
 # nowhere else can capture one.
 png = "0.17"
 
+# Asking the built application whether a window may call a command. See acl.rs.
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }
+
 [features]
 # Kept so a release build can be produced without the devtools payload.
 default = ["custom-protocol"]

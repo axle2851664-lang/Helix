@@ -25,6 +25,7 @@
 mod instance;
 mod offload;
 mod computer;
+mod acl;
 mod autostart;
 mod display;
 mod dock;
