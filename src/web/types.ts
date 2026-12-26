@@ -36,6 +36,16 @@ export interface SearchOutcome {
   failures: readonly ProviderFailure[];
   /** Providers that answered, whether or not they found anything. */
   answered: readonly string[];
+  /** The words of the best few pages, read in full rather than as snippets. */
+  pages: readonly ReadPage[];
+  /** True when a real web search answered, and not only the narrow sources. */
+  searched: boolean;
+}
+
+export interface ReadPage {
+  url: string;
+  title: string;
+  text: string;
 }
 
 /**
@@ -55,6 +65,13 @@ export interface WebTransport {
 export interface WebSearchProvider {
   readonly id: string;
   readonly name: string;
+  /** Searches the whole web. The others each know one corner of it. */
+  readonly general?: true;
+  /**
+   * False when the person has not asked for it. It is then left out and not
+   * mentioned: a paid service nobody turned on has not failed.
+   */
+  wanted?(): boolean;
   /**
    * What this provider is actually good for.
    *

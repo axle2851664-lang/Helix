@@ -1,3 +1,4 @@
+import { messageFrom } from '../ai/transport.js';
 import type { SearchResult, WebSearchProvider, WebTransport } from './types.js';
 
 /**
@@ -30,6 +31,33 @@ function stripTags(html: string): string {
     .replace(/&nbsp;/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/** Words that say how something was asked and not what about. */
+const ASKING = new Set(
+  ('a an the is are was were be do does did can could will would should what whats which who whos when where why how of in on at to for from with about and or '
+    + 'me my i you your it this that there tell find search look up show give get some any best good top latest recent new news headlines today now current happening going')
+    .split(' '),
+);
+
+/** The words of a question that say what it is about. */
+export function tellingWords(query: string): string[] {
+  return [...new Set(query.toLowerCase().replace(/['\u2019]s?\b/g, '').split(/[^\p{L}\p{N}]+/u))].filter((word) => word.length > 1 && !ASKING.has(word));
+}
+
+/**
+ * Whether a result is about the question, and not merely touching a word of it.
+ *
+ * At least half the telling words, matched from their beginning so that
+ * "laptops" answers "laptop". Used on the narrow sources, which return
+ * something for everything.
+ */
+export function isAbout(result: Pick<SearchResult, 'title' | 'snippet'>, words: readonly string[]): boolean {
+  if (words.length === 0) return true;
+  const said = `${result.title} ${result.snippet}`.toLowerCase().split(/[^\p{L}\p{N}]+/u);
+  const stem = (word: string) => (word.length > 4 ? word.slice(0, Math.max(4, word.length - 2)) : word);
+  const met = words.filter((word) => said.some((other) => other === word || (word.length > 4 && other.startsWith(stem(word)))));
+  return met.length * 2 >= words.length;
 }
 
 function encode(value: string): string {
@@ -179,10 +207,7 @@ export class NewsProvider implements WebSearchProvider {
   }
 
   async search(query: string, limit: number): Promise<readonly SearchResult[]> {
-    const words = query
-      .toLowerCase()
-      .split(/\s+/)
-      .filter((word) => word.length > 3);
+    const words = tellingWords(query);
 
     const fetched = await Promise.allSettled(
       this.#feeds.map(async (feed) => parseRss(await this.#transport.fetch(feed), this.id)),
@@ -192,17 +217,11 @@ export class NewsProvider implements WebSearchProvider {
       outcome.status === 'fulfilled' ? outcome.value : [],
     );
 
-    // Every headline when the question is simply "what is the news"; only
-    // matching ones when the user asked about something specific.
-    const matching =
-      words.length === 0
-        ? items
-        : items.filter((item) => {
-            const haystack = `${item.title} ${item.snippet}`.toLowerCase();
-            return words.some((word) => haystack.includes(word));
-          });
-
-    return (matching.length > 0 ? matching : items).slice(0, limit);
+    // Every headline when the question is simply "what is the news". Asked
+    // about something, only what is about it, and nothing if nothing is: this
+    // used to hand back whatever headlines there were, and a question about
+    // laptops came back with an election.
+    return (words.length === 0 ? items : items.filter((item) => isAbout(item, words))).slice(0, limit);
   }
 }
 
@@ -331,6 +350,13 @@ export class BraveProvider implements WebSearchProvider {
   /** True where using this provider can result in a charge. */
   static readonly BILLS = true;
 
+  readonly general = true as const;
+
+  /** Not turned on is not broken. Without this it was reported as failing on every search. */
+  wanted(): boolean {
+    return this.#allowed;
+  }
+
   readonly #transport: WebTransport;
   readonly #configured: boolean;
   readonly #allowed: boolean;
@@ -381,4 +407,92 @@ export class BraveProvider implements WebSearchProvider {
       })
       .filter((result): result is SearchResult => result !== null);
   }
+}
+
+type Invoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
+
+/**
+ * An ordinary web search, in a window of Victor's own that nobody sees.
+ *
+ * Free, needs nothing set up, and goes nowhere near the person's Chrome. The
+ * shell opens the search page and reads the results off it; see `browser.rs`.
+ * A search site may ask it to prove there is a person, and then this says so
+ * and has no answer. It does not try to get past that.
+ */
+export class OwnBrowserProvider implements WebSearchProvider {
+  readonly id = 'web';
+  readonly name = 'Web search';
+  readonly general = true as const;
+  readonly covers = 'The whole web, through a search page opened in the background. Free, and needs no key.';
+  readonly #invoke: Invoke;
+
+  constructor(invoke: Invoke) {
+    this.#invoke = invoke;
+  }
+
+  unavailableReason(): null {
+    return null;
+  }
+
+  async search(query: string, limit: number): Promise<readonly SearchResult[]> {
+    let found: { engine?: unknown; hits?: unknown };
+    try {
+      found = await this.#invoke('browser_search', { query });
+    } catch (error) {
+      throw new Error(messageFrom(error));
+    }
+    return readHits(found.hits, typeof found.engine === 'string' ? found.engine : this.name).slice(0, limit);
+  }
+}
+
+/**
+ * Tavily: a search service made for assistants.
+ *
+ * 1,000 searches a month without a card, so it cannot come to cost anything by
+ * itself. Sturdier than reading a search page, and used first when there is a
+ * key for it. With no key it is not mentioned.
+ */
+export class TavilyProvider implements WebSearchProvider {
+  readonly id = 'tavily';
+  readonly name = 'Tavily';
+  readonly general = true as const;
+  readonly covers = 'The whole web. Needs a free key from tavily.com: 1,000 searches a month, no card.';
+  readonly #invoke: Invoke;
+  readonly #hasKey: () => boolean;
+
+  constructor(options: { invoke: Invoke; hasKey: () => boolean }) {
+    this.#invoke = options.invoke;
+    this.#hasKey = options.hasKey;
+  }
+
+  wanted(): boolean {
+    return this.#hasKey();
+  }
+
+  unavailableReason(): string | null {
+    return this.#hasKey() ? null : 'There is no Tavily key.';
+  }
+
+  async search(query: string, limit: number): Promise<readonly SearchResult[]> {
+    let response: { status: number; body: string };
+    try {
+      response = await this.#invoke('web_search_tavily', { query });
+    } catch (error) {
+      throw new Error(messageFrom(error));
+    }
+    if (response.status === 401 || response.status === 403) throw new Error('Tavily did not accept the key in Settings.');
+    if (response.status === 429 || response.status === 432 || response.status === 433) throw new Error('The free Tavily searches for this month are used up.');
+    if (response.status >= 400) throw new Error(`Tavily answered with an error (${response.status}).`);
+    const parsed = JSON.parse(response.body) as { results?: unknown };
+    const entries = Array.isArray(parsed.results) ? parsed.results : [];
+    return readHits(entries.map((entry: Record<string, unknown>) => ({ ...entry, snippet: entry['content'] })), this.name).slice(0, limit);
+  }
+}
+
+function readHits(raw: unknown, provider: string): SearchResult[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((entry: { title?: unknown; url?: unknown; snippet?: unknown } | null) =>
+    typeof entry?.title === 'string' && typeof entry.url === 'string' && /^https?:\/\//.test(entry.url)
+      ? [{ title: stripTags(entry.title), url: entry.url, snippet: typeof entry.snippet === 'string' ? stripTags(entry.snippet).slice(0, 600) : '', provider }]
+      : []);
 }

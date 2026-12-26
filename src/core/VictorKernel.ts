@@ -42,7 +42,7 @@ import { ShellDisplays } from '../platform/display.js';
 import { ScreenMemory } from '../screen/ScreenMemory.js';
 import { ScreenWatch } from '../screen/ScreenWatch.js';
 import { desktopActions } from '../actions/desktop.js';
-import { webActions } from '../actions/web.js';
+import { pageText, webActions } from '../actions/web.js';
 import { Desktop } from '../desktop/Desktop.js';
 import { Feed } from '../desktop/Feed.js';
 import { Gaming } from '../desktop/Gaming.js';
@@ -98,6 +98,8 @@ import { GmailProvider } from '../integrations/google/GmailProvider.js';
 import { WebResearch } from '../web/WebResearch.js';
 import {
   BraveProvider,
+  OwnBrowserProvider,
+  TavilyProvider,
   DuckDuckGoProvider,
   HackerNewsProvider,
   NewsProvider,
@@ -667,10 +669,10 @@ export class VictorKernel {
      * content policy forbids this, use the desktop app" is a far more useful
      * answer than a research tool that is silently absent.
      *
-     * Wikipedia and DuckDuckGo need no key and work the moment the shell runs.
-     * Brave needs a free one and says so; without it Victor can look things up
-     * but cannot see this morning's news, and that difference is stated rather
-     * than left for the user to infer from thin results.
+     * In the shell, his own browser searches the web with nothing set up, and
+     * Tavily goes first when there is a free key for it. The narrow sources
+     * are kept for the news and for when no search answers. Brave costs money
+     * and is left out, unmentioned, unless it is turned on in Settings.
      */
     const webTransport =
       platform.kind === 'tauri' && typeof window !== 'undefined'
@@ -679,8 +681,24 @@ export class VictorKernel {
           })
         : new BrowserWebTransport();
 
+    const searching = webTransport instanceof TauriWebTransport ? webTransport : null;
     const research = new WebResearch({
+      ...(searching !== null
+        ? {
+            refresh: () => searching.refreshKeys(),
+            readPage: async (url: string) => {
+              const page = await searching.fetch(url);
+              return page.status >= 400 ? '' : pageText(page.body).text;
+            },
+          }
+        : {}),
       providers: [
+        ...(searching !== null
+          ? [
+              new TavilyProvider({ invoke: shellInvoke as never, hasKey: () => searching.hasKeyFor('api.tavily.com') }),
+              new OwnBrowserProvider(shellInvoke as never),
+            ]
+          : []),
         new WikipediaProvider(webTransport),
         new DuckDuckGoProvider(webTransport),
         new NewsProvider(webTransport),

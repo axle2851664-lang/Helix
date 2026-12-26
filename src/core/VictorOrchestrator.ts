@@ -3891,11 +3891,13 @@ ${lines}${more}`,
     if (finding.results.length === 0) {
       // Nothing found is a real answer, and it is not the same as a failure to
       // look - the card carries whichever it was, per provider.
-      const spoken =
-        finding.answered.length === 0
-          ? unavailable('nothing could search for that', 'The card says what each provider needs.')
-          : observe(`I searched and found nothing useful on ${query}`);
-      return { text: spoken, handled: finding.answered.length > 0, card };
+      const spoken = finding.searched || finding.failures.length === 0
+        ? observe(`I searched and found nothing useful on ${query}`)
+        : unavailable(
+            'I could not search the web just now',
+            `Say "search for ${query} in Chrome" and I will do it on your screen. A free Tavily key, in Settings under Keys, makes this steadier.`,
+          );
+      return { text: spoken, handled: finding.searched || finding.failures.length === 0, card };
     }
 
     if (!this.#ai) {
@@ -3910,16 +3912,23 @@ ${lines}${more}`,
       });
     }
 
-    const result = await this.#ai.generate(
-      [
-        { role: 'system', content: SYSTEM_PROMPT },
-        // The evidence goes in as a user turn deliberately. A model treats its
-        // system prompt as authority, and web text must never sit there.
-        { role: 'user', content: asEvidence(finding) },
-        { role: 'user', content: query },
-      ],
-      classify(query),
-    );
+    let result;
+    try {
+      result = await this.#ai.generate(
+        [
+          { role: 'system', content: SYSTEM_PROMPT },
+          // The evidence goes in as a user turn deliberately. A model treats its
+          // system prompt as authority, and web text must never sit there.
+          { role: 'user', content: asEvidence(finding) },
+          { role: 'user', content: query },
+        ],
+        classify(query),
+      );
+    } catch (error) {
+      // The search worked. What it found is worth having without a summary.
+      const why = error instanceof Error ? error.message : String(error);
+      return { text: `I found ${finding.results.length} pages on that, but could not write an answer from them. ${why}`, handled: false, failure: 'PROVIDER_NOT_CONFIGURED', card };
+    }
 
     const spoken = repair(result.text.trim(), {
       allowAddress: allowAddressInReply(carriesAddress(result.text)),

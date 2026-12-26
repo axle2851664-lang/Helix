@@ -1335,3 +1335,26 @@ needs consent: that question has a "Yes, and stop asking" on it (`standing`),
 so ending it is Vice's to do and not something read into a sentence.
 `standing` belongs on nothing that cannot be undone, and a test holds it to
 the one action that has it.
+
+## SEARCHING THE WEB: ONE REAL SEARCH, NOT FIVE CORNERS OF IT
+
+Every source used to be asked about everything and shown together: Wikipedia,
+an instant-answer endpoint, two news feeds, a technology forum, and Brave,
+which stopped being free and so failed every time and said so. The news source
+handed back whatever headlines it had when none matched, and a test held it to
+that. Between them, a question about laptops came back with an election.
+
+`WebResearch.search` now asks general searches one after another until one has
+results: Tavily if there is a key, then Victor's own hidden browser window
+(`browser_search`), then Brave if it was turned on. The narrow sources are for
+the news, and for when no search answered, and `isAbout` drops what is not
+about the question. The best three pages are read in full, because a snippet is
+not an answer. A provider nobody asked for is `wanted() === false` and is never
+mentioned.
+
+`results.js` reads a results page by headings and links and not by class names.
+When a site asks for proof of a person he says so and stops. He does not try to
+look like something he is not.
+
+Not seen working here: the search sites cannot be reached from the container,
+so the reader was tested on pages of the same shape.

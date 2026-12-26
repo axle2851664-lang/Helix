@@ -126,7 +126,12 @@ const KEYED_HOSTS: &[(&str, &str, &str, &str)] = &[
     // Unsplash wants the key introduced rather than sent bare.
     ("api.unsplash.com", "Authorization", "Client-ID ", "UNSPLASH_ACCESS_KEY"),
     ("api.pexels.com", "Authorization", "", "PEXELS_API_KEY"),
+    (TAVILY, "Authorization", "Bearer ", "TAVILY_API_KEY"),
 ];
+
+/// A search service made for assistants. It answers a POST, which `web_fetch`
+/// does not send, so it has a command of its own with a fixed address.
+const TAVILY: &str = "api.tavily.com";
 
 /// Hosts whose key belongs in the query string rather than a header.
 ///
@@ -160,6 +165,35 @@ pub fn configured_web_providers() -> Vec<String> {
         .filter(|(_, var)| crate::keys::get(var).is_some())
         .map(|(host, _)| host.to_string())
         .collect()
+}
+
+/// Search with Tavily. The body as it came; the page reads it.
+#[tauri::command]
+pub async fn web_search_tavily(query: String) -> Result<WebResponse, String> {
+    let key = crate::keys::get("TAVILY_API_KEY").ok_or("There is no Tavily key.")?;
+    let query: String = query.chars().take(380).collect();
+    let url = format!("https://{TAVILY}/search");
+    let response = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(TIMEOUT_SECS))
+        // The key goes to this address and is not carried to another.
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|error| format!("Could not build an HTTP client: {error}"))?
+        .post(&url)
+        .bearer_auth(key.trim())
+        .json(&serde_json::json!({ "query": query, "max_results": 8, "search_depth": "basic" }))
+        .send()
+        .await
+        .map_err(|error| format!("Could not reach Tavily: {}", error.without_url()))?;
+    let status = response.status().as_u16();
+    let bytes = response.bytes().await.map_err(|_| "Tavily stopped halfway.".to_string())?;
+    Ok(WebResponse {
+        url,
+        status,
+        content_type: "application/json".into(),
+        truncated: bytes.len() > MAX_BYTES,
+        body: String::from_utf8_lossy(&bytes[..bytes.len().min(MAX_BYTES)]).to_string(),
+    })
 }
 
 /// Fetch one URL, following redirects by hand so each hop is checked.

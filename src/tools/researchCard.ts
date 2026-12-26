@@ -45,7 +45,9 @@ export function researchCard(finding: ResearchFinding): ToolCard {
     });
   }
 
-  if (finding.failures.length > 0) {
+  // Only when it made a difference. One search that failed before another
+  // answered is not something the person has to do anything about.
+  if (finding.failures.length > 0 && !finding.searched) {
     sections.push({
       // Named separately from "found nothing" throughout, because a user told
       // only that there were no results concludes their question has no
@@ -75,6 +77,8 @@ export function researchCard(finding: ResearchFinding): ToolCard {
     // snippets, not the pages themselves - a snippet can be out of date or out
     // of context, and Victor has not read the article.
     caveat:
-      'These are search snippets, not the full pages. Follow a source before relying on it for anything that matters.',
+      finding.pages.length === 0
+        ? 'These are search snippets, not the full pages. Follow a source before relying on it for anything that matters.'
+        : `I read ${finding.pages.length === 1 ? 'one of these pages' : `${finding.pages.length} of these pages`} and only the snippets of the rest. Follow a source before relying on it for anything that matters.`,
   };
 }

@@ -411,7 +411,7 @@ export const SETTINGS_SCHEMA = {
     section: 'providers',
     label: 'Allow search providers that charge',
     description:
-      'Brave Search bills a card on file past about 1,000 queries a month. Off by default.',
+      'Only for Brave Search, which bills a card on file past about 1,000 queries a month. Victor searches the web for free without it.',
     default: false,
   },
   googleClientId: {
