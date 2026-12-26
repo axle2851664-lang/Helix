@@ -352,6 +352,35 @@ pub mod platform {
         Ok(look)
     }
 
+    /// Where the password boxes in a window are, in screen pixels.
+    ///
+    /// An error is "could not check", and the caller covers the whole window.
+    pub fn password_boxes(id: i64) -> Result<Vec<redact::Rect>, String> {
+        ask(Duration::from_secs(3), move |eyes| unsafe {
+            let window = HWND(id as *mut core::ffi::c_void);
+            let failed = |error: windows::core::Error| error.message();
+            let root = eyes.automation.ElementFromHandle(window).map_err(failed)?;
+            let wanted = eyes
+                .automation
+                .CreatePropertyCondition(UIA_IsPasswordPropertyId, &VARIANT::from(true))
+                .map_err(failed)?;
+            let found = match root.FindAll(TreeScope_Descendants, &wanted) {
+                Ok(found) => found,
+                Err(error) if error.code().is_ok() => return Ok(Vec::new()),
+                Err(error) => return Err(failed(error)),
+            };
+            (0..found.Length().map_err(failed)?)
+                .map(|index| {
+                    let area = found
+                        .GetElement(index)
+                        .and_then(|element| element.CurrentBoundingRectangle())
+                        .map_err(failed)?;
+                    Ok(redact::Rect::new(area.left, area.top, area.right, area.bottom))
+                })
+                .collect()
+        })
+    }
+
     pub fn look(id: i64) -> Result<Look, String> {
         ask(Duration::from_secs(8), move |eyes| look_at(eyes, id))
     }

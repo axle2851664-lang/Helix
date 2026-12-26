@@ -80,6 +80,8 @@ windows = { version = "0.58", features = [
   # whether they answer, and the Start menu's own list of what is installed.
   # See desktop.rs.
   "Win32_Graphics_Dwm",
+  # PrintWindow lives here, of all places: one window, even when covered.
+  "Win32_Storage_Xps",
   "Win32_UI_HiDpi",
   "Win32_UI_Shell",
   "Win32_UI_Shell_Common",
@@ -95,6 +97,7 @@ windows = { version = "0.58", features = [
 # PNG encoding for captured frames. Pure Rust, and only on Windows, because
 # nowhere else can capture one.
 png = "0.17"
+jpeg-encoder = "0.6"
 
 # Asking the built application whether a window may call a command. See acl.rs.
 [dev-dependencies]

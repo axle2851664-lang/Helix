@@ -159,7 +159,7 @@ fn value_of(byte: u8) -> Option<u32> {
 /// Returns an error rather than skipping bad input. Audio that silently loses
 /// a few bytes is audio that transcribes to nonsense, and a wrong transcript
 /// is far harder to diagnose than a refused request.
-fn decode(input: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn decode(input: &str) -> Result<Vec<u8>, String> {
     let mut sextets: Vec<u32> = Vec::with_capacity(input.len());
 
     for byte in input.bytes() {
