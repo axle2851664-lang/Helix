@@ -1,4 +1,5 @@
 import type { ActionRegistry } from '../actions/ActionRegistry.js';
+import type { Audience } from '../actions/action.js';
 import type { ActionRunner } from '../actions/ActionRunner.js';
 import type { AIRouter, Requirement } from '../ai/AIRouter.js';
 import { Agent, type AgentOptions } from './Agent.js';
@@ -40,10 +41,21 @@ export interface ConnectOptions {
   readonly model?: string;
   readonly limits?: AgentOptions['limits'];
   readonly signal?: AbortSignal;
+  /**
+   * Working out of sight. The real mouse, keyboard and Chrome are left out:
+   * background work that moves the pointer is not in the background.
+   */
+  readonly background?: boolean;
 }
 
 export function connectAgent(options: ConnectOptions): Agent {
   const { router, registry, runner, systemPrompt } = options;
+  const chosen = router.describeSelection?.(AGENT_REQUIREMENT);
+  const audience: Audience = {
+    to: chosen?.model?.name ?? 'your AI model',
+    local: chosen?.provider?.location === 'local',
+    agreed: new Set(),
+  };
 
   return new Agent({
     // The router chooses the model, so the id here is only what is asked
@@ -51,10 +63,22 @@ export function connectAgent(options: ConnectOptions): Agent {
     model: options.model ?? '',
     systemPrompt,
     get actions() {
-      return registry.list();
+      const all = registry.list();
+      return options.background === true ? all.filter((action) => action.group !== 'desktop') : all;
     },
     generate: (request) => router.generate(request.messages, AGENT_REQUIREMENT, request.tools),
-    act: (actionId, params) => runner.run(actionId, params),
+    act: (actionId, params) => {
+      // Not offering it is not refusing it: a model can name what it was not given.
+      if (options.background === true && registry.get(actionId)?.group === 'desktop') {
+        return Promise.resolve({
+          status: 'refused' as const,
+          action: actionId,
+          reason: 'unknown-action' as const,
+          message: 'Background work does not touch the real desktop.',
+        });
+      }
+      return runner.run(actionId, params, audience);
+    },
     ...(options.limits ? { limits: options.limits } : {}),
     ...(options.signal ? { signal: options.signal } : {}),
   });

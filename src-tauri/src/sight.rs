@@ -58,7 +58,7 @@ pub struct Look {
     pub dialogs: Vec<String>,
 }
 
-/// More than a person could take in, and small enough to send around.
+/// Of a page, and as many again of the application around it.
 const MOST: usize = 400;
 const LONGEST_TEXT: usize = 20_000;
 const LONGEST_VALUE: usize = 500;
@@ -253,8 +253,17 @@ pub mod platform {
         }
     }
 
+    /// The list of applications never looked at, applied where the looking is.
+    fn allowed(window: HWND) -> Result<(), String> {
+        if crate::screen::never_shown(&app_of(window), &[]) {
+            return Err("That is one of the applications I never look at.".into());
+        }
+        Ok(())
+    }
+
     fn look_at(eyes: &mut Eyes, id: i64) -> Result<Look, String> {
         let window = resolve(id)?;
+        allowed(window)?;
         let unreadable = |error: windows::core::Error| {
             format!("That window would not describe itself: {}", error.message())
         };
@@ -286,6 +295,7 @@ pub mod platform {
 
         let mut look = Look { dialogs: dialogs_over(window), ..Default::default() };
         let mut pages: Vec<(i32, i32, i32, i32)> = Vec::new();
+        let (mut in_pages, mut around) = (0usize, 0usize);
 
         let Some(found) = found else { return Ok(look) };
         for index in 0..unsafe { found.Length() }.unwrap_or(0) {
@@ -310,11 +320,6 @@ pub mod platform {
             if width <= 0 || height <= 0 || flag(&element, UIA_IsOffscreenPropertyId) {
                 continue;
             }
-            if look.elements.len() == MOST {
-                look.more = true;
-                break;
-            }
-
             let password = unsafe { element.CachedIsPassword() }.map_or(true, BOOL::as_bool);
             let id_here = eyes.next;
             eyes.next = eyes.next.wrapping_add(1).max(1);
@@ -325,6 +330,14 @@ pub mod platform {
                         && area.right <= *right
                         && area.bottom <= *bottom
                 });
+            // Counted apart. A long page would otherwise use up the list before
+            // the browser's own tabs and address bar were reached.
+            let count = if in_page { &mut in_pages } else { &mut around };
+            if *count == MOST {
+                look.more = true;
+                continue;
+            }
+            *count += 1;
             look.elements.push(Element {
                 id: id_here,
                 role: role.to_string(),
@@ -433,6 +446,7 @@ pub mod platform {
     pub fn read(id: i64, whole: bool) -> Result<String, String> {
         ask(Duration::from_secs(10), move |eyes| {
             let window = resolve(id)?;
+            allowed(window)?;
             let failed = |error: windows::core::Error| {
                 format!("That window would not give me its text: {}", error.message())
             };

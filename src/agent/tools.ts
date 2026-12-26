@@ -115,5 +115,5 @@ export function describeTool(action: ActionDefinition): ToolSchema {
 }
 
 export function describeTools(actions: readonly ActionDefinition[]): ToolSchema[] {
-  return actions.map(describeTool);
+  return actions.filter((action) => action.internal !== true).map(describeTool);
 }

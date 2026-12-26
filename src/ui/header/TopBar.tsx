@@ -30,7 +30,7 @@ export function TopBar({
   // The active-camera indicator lives in the top bar, not on the camera screen,
   // so it stays visible wherever the user navigates while the device is live
   // (spec 10: a visible camera-active indicator is mandatory).
-  const { camera, screen } = useVictor();
+  const { camera, screen, feed, glances } = useVictor();
   const [cameraState, setCameraState] = useState<CameraSnapshot>(() => camera.snapshot);
   useEffect(() => camera.subscribe(setCameraState), [camera]);
 
@@ -45,6 +45,23 @@ export function TopBar({
    */
   const [screenLooking, setScreenLooking] = useState(false);
   useEffect(() => screen.subscribe((state) => setScreenLooking(state.looking)), [screen]);
+
+  /** The live view, and a look taken to answer a question. */
+  const [live, setLive] = useState(false);
+  useEffect(() => feed?.subscribe((state) => setLive(state.open && !state.paused)), [feed]);
+  const [glanced, setGlanced] = useState(false);
+  useEffect(() => {
+    let timer = 0;
+    const stop = glances.subscribe(() => {
+      setGlanced(true);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setGlanced(false), 6000);
+    });
+    return () => {
+      window.clearTimeout(timer);
+      stop();
+    };
+  }, [glances]);
 
   return (
     <header className="hx-topbar">
@@ -79,6 +96,24 @@ export function TopBar({
             <span className="hx-camlive__dot" aria-hidden="true" />
             SCREEN ON
           </button>
+        )}
+        {live ? (
+          <button
+            type="button"
+            className="hx-camlive hx-camlive--button"
+            onClick={() => feed?.close()}
+            title="Your screen is being shown live. Click to stop."
+          >
+            <span className="hx-camlive__dot" aria-hidden="true" />
+            SCREEN LIVE
+          </button>
+        ) : (
+          glanced && (
+            <span className="hx-camlive" title="Victor just looked at your screen, once.">
+              <span className="hx-camlive__dot" aria-hidden="true" />
+              LOOKED AT SCREEN
+            </span>
+          )
         )}
         <span className={`hx-conn hx-conn--${online ? 'online' : 'offline'}`}>
           <span className={`hx-dot hx-dot--${online ? 'ok' : 'warn'}`} aria-hidden="true" />

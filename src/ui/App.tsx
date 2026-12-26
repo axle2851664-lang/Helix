@@ -27,6 +27,9 @@ import type { VictorResponse } from '../core/VictorOrchestrator.js';
 import { useAmbientLight } from './glass/useAmbientLight.js';
 import { BuildMismatch } from './BuildMismatch.js';
 import { StatusAlert } from './status/StatusAlert.js';
+import { HandsBanner } from './desktop/HandsBanner.js';
+import { ScreenPanel } from './desktop/ScreenPanel.js';
+import { OwnWindowControls, PlainWindowControls } from './desktop/WindowControls.js';
 
 /**
  * Width at or below which the sidebar becomes an overlay drawer. Mirrors the
@@ -73,6 +76,7 @@ function VictorShell() {
   if (state.phase === 'starting') {
     return (
       <div className="hx-boot">
+        <PlainWindowControls />
         <VictorMark status="PROCESSING" size={84} />
         <p className="hx-boot__label">Starting</p>
       </div>
@@ -82,6 +86,7 @@ function VictorShell() {
   if (state.phase === 'failed') {
     return (
       <div className="hx-boot">
+        <PlainWindowControls />
         <VictorMark status="ERROR" size={84} />
         <p className="hx-boot__label">Victor could not start</p>
         <p className="hx-boot__detail">{state.message}</p>
@@ -92,7 +97,13 @@ function VictorShell() {
   // Locked before anything else is rendered. The workspace shell mounts the
   // whole interface, so deciding this after it would mean the interface had
   // already been built and briefly shown.
-  return <VictorGate />;
+  return (
+    <>
+      <VictorGate />
+      {/* Outside the gate: a locked Victor can still be put away. */}
+      <OwnWindowControls />
+    </>
+  );
 }
 
 /**
@@ -158,7 +169,14 @@ function VictorGate() {
 }
 
 function VictorWorkspaceShell() {
-  const { bus, platform, conversations, screen } = useVictor();
+  const { bus, platform, conversations, screen, feed, gaming } = useVictor();
+  /** The live view is open exactly while its panel is. */
+  const [watching, setWatching] = useState(false);
+  useEffect(() => feed?.subscribe((state) => setWatching(state.open)), [feed]);
+  const [large, setLarge] = useState(false);
+  /** Animations rest while a game has the machine. */
+  const [easy, setEasy] = useState(false);
+  useEffect(() => gaming.subscribe(setEasy), [gaming]);
   const { warnings } = useVictorState();
   const appearance = useSettings(['reduceMotion', 'accentIntensity', 'theme', 'offlineMode']);
 
@@ -275,63 +293,6 @@ function VictorWorkspaceShell() {
     setConversationId(conversation.id);
     return conversation.id;
   }, [conversationId, conversations]);
-
-  /**
-   * Where the sphere belongs: the middle of the screen, or the side.
-   *
-   * The rule the user gave is that it sits on the side only while the chat
-   * is up or while they are away from Victor, and is centred and larger
-   * otherwise. So two things push it aside, and both are observed rather
-   * than guessed at:
-   *
-   * - **The chat is up** when the open conversation has anything in it. An
-   *   empty home screen is the resting state, and that is where the sphere
-   *   is the thing you are looking at; the moment there is a transcript, the
-   *   transcript is.
-   * - **Away from Victor** is the window losing focus. The sphere stepping
-   *   aside then leaves it reading as a presence waiting rather than one
-   *   addressing you.
-   *
-   * This supersedes the earlier instruction that the sphere stay on the side
-   * permanently. Keeping the dock in the shell is what makes either position
-   * possible: it is one element that moves, not two that have to agree.
-   */
-  const [chatting, setChatting] = useState(false);
-  const [away, setAway] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    const read = async () => {
-      if (!conversationId) {
-        if (!cancelled) setChatting(false);
-        return;
-      }
-      const open = await conversations.get(conversationId);
-      if (!cancelled) setChatting((open?.messages.length ?? 0) > 0);
-    };
-    void read();
-    const stop = conversations.subscribe(() => void read());
-    return () => {
-      cancelled = true;
-      stop();
-    };
-  }, [conversationId, conversations]);
-
-  useEffect(() => {
-    const focused = () => setAway(false);
-    const blurred = () => setAway(true);
-    window.addEventListener('focus', focused);
-    window.addEventListener('blur', blurred);
-    return () => {
-      window.removeEventListener('focus', focused);
-      window.removeEventListener('blur', blurred);
-    };
-  }, []);
-
-  // Away from the home screen the sphere is always aside: another workspace
-  // is a thing the user came to look at, and a sphere in the middle of it
-  // would be in the way.
-  const sphereAside = chatting || away || workspace !== 'home';
 
   const navigate = useCallback(
     (next: WorkspaceId) => {
@@ -455,7 +416,7 @@ function VictorWorkspaceShell() {
     <div
       className="hx-app"
       data-theme={appearance.theme}
-      data-reduce-motion={appearance.reduceMotion ? 'true' : 'false'}
+      data-reduce-motion={appearance.reduceMotion || easy ? 'true' : 'false'}
       style={{ ['--hx-accent-strength' as string]: String(appearance.accentIntensity / 100) }}
     >
       {/*
@@ -515,7 +476,7 @@ function VictorWorkspaceShell() {
         permanent sphere means. It was inside the home workspace before, which
         made it a feature of one screen.
       */}
-      <CoreDock turn={turn} aside={sphereAside} />
+      <CoreDock turn={turn} aside />
 
       <div className="hx-main">
         <TopBar
@@ -604,6 +565,36 @@ function VictorWorkspaceShell() {
           <WeatherPanel />
         </FloatingPanel>
       )}
+
+      {watching && feed && (
+        <FloatingPanel
+          name="screen"
+          title="Your screen"
+          layout={panelLayout}
+          initial={{ x: 60, y: 140, width: 640, height: 470 }}
+          onClose={() => feed.close()}
+          // Folded, nobody is looking, so neither is he.
+          onFold={(folded) => (folded ? feed.pause() : feed.resume())}
+        >
+          <ScreenPanel
+            large={large}
+            onSize={() => {
+              const room = { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+              panelLayout.place(
+                'screen',
+                large
+                  ? { x: 60, y: 140, width: 640, height: 470 }
+                  : { x: 24, y: 64, width: room.width - 48, height: room.height - 88 },
+                room,
+              );
+              setLarge(!large);
+            }}
+          />
+        </FloatingPanel>
+      )}
+
+      {/* While he has the mouse and keyboard, and the way to take them back. */}
+      <HandsBanner />
 
       {/* Mounted for the whole session: it is what lets Victor ask, and until
           something can ask, every permission and every destructive action is

@@ -94,6 +94,8 @@ export type ActionGroup =
   | 'media'
   /** Work Victor is doing in the background, out of sight until asked. */
   | 'work'
+  /** The real mouse, keyboard, windows and Chrome. Never offered to background work. */
+  | 'desktop'
   | 'system';
 
 /** What a successful run reports back. */
@@ -128,6 +130,33 @@ export interface ActionDefinition {
    */
   describe(params: ActionParams): string | Promise<string>;
   run(params: ActionParams): Promise<ActionOutcome>;
+  /**
+   * A stricter rule for these particular parameters.
+   *
+   * "Click" is harmless and "click Send" is not, and only the parameters say
+   * which. It can raise the action's own rule and never lower it.
+   */
+  escalate?(params: ActionParams): Promise<ConfirmationRule> | ConfirmationRule;
+  /**
+   * What of the person's screen the result carries, in words they can judge.
+   *
+   * Set when the result is something read off the screen. Handed back to a
+   * model on the internet, that is the screen leaving the computer, so the
+   * runner asks first. Shown only to the person, it is nobody's business.
+   */
+  discloses?(params: ActionParams): Promise<string> | string;
+  /** Part of the machinery. Not offered to a model as something to do. */
+  internal?: true;
+}
+
+/** Who will be given the result, when it is not only the person. */
+export interface Audience {
+  /** The model's name, for the question. */
+  readonly to: string;
+  /** Runs on this computer, so nothing leaves it. */
+  readonly local: boolean;
+  /** What has been agreed to already in this turn, so it is asked once. */
+  readonly agreed: Set<string>;
 }
 
 export type ValidationResult =

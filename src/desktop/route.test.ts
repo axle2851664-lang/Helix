@@ -34,7 +34,7 @@ describe('every example in the brief goes where the brief says', () => {
   it.each(cases)('%s', (said, expected) => expect(route(said)).toMatchObject(expected));
 
   it('keeps "in the background" off the desktop, with a site in hand or a subject', () => {
-    expect(route('VICTOR, research quantum computing in the background.')).toEqual({ place: 'inside', do: 'research', query: 'quantum computing' });
+    expect(route('VICTOR, research quantum computing in the background.')).toEqual({ place: 'inside', do: 'research', query: 'quantum computing', said: true });
     expect(route('Search this in the background.')).toMatchObject({ place: 'inside' });
     expect(route('Search this in Chrome.')).toMatchObject({ place: 'chrome', do: 'search' });
   });

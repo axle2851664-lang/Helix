@@ -31,10 +31,14 @@ import { answerAbout, selfQuestion } from '../understanding/selfKnowledge.js';
 import { CAPABILITIES } from '../understanding/registry.js';
 import { PERMISSIONS } from '../security/permissions.js';
 import type { PermissionManager } from '../security/PermissionManager.js';
+import type { Audience } from '../actions/action.js';
+import type { Desktop } from '../desktop/Desktop.js';
+import { desktopTool, researchTool } from '../desktop/tool.js';
+import { readUrl } from '../desktop/route.js';
 import type { Match } from '../understanding/match.js';
 import {
+  ConversationState,
   ConversationStates,
-  type ConversationState,
   type FocusedObject,
   type LastAction,
 } from '../understanding/state.js';
@@ -239,6 +243,10 @@ export interface VictorTool {
 }
 
 export interface OrchestratorOptions {
+  /** The person's real desktop, where there is a shell to reach it through. */
+  desktop?: Desktop;
+  /** Show a page in Victor's own browser window. */
+  openInside?: (url: string) => Promise<void>;
   settings: SettingsManager;
   conversations: ConversationStore;
   activity: ActivityManager;
@@ -368,6 +376,10 @@ export class VictorOrchestrator {
     this.#gmail = options.gmail;
     this.#calendar = options.calendar;
 
+    // The screen and the real desktop. First, because "close this window" means
+    // the one in front of them; whatever is Victor's own it hands back.
+    this.registerTool(this.#desktopTool(options.desktop ?? null, options.openInside));
+    this.registerTool(researchTool((query) => this.#searchAndAnswer(query)));
     // File search sits just below memory: "search my files for X" is explicit.
     this.registerTool(this.#fileSearchTool());
     // Questions about Victor itself are answered from Victor's own registries,
@@ -884,6 +896,15 @@ export class VictorOrchestrator {
       let proposed: readonly { id: string; name: string; arguments: string }[] = [];
       let consumed = 0;
 
+      // Anything read off the screen goes back to this model, so the runner is
+      // told who that is and asks before it does. Once a turn, not once a look.
+      const picked = ai.describeSelection(requirement);
+      const audience: Audience = {
+        to: picked.model?.name ?? 'your AI model',
+        local: picked.provider?.location === 'local',
+        agreed: new Set(),
+      };
+
       const loop = await runToolLoop(
         async (reports) => {
           if (proposed.length > 0) {
@@ -924,9 +945,9 @@ export class VictorOrchestrator {
               message: 'Victor cannot run actions here.',
             };
           }
-          if (typeof params !== 'string') return runner.run(actionId, params);
+          if (typeof params !== 'string') return runner.run(actionId, params, audience);
           try {
-            return await runner.run(actionId, JSON.parse(params === '' ? '{}' : params));
+            return await runner.run(actionId, JSON.parse(params === '' ? '{}' : params), audience);
           } catch {
             return {
               status: 'refused' as const,
@@ -3793,6 +3814,56 @@ ${lines}${more}`,
     };
   }
 
+  #desktopTool(desktop: Desktop | null, openInside: ((url: string) => Promise<void>) | undefined): VictorTool {
+    return desktopTool({
+      desktop,
+      run: async (id, params) =>
+        (await this.#runner?.run(id, params))
+        ?? { status: 'refused', action: id, reason: 'unknown-action', message: 'I cannot act on your computer here.' },
+      research: (query) => this.#searchAndAnswer(query),
+      openInside: async (url) => {
+        if (openInside === undefined) return 'I have a browser of my own only in the desktop app.';
+        await openInside(url);
+        return url === 'about:blank' ? 'My own browser is open' : `${new URL(url).hostname.replace(/^www\./, '')} is open in my own browser`;
+      },
+      model: () => {
+        const picked = this.#ai?.describeSelection(classify(''));
+        return picked?.model ? { name: picked.model.name, local: picked.provider?.location === 'local' } : null;
+      },
+      answer: async (question, evidence) => {
+        if (!this.#ai) return this.#unhandled();
+        try {
+          const result = await this.#ai.generate(
+            [
+              { role: 'system', content: SYSTEM_PROMPT },
+              // As a user turn, like search results: words off a screen must
+              // never sit where a model looks for authority.
+              { role: 'user', content: evidence },
+              { role: 'user', content: question },
+            ],
+            classify(question),
+          );
+          const spoken = repair(result.text.trim(), { allowAddress: allowAddressInReply(carriesAddress(result.text)) });
+          return { text: spoken.text, handled: true };
+        } catch (error) {
+          return { text: error instanceof Error ? error.message : String(error), handled: false, failure: 'PROVIDER_NOT_CONFIGURED' };
+        }
+      },
+      claimed: async (text, name) =>
+        resolveWorkspace(name) !== null
+        || understandClause(text, new ConversationState()).outcome !== 'decline'
+        || ((await this.#projects.searchProjects(text))[0]?.score ?? 0) >= 0.6,
+      lastUrl: async (id) => {
+        const said = (await this.#conversations.get(id))?.messages.slice(-8).reverse() ?? [];
+        for (const message of said) {
+          const url = readUrl(message.text) ?? readUrl(JSON.stringify(message.card ?? '').match(/https?:\/\/[^"\\\s]+/)?.[0] ?? '');
+          if (url !== null) return url;
+        }
+        return undefined;
+      },
+    });
+  }
+
   /**
    * Search, then answer from what was found and from nothing else.
    *
@@ -3803,7 +3874,11 @@ ${lines}${more}`,
    * is the specific dishonesty this method is arranged to prevent.
    */
   async #searchAndAnswer(query: string): Promise<VictorResponse> {
-    const research = this.#research as WebResearch;
+    const research = this.#research;
+    if (!research) {
+      const reply = researchRequirement(query);
+      return { text: reply.spoken, handled: false, failure: 'PROVIDER_NOT_CONFIGURED', card: reply.card };
+    }
 
     const finding = await this.#activity.track(
       'thinking',

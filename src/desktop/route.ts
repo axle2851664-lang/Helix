@@ -31,7 +31,8 @@ export type ScreenOp = 'describe' | 'app' | 'read' | 'explain' | 'find';
 
 export type Route =
   /** Background: never touches the desktop. */
-  | { place: 'inside'; do: 'research'; query: string }
+  /** `said` when the place was named: "in the background", "inside you". */
+  | { place: 'inside'; do: 'research'; query: string; said?: true }
   | { place: 'inside'; do: 'open'; url: string }
   /** The real Chrome. `query` is a search, `url` an address, `tab` words from a tab's title. */
   | { place: 'chrome'; do: ChromeOp; query?: string; url?: string; tab?: string; fresh?: 'tab' | 'window' }
@@ -277,7 +278,7 @@ export function route(sentence: string, context: RouteContext = {}): Route | nul
   if (inside) {
     const core = withoutPlace(text);
     const query = SEARCH.exec(core)?.[1] ?? /^(?:search|research|look up)$/i.exec(core)?.[0];
-    if (query !== undefined) return { place: 'inside', do: 'research', query: SEARCH.test(core) ? query : '' };
+    if (query !== undefined) return { place: 'inside', do: 'research', query: SEARCH.test(core) ? query : '', said: true };
     const target = /^(?:open|go to|visit|load|show(?: me)?)\s+(.+)$/i.exec(core)?.[1];
     if (target !== undefined) {
       const url = THIS_SITE.test(core) ? (context.lastUrl ?? null) : siteOrUrl(target);

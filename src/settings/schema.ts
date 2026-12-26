@@ -895,11 +895,40 @@ export const SETTINGS_SCHEMA = {
       'Skip the confirmation on destructive actions such as delete. Sending and exporting are always confirmed regardless.',
     default: false,
   },
+  screenSharing: {
+    kind: 'enum',
+    section: 'privacy',
+    label: 'Sending words from your screen to the AI model',
+    description:
+      'Needed when Victor explains a window or works in one for you. Only words are sent, never a picture, and never a password.',
+    options: ['ask', 'always', 'never'],
+    optionLabels: { ask: 'Ask me each time', always: 'Without asking', never: 'Never' },
+    default: 'ask',
+  },
+  closeButton: {
+    kind: 'enum',
+    section: 'appearance',
+    label: 'What the X does',
+    description: 'Kept running, he stays in the tray and on the edge of the screen. The tray icon opens the window again.',
+    options: ['tray', 'quit'],
+    optionLabels: { tray: 'Close the window, keep Victor running', quit: 'Quit Victor' },
+    default: 'tray',
+  },
+  gamingMode: {
+    kind: 'enum',
+    section: 'privacy',
+    label: 'While I am playing a game',
+    description: 'Eased off, the live screen view slows right down and animations rest until the game is closed.',
+    options: ['auto', 'on', 'off'],
+    optionLabels: { auto: 'Ease off when a game is full screen', on: 'Always ease off', off: 'Carry on as usual' },
+    default: 'auto',
+  },
   allowComputerControl: {
     kind: 'boolean',
     section: 'privacy',
     label: 'Allow computer control',
-    description: 'Lets Victor act on your computer. Destructive actions always require confirmation.',
+    description:
+      'Off takes away the mouse, keyboard, windows and Chrome at once. It turns on when you approve him the first time. Sending, buying, deleting and installing are always asked about.',
     default: false,
   },
 

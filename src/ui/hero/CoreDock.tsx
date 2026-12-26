@@ -67,7 +67,9 @@ export function CoreDock({ turn, aside = true }: { turn: Turn; aside?: boolean }
   }, [status]);
   const statusTint = tintFor(code);
 
-  const { activity, voice, bus, settings } = useVictor();
+  const { activity, voice, bus, settings, gaming } = useVictor();
+  const [easy, setEasy] = useState(false);
+  useEffect(() => gaming.subscribe(setEasy), [gaming]);
   const config = useSettings(['reduceMotion']);
 
   const [voiceState, setVoiceState] = useState<VoiceSnapshot>(() => voice.snapshot);
@@ -368,7 +370,7 @@ export function CoreDock({ turn, aside = true }: { turn: Turn; aside?: boolean }
         */
         tint={statusTint}
         level={level}
-        reduceMotion={config.reduceMotion === true}
+        reduceMotion={config.reduceMotion === true || easy}
         size={coreSize}
         onActivate={() => void toggleCall()}
         label={voiceState.state === 'listening' ? 'Stop listening' : 'Speak to Victor'}

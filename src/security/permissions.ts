@@ -61,7 +61,12 @@ export type PermissionId =
   | 'HAND_TRACKING'
   // --- The rest (spec 6) ---
   | 'WEB_ACCESS'
-  | 'SYSTEM_ACTIONS';
+  | 'SYSTEM_ACTIONS'
+  // --- The real desktop ---
+  | 'SCREEN_VIEW'
+  | 'SCREEN_SHARE'
+  | 'DESKTOP_CONTROL'
+  | 'BROWSER_CONTROL';
 
 export type PermissionGroup = 'files' | 'google' | 'phone' | 'sensors' | 'system';
 
@@ -349,6 +354,51 @@ export const PERMISSIONS: Readonly<Record<PermissionId, PermissionDescriptor>> =
     risk: 'high',
     secondGate: 'your operating system, which gates automation separately on macOS and Windows',
     alwaysConfirm: true,
+    requires: null,
+  }),
+  SCREEN_VIEW: permission({
+    id: 'SCREEN_VIEW',
+    group: 'sensors',
+    label: 'Look at your screen when you ask',
+    description:
+      'See which application is open, read what is in its window, and show you a live view. Only when you ask. Password boxes are covered, nothing is saved, and nothing leaves this computer.',
+    risk: 'high',
+    secondGate: null,
+    alwaysConfirm: false,
+    requires: null,
+  }),
+  SCREEN_SHARE: permission({
+    id: 'SCREEN_SHARE',
+    group: 'sensors',
+    label: 'Send words from your screen to your AI model',
+    description:
+      'To explain a window or carry out a task in one, the words in it have to go to the model answering you, which may be on the internet. Victor shows you which window each time, unless you change that in Settings.',
+    risk: 'high',
+    secondGate: null,
+    // Not here: whether each one is asked about is a setting of its own.
+    alwaysConfirm: false,
+    requires: 'SCREEN_VIEW',
+  }),
+  DESKTOP_CONTROL: permission({
+    id: 'DESKTOP_CONTROL',
+    group: 'system',
+    label: 'Use your mouse, keyboard and windows',
+    description:
+      'Open and switch applications, click, type and scroll when you ask. Sending, buying, deleting and installing are asked about every time. Ctrl+Alt+Esc, or moving the mouse, stops him.',
+    risk: 'high',
+    secondGate: 'Windows, which does not let him touch anything running as administrator',
+    alwaysConfirm: false,
+    requires: null,
+  }),
+  BROWSER_CONTROL: permission({
+    id: 'BROWSER_CONTROL',
+    group: 'system',
+    label: 'Use your Google Chrome',
+    description:
+      'Open, switch and close tabs, search, and read the page you are on, in your own Chrome. Nothing is installed in it and none of its settings are changed.',
+    risk: 'high',
+    secondGate: null,
+    alwaysConfirm: false,
     requires: null,
   }),
 };

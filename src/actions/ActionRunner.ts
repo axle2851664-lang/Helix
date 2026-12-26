@@ -3,7 +3,7 @@ import { VictorError } from '../core/VictorError.js';
 import type { Logger } from '../core/Logger.js';
 import type { PermissionManager } from '../security/PermissionManager.js';
 import { describePermission } from '../security/permissions.js';
-import type { ActionDefinition, ConfirmationRule } from './action.js';
+import type { ActionDefinition, Audience, ConfirmationRule } from './action.js';
 import { validateParams } from './action.js';
 import type { ActionRegistry } from './ActionRegistry.js';
 
@@ -120,15 +120,19 @@ export class ActionRunner {
   }
 
   /** True when this particular run must be confirmed by the user. */
-  requiresConfirmation(action: ActionDefinition): boolean {
-    const rule = this.confirmationFor(action);
+  requiresConfirmation(action: ActionDefinition, raised: ConfirmationRule = 'none'): boolean {
+    const rule = stricter(this.confirmationFor(action), raised);
     if (rule === 'none') return false;
     if (rule === 'always') return true;
     // `destructive` is the one the specification lets quick actions skip.
     return !this.#quickActions();
   }
 
-  async run(id: string, rawParams: unknown = {}): Promise<ActionResult> {
+  /**
+   * `audience` is who the result goes to besides the person: the model that
+   * asked for it. Left out when the person asked and only they will see it.
+   */
+  async run(id: string, rawParams: unknown = {}, audience?: Audience): Promise<ActionResult> {
     const action = this.#registry.get(id);
     if (!action) {
       return this.#refuse(id, 'unknown-action', `Victor has no action called "${id}".`);
@@ -141,9 +145,15 @@ export class ActionRunner {
     const params = validation.params;
 
     let description: string;
+    let raised: ConfirmationRule = 'none';
+    let disclosed: string | null = null;
     try {
       description = await action.describe(params);
+      raised = (await action.escalate?.(params)) ?? 'none';
+      if (audience !== undefined && !audience.local) disclosed = (await action.discloses?.(params)) ?? null;
     } catch (error) {
+      // "I cannot see a Save button" is an answer, and it is the action's own.
+      if (error instanceof VictorError) return this.#refuse(id, 'bad-parameters', error.userMessage);
       this.#logger.error('An action could not describe itself; refusing to run it.', error);
       return this.#refuse(
         id,
@@ -166,7 +176,15 @@ export class ActionRunner {
       }
     }
 
-    if (this.requiresConfirmation(action)) {
+    if (disclosed !== null && audience !== undefined && !audience.agreed.has(disclosed)) {
+      const shared = await this.run('screen.share', { what: disclosed, to: audience.to });
+      if (shared.status !== 'ok') {
+        return this.#refuse(id, 'not-confirmed', `You did not agree to send ${disclosed} to ${audience.to}, so I did not look.`);
+      }
+      audience.agreed.add(disclosed);
+    }
+
+    if (this.requiresConfirmation(action, raised)) {
       const confirmer = this.#confirmer;
       if (!confirmer) {
         this.#logger.error('An action needed confirming but nothing can ask for it.', {

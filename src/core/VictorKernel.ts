@@ -41,6 +41,15 @@ import { BrightnessMemory } from '../display/BrightnessMemory.js';
 import { ShellDisplays } from '../platform/display.js';
 import { ScreenMemory } from '../screen/ScreenMemory.js';
 import { ScreenWatch } from '../screen/ScreenWatch.js';
+import { desktopActions } from '../actions/desktop.js';
+import { webActions } from '../actions/web.js';
+import { Desktop } from '../desktop/Desktop.js';
+import { Feed } from '../desktop/Feed.js';
+import { Gaming } from '../desktop/Gaming.js';
+import { Glances } from '../desktop/Glances.js';
+import { shellDesktop } from '../desktop/port.js';
+import { linkComputerControl } from '../desktop/control.js';
+import type { ActivityToken } from './ActivityManager.js';
 import { ShellScreen } from '../platform/screen.js';
 
 import { FoundFiles } from '../vault/FoundFiles.js';
@@ -213,6 +222,11 @@ export interface KernelServices {
   readonly brightness: BrightnessKeeper;
   /** Victor glancing at the screen. Off until asked for. */
   readonly screen: ScreenWatch;
+  /** The real desktop. Null in a browser, which has none to reach. */
+  readonly desktop: Desktop | null;
+  readonly feed: Feed | null;
+  readonly glances: Glances;
+  readonly gaming: Gaming;
   /** The Google bridge, or null in a browser where no token can be held. */
   readonly google: TauriGoogleTransport | null;
   /** The mailbox. Present always; it reports for itself whether it can act. */
@@ -828,6 +842,53 @@ export class VictorKernel {
         has: (id) => inferenceTransport.hasCredential(id),
       }),
     );
+    /*
+      The real desktop: seeing it, using it, and showing it. Only in the
+      shell. Everything here waits to be asked; building it opens nothing,
+      looks at nothing and moves nothing.
+    */
+    const shell = platform.kind === 'tauri' && typeof window !== 'undefined' ? tauriInvoke() : null;
+    const screenMemory = new ScreenMemory({ store });
+    const neverLook = () => screenMemory.excluded();
+    const gaming = new Gaming({
+      sample: () => new ShellDisplays().sample(),
+      mode: () => settings.get('gamingMode'),
+    });
+    const glances = new Glances();
+    const desktop = shell === null ? null : new Desktop({ port: shellDesktop(shell), never: neverLook });
+    const feed =
+      desktop === null
+        ? null
+        : new Feed({
+            port: desktop.port,
+            hide: neverLook,
+            easy: () => gaming.easy || (typeof document !== 'undefined' && document.hidden),
+          });
+    if (desktop !== null && feed !== null) {
+      actions.registerAll(desktopActions({ desktop, feed, settings, looked: () => glances.note() }));
+
+      // What the sphere shows while he is moving things.
+      let using: ActivityToken | null = null;
+      desktop.subscribe((state) => {
+        using?.end(state.stopped === '' ? 'completed' : 'failed', state.stopped);
+        using = state.active ? activity.begin('controlling', { detail: state.doing }) : null;
+      });
+      void import('@tauri-apps/api/event')
+        .then(({ listen }) => listen<string>('hands:stopped', (event) => desktop.stopped(event.payload)))
+        .catch((error: unknown) => logger.warn('Will not be told when he is stopped.', { reason: String(error) }));
+
+      linkComputerControl({ settings, permissions, stop: () => void desktop.stop() });
+
+      const gamingWatch = setInterval(() => void gaming.tick(), 20_000);
+      (gamingWatch as unknown as { unref?: () => void }).unref?.();
+      bus.on('victor:shutdown', () => {
+        clearInterval(gamingWatch);
+        feed.close();
+        void desktop.stop();
+      });
+    }
+    actions.registerAll(webActions({ transport: webTransport, research }));
+
     const runner = new ActionRunner({
       registry: actions,
       permissions,
@@ -918,6 +979,7 @@ export class VictorKernel {
             runner,
             systemPrompt: `${SYSTEM_PROMPT}\n\nYou are working in the background. Nobody is watching, so you cannot ask a question and wait for an answer. Finish what you can, and if something genuinely needs their decision, stop and say exactly what you need.`,
             signal,
+            background: true,
           });
 
           const turn = await worker.turn(instruction);
@@ -932,6 +994,8 @@ export class VictorKernel {
     );
 
     const orchestrator = new VictorOrchestrator({
+      ...(desktop !== null ? { desktop } : {}),
+      ...(shell !== null ? { openInside: (url: string) => shell<void>('browser_open', { url }) } : {}),
       research,
       settings,
       conversations,
@@ -1458,7 +1522,7 @@ export class VictorKernel {
      */
     const screen = new ScreenWatch({
       port: new ShellScreen(),
-      memory: new ScreenMemory({ store }),
+      memory: screenMemory,
     });
 
     const screenWatch = setInterval(() => {
@@ -1498,6 +1562,10 @@ export class VictorKernel {
       permissions,
       brightness,
       screen,
+      desktop,
+      feed,
+      glances,
+      gaming,
       images,
       imageResults,
       actions,

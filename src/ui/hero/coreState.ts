@@ -47,6 +47,7 @@ const EXECUTING: ReadonlySet<ActivityKind> = new Set<ActivityKind>([
   'loading-model',
   'analyzing-image',
   'generating',
+  'controlling',
 ]);
 
 export function coreStateFor({ activity, voice, awaitingConsent }: CoreInputs): CoreState {

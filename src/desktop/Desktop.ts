@@ -1,7 +1,8 @@
 import { messageFrom } from '../ai/transport.js';
 import { VictorError } from '../core/VictorError.js';
 import { appName, findElement, findNamed, findWindow, subject, whereabouts, type Found } from './find.js';
-import type { Application, DesktopPort, Element, Look, OpenWindow, Point } from './port.js';
+import { excludedApps } from '../screen/policy.js';
+import type { Application, DesktopPort, Element, Look, OpenWindow, Point, TextLine } from './port.js';
 import { consequenceOf, consequenceOfKeys, type Consequence } from './risk.js';
 
 /**
@@ -35,6 +36,8 @@ export interface DesktopOptions {
   readonly port: DesktopPort;
   readonly wait?: (ms: number) => Promise<void>;
   readonly now?: () => number;
+  /** Applications the person added to the ones never looked at. */
+  readonly never?: () => Promise<readonly string[]>;
 }
 
 const fail = (message: string): never => {
@@ -45,6 +48,7 @@ export class Desktop {
   readonly port: DesktopPort;
   readonly #wait: (ms: number) => Promise<void>;
   readonly #now: () => number;
+  readonly #never: () => Promise<readonly string[]>;
   readonly #listeners = new Set<(state: HandsState) => void>();
   #hands: HandsState = { active: false, doing: '', stopped: '' };
   #installed: { at: number; list: readonly Application[] } | null = null;
@@ -53,6 +57,7 @@ export class Desktop {
     this.port = options.port;
     this.#wait = options.wait ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.#now = options.now ?? (() => Date.now());
+    this.#never = options.never ?? (async () => []);
   }
 
   // ------------------------------------------------------------- the hands
@@ -83,10 +88,17 @@ export class Desktop {
 
   /** Run something that moves the mouse or types. */
   async #with<T>(doing: string, work: (session: number) => Promise<T>): Promise<T> {
+    const front = await this.active();
+    if (front !== null) await this.#allowed(front);
     const session = await this.#ask(() => this.port.begin());
     this.#tell({ active: true, doing, stopped: '' });
     try {
-      return await this.#ask(() => work(session));
+      const result = await this.#ask(() => work(session));
+      // Stopped during the last step, which there was no next one to refuse.
+      if (this.#hands.stopped !== '') {
+        return fail(`Stopped, because ${this.#hands.stopped}. The last thing I did may already have gone through.`);
+      }
+      return result;
     } finally {
       await this.port.end(session).catch(() => undefined);
       this.#tell({ active: false, doing: '', stopped: this.#hands.stopped });
@@ -195,7 +207,15 @@ export class Desktop {
 
   // -------------------------------------------------- clicking and typing
 
-  look(window: OpenWindow): Promise<Look> {
+  /** Password managers and whatever else is on the list: not read, not touched. */
+  async #allowed(window: OpenWindow): Promise<void> {
+    if (excludedApps(await this.#never()).includes(window.app)) {
+      fail(`${appName(window)} is one of the applications I never look at or touch.`);
+    }
+  }
+
+  async look(window: OpenWindow): Promise<Look> {
+    await this.#allowed(window);
     return this.#ask(() => this.port.look(window.id));
   }
 
@@ -498,8 +518,24 @@ export class Desktop {
     }
   }
 
+  /** Words read out of a picture of a window, on this computer. */
+  async picture(window: OpenWindow): Promise<readonly TextLine[]> {
+    await this.#allowed(window);
+    return this.port.ocr({ kind: 'window', window: window.id }, await this.#never()).catch(() => []);
+  }
+
+  /** The words in a window: the ones Windows gives, or else from its picture. */
+  async words(window: OpenWindow): Promise<string> {
+    const said = await this.read(window).catch((error: unknown) => {
+      if (error instanceof VictorError && /never look/.test(error.userMessage)) throw error;
+      return '';
+    });
+    return said !== '' ? said : (await this.picture(window)).map((line) => line.text).join('\n');
+  }
+
   /** The words of the page in a window. */
   async read(window: OpenWindow, whole = true): Promise<string> {
+    await this.#allowed(window);
     let text = await this.#ask(() => this.port.text(window.id, whole));
     if (text.trim() === '') {
       // Chrome only describes a page once something asks. Ask, wait, ask again.

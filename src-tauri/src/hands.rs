@@ -61,6 +61,9 @@ pub fn may_type_into(app: &str, title: &str) -> Result<(), String> {
     if app == "explorer.exe" && title == "Run" {
         return Err("I do not type into the Run box. What is typed there is run.".into());
     }
+    if crate::screen::never_shown(app, &[]) {
+        return Err("That is one of the applications I never touch.".into());
+    }
     if app.is_empty() {
         return Err(
             "Windows will not tell me what that window is, usually because it is running as administrator. I leave those alone."
@@ -614,6 +617,7 @@ mod tests {
         assert!(may_type_into("notepad.exe", "Untitled - Notepad").is_ok());
         // Not being told what it is, is not being told it is safe.
         assert!(may_type_into("", "Something").is_err());
+        assert!(may_type_into("bitwarden.exe", "Vault").is_err());
     }
 
     #[test]

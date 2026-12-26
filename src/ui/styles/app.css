@@ -4802,3 +4802,161 @@ body {
   color: rgba(255, 255, 255, 0.55);
   letter-spacing: 0.04em;
 }
+
+/* ---- Victor's own window: minimise, maximise, close ---- */
+
+.hx-frame {
+  position: fixed;
+  top: 8px;
+  right: 10px;
+  z-index: 900;
+  display: flex;
+  gap: 2px;
+}
+
+.hx-frame__btn {
+  width: 34px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--hx-text-faint);
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.hx-frame__btn svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hx-frame__btn:hover,
+.hx-frame__btn:focus-visible {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--hx-text);
+}
+
+.hx-frame__btn--close:hover,
+.hx-frame__btn--close:focus-visible {
+  background: var(--hx-accent);
+  color: #fff;
+}
+
+.hx-leaving,
+.hx-hands {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 890;
+  border: 1px solid var(--victor-glass-border);
+  border-radius: 14px;
+  background: rgba(16, 8, 10, 0.86);
+  backdrop-filter: blur(22px) saturate(1.3);
+  color: var(--hx-text);
+  font-size: 13px;
+}
+
+.hx-leaving {
+  top: 56px;
+  padding: 16px 18px;
+}
+
+.hx-leaving p {
+  margin: 0 0 12px;
+}
+
+.hx-leaving div {
+  display: flex;
+  gap: 8px;
+}
+
+.hx-hands {
+  top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px 8px 16px;
+  border-color: var(--hx-accent);
+}
+
+.hx-hands kbd {
+  margin-left: 6px;
+  font-family: var(--victor-mono);
+  font-size: 10px;
+  color: var(--hx-text-faint);
+}
+
+/* ---- the live view of the screen ---- */
+
+.hx-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+}
+
+.hx-feed__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hx-feed__live {
+  font-family: var(--victor-mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  color: var(--hx-text-faint);
+}
+
+.hx-feed__live--on {
+  color: var(--hx-accent);
+}
+
+.hx-feed__pick {
+  flex: 1;
+  min-width: 0;
+}
+
+.hx-feed__view {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.hx-feed__view img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.hx-feed__none,
+.hx-feed__note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--hx-text-faint);
+}
+
+.hx-float__fold {
+  margin-left: auto;
+  font-size: 15px;
+  line-height: 1;
+}
+
+/* Where the main column runs the full width, its header is under the window
+   buttons and has to leave them room. */
+@media (max-width: 1100px) {
+  .hx-topbar {
+    padding-right: 136px;
+  }
+}

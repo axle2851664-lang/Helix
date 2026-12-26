@@ -25,6 +25,7 @@
 mod hands;
 mod instance;
 mod offload;
+mod browser;
 mod computer;
 mod acl;
 mod autostart;
@@ -330,6 +331,7 @@ pub fn run() {
             desktop::desktop_close,
             desktop::desktop_applications,
             desktop::desktop_open,
+            browser::browser_open,
             desktop::desktop_chrome,
             frame::frame_minimise,
             frame::frame_maximise,

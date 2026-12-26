@@ -19,7 +19,7 @@ import type { PanelLayout } from '../../windows/PanelLayout.js';
  * asked to tidy the screen; state only one of them can see is state the
  * others will fight with.
  *
- * WHAT IT STILL LACKS. No snapping, no minimise, no z-order beyond the order
+ * WHAT IT STILL LACKS. No snapping, and no z-order beyond the order
  * they were opened. None is needed to put a readout somewhere it is not in
  * the way, which is the whole job.
  */
@@ -32,6 +32,8 @@ export interface FloatingPanelProps {
   /** Opening position, in pixels from the top left. Used only once. */
   initial?: { x: number; y: number; width?: number; height?: number };
   onClose: () => void;
+  /** Told when it is folded to its title and unfolded. Without it, it cannot be. */
+  onFold?: (folded: boolean) => void;
   children: ReactNode;
 }
 
@@ -48,8 +50,10 @@ export function FloatingPanel({
   layout,
   initial,
   onClose,
+  onFold,
   children,
 }: FloatingPanelProps) {
+  const [folded, setFolded] = useState(false);
   const [, bump] = useState(0);
   useEffect(() => layout.subscribe(() => bump((n) => n + 1)), [layout]);
 
@@ -145,13 +149,27 @@ export function FloatingPanel({
     <div
       ref={frame}
       className="hx-float"
-      style={{ left: at.x, top: at.y, width: at.width, height: at.height }}
+      style={{ left: at.x, top: at.y, width: at.width, height: folded ? 'auto' : at.height }}
       role="dialog"
       aria-label={title}
       onPointerDown={() => layout.focus(name)}
     >
       <div className="hx-float__bar" onPointerDown={grab}>
         <span className="hx-float__title">{title}</span>
+        {onFold && (
+          <button
+            type="button"
+            className="hx-iconbtn hx-float__fold"
+            aria-label={`${folded ? 'Unfold' : 'Minimise'} ${title}`}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={() => {
+              setFolded(!folded);
+              onFold(!folded);
+            }}
+          >
+            {folded ? '+' : '\u2013'}
+          </button>
+        )}
         <button
           type="button"
           className="hx-iconbtn"
@@ -162,7 +180,7 @@ export function FloatingPanel({
           <Icon name="close" size={13} />
         </button>
       </div>
-      <div className="hx-float__body">{children}</div>
+      {!folded && <div className="hx-float__body">{children}</div>}
       {/*
         The resize corner.
 

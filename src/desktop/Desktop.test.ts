@@ -1,69 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Desktop } from './Desktop.js';
-import type { DesktopPort, Element, Look, OpenWindow } from './port.js';
-
-/** A desktop that behaves, until a test tells it not to. */
-class FakeDesktop {
-  time = 0;
-  wins: OpenWindow[] = [];
-  looks = new Map<number, Element[]>();
-  dialogs: string[] = [];
-  did: string[] = [];
-  session = 0;
-  stoppedWhy = '';
-  onKeys: (keys: string, window: number) => void = () => {};
-  onPress: (name: string) => boolean = () => true;
-  onType: (text: string) => void = () => {};
-  texts = new Map<number, string>();
-  #next = 100;
-
-  win(app: string, title: string): OpenWindow {
-    const made: OpenWindow = { id: this.#next++, app, title, pid: 1, x: 0, y: 0, width: 1000, height: 800, state: 'restored', monitor: 1, responding: true };
-    this.wins.push(made);
-    this.looks.set(made.id, []);
-    return made;
-  }
-  put(window: OpenWindow, role: string, name: string, over: Partial<Element> = {}): void {
-    const list = this.looks.get(window.id) as Element[];
-    list.push({ id: this.#next++, role, name, value: '', enabled: true, focused: false, selected: false, password: false, inPage: false, pressable: role !== 'text' && role !== 'edit', x: list.length * 50, y: 10, width: 40, height: 20, ...over });
-  }
-  rename(window: OpenWindow, title: string): void {
-    this.wins = this.wins.map((w) => (w.id === window.id ? { ...w, title } : w));
-  }
-  #live(session: number): void {
-    if (session !== this.session || session === 0) throw { message: `Stopped, because ${this.stoppedWhy || 'it ended'}.` };
-  }
-
-  port(): DesktopPort {
-    const note = (what: string) => void this.did.push(what);
-    return {
-      windows: async () => this.wins,
-      monitors: async () => [],
-      activate: async (id) => { const w = this.wins.find((x) => x.id === id); if (!w) return false; this.wins = [w, ...this.wins.filter((x) => x !== w)]; return true; },
-      close: async (id) => { this.wins = this.wins.filter((w) => w.id !== id); return true; },
-      setState: async (id, state) => { this.wins = this.wins.map((w) => (w.id === id ? { ...w, state } : w)); },
-      applications: async () => [{ name: 'Spotify', id: 'spot' }, { name: 'Notepad', id: 'note' }],
-      open: async (id) => { note(`open ${id}`); this.win(`${id}.exe`, id); return id; },
-      chrome: async (url, fresh) => { note(`chrome ${url}${fresh ? ' window' : ''}`); if (fresh || !this.wins.some((w) => w.app === 'chrome.exe')) this.win('chrome.exe', url === '' ? 'New Tab - Google Chrome' : 'Example Site - Google Chrome'); else if (url !== '') this.rename(this.wins.find((w) => w.app === 'chrome.exe') as OpenWindow, 'Example Site - Google Chrome'); },
-      look: async (id): Promise<Look> => ({ elements: this.looks.get(id) ?? [], more: false, dialogs: this.dialogs }),
-      text: async (id) => this.texts.get(id) ?? '',
-      press: async (s, _e, name) => { this.#live(s); note(`press ${name}`); return this.onPress(name); },
-      focus: async (s, _e, name) => { this.#live(s); note(`focus ${name}`); },
-      point: async () => ({ x: 5, y: 5 }),
-      begin: async () => { this.stoppedWhy = ''; return (this.session = this.#next++); },
-      end: async (s) => { if (this.session === s) this.session = 0; },
-      stop: async () => { this.session = 0; this.stoppedWhy = 'you stopped me'; },
-      move: async (s, x, y) => { this.#live(s); return { x, y }; },
-      click: async (s, _w, _at, button, count) => { this.#live(s); note(`${button} ${count}`); },
-      drag: async (s) => { this.#live(s); note('drag'); },
-      scroll: async (s, _w, n) => { this.#live(s); note(`scroll ${n}`); },
-      type: async (s, _w, text) => { this.#live(s); note(`type ${text}`); this.onType(text); },
-      keys: async (s, w, keys) => { this.#live(s); note(keys); this.onKeys(keys, w); },
-      frame: async () => ({ image: '', mark: '', changed: false, width: 0, height: 0, covered: 0, why: '' }),
-      ocr: async () => [], release: async () => {},
-    };
-  }
-}
+import { FakeDesktop } from './FakeDesktop.js';
+import type { Element, OpenWindow } from './port.js';
 
 let fake: FakeDesktop;
 let desktop: Desktop;
@@ -118,6 +56,13 @@ describe('stopping', () => {
     expect(fake.did).toEqual(['ctrl+t']);
     expect(desktop.hands.active).toBe(false);
     expect(w.app).toBe('chrome.exe');
+  });
+
+  it('does not report a click as done when he was stopped during it', async () => {
+    const w = fake.win('mail.exe', 'Mail');
+    fake.put(w, 'button', 'Archive');
+    fake.onPress = () => { desktop.stopped('you stopped me'); return true; };
+    await expect(desktop.click('archive')).rejects.toThrow(/you stopped me.*may already/);
   });
 
   it('says he is moving things for exactly as long as he is', async () => {
@@ -224,5 +169,21 @@ describe('Chrome', () => {
     fake.put(w, 'edit', 'Address and search bar', { value: 'shop.example.com/cart' });
     fake.put(w, 'edit', 'Website', { value: 'evil.example', inPage: true });
     expect(await desktop.chromeUrl()).toBe('https://shop.example.com/cart');
+  });
+});
+
+describe('applications that are never looked at', () => {
+  it('are not read, clicked or typed into, including ones the person added', async () => {
+    const shy = new Desktop({ port: fake.port(), now: () => fake.time, wait: async (ms) => void (fake.time += ms), never: async () => ['mybank.exe'] });
+    for (const app of ['bitwarden.exe', 'mybank.exe']) {
+      fake.wins = [];
+      const w = fake.win(app, 'Vault');
+      fake.put(w, 'button', 'Copy');
+      await expect(shy.look(w)).rejects.toThrow(/never look/);
+      await expect(shy.words(w)).rejects.toThrow(/never look/);
+      await expect(shy.click('copy')).rejects.toThrow(/never look/);
+      await expect(shy.press('ctrl+c')).rejects.toThrow(/never look/);
+    }
+    expect(fake.did).toEqual([]);
   });
 });
