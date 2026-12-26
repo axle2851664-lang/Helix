@@ -1,5 +1,9 @@
 # Running Axum in a browser
 
+> Served on **port 5174**, fixed. The browser keys Axum's encrypted profile
+> to the address it was created on, so a port that moves is a profile that
+> vanishes. It refuses to start elsewhere rather than start empty.
+
 ```
 npm run dev:axum      # development server
 npm run build:axum    # production bundle into dist-axum/

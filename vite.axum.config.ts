@@ -43,6 +43,23 @@ export default defineConfig({
       '@hx/ollama': fileURLToPath(new URL('./packages/ollama/src/index.ts', import.meta.url)),
     },
   },
+  /**
+   * A fixed port, and a refusal to move off it.
+   *
+   * Axum keeps its encrypted profile in the browser's origin storage, and an
+   * origin includes the port. Vite's default is 5173, which Victor already
+   * uses, so Axum would quietly start on whichever port happened to be free —
+   * a different origin, an empty profile, and a passphrase that no longer
+   * opens anything. Nothing would say why.
+   *
+   * `strictPort` is the other half. Without it the same drift happens the
+   * moment 5174 is busy, which is exactly when nobody is watching the
+   * terminal. Refusing to start says what is wrong; starting elsewhere looks
+   * like the profile has been lost.
+   */
+  server: { port: 5174, strictPort: true },
+  preview: { port: 5174, strictPort: true },
+
   build: {
     outDir: fileURLToPath(new URL('./dist-axum', import.meta.url)),
     emptyOutDir: true,
