@@ -22,6 +22,16 @@ only when it will be needed: ElevenLabs is resting, or has under 2,000 credits.
 If it is not there, will not start, or the computer is too busy, one of the
 voices Windows came with says what is left.
 
+He begins when he can finish without stopping (`kokoro/pacing.ts`). Begun as soon
+as there was anything to say, he was silent for a second and a half in the middle
+of a sentence. Whisper listens in a worker as well: in the window's own thread it
+stopped everything for a second each time somebody finished speaking.
+
+## When it is not right on somebody's computer
+
+Settings, "If something is wrong", copies what the computer is, which voice he
+has and why, how often the window stopped, and recent errors.
+
 ## Several cores
 
 On one core it takes 1.8 seconds to make a second of speech. On four it takes

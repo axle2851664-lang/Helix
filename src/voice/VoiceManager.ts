@@ -513,7 +513,8 @@ export class VoiceManager {
     // An id with no language attached. Describing it would mean guessing an
     // accent, and "no English voice is installed" would be untrue.
     if (voice !== null && voice.lang === '') return `Using ${voice.name}.`;
-    return describeSelection(voice);
+    const missing = await (this.#tts as { withoutNatural?: () => Promise<string | null> }).withoutNatural?.();
+    return `${describeSelection(voice)}${missing == null ? '' : ` ${missing}`}`;
   }
 
   /** The voice he is meant to have and the one behind it, when there are both. */

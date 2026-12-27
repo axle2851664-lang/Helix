@@ -1,5 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { arrange } from '../../galaxy/arrange.js';
+import { inSpace } from '../../galaxy/space.js';
 import { colourOf, KIND_NAMES, type Realm, type Star } from '../../galaxy/star.js';
 import { buildUniverse, clean, countIn, pathTo, rootOf, search, SUN } from '../../galaxy/universe.js';
 import { setWindowFullScreen } from '../../platform/screenMode.js';
@@ -9,6 +10,7 @@ import { parseFolders } from '../../vault/folders.js';
 import { Icon } from '../components/Icon.js';
 import { useSettings, useVictor } from '../VictorProvider.js';
 import { GalaxyCanvas, type GalaxyView } from './GalaxyCanvas.js';
+import { SpaceCanvas } from './SpaceCanvas.js';
 
 /** A list longer than this is for searching, not for reading. */
 const LISTED = 300;
@@ -52,7 +54,12 @@ export function GalaxyWorkspace({ choose }: { choose: ReactNode }) {
     () => buildUniverse({ files: files.files, roots, chrome: other.chrome, tabs: other.tabs, hidden: other.hidden, realms }),
     [files.files, roots, other.chrome, other.tabs, other.hidden, realms],
   );
-  const arrangement = useMemo(() => arrange(universe), [universe]);
+  /* In depth, unless they would rather not or the graphics card cannot. */
+  const [flat, setFlat] = useState(false);
+  const [cannot, setCannot] = useState<string | null>(null);
+  const isFlat = flat || cannot !== null;
+  const arrangement = useMemo(() => (isFlat ? arrange(universe) : null), [universe, isFlat]);
+  const space = useMemo(() => (isFlat ? null : inSpace(universe)), [universe, isFlat]);
   const totals = useMemo(() => {
     const count = { files: 0, chrome: 0, google: 0 };
     for (const star of universe.stars) if (star.kind !== 'folder' && star.kind !== 'sun') count[star.realm] += 1;
@@ -220,19 +227,23 @@ export function GalaxyWorkspace({ choose }: { choose: ReactNode }) {
           : universe.files.shown < universe.files.total ? [`Showing the ${universe.files.shown.toLocaleString()} newest of ${universe.files.total.toLocaleString()} files.`] : []),
     ...(files.truncated ? ['You have more files than he lists in one go.'] : []),
     ...(other.reading ? ['Reading Chrome...'] : other.chrome !== null && other.chrome.why !== '' ? [other.chrome.why] : []),
+    ...(cannot !== null ? [`Shown flat, because this computer cannot draw it in 3D. ${cannot}`] : []),
     ...(canTouch && config.chromeInGalaxy !== true ? ['Chrome is turned off in Settings, under Storage.'] : []),
   ];
 
+  const shown = {
+    icons, selected, lit, still: config.reduceMotion === true || easy, inset: listOpen && window.innerWidth > 900 ? 330 : 0,
+    onSelect: pick, onOpen: open,
+    onMenu: (id: string, where: { x: number; y: number }) => {
+      if (!selected.has(id)) pick(id, false);
+      setMenu(where);
+    },
+  };
+
   return (
     <div className="hx-galaxy">
-      <GalaxyCanvas
-        ref={view} arrangement={arrangement} icons={icons} selected={selected} lit={lit} still={config.reduceMotion === true || easy} inset={listOpen && window.innerWidth > 900 ? 330 : 0}
-        onSelect={pick} onOpen={open}
-        onMenu={(id, where) => {
-          if (!selected.has(id)) pick(id, false);
-          setMenu(where);
-        }}
-      />
+      {space !== null && <SpaceCanvas ref={view} space={space} {...shown} onFail={setCannot} />}
+      {arrangement !== null && <GalaxyCanvas ref={view} arrangement={arrangement} {...shown} />}
 
       <aside className={`hx-galaxy__side${listOpen ? '' : ' hx-galaxy__side--shut'}`} aria-label="Everything in the galaxy">
         <div className="hx-galaxy__find">
@@ -355,6 +366,7 @@ export function GalaxyWorkspace({ choose }: { choose: ReactNode }) {
           </button>
         ))}
         <span className="hx-spatial__gap" aria-hidden="true" />
+        {cannot === null && <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={!flat} title="Drag to turn it, wheel to come closer, right button to slide it" onClick={() => setFlat((is) => !is)}>3D</button>}
         <button type="button" className="hx-btn hx-btn--quiet" aria-label="Closer" onClick={() => view.current?.zoom(1.6)}><Icon name="plus" size={15} /></button>
         <button type="button" className="hx-btn hx-btn--quiet" aria-label="Further away" onClick={() => view.current?.zoom(1 / 1.6)}>&minus;</button>
         <button type="button" className="hx-btn hx-btn--quiet" onClick={() => go(SUN)}>See it all</button>

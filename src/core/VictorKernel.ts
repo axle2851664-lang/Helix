@@ -613,8 +613,14 @@ export class VictorKernel {
                   main: elevenLabs,
                   backup: voicesHere(),
                   allowance: speakingAllowance,
-                  // About a call's worth. Not known is not low.
-                  runningLow: async () => ((await credits())?.left ?? Infinity) < 2_000,
+                  // About a call's worth. Where it is not known, better ready than late.
+                  runningLow: async () => {
+                    const low = ((await credits().catch(() => null))?.left ?? 0) < 2_000;
+                    // The same credits hear him, so what hears instead is
+                    // started as well, and not in the middle of a sentence.
+                    if (low && settings.get('speechToTextProvider') === 'elevenlabs') void earsHere.load().catch(() => undefined);
+                    return low;
+                  },
                 })
               : elevenLabs,
           };

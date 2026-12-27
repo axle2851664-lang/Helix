@@ -1402,6 +1402,21 @@
   transform: none;
 }
 
+/* Its sky has a grain of its own, and is always moving. The film over the whole
+   window and the blur behind each panel were worked out again for every frame of
+   it, which was a third of all there was to do. */
+.hx-app[data-workspace='graph']::before {
+  display: none;
+}
+
+.hx-app[data-workspace='graph'] :is(.hx-topbar, .hx-spatial__bar, .hx-galaxy__side > *, .hx-galaxy__find > *, .hx-galaxy__menu, .hx-graph__side .hx-panel, .hx-graph__found, .hx-graph__hint, .hx-graph__path-banner) {
+  backdrop-filter: none;
+}
+
+.hx-app[data-workspace='graph'] :is(.hx-spatial__bar, .hx-galaxy__list, .hx-galaxy__card, .hx-graph__side .hx-panel) {
+  background: rgba(14, 11, 14, 0.94);
+}
+
 /* =============================== galaxy ======================= */
 /* The whole window, as the spatial stage is. It was a box between two columns
    and a heading, a quarter of the size. Everything else floats over it. */

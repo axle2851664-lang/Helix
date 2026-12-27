@@ -44,7 +44,7 @@ const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 const SUN_R = 46;
 const SUN_CLEAR = 170;
 
-const sizeOf = (star: Star, under: number): number => {
+export const sizeOf = (star: Star, under: number): number => {
   switch (star.kind) {
     case 'sun': return SUN_R;
     case 'folder': return Math.min(24, 8 + Math.sqrt(under) * 0.9);

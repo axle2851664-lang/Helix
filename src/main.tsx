@@ -1,4 +1,5 @@
 import { StrictMode } from 'react';
+import { watchForStops } from './diagnostics/health.js';
 import { createRoot } from 'react-dom/client';
 
 import { isDockWindow } from './platform/dock.js';
@@ -40,6 +41,7 @@ if (dock) {
 const side = isSideWindow();
 if (side) void import('./ui/styles/side.css');
 
+watchForStops();
 createRoot(container).render(
   <StrictMode>{dock ? <Dock /> : side ? <SideChat /> : <App />}</StrictMode>,
 );

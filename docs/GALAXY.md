@@ -41,7 +41,13 @@ bookmark that is all there is, since nothing of Chrome's is changed.
 
 ## Drawing
 
-Places are worked out (`src/galaxy/arrange.ts`) and not simulated, so a thing is
-always where it was. The thousands of small stars are on one sheet that is slid
-about, painted afresh a few times a second. With 6,000 files that took a frame
-from 41 ms to 1.4 ms on a computer with no graphics card.
+In three dimensions, by the graphics card (`src/ui/graph/deep.ts`). Drag turns
+it, the wheel comes closer, the right button slides it, a double-click goes to
+something. Left alone it turns slowly, unless reduced motion or a game is on.
+
+Places are worked out (`src/galaxy/space.ts`) and not simulated, so a thing is
+always where it was. The card is given every star once and then only told where
+the eye is. If it cannot keep up it is asked for fewer dots, and then for no gas.
+
+The flat one is behind the 3D button, and is what there is on a computer whose
+card cannot. Its small stars are on one sheet that is slid about.

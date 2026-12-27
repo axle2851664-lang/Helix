@@ -9,6 +9,8 @@ export type FromMaker =
   | { readonly is: 'broken'; readonly why: string }
   /** `took` is how long it was in the making. `through`: how much of the text this ends. */
   | { readonly is: 'piece'; readonly id: number; readonly samples: Float32Array<ArrayBuffer>; readonly took: number; readonly through: number }
+  /** What is going to be made, in letters, before any of it is. */
+  | { readonly is: 'plan'; readonly id: number; readonly letters: readonly number[] }
   | { readonly is: 'done'; readonly id: number }
   | { readonly is: 'failed'; readonly id: number; readonly why: string };
 

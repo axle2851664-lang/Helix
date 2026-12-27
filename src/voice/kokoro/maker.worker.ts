@@ -69,6 +69,7 @@ async function say(id: number, text: string, speed: number): Promise<void> {
   const { model, tokens, style } = await (loaded as Promise<Loaded>);
   const pieces = inPieces(asSaid(text));
   const letters = pieces.reduce((sum, piece) => sum + piece.text.length, 0);
+  tell({ is: 'plan', id, letters: pieces.map((piece) => piece.text.length) });
   let through = 0;
   for (const piece of pieces) {
     // So that being told to stop is heard between one and the next.

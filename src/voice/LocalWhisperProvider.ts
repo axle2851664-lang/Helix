@@ -1,4 +1,5 @@
 import { LiveTurn } from './turn.js';
+import type { FromEars, ToEars } from './whisper.worker.js';
 import type { TalkOver } from './overlap.js';
 import type {
   ProviderAvailability,
@@ -122,57 +123,44 @@ export class LocalWhisperProvider implements SpeechToTextProvider {
     if (this.#transcribe) return;
     if (this.#loading) return this.#loading;
 
-    this.#loading = (async () => {
-      const transformers = await import('@huggingface/transformers');
-
-      // Serve weights from Victor's own origin. The content security policy
-      // permits no external origins, and local weights are what make this
-      // genuinely on-device.
-      transformers.env.allowRemoteModels = false;
-      transformers.env.allowLocalModels = true;
-      // Resolved against the page, not the importing module: a bare relative
-      // path here resolves inside node_modules and 404s.
-      //
-      // `.pathname`, emphatically not `.href`. transformers.js only probes for
-      // a local file when the configured path is *not* an absolute http(s)
-      // URL - see `_get_file_metadata`, which guards the whole local branch
-      // with `if (!isURL)`. Given an absolute URL it skips the check, decides
-      // tokenizer_config.json does not exist, and returns an empty file list.
-      // The tokenizer and processor then come back undefined, and the failure
-      // finally surfaces much later as "Cannot read properties of null
-      // (reading 'feature_extractor')" the first time anything is transcribed.
-      // A root-relative path satisfies both constraints at once.
-      transformers.env.localModelPath = new URL('models/', document.baseURI).pathname;
-
-      // Without this, onnxruntime-web fetches its WASM backend from a CDN,
-      // which the content security policy blocks. The failure then reads as
-      // "no available backend found", which sounds like a broken model rather
-      // than a blocked request - so point it at the local copy explicitly.
-      const onnxWasm = transformers.env.backends.onnx.wasm;
-      if (onnxWasm) {
-        onnxWasm.wasmPaths = new URL('onnx/', document.baseURI).href;
-        // Several cores where the page is allowed them, which is as long as it
-        // says it keeps to itself. See `ISOLATED` in vite.config.ts.
-        onnxWasm.numThreads = typeof crossOriginIsolated === 'boolean' && crossOriginIsolated ? Math.max(1, Math.min(4, Math.floor((navigator.hardwareConcurrency ?? 2) / 2))) : 1;
-      }
-
-      const pipe = await transformers.pipeline(
-        'automatic-speech-recognition',
-        MODEL_IDS[this.#size],
-        {
-          // Matches the fp32 weights the fetch script installs.
-          dtype: 'fp32',
-          // ProgressInfo is a union; only the 'progress' variant carries a
-          // percentage, so read it defensively rather than asserting a shape.
-          progress_callback: (info: unknown) => {
-            const value = (info as { progress?: unknown }).progress;
-            if (typeof value === 'number') onProgress?.(value / 100);
-          },
-        },
-      );
-
-      this.#transcribe = pipe as unknown as TranscribeFn;
-    })();
+    this.#loading = new Promise<void>((resolve, reject) => {
+      const worker = new Worker(new URL('./whisper.worker.ts', import.meta.url), { type: 'module' });
+      const waiting = new Map<number, { resolve: (said: { text: string }) => void; reject: (error: Error) => void }>();
+      let next = 0;
+      const broken = (why: string) => {
+        worker.terminate();
+        // So that the next thing said has it start again.
+        this.#transcribe = null;
+        this.#loading = null;
+        for (const one of waiting.values()) one.reject(new Error(why));
+        waiting.clear();
+        reject(new Error(why));
+      };
+      worker.onerror = (event) => broken(event.message || 'Its worker stopped.');
+      worker.onmessage = ({ data }: MessageEvent<FromEars>) => {
+        if (data.is === 'loading') return onProgress?.(data.part);
+        if (data.is === 'broken') return broken(data.why);
+        if (data.is === 'ready') {
+          this.#transcribe = (samples) => new Promise((said, failed) => {
+            const id = (next += 1);
+            waiting.set(id, { resolve: said, reject: failed });
+            // A copy of its own, which can then be handed over.
+            const copy = Float32Array.from(samples);
+            worker.postMessage({ do: 'hear', id, samples: copy } satisfies ToEars, [copy.buffer]);
+          });
+          return resolve();
+        }
+        const one = waiting.get(data.id);
+        waiting.delete(data.id);
+        if (data.is === 'heard') one?.resolve({ text: data.text });
+        else one?.reject(new Error(data.why));
+      };
+      // Two or three cores where the page is allowed them. See `ISOLATED` in
+      // vite.config.ts. Not all: he may be speaking at the time.
+      const many = typeof crossOriginIsolated === 'boolean' && crossOriginIsolated;
+      const threads = many ? Math.max(1, Math.min(3, Math.floor((navigator.hardwareConcurrency ?? 2) / 2))) : 1;
+      worker.postMessage({ do: 'load', base: document.baseURI, model: MODEL_IDS[this.#size], threads } satisfies ToEars);
+    });
 
     try {
       await this.#loading;

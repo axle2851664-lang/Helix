@@ -1,5 +1,6 @@
 import type { ProviderAvailability, SpeechVoice, TextToSpeechProvider } from '../types.js';
 import { Player } from './Player.js';
+import { AT_FIRST, learn, waitFor, type Speed } from './pacing.js';
 import { MODEL, RATE, VOICE, type FromMaker, type ToMaker } from './protocol.js';
 
 /** Kept ready this long after it was last wanted. It is half a gigabyte. */
@@ -8,6 +9,8 @@ const KEPT_MS = 5 * 60_000;
 const TOO_SLOW = 2;
 /** A word or two takes about as long to make as a sentence, and says nothing. */
 const WORTH_TIMING_S = 2;
+/** Longer than this is worse than a pause between two sentences. */
+const MOST_WAIT_MS = 3_500;
 const BUSY_MS = 10 * 60_000;
 
 export const BRITISH: SpeechVoice = { id: `kokoro:${VOICE}`, name: 'George (Natural)', lang: 'en-GB', local: true };
@@ -60,6 +63,8 @@ export class KokoroVoice implements TextToSpeechProvider {
   /** Seconds of work to a second of speech, lately. */
   #pace: number[] = [];
   #slowUntil = 0;
+  /** Learnt as he goes, and kept for the next thing he says. */
+  #speed: Speed = AT_FIRST;
 
   constructor(options: KokoroOptions = {}) {
     this.#options = options;
@@ -179,21 +184,44 @@ export class KokoroVoice implements TextToSpeechProvider {
       const maker = this.#maker?.it;
       if (maker === undefined) throw new Error('The British voice stopped.');
       let all = false;
+      let plan: readonly number[] = [];
+      let made = 0;
+      /** Made, and not being said yet. Null once he has begun. */
+      let held: Float32Array<ArrayBuffer>[] | null = [];
+      let since = 0;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const begin = () => {
+        clearTimeout(timer);
+        const ready = held ?? [];
+        held = null;
+        if (id === this.#id) ready.forEach((samples) => this.#player.add(samples));
+      };
       await Promise.race([cut, new Promise<void>((resolve, reject) => {
         this.#player.onEmpty = () => {
           if (all) resolve();
         };
         this.#hear = (message) => {
           if (!('id' in message) || message.id !== id) return;
-          if (message.is === 'piece') {
+          if (message.is === 'plan') plan = message.letters;
+          else if (message.is === 'piece') {
             this.#time(message.took, message.samples.length / RATE);
             this.#through.push(message.through);
-            this.#player.add(message.samples);
+            this.#speed = learn(this.#speed, plan[made] ?? 0, message.samples.length / RATE, message.took / 1000);
+            made += 1;
+            if (held === null) return this.#player.add(message.samples);
+            held.push(message.samples);
+            since ||= performance.now();
+            const wait = Math.min(waitFor(held.reduce((sum, one) => sum + one.length / RATE, 0), plan.slice(made), this.#speed) * 1000, MOST_WAIT_MS - (performance.now() - since));
+            clearTimeout(timer);
+            if (wait <= 30) begin();
+            else timer = setTimeout(begin, wait);
           } else if (message.is === 'done') {
             all = true;
+            if (held !== null) begin();
             if (this.#player.empty) resolve();
           } else if (message.is === 'failed') {
             const said = this.#through.at(-1) ?? 0;
+            if (held !== null) begin();
             // What was made is said, and the rest is for something else to say.
             const stop = () => reject(new CutShort(message.why, said === 0 ? text : fromThere(text, said)));
             if (this.#player.empty) stop();
