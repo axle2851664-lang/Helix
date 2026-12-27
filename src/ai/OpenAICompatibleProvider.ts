@@ -124,6 +124,16 @@ export function readToolCalls(value: unknown): ToolCallRequest[] {
   return calls;
 }
 
+/**
+ * An assistant turn that says nothing and calls nothing.
+ *
+ * Refused outright by Mistral, and with it the whole request, so one blank
+ * reply saved in a conversation stopped every message after it. Dropped here
+ * as well as where they came from, since no caller can have meant to send one.
+ */
+const isBlank = (message: ChatMessage): boolean =>
+  message.role === 'assistant' && message.content.trim() === '' && (message.toolCalls?.length ?? 0) === 0;
+
 /** A message in the shape the wire expects. */
 function wireMessage(message: ChatMessage): Record<string, unknown> {
   const base: Record<string, unknown> = { role: message.role, content: message.content };
@@ -252,7 +262,7 @@ export abstract class OpenAICompatibleProvider implements InferenceProvider {
         // Never defaulted here. A provider that substituted its own model
         // would make the status panel a lie.
         model: request.model,
-        messages: request.messages.map(wireMessage),
+        messages: request.messages.filter((message) => !isBlank(message)).map(wireMessage),
         // Omitted rather than sent empty: some providers refuse a request
         // that declares tools and offers none.
         ...(request.tools && request.tools.length > 0 ? { tools: request.tools } : {}),

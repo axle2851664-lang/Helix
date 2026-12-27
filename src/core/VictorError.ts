@@ -17,6 +17,8 @@
 export type VictorErrorCode =
   | 'PROVIDER_NOT_CONFIGURED'
   | 'PROVIDER_UNREACHABLE'
+  /** It is set up, and answered with an error. */
+  | 'PROVIDER_ERROR'
   | 'CAPABILITY_UNAVAILABLE'
   | 'PERMISSION_DENIED'
   | 'STORAGE_UNAVAILABLE'
