@@ -4,7 +4,7 @@ import { useVictor } from '../VictorProvider.js';
 import { toUserMessage } from '@hx/core';
 import { SpatialScene } from '../../spatial/SpatialScene.js';
 import { GestureController } from '../../spatial/GestureController.js';
-import { MediaPipeGestureProvider } from '../../gestures/MediaPipeGestureProvider.js';
+import type { MediaPipeGestureProvider } from '../../gestures/MediaPipeGestureProvider.js';
 import { SpatialStage } from './SpatialStage.js';
 import type { CameraSnapshot } from '../../camera/CameraManager.js';
 import type { ProjectSummary } from '../../projects/types.js';
@@ -95,7 +95,18 @@ export function SpatialWorkspace() {
       return;
     }
 
-    const provider = providerRef.current ?? new MediaPipeGestureProvider();
+    /**
+     * Loaded when hand tracking is actually asked for, not when Victor
+     * starts.
+     *
+     * The tracking library is a few hundred kilobytes and was reaching the
+     * startup bundle through this one import, so every launch paid for a
+     * screen most sessions never open. Nothing else here changes: the
+     * provider is still built once and kept.
+     */
+    const provider =
+      providerRef.current ??
+      new (await import('../../gestures/MediaPipeGestureProvider.js')).MediaPipeGestureProvider();
     providerRef.current = provider;
 
     const availability = provider.isAvailable();

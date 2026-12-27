@@ -26,7 +26,10 @@
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
-    "pack:drive": "vite build --config vite.pack.config.ts && node dist-pack/run-pack.js"
+    "pack:drive": "vite build --config vite.pack.config.ts && node dist-pack/run-pack.js",
+    "preview:axum": "vite preview --config vite.axum.config.ts",
+    "start": "npm run build && vite preview",
+    "start:axum": "npm run build:axum && vite preview --config vite.axum.config.ts"
   },
   "dependencies": {
     "@huggingface/transformers": "4.3.1",
