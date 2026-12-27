@@ -129,6 +129,13 @@ export class FileCatalogueStore {
     await this.refresh();
   }
 
+  /** These are gone. Known without looking at the whole disk again. */
+  forget(paths: readonly string[]): void {
+    const gone = new Set(paths.map((path) => path.replace(/\\/g, '/').toLowerCase()));
+    this.#files = this.#files.filter((file) => !gone.has(file.path.replace(/\\/g, '/').toLowerCase()));
+    this.#announce();
+  }
+
   /** The folders the current catalogue covers. */
   get coveredRoots(): string[] {
     return this.#scannedRoots === null ? [] : this.#scannedRoots.split('\u0000').filter(Boolean);

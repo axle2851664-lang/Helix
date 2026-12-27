@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { ForceLayout } from '../../vault/layout.js';
+import { farStars, glow, orb } from './sky.js';
 import { placeLabels, truncateLabel, type LabelCandidate } from './labels.js';
 import type { VaultDocumentType, VaultEdge, VaultNode } from '../../vault/VaultGraph.js';
 
@@ -117,6 +118,7 @@ export function GraphCanvas({
     const context = canvas.getContext('2d');
     if (!context) return;
 
+    const far = [0, 1, 2].map((depth) => context.createPattern(farStars(depth), 'repeat'));
     const draw = () => {
       const layout = layoutRef.current;
       const { nodes: currentNodes, edges: currentEdges, focusedId: focus, pathIds: path, markedIds: marks } =
@@ -134,14 +136,26 @@ export function GraphCanvas({
       }
 
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
-      context.clearRect(0, 0, width, height);
+      const deep = context.createRadialGradient(width / 2, height * 0.45, 0, width / 2, height * 0.45, Math.max(width, height) * 0.75);
+      deep.addColorStop(0, '#1a090f');
+      deep.addColorStop(1, '#040205');
+      context.globalAlpha = 1;
+      context.fillStyle = deep;
+      context.fillRect(0, 0, width, height);
+      far.forEach((pattern, depth) => {
+        if (pattern === null) return;
+        const by = 0.04 + depth * 0.06;
+        pattern.setTransform(new DOMMatrix([1, 0, 0, 1, viewRef.current.x * by, viewRef.current.y * by]));
+        context.fillStyle = pattern;
+        context.fillRect(0, 0, width, height);
+      });
 
       if (needsFitRef.current && width > 0 && height > 0 && currentNodes.length > 0) {
         needsFitRef.current = false;
         const bounds = layout.bounds();
         const spanX = bounds.maxX - bounds.minX || 1;
         const spanY = bounds.maxY - bounds.minY || 1;
-        const fitted = Math.min((width * 0.88) / spanX, (height * 0.88) / spanY, 2.2);
+        const fitted = Math.min((width * 0.72) / spanX, (height * 0.74) / spanY, 2.2);
         viewRef.current = {
           scale: fitted,
           x: width / 2 - ((bounds.minX + bounds.maxX) / 2) * fitted,
@@ -270,16 +284,20 @@ export function GraphCanvas({
           context.fill();
         }
 
-        context.beginPath();
-        context.arc(point.x, point.y, radius, 0, Math.PI * 2);
-        context.fillStyle = TYPE_COLOURS[node.type];
-        context.fill();
+        context.globalCompositeOperation = 'lighter';
+        context.globalAlpha = active ? 0.55 : DIMMED_ALPHA * 0.5;
+        context.drawImage(glow(TYPE_COLOURS[node.type]), point.x - radius * 3.4, point.y - radius * 3.4, radius * 6.8, radius * 6.8);
+        context.globalCompositeOperation = 'source-over';
+        context.globalAlpha = active ? 1 : DIMMED_ALPHA;
+        context.drawImage(orb(TYPE_COLOURS[node.type]), point.x - radius / 0.6, point.y - radius / 0.6, (radius * 2) / 0.6, (radius * 2) / 0.6);
 
         // A missing note is drawn hollow: it is referenced but not written.
         if (node.missing) {
           context.globalAlpha = active ? 0.9 : DIMMED_ALPHA;
           context.strokeStyle = '#0b0708';
           context.lineWidth = 2;
+          context.beginPath();
+          context.arc(point.x, point.y, radius, 0, Math.PI * 2);
           context.stroke();
         }
 

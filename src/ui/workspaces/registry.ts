@@ -260,8 +260,8 @@ export const WORKSPACES: Readonly<Record<WorkspaceId, WorkspaceDescriptor>> = {
     // disk, which Victor reads and never wrote. A note in Victor is a Notepad
     // note, and the two must not share a word - the user cannot see which
     // one they have got.
-    subtitle: 'Files in your vault, and the links between them.',
-    aliases: ['vault', 'vault graph', 'links', 'map of my vault', 'knowledge graph'],
+    subtitle: 'Your files, your Chrome and Google, all in one place.',
+    aliases: ['galaxy', 'my galaxy', 'vault', 'vault graph', 'links', 'map of my vault', 'knowledge graph'],
     phase: 4,
     implemented: true,
     inSidebar: true,

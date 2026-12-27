@@ -379,6 +379,11 @@ because later ones lean on earlier ones.
    `npm run fetch:models`. How he sounds, how soon he starts on Vice's computer,
    and whether a game slows him down can only be judged there. ElevenLabs itself
    was a stand-in; the voice and Whisper were the real ones.
+   The galaxy (Graph). Your real files, bookmarks and most visited sites should be
+   there, with the sites' own icons, and every Google service. Delete a file you
+   do not need: he asks, and it should be in the Recycle Bin. Try one on a USB
+   stick, which he should refuse. Chrome and the Recycle Bin were tried in a
+   stand-in Windows and with a made-up Chrome, not with a real one.
 2. "What's on my screen?" with Chrome open. It should name the page and count
    the tabs. This is the first real test of `sight.rs`.
 3. "Open a new tab in Chrome", "switch to my ... tab", "close this tab".

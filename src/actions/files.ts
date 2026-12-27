@@ -1,5 +1,5 @@
 import { VictorError } from '../core/VictorError.js';
-import type { ActionDefinition } from './action.js';
+import type { ActionDefinition, ActionParams } from './action.js';
 import { readString } from './action.js';
 import type { FileCatalogueStore } from '../vault/FileCatalogueStore.js';
 import { findFiles, isConfident } from '../vault/findFile.js';
@@ -26,7 +26,17 @@ export interface FileActionServices {
   bus?: { emit: (name: 'REVIEW_REQUIRED', payload: { subsystem: string; what: string; options: number }) => void };
   /** Opens a path with the system's default application. */
   open: (path: string) => Promise<void>;
+  /** Puts files in the Recycle Bin, and says which went and which did not. */
+  recycle?: (paths: readonly string[]) => Promise<{ done: readonly string[]; left: ReadonlyArray<readonly [string, string]> }>;
 }
+
+const MOST_AT_ONCE = 200;
+const nameOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
+const folderOf = (path: string) => path.replace(/[\\/][^\\/]*$/, '');
+const readPaths = (params: ActionParams): string[] => {
+  const { paths } = params;
+  return Array.isArray(paths) ? [...new Set(paths.filter((path): path is string => typeof path === 'string' && path.trim() !== ''))] : [];
+};
 
 function describeSize(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${Math.round(bytes / (1024 * 1024))} MB`;
@@ -35,7 +45,7 @@ function describeSize(bytes: number): string {
 }
 
 export function fileActions(services: FileActionServices): ActionDefinition[] {
-  const { catalogue, open, bus } = services;
+  const { catalogue, open, bus, recycle } = services;
 
   return [
     {
@@ -181,6 +191,40 @@ export function fileActions(services: FileActionServices): ActionDefinition[] {
         return { message: `Opening ${path.split(/[\\/]/).pop() ?? path}.`, data: { path } };
       },
     },
+
+    ...(recycle === undefined ? [] : [{
+      id: 'files.recycle',
+      label: 'Delete files',
+      group: 'files' as const,
+      summary:
+        'Move files to the Recycle Bin, by their exact paths, such as ones files.find reported. The person is asked every time. Never use it unless they asked for these files to be deleted.',
+      parameters: {
+        paths: { type: 'string[]' as const, required: true, description: 'The full path of each file.' },
+      },
+      permission: 'FILES_DELETE' as const,
+      // However Victor is set up. There is no quick way to lose a file.
+      confirmation: 'always' as const,
+      reversible: true,
+      appliesTo: ['file' as const],
+      // Every one of them by name, where that can be read, and never only a number.
+      describe: (params: ActionParams) => {
+        const paths = readPaths(params);
+        const named = paths.slice(0, 12).map((path) => `${nameOf(path)}, in ${folderOf(path)}`);
+        if (paths.length === 1) return `Move ${named[0] ?? 'it'} to the Recycle Bin.`;
+        return `Move ${paths.length} files to the Recycle Bin:\n${named.join('\n')}${paths.length > named.length ? `\nand ${paths.length - named.length} more` : ''}`;
+      },
+      run: async (params: ActionParams) => {
+        const paths = readPaths(params);
+        if (paths.length === 0) throw new VictorError('VALIDATION_FAILED', 'There is nothing to delete.');
+        if (paths.length > MOST_AT_ONCE) throw new VictorError('VALIDATION_FAILED', `That is ${paths.length} files. I delete at most ${MOST_AT_ONCE} at a time.`);
+        const { done, left } = await recycle(paths);
+        catalogue.forget(done);
+        const went = done.length === 0 ? '' : done.length === 1 ? `${nameOf(done[0] ?? '')} is in the Recycle Bin.` : `${done.length} files are in the Recycle Bin.`;
+        const stayed = left.slice(0, 4).map(([path, why]) => `${nameOf(path)} was not deleted. ${why}`).join(' ');
+        if (done.length === 0) throw new VictorError('INTERNAL', stayed || 'Nothing was deleted.');
+        return { message: `${went}${stayed === '' ? '' : ` ${stayed}`}`, data: { done, left } };
+      },
+    }]),
 
     {
       id: 'files.rescan',

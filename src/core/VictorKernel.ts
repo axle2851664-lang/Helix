@@ -123,6 +123,9 @@ import type { KeyStanding, Running } from '../understanding/running.js';
 import { CameraManager } from '../camera/CameraManager.js';
 import { cameraActions } from '../actions/camera.js';
 import { credentialActions } from '../actions/credentials.js';
+import { libraryActions } from '../actions/library.js';
+import { Galaxy } from '../galaxy/Galaxy.js';
+import type { ChromeLibrary } from '../galaxy/universe.js';
 import { workspaceActions } from '../actions/workspace.js';
 
 /**
@@ -197,6 +200,8 @@ export interface KernelServices {
   readonly imageResults: ImageResultsStore;
   /** What is on the spatial stage, for the parts that do not draw it. */
   readonly stage: Stage;
+  /** Chrome, and what was put out of sight, for the galaxy. */
+  readonly galaxy: Galaxy;
   /** Everything Victor can do to its own application (spec 5). */
   readonly actions: ActionRegistry;
   /** The one path from an intended action to a performed one (spec 5). */
@@ -911,6 +916,9 @@ export class VictorKernel {
         fileActions({
           catalogue: fileCatalogue,
           bus,
+          // Asked about every time, by the runner. The shell checks the folders
+          // again, and puts them where they can be got back from.
+          recycle: (paths) => invoke('files_recycle', { paths, roots: parseFolders(settings.get('vaultFolders')) }),
           open: async (path) => {
             // The same root check as every other file action: the
             // folders Victor may open are the folders he may read.
@@ -962,6 +970,17 @@ export class VictorKernel {
             hide: neverLook,
             easy: () => gaming.easy || (typeof document !== 'undefined' && document.hidden),
           });
+    const galaxy = new Galaxy({
+      library: shell === null ? null : (iconsFor) => shell<ChromeLibrary>('chrome_library', { iconsFor }),
+      tabs: desktop === null ? null : async () => {
+        const window = await desktop.chromeWindow();
+        return window === null ? [] : (await desktop.tabs(window)).map((tab) => tab.name).filter((name) => name.trim() !== '');
+      },
+      wanted: () => settings.get('chromeInGalaxy'),
+      store,
+      logger,
+    });
+    if (galaxy.canReadChrome) actions.registerAll(libraryActions(galaxy));
     if (desktop !== null && feed !== null) {
       actions.registerAll(desktopActions({ desktop, feed, settings, looked: () => glances.note() }));
 
@@ -1670,6 +1689,7 @@ export class VictorKernel {
       images,
       imageResults,
       stage,
+      galaxy,
       actions,
       runner,
       activity,

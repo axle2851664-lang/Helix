@@ -42,6 +42,9 @@ redact = { path = "crates/redact" }
 # URL parsing and joining for redirect handling. Already in the tree beneath
 # reqwest; named because web.rs depends on it directly to re-check every hop.
 url = "2"
+# Chrome keeps its history and site pictures in SQLite. Built in, so nothing has
+# to be installed, and `serialize` lets it be read in memory with no copy made.
+rusqlite = { version = "0.32", features = ["bundled", "serialize"] }
 
 # Win32, for the one thing Tauri cannot do: ask the operating system about
 # another application's window. Declared per-target so a build on any other
@@ -84,6 +87,8 @@ windows = { version = "0.58", features = [
   "Win32_Storage_Xps",
   "Win32_UI_HiDpi",
   "Win32_UI_Shell",
+  # Whether a drive is one with a Recycle Bin. See recycle.rs.
+  "Win32_Storage_FileSystem",
   "Win32_UI_Shell_Common",
   "Win32_UI_Shell_PropertiesSystem",
   # Moving the mouse and pressing keys, and the emergency stop. See hands.rs.

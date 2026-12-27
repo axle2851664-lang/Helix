@@ -631,23 +631,6 @@
   .hx-bgwork__dot--live { animation: none; }
 }
 
-/* Showing every file in the galaxy, rather than only linked notes. */
-.hx-graph__allfiles {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 12px;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.hx-graph__count {
-  margin: 8px 0 0;
-  font-size: 12px;
-  color: #a8a0a4;
-  line-height: 1.45;
-}
-
 /* The status code, announced. A circle, the words, the colour around them. */
 .hx-code {
   position: fixed;

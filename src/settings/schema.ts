@@ -469,6 +469,15 @@ export const SETTINGS_SCHEMA = {
     default: 'real',
   },
 
+  chromeInGalaxy: {
+    kind: 'boolean',
+    section: 'storage',
+    label: 'Put my Chrome in the galaxy',
+    description:
+      'Bookmarks, the sites you go to most, open tabs, downloads and extensions. Read from this computer when you open the galaxy, and never sent anywhere. Passwords, cookies and which pages you looked at are not read.',
+    default: true,
+  },
+
   vaultFolders: {
     kind: 'string',
     section: 'storage',

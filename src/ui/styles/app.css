@@ -1072,12 +1072,12 @@
   z-index: 0;
 }
 
-.hx-app[data-workspace='spatial'] .hx-topbar {
+.hx-app:is([data-workspace='spatial'], [data-workspace='graph']) .hx-topbar {
   position: relative;
   z-index: 3;
 }
 
-.hx-app[data-workspace='spatial'] .hx-dock {
+.hx-app:is([data-workspace='spatial'], [data-workspace='graph']) .hx-dock {
   position: absolute;
   right: 0;
   top: 50%;
@@ -1088,7 +1088,7 @@
   z-index: 3;
 }
 
-.hx-app[data-workspace='spatial'] .hx-main__warning {
+.hx-app:is([data-workspace='spatial'], [data-workspace='graph']) .hx-main__warning {
   position: relative;
   z-index: 3;
 }
@@ -1395,35 +1395,28 @@
   color: var(--hx-warn);
 }
 
-/* ============================ vault graph ===================== */
+/* In the corner, where an oval leaves room, and not over the middle of an arm. */
+.hx-app[data-workspace='graph'] .hx-dock {
+  top: auto;
+  bottom: 64px;
+  transform: none;
+}
+
+/* =============================== galaxy ======================= */
+/* The whole window, as the spatial stage is. It was a box between two columns
+   and a heading, a quarter of the size. Everything else floats over it. */
+.hx-galaxy,
 .hx-graph {
-  display: grid;
-  grid-template-columns: minmax(210px, 260px) 1fr minmax(180px, 220px);
-  gap: 14px;
-  height: 100%;
-  min-height: 0;
-}
-
-.hx-graph__side {
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  min-height: 0;
-}
-
-.hx-graph__stage {
-  position: relative;
-  border-radius: var(--hx-radius);
-  border: 1px solid var(--hx-border);
-  background:
-    radial-gradient(800px 500px at 50% 40%, rgba(255, 172, 68, 0.05), transparent 70%),
-    rgba(0, 0, 0, 0.32);
+  position: absolute;
+  inset: 0;
+  z-index: 0;
   overflow: hidden;
-  min-height: 340px;
 }
 
+.hx-galaxy__canvas,
 .hx-graph__canvas {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
@@ -1435,12 +1428,336 @@
   cursor: grabbing;
 }
 
+.hx-graph__stage {
+  position: absolute;
+  inset: 0;
+}
+
+.hx-galaxy__side {
+  position: absolute;
+  left: 20px;
+  top: 88px;
+  bottom: 88px;
+  z-index: 3;
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.hx-galaxy__side > * {
+  pointer-events: auto;
+}
+
+.hx-galaxy__side--shut {
+  bottom: auto;
+}
+
+.hx-galaxy__find {
+  display: flex;
+  gap: 6px;
+}
+
+.hx-galaxy__find .hx-input {
+  flex: 1;
+  min-width: 0;
+  background: rgba(16, 14, 17, 0.72);
+  backdrop-filter: blur(18px) saturate(1.3);
+}
+
+.hx-galaxy__find .hx-btn {
+  flex: none;
+  background: rgba(16, 14, 17, 0.72);
+}
+
+.hx-galaxy__path {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  margin: 0;
+  padding: 0 4px;
+  font-size: 12px;
+  color: var(--hx-text-dim);
+  text-shadow: 0 1px 6px #000;
+}
+
+.hx-galaxy__path button {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.hx-galaxy__path button:hover,
+.hx-galaxy__path button:last-child {
+  color: var(--hx-text);
+}
+
+.hx-galaxy__path button + button::before {
+  content: '/';
+  margin-right: 6px;
+  opacity: 0.45;
+}
+
+.hx-galaxy__list {
+  flex: 0 1 auto;
+  min-height: 80px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border-radius: 14px;
+  border: 1px solid var(--vg-rim-2);
+  background: rgba(16, 14, 17, 0.62);
+  backdrop-filter: blur(20px) saturate(1.3);
+}
+
+.hx-galaxy__list .hx-muted {
+  padding: 8px;
+  font-size: 12px;
+}
+
+.hx-galaxy__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--hx-text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hx-galaxy__row:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.hx-galaxy__row[aria-pressed='true'] {
+  background: rgba(224, 36, 60, 0.24);
+}
+
+.hx-galaxy__mark {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+}
+
+.hx-galaxy__mark--dot {
+  width: 9px;
+  height: 9px;
+  margin: 0 3.5px;
+  border-radius: 50%;
+}
+
+.hx-galaxy__mark--folder {
+  width: 13px;
+  height: 13px;
+  margin: 0 1.5px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.18);
+}
+
+.hx-galaxy__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hx-galaxy__more {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--hx-text-dim);
+}
+
+.hx-galaxy__note {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--hx-text-dim);
+  text-shadow: 0 1px 6px #000;
+}
+
+.hx-galaxy__card {
+  flex: none;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--vg-rim-2);
+  background: rgba(16, 14, 17, 0.78);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(20px) saturate(1.3);
+}
+
+.hx-galaxy__card .hx-galaxy__note {
+  padding: 0;
+  margin-top: 8px;
+}
+
+.hx-galaxy__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--hx-text);
+  overflow-wrap: anywhere;
+}
+
+.hx-galaxy__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--hx-text-dim);
+}
+
+.hx-galaxy__where {
+  max-height: 54px;
+  overflow-y: auto;
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--hx-text-dim);
+  overflow-wrap: anywhere;
+}
+
+.hx-galaxy__do {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.hx-galaxy__delete {
+  color: #ff8b9a;
+}
+
+.hx-galaxy__said {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  color: var(--hx-text);
+}
+
+.hx-galaxy__card > .hx-galaxy__said:first-child {
+  margin-top: 0;
+}
+
+.hx-galaxy__menu {
+  position: fixed;
+  z-index: 6;
+  min-width: 190px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--vg-rim-2);
+  background: rgba(18, 15, 18, 0.94);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(20px);
+}
+
+.hx-galaxy__menu button {
+  display: block;
+  width: 100%;
+  padding: 8px 11px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--hx-text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hx-galaxy__menu button:hover,
+.hx-galaxy__menu button:focus-visible {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.hx-galaxy__menu .hx-galaxy__delete {
+  color: #ff8b9a;
+}
+
+.hx-galaxy__found {
+  top: 88px;
+}
+
+.hx-galaxy__views {
+  display: flex;
+  gap: 4px;
+}
+
+.hx-spatial__bar .hx-btn[aria-pressed='true'] {
+  background: rgba(224, 36, 60, 0.28);
+  color: #fff;
+}
+
+/* The note graph: its panels, floating down either side. */
+.hx-graph__side {
+  position: absolute;
+  left: 20px;
+  top: 88px;
+  bottom: 88px;
+  z-index: 3;
+  width: 260px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.hx-graph__side--right {
+  left: auto;
+  right: 220px;
+  width: 210px;
+  bottom: auto;
+  max-height: calc(100% - 176px);
+}
+
+.hx-graph__side .hx-settings__note,
+.hx-graph__side .hx-list {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--hx-text-dim);
+  overflow-wrap: anywhere;
+}
+
+.hx-graph__side .hx-list {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.hx-graph__side input[type='range'] {
+  accent-color: #e0243c;
+}
+
+.hx-graph__side .hx-panel {
+  background: rgba(16, 14, 17, 0.62);
+  backdrop-filter: blur(20px) saturate(1.3);
+}
+
 .hx-graph__path-banner,
 .hx-graph__hint {
   position: absolute;
-  left: 12px;
-  bottom: 12px;
-  right: 12px;
+  left: 50%;
+  bottom: 88px;
+  transform: translateX(-50%);
+  z-index: 3;
+  width: max-content;
+  max-width: min(680px, calc(100% - 620px));
   display: flex;
   align-items: center;
   gap: 9px;
@@ -1601,35 +1918,20 @@
   font-size: 10.5px;
 }
 
-/* The status panel already claims 350px, so the graph's own right-hand
-   column has to go well before the viewport looks narrow. */
-@media (max-width: 1560px) {
-  .hx-graph {
-    grid-template-columns: minmax(210px, 250px) 1fr;
-  }
+/* The right-hand panels go before the window looks narrow, and the left after. */
+@media (max-width: 1280px) {
   .hx-graph__side--right {
     display: none;
   }
 }
 
-@media (max-width: 1100px) {
-  .hx-graph {
-    grid-template-columns: 1fr;
-  }
+@media (max-width: 760px) {
   .hx-graph__side {
     display: none;
   }
-}
-
-/* The graph fills its pane rather than scrolling inside it. */
-.hx-main__body--graph {
-  overflow: hidden;
-  display: flex;
-}
-
-.hx-main__body--graph > * {
-  flex: 1;
-  min-height: 0;
+  .hx-galaxy__side {
+    width: min(300px, calc(100% - 40px));
+  }
 }
 
 /* ------------------------- tool cards ------------------------- */
@@ -3362,6 +3664,8 @@ body {
 /* Grain and scanlines together. The SVG noise is inline so it costs no
    request and cannot fail to load. */
 .hx-app::before {
+  /* It jumps about by a hundredth, which left a bare strip down one edge. */
+  inset: -2%;
   background-image:
     repeating-linear-gradient(
       to bottom,
