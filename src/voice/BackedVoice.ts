@@ -68,7 +68,7 @@ export class BackedVoice implements TextToSpeechProvider {
 
   /** Whose voice it is and why, in words. */
   async describe(): Promise<string> {
-    return describeVoiceNow(this.#allowance.resting, await this.localVoice());
+    return describeVoiceNow(this.#allowance.resting, await this.localVoice(), Date.now(), await this.withoutNatural());
   }
   /** Why the natural voice here is not the one it would be. */
   async withoutNatural(): Promise<string | null> {

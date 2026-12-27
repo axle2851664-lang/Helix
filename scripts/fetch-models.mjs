@@ -224,9 +224,24 @@ async function fetchVoice() {
   console.log(downloaded === 0 ? 'British voice already present. Skipping.' : 'British voice installed.');
 }
 
+/*
+  With --voice, only what George needs. Run before every start, so it says
+  nothing when all is there, and never stops Victor from starting.
+*/
+const voiceOnly = process.argv.includes('--voice');
+async function runtimeIfMissing() {
+  if (!(await exists(join(ORT_DEST, 'ort-wasm-simd-threaded.wasm')))) await copyOnnxRuntime();
+}
+async function voiceIfMissing() {
+  const missing = await Promise.all(Object.keys(VOICE_FILES).map(async (file) => !(await exists(join(root, 'public', 'models', VOICE_REPO, ...file.split('/'))))));
+  if (!missing.includes(true)) return;
+  console.log("Fetching Victor's British voice, once. It is 156 MB, so this can take a few minutes...");
+  await fetchVoice();
+}
+
 // Each by itself: one that cannot be reached is no reason to go without the rest.
 const missing = [];
-for (const [name, install] of [
+for (const [name, install] of voiceOnly ? [['the speech runtime', runtimeIfMissing], ['the British voice', voiceIfMissing]] : [
   ['the hand tracking runtime', copyWasm],
   ['the speech runtime', copyOnnxRuntime],
   ['PDF character maps', copyCmaps],
@@ -241,7 +256,9 @@ for (const [name, install] of [
     console.error(`\nCould not install ${name}: ${error.message}${error.cause?.message ? ` (${error.cause.message})` : ''}\n`);
   }
 }
-if (missing.length === 0) {
+if (voiceOnly) {
+  if (missing.length > 0) console.error('Victor starts without it, and tries again next time.\n');
+} else if (missing.length === 0) {
   console.log('\nAll assets ready. Served locally - nothing calls out at runtime.');
 } else {
   console.error(`Not installed: ${missing.join(', ')}. The rest is ready. Run this again to try once more.`);

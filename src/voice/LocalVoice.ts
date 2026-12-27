@@ -2,7 +2,8 @@ import { CutShort, type KokoroVoice } from './kokoro/KokoroVoice.js';
 import { selectLocalVoice } from './selectVoice.js';
 import type { ProviderAvailability, SpeechVoice, TextToSpeechProvider } from './types.js';
 
-const REST_MS = 10 * 60_000;
+/** Long enough not to stumble over every reply, and no longer. */
+const REST_MS = 60_000;
 
 /**
  * Every voice there is on this computer: the natural British one where it has
@@ -22,6 +23,8 @@ export class LocalVoice implements TextToSpeechProvider {
   #speaking: TextToSpeechProvider;
   #run = 0;
   #restUntil = 0;
+  /** What went wrong with the natural one last. Null once it has spoken. */
+  #why: string | null = null;
 
   constructor(options: { natural: KokoroVoice; windows: TextToSpeechProvider; now?: () => number; trouble?: (why: string) => void }) {
     this.#natural = options.natural;
@@ -46,7 +49,8 @@ export class LocalVoice implements TextToSpeechProvider {
   async withoutNatural(): Promise<string | null> {
     const { available, reason } = this.#natural.isAvailable();
     if (!available) return reason ?? null;
-    return (await this.#natural.installed()) ? null : 'A much more natural British voice can be added, free. Close Victor and run: npm run fetch:models';
+    if (!(await this.#natural.installed())) return 'George, the British voice, is not on this computer yet. Close Victor and start him again to fetch it.';
+    return this.#why === null ? null : `George, the British voice, stopped working: ${this.#why}`;
   }
 
   async prepare(): Promise<void> {
@@ -62,11 +66,13 @@ export class LocalVoice implements TextToSpeechProvider {
       this.#speaking = this.#natural;
       try {
         await this.#natural.speak(text, rate);
+        if (run === this.#run) this.#why = null;
         return;
       } catch (error) {
         if (run !== this.#run) return;
         this.#restUntil = this.#now() + REST_MS;
-        this.#trouble?.(error instanceof Error ? error.message : String(error));
+        this.#why = error instanceof Error ? error.message : String(error);
+        this.#trouble?.(this.#why);
         if (!this.#windows.isAvailable().available) throw error;
         if (error instanceof CutShort) left = error.rest;
         voiceId = selectLocalVoice(await this.#windows.listVoices().catch(() => []))?.id;

@@ -4,8 +4,8 @@ import { MODEL, RATE, VOICE, type FromMaker, type ToMaker } from './protocol.js'
 
 /** Kept ready this long after it was last wanted. It is half a gigabyte. */
 const KEPT_MS = 5 * 60_000;
-/** Slower than this and there are long gaps between one sentence and the next. */
-const TOO_SLOW = 1.5;
+/** Slower than this and the gaps between sentences are longer than they are. */
+const TOO_SLOW = 2;
 /** A word or two takes about as long to make as a sentence, and says nothing. */
 const WORTH_TIMING_S = 2;
 const BUSY_MS = 10 * 60_000;
@@ -30,7 +30,7 @@ export interface KokoroOptions {
   readonly make?: () => Maker;
   readonly player?: Player;
   readonly fetch?: typeof globalThis.fetch;
-  /** Whether it may use more than one processor core. On one it is too slow. */
+  /** Whether it may use more than one processor core. On one it takes twice as long. */
   readonly manyCores?: () => boolean;
 }
 
@@ -70,9 +70,14 @@ export class KokoroVoice implements TextToSpeechProvider {
     return this.#options.manyCores?.() ?? (typeof crossOriginIsolated === 'boolean' && crossOriginIsolated && (navigator.hardwareConcurrency ?? 1) >= 4);
   }
 
+  #threads(): number {
+    if (!this.#manyCores()) return 1;
+    const cores = navigator.hardwareConcurrency ?? 4;
+    return Math.max(2, Math.min(6, Math.floor(cores / 2) + (cores <= 4 ? 1 : 0)));
+  }
+
   isAvailable(): ProviderAvailability {
     if (typeof AudioContext === 'undefined' || (this.#options.make === undefined && typeof Worker === 'undefined')) return { available: false, reason: 'This browser cannot run a voice of its own.' };
-    if (!this.#manyCores()) return { available: false, reason: 'The British voice needs a processor with four cores or more.' };
     if (this.tooSlow) return { available: false, reason: 'This computer is too busy to make the British voice fast enough.' };
     return { available: true };
   }
@@ -140,7 +145,7 @@ export class KokoroVoice implements TextToSpeechProvider {
       ready.catch(() => undefined);
       this.#maker = { it, ready };
       // Half of them, and never more than it can use, so the rest goes on.
-      it.postMessage({ do: 'load', base: document.baseURI, threads: Math.max(2, Math.min(6, Math.floor((navigator.hardwareConcurrency ?? 4) / 2) + (navigator.hardwareConcurrency <= 4 ? 1 : 0))) });
+      it.postMessage({ do: 'load', base: document.baseURI, threads: this.#threads() });
     }
     const { ready } = this.#maker;
     this.#leaveLater();

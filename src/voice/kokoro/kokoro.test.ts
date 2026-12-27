@@ -4,6 +4,7 @@ import { Allowance } from '../allowance.js';
 import { BackedVoice } from '../BackedVoice.js';
 import { judge } from '../interruption.js';
 import { LocalVoice } from '../LocalVoice.js';
+import { selectVoice } from '../selectVoice.js';
 import type { SpeechVoice, TextToSpeechProvider } from '../types.js';
 import { BRITISH, CutShort, fromThere, KokoroVoice, type Maker } from './KokoroVoice.js';
 import type { Player } from './Player.js';
@@ -99,10 +100,13 @@ describe('the British voice', () => {
     expect(t.voice.speaking).toBe(false);
   });
 
-  it('is there only once it has been fetched, and only with cores enough', async () => {
+  it('is there once it has been fetched, and does its best on one core', async () => {
     expect(await make().voice.listVoices()).toEqual([BRITISH]);
     expect(await make({ missing: true }).voice.listVoices()).toEqual([]);
-    expect(await make({ cores: false }).voice.listVoices()).toEqual([]);
+    const one = make({ cores: false });
+    expect(await one.voice.listVoices()).toEqual([BRITISH]);
+    await one.say();
+    expect(one.sent[0]).toMatchObject({ do: 'load', threads: 1 });
   });
 
   it('is cut off at once, even before a sound, and what comes late is not said', async () => {
@@ -145,7 +149,7 @@ describe('the British voice', () => {
     await t.say();
     for (let i = 0; i < 6; i += 1) t.piece(0.1, 1500, 0.6);
     expect(t.voice.isAvailable().available).toBe(true);
-    for (let i = 0; i < 4; i += 1) t.piece(0.5, 6000, 3);
+    for (let i = 0; i < 4; i += 1) t.piece(0.5, 7000, 3);
     expect(t.voice.isAvailable().available).toBe(false);
     await vi.advanceTimersByTimeAsync(11 * 60_000);
     expect(t.voice.isAvailable().available).toBe(true);
@@ -181,7 +185,7 @@ describe('and the ones Windows came with, behind it', () => {
     const t = both({ missing: true });
     await t.voice.speak('One thing.');
     expect(t.windows).toEqual(['david: One thing.']);
-    expect(await t.voice.withoutNatural()).toContain('npm run fetch:models');
+    expect(await t.voice.withoutNatural()).toContain('is not on this computer yet');
     expect(await both().voice.withoutNatural()).toBeNull();
   });
 
@@ -192,7 +196,7 @@ describe('and the ones Windows came with, behind it', () => {
     t.makers[0]?.say({ is: 'broken', why: 'no' });
     await speaking;
     expect(t.windows).toEqual(['david: One thing.']);
-    expect(await t.voice.describe()).toMatch(/^My voice is Microsoft David/);
+    expect(await t.voice.describe()).toMatch(/^My voice is Microsoft David.*George, the British voice, stopped working: The British voice could not be started\. no/);
   });
 
   it('stopping part-way, the rest is said and not all of it again', async () => {
@@ -210,6 +214,17 @@ describe('and the ones Windows came with, behind it', () => {
     expect(t.windows).toEqual(['david: The second half of it.']);
     expect(fromThere('one two three', 0)).toBe('one two three');
     expect(new CutShort('x', 'y').rest).toBe('y');
+  });
+
+  it('is the voice without ElevenLabs as well, and not only behind it', async () => {
+    const t = both();
+    expect(selectVoice(await t.local.listVoices())).toEqual(BRITISH);
+    void t.local.speak('One thing.', { voiceId: BRITISH.id });
+    await settle();
+    t.makers[0]?.say({ is: 'ready' });
+    await settle();
+    expect(t.sent.at(-1)).toMatchObject({ do: 'say', text: 'One thing.' });
+    expect(t.windows).toEqual([]);
   });
 
   it('is started with the call when it will be needed, and not when it will not', async () => {
@@ -240,6 +255,9 @@ describe('what has to agree', () => {
     const { security } = (JSON.parse(read('src-tauri/tauri.conf.json')) as { app: { security: { headers: Record<string, string> } } }).app;
     for (const [name, value] of Object.entries(security.headers)) expect(read('vite.config.ts')).toContain(`'${name}': '${value}'`);
     expect(Object.keys(security.headers)).toHaveLength(2);
+  });
+  it('and are fetched by starting Victor, with nothing else to remember', () => {
+    expect((JSON.parse(read('package.json')) as { scripts: Record<string, string> }).scripts['tauri:dev']).toMatch(/^node scripts\/fetch-models\.mjs --voice && tauri dev$/);
   });
   it('it is described', () => expect(existsSync(new URL('../../../docs/VOICE.md', import.meta.url))).toBe(true));
 });

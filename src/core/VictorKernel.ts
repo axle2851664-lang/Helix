@@ -592,6 +592,12 @@ export class VictorKernel {
       })(),
       ...(() => {
         const wantsElevenLabs = settings.get('textToSpeechProvider') === 'elevenlabs';
+        // George first, whether he is the voice or stands behind ElevenLabs.
+        const voicesHere = () => new LocalVoice({
+          natural: new KokoroVoice(),
+          windows: new BrowserSpeechSynthesis(),
+          trouble: (why) => logger.warn('The British voice stopped, so a Windows one is used.', { why }),
+        });
         const shell = platform.kind === 'tauri' ? tauriInvoke() : null;
 
         if (wantsElevenLabs && shell) {
@@ -605,11 +611,7 @@ export class VictorKernel {
             tts: BrowserSpeechSynthesis.isSupported()
               ? new BackedVoice({
                   main: elevenLabs,
-                  backup: new LocalVoice({
-                    natural: new KokoroVoice(),
-                    windows: new BrowserSpeechSynthesis(),
-                    trouble: (why) => logger.warn('The British voice stopped, so a Windows one is used.', { why }),
-                  }),
+                  backup: voicesHere(),
                   allowance: speakingAllowance,
                   // About a call's worth. Not known is not low.
                   runningLow: async () => ((await credits())?.left ?? Infinity) < 2_000,
@@ -618,7 +620,7 @@ export class VictorKernel {
           };
         }
         return BrowserSpeechSynthesis.isSupported()
-          ? { tts: new BrowserSpeechSynthesis() }
+          ? { tts: voicesHere() }
           : {};
       })(),
     });
@@ -626,7 +628,7 @@ export class VictorKernel {
     // Heard as a different voice, and said once in writing so it is no puzzle.
     speakingAllowance.subscribe((resting) => {
       void (async () => {
-        const text = voiceSwapped(resting, (await voice.backed?.localVoice()) ?? null);
+        const text = voiceSwapped(resting, (await voice.backed?.localVoice()) ?? null, Date.now(), (await voice.backed?.withoutNatural()) ?? null);
         logger.info('The voice changed.', { why: resting?.why ?? 'back' });
         bus.emit('VOICE_SWAPPED', { text });
       })();

@@ -202,7 +202,7 @@ export class VoiceManager {
    */
   beginSession(): void {
     this.#session = true;
-    void this.backed?.prepare().catch(() => undefined);
+    void (this.#tts as { prepare?: () => Promise<void> } | undefined)?.prepare?.().catch(() => undefined);
     void (this.#stt as { prepare?: () => Promise<void> } | undefined)?.prepare?.().catch(() => undefined);
   }
 
@@ -270,7 +270,7 @@ export class VoiceManager {
       let afterMs = 0;
       const over: TalkOver = {
         push: (level, at) => {
-          const voice = this.backed?.voiceNow ?? '';
+          const voice = (this.#tts as { voiceNow?: string } | undefined)?.voiceNow ?? '';
           if (voice !== this.#earsKnow) {
             this.#earsKnow = voice;
             this.#ears.forget();

@@ -28,17 +28,18 @@ function because(resting: Resting, now: number): string {
   }
 }
 
-export function describeVoiceNow(resting: Resting | null, local: SpeechVoice | null, now = Date.now()): string {
+/** `missing`: why the natural British one is not the one, if it is not. */
+export function describeVoiceNow(resting: Resting | null, local: SpeechVoice | null, now = Date.now(), missing: string | null = null): string {
   if (resting === null) return 'My voice is ElevenLabs, the one you chose.';
   if (local === null) return `${because(resting, now)} There is no voice on this computer to use instead.`;
-  return `My voice is ${shortName(local)}, on this computer. ${because(resting, now)}${isBritish(local) ? '' : ` ${NONE_BRITISH}`}`;
+  return `My voice is ${shortName(local)}, on this computer. ${because(resting, now)}${missing !== null ? ` ${missing}` : isBritish(local) ? '' : ` ${NONE_BRITISH}`}`;
 }
 
 /** One line for when it changes, which has to be read in passing. */
-export function voiceSwapped(resting: Resting | null, local: SpeechVoice | null, now = Date.now()): string {
+export function voiceSwapped(resting: Resting | null, local: SpeechVoice | null, now = Date.now(), missing: string | null = null): string {
   if (resting === null) return 'Back on the ElevenLabs voice.';
   const why = resting.why === 'spent' ? 'ElevenLabs is out of credits' : resting.why === 'refused' ? 'ElevenLabs would not speak' : 'ElevenLabs is not answering';
   if (local === null) return `${why}, and there is no voice on this computer to use instead.`;
   const until = resting.resetsAt === null ? '' : ` It comes back ${day(resting.resetsAt, now)}.`;
-  return `${why}, so this is ${shortName(local)}, on this computer.${until}`;
+  return `${why}, so this is ${shortName(local)}, on this computer.${missing === null ? until : ` ${missing}`}`;
 }

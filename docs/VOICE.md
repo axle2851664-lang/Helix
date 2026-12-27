@@ -7,8 +7,9 @@ same reply, and he goes back by himself: `src/voice/allowance.ts` decides when.
 
 Kokoro-82M, by hexgrad, in the ONNX form published by onnx-community. Apache-2.0,
 free, no account, and nothing is sent anywhere. The voice is `bm_george`, one of
-its two best-graded British men. `npm run fetch:models` fetches it: 165 MB, one
-pinned version, checked by its fingerprint.
+its two best-graded British men. `npm run tauri:dev` fetches it if it is not
+there, as does `npm run fetch:models`: 165 MB, one pinned version, checked by its
+fingerprint.
 
 Words become sounds with the `phonemizer` package. It is Apache-2.0 itself and
 has eSpeak NG inside it, which is **GPL-3.0**. That matters only if Victor is
@@ -30,7 +31,7 @@ On one core it takes 1.8 seconds to make a second of speech. On four it takes
     Cross-Origin-Opener-Policy: same-origin
     Cross-Origin-Embedder-Policy: credentialless
 
-Without them it is not offered, and Windows' voices are used.
+Without them it is made on one, and if that is too slow Windows' voices are used.
 
 ## Measured, on a four-core server with no graphics card
 

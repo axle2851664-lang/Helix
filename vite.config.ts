@@ -108,6 +108,9 @@ export default defineConfig({
     },
   },
   preview: { headers: ISOLATED },
+  // Known from the start. Found while he was first loading the voice, they had
+  // the page load again in the middle of it.
+  optimizeDeps: { include: ['phonemizer', '@huggingface/transformers'] },
   // The voice loads its model as a part of its own, which only this can hold.
   worker: { format: 'es' },
   build: {
