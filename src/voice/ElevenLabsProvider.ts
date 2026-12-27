@@ -52,6 +52,8 @@ export interface ShellInvoke {
 /** Something that can tell the words in a recording. */
 export interface Ears {
   hear(recording: Blob): Promise<string>;
+  /** Have it in hand, since it is about to be needed. */
+  load?(): Promise<void>;
 }
 
 export interface ElevenLabsOptions {
@@ -297,6 +299,11 @@ export class ElevenLabsSpeechToText implements SpeechToTextProvider {
         throw new Error(`${said}${/[.!?]$/.test(said) ? '' : '.'} I tried to hear you without it, and could not. ${messageFrom(local)}`);
       }
     }
+  }
+
+  /** A call has begun. What hears instead takes a moment to start. */
+  async prepare(): Promise<void> {
+    if (this.#allowance?.resting != null) await this.#backup?.load?.();
   }
 
   stop(): void {

@@ -2,23 +2,27 @@
 /**
  * Fetch the local assets Victor needs for on-device hand tracking.
  *
- * Two things are installed into `public/`:
+ * Installed into `public/`:
  *
  *   models/hand_landmarker.task   the MediaPipe hand model (~7.5 MB)
- *   mediapipe/wasm/*              the MediaPipe vision WASM runtime
+ *   models/Xenova/whisper-tiny.en hearing speech on this computer (~150 MB)
+ *   models/onnx-community/Kokoro* the natural British voice (~165 MB)
+ *   mediapipe/wasm/*, onnx/*      what they run on
  *
- * Both are served from Victor's own origin rather than a CDN. That is required
+ * All are served from Victor's own origin rather than a CDN. That is required
  * by the application's content security policy, which permits no external
  * origins, and it is what keeps camera frames on the machine.
  *
  * Neither is committed to the repository - model weights do not belong in git.
  * Run this once after cloning, or whenever public/ has been cleaned.
  *
- * The model is published by Google under the Apache 2.0 licence.
+ * The hand model is published by Google, and the voice by hexgrad, both under
+ * the Apache 2.0 licence. What is there already is not fetched again.
  */
 
-import { createWriteStream } from 'node:fs';
-import { mkdir, cp, access, stat, readdir } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { mkdir, cp, access, stat, readdir, rename, rm } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
 import { dirname, join } from 'node:path';
@@ -57,6 +61,32 @@ function humanBytes(bytes) {
 }
 
 /**
+ * Fetch a file, and only call it by its name once all of it is there.
+ *
+ * Written straight to its place, one that was interrupted looked finished: it
+ * was "already present" every time after, and never worked.
+ */
+async function download(url, dest, { sha256 } = {}) {
+  const response = await fetch(url);
+  if (!response.ok || !response.body) throw new Error(`${dest.split(/[\\/]/).pop()} could not be downloaded (HTTP ${response.status})`);
+  await mkdir(dirname(dest), { recursive: true });
+  const part = `${dest}.part`;
+  try {
+    await pipeline(Readable.fromWeb(response.body), createWriteStream(part));
+    if (sha256 !== undefined) {
+      const hash = createHash('sha256');
+      await pipeline(createReadStream(part), hash);
+      if (hash.digest('hex') !== sha256) throw new Error(`${dest.split(/[\\/]/).pop()} is not the file it should be, so it was not kept`);
+    }
+    await rename(part, dest);
+  } catch (error) {
+    await rm(part, { force: true });
+    throw error;
+  }
+  return (await stat(dest)).size;
+}
+
+/**
  * The ONNX runtime that Whisper executes on.
  *
  * Without this, onnxruntime-web fetches its WASM backend from a jsdelivr CDN
@@ -91,16 +121,8 @@ async function fetchModel() {
   }
 
   console.log('Downloading hand landmark model...');
-  const response = await fetch(MODEL_URL);
-  if (!response.ok || !response.body) {
-    throw new Error(`Model download failed: HTTP ${response.status}`);
-  }
-
-  await mkdir(dirname(MODEL_DEST), { recursive: true });
-  await pipeline(Readable.fromWeb(response.body), createWriteStream(MODEL_DEST));
-
-  const info = await stat(MODEL_DEST);
-  console.log(`Model installed: ${MODEL_DEST} (${humanBytes(info.size)})`);
+  const size = await download(MODEL_URL, MODEL_DEST);
+  console.log(`Model installed: ${MODEL_DEST} (${humanBytes(size)})`);
 }
 
 /**
@@ -161,16 +183,8 @@ async function fetchWhisper() {
     const dest = join(base, ...file.split('/'));
     if (await exists(dest)) continue;
 
-    const url = `https://huggingface.co/${WHISPER_REPO}/resolve/main/${file}`;
-    const response = await fetch(url);
-    if (!response.ok || !response.body) {
-      throw new Error(`Whisper file failed: ${file} (HTTP ${response.status})`);
-    }
-
-    await mkdir(dirname(dest), { recursive: true });
-    await pipeline(Readable.fromWeb(response.body), createWriteStream(dest));
-    const info = await stat(dest);
-    console.log(`  ${file} (${humanBytes(info.size)})`);
+    const size = await download(`https://huggingface.co/${WHISPER_REPO}/resolve/main/${file}`, dest);
+    console.log(`  ${file} (${humanBytes(size)})`);
     downloaded += 1;
   }
 
@@ -181,16 +195,55 @@ async function fetchWhisper() {
   );
 }
 
-try {
-  await copyWasm();
-  await copyOnnxRuntime();
-  await copyCmaps();
-  await fetchModel();
-  console.log('\nDownloading speech model...');
-  await fetchWhisper();
+/**
+ * The natural British voice, for when ElevenLabs cannot.
+ *
+ * One version of it and no other, by its fingerprint: what is run here is what
+ * was tried, whatever is put in its place later.
+ */
+const VOICE_REPO = 'onnx-community/Kokoro-82M-v1.0-ONNX';
+const VOICE_VERSION = '1939ad2a8e416c0acfeecc08a694d14ef25f2231';
+const VOICE_FILES = {
+  'config.json': 'df34b4f930b23447cd4dc410fabfb42eb3f24e803e6c3f97d618fb359380a36f',
+  'tokenizer.json': '77a02c8e164413299b4b4c403b14f8e0e1c1b727db4d46a09d6327b861060a34',
+  'tokenizer_config.json': 'be1cb066d6ef6b074b3f15e6a6dd21ac88ff3cdaedf325f0aaed686c70f75d20',
+  'voices/bm_george.bin': 'c4b235a4c1f2cd3b939fed08b899ce9385638b763f7b73a59616c4fc9bd6c9bc',
+  'onnx/model_fp16.onnx': 'ba4527a874b42b21e35f468c10d326fdff3c7fc8cac1f85e9eb6c0dfc35c334a',
+};
+
+async function fetchVoice() {
+  let downloaded = 0;
+  for (const [file, sha256] of Object.entries(VOICE_FILES)) {
+    const dest = join(root, 'public', 'models', VOICE_REPO, ...file.split('/'));
+    if (await exists(dest)) continue;
+    if (file.endsWith('.onnx')) console.log('  The voice itself is 156 MB, so this one takes a while...');
+    const size = await download(`https://huggingface.co/${VOICE_REPO}/resolve/${VOICE_VERSION}/${file}`, dest, { sha256 });
+    console.log(`  ${file} (${humanBytes(size)})`);
+    downloaded += 1;
+  }
+  console.log(downloaded === 0 ? 'British voice already present. Skipping.' : 'British voice installed.');
+}
+
+// Each by itself: one that cannot be reached is no reason to go without the rest.
+const missing = [];
+for (const [name, install] of [
+  ['the hand tracking runtime', copyWasm],
+  ['the speech runtime', copyOnnxRuntime],
+  ['PDF character maps', copyCmaps],
+  ['the hand model', fetchModel],
+  ['the speech recogniser', fetchWhisper],
+  ['the British voice', fetchVoice],
+]) {
+  try {
+    await install();
+  } catch (error) {
+    missing.push(name);
+    console.error(`\nCould not install ${name}: ${error.message}${error.cause?.message ? ` (${error.cause.message})` : ''}\n`);
+  }
+}
+if (missing.length === 0) {
   console.log('\nAll assets ready. Served locally - nothing calls out at runtime.');
-} catch (error) {
-  console.error(`\nCould not install local model assets: ${error.message}`);
-  console.error('Hand tracking and speech will report themselves unavailable until this succeeds.');
+} else {
+  console.error(`Not installed: ${missing.join(', ')}. The rest is ready. Run this again to try once more.`);
   process.exitCode = 1;
 }

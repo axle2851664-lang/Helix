@@ -151,9 +151,9 @@ export class LocalWhisperProvider implements SpeechToTextProvider {
       const onnxWasm = transformers.env.backends.onnx.wasm;
       if (onnxWasm) {
         onnxWasm.wasmPaths = new URL('onnx/', document.baseURI).href;
-        // Single-threaded: cross-origin isolation is not enabled, so the
-        // threaded build cannot allocate its SharedArrayBuffer anyway.
-        onnxWasm.numThreads = 1;
+        // Several cores where the page is allowed them, which is as long as it
+        // says it keeps to itself. See `ISOLATED` in vite.config.ts.
+        onnxWasm.numThreads = typeof crossOriginIsolated === 'boolean' && crossOriginIsolated ? Math.max(1, Math.min(4, Math.floor((navigator.hardwareConcurrency ?? 2) / 2))) : 1;
       }
 
       const pipe = await transformers.pipeline(

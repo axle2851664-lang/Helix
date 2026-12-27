@@ -202,6 +202,8 @@ export class VoiceManager {
    */
   beginSession(): void {
     this.#session = true;
+    void this.backed?.prepare().catch(() => undefined);
+    void (this.#stt as { prepare?: () => Promise<void> } | undefined)?.prepare?.().catch(() => undefined);
   }
 
   /** Stop listening now, and allow nothing further until the next tap. */

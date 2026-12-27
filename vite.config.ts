@@ -21,6 +21,19 @@ function headCommit(): string | null {
 }
 
 /**
+ * What lets one piece of work use several processor cores.
+ *
+ * The British voice is made on this computer, and on one core that takes twice
+ * as long as saying it. A browser shares memory between threads only with a
+ * page that has said it keeps to itself, which Victor does. The same two are in
+ * `src-tauri/tauri.conf.json`, for when there is no Vite.
+ */
+const ISOLATED = {
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Embedder-Policy': 'credentialless',
+};
+
+/**
  * Victor build configuration.
  *
  * `base: './'` is deliberate and load-bearing: Victor must run from a portable
@@ -74,6 +87,7 @@ export default defineConfig({
      */
     port: 5173,
     strictPort: true,
+    headers: ISOLATED,
     watch: {
       // Vendored assets: multi-megabyte, never hand-edited, and watching them
       // crashes the dev server with EBUSY while the fetch script writes them.
@@ -93,6 +107,9 @@ export default defineConfig({
       ],
     },
   },
+  preview: { headers: ISOLATED },
+  // The voice loads its model as a part of its own, which only this can hold.
+  worker: { format: 'es' },
   build: {
     outDir: 'dist',
     emptyOutDir: true,

@@ -12,7 +12,7 @@ const day = (at: number, now: number): string => {
 };
 
 /** "Microsoft George - English (United Kingdom)" is one name too many. */
-export const shortName = (voice: SpeechVoice): string => voice.name.replace(/\s+-\s+.*$/, '').replace(/\s+(?:Desktop|Online)\b/i, '').trim();
+export const shortName = (voice: SpeechVoice): string => voice.name.replace(/\s+-\s+.*$/, '').replace(/\s+(?:Desktop|Online)\b/i, '').replace(/\s*\(Natural\)/i, '').trim();
 
 export const NONE_BRITISH =
   'There is no British voice on this computer. In Windows: Settings, Time & language, Speech, Add voices, English (United Kingdom).';

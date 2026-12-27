@@ -10,6 +10,9 @@ const PER_LETTER_MS = 6;
 type Leveled = TextToSpeechProvider & {
   onLevel?: (handler: (level: number) => void) => () => void;
   preferredVoiceId?: () => Promise<string | null>;
+  prepare?: () => Promise<void>;
+  readonly voiceNow?: string;
+  withoutNatural?: () => Promise<string | null>;
 };
 
 /**
@@ -24,16 +27,18 @@ export class BackedVoice implements TextToSpeechProvider {
   readonly #main: Leveled;
   readonly #backup: Leveled;
   readonly #allowance: Allowance;
+  readonly #runningLow: (() => Promise<boolean>) | undefined;
   #speaking: Leveled;
   #run = 0;
   #cut: (() => void) | null = null;
   /** The backup in use, by name. Known once it has been looked for. */
   #local: SpeechVoice | null | undefined;
 
-  constructor(options: { main: TextToSpeechProvider; backup: TextToSpeechProvider; allowance: Allowance }) {
+  constructor(options: { main: TextToSpeechProvider; backup: TextToSpeechProvider; allowance: Allowance; runningLow?: () => Promise<boolean> }) {
     this.#main = options.main;
     this.#backup = options.backup;
     this.#allowance = options.allowance;
+    this.#runningLow = options.runningLow;
     this.#speaking = options.main;
   }
 
@@ -45,8 +50,8 @@ export class BackedVoice implements TextToSpeechProvider {
     return this.#now === this.#main ? this.#main.name : (this.#local?.name ?? 'a voice on this computer');
   }
   /** Changes when the voice does, for whoever has got used to one of them. */
-  get voiceNow(): 'main' | 'backup' {
-    return this.#speaking === this.#main ? 'main' : 'backup';
+  get voiceNow(): string {
+    return this.#speaking === this.#main ? 'main' : (this.#backup.voiceNow ?? 'backup');
   }
 
   isAvailable(): ProviderAvailability {
@@ -63,7 +68,19 @@ export class BackedVoice implements TextToSpeechProvider {
 
   /** Whose voice it is and why, in words. */
   async describe(): Promise<string> {
-    return describeVoiceNow(this.#allowance.resting, this.#local ?? (await this.localVoice()));
+    return describeVoiceNow(this.#allowance.resting, await this.localVoice());
+  }
+  /** Why the natural voice here is not the one it would be. */
+  async withoutNatural(): Promise<string | null> {
+    return (await this.#backup.withoutNatural?.()) ?? null;
+  }
+  /**
+   * A call has begun. The voice here takes a few seconds to start, so where it
+   * is the one, or soon may be, it starts now and not in the middle of a reply.
+   */
+  async prepare(): Promise<void> {
+    if (this.#backup.prepare === undefined) return;
+    if (this.#allowance.resting !== null || (await this.#runningLow?.().catch(() => false)) === true) await this.#backup.prepare();
   }
   get onMain(): boolean {
     return this.#allowance.resting === null;
@@ -75,8 +92,8 @@ export class BackedVoice implements TextToSpeechProvider {
 
   /** The best voice there is on this computer. Null when there is none. */
   async localVoice(): Promise<SpeechVoice | null> {
-    // Looked for again while there is none: one can be added at any time.
-    this.#local = this.#local ?? selectLocalVoice(await this.#backup.listVoices().catch(() => []));
+    // Looked for each time: one can be added, or stop working.
+    this.#local = selectLocalVoice(await this.#backup.listVoices().catch(() => []));
     return this.#local;
   }
 
@@ -156,7 +173,8 @@ export class BackedVoice implements TextToSpeechProvider {
     return this.#speaking.level ?? 0;
   }
   onLevel(handler: (level: number) => void): () => void {
-    return this.#main.onLevel?.(handler) ?? (() => undefined);
+    const stops = [this.#main.onLevel?.(handler), this.#backup.onLevel?.(handler)];
+    return () => stops.forEach((stop) => stop?.());
   }
   onWord(listener: () => void): () => void {
     return this.#backup.onWord?.(listener) ?? (() => undefined);

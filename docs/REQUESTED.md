@@ -375,8 +375,10 @@ because later ones lean on earlier ones.
    ElevenLabs running out, on a call. Settings, Keys says which voice on the
    computer he will use, and "Hear it" plays it. When the credits go he says the
    same reply in that one, says so once on the sphere, and tries ElevenLabs again
-   about once an hour. Only tried here with a stand-in for both voices, and what
-   hears him without ElevenLabs (Whisper) could not be fetched here at all.
+   about once an hour. The voice is Kokoro's George (`docs/VOICE.md`), after
+   `npm run fetch:models`. How he sounds, how soon he starts on Vice's computer,
+   and whether a game slows him down can only be judged there. ElevenLabs itself
+   was a stand-in; the voice and Whisper were the real ones.
 2. "What's on my screen?" with Chrome open. It should name the page and count
    the tabs. This is the first real test of `sight.rs`.
 3. "Open a new tab in Chrome", "switch to my ... tab", "close this tab".

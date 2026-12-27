@@ -393,12 +393,13 @@ pub async fn elevenlabs_transcribe(
         .map_err(|error| VoiceError::from(format!("Response was not JSON: {error}")))
 }
 
-/// When the credits begin again, in seconds since 1970, where the account says.
+/// How many credits are left, and when they begin again in seconds since 1970,
+/// where the account says.
 ///
 /// A key made only for speaking may not read this. That is an ordinary answer
 /// of "not known", and not a failure of anything.
 #[tauri::command]
-pub async fn elevenlabs_resets() -> Result<Option<i64>, VoiceError> {
+pub async fn elevenlabs_credits() -> Result<Credits, VoiceError> {
     let key = require_key()?;
     let response = client()?
         .get(format!("{API_BASE}/v1/user/subscription"))
@@ -407,17 +408,25 @@ pub async fn elevenlabs_resets() -> Result<Option<i64>, VoiceError> {
         .await
         .map_err(|error| VoiceError::from(format!("Could not reach ElevenLabs: {error}")))?;
     if !response.status().is_success() {
-        return Ok(None);
+        return Ok(Credits::default());
     }
-    let text = response.text().await.unwrap_or_default();
-    Ok(resets_at(&text))
+    Ok(credits(&response.text().await.unwrap_or_default()))
 }
 
-fn resets_at(body: &str) -> Option<i64> {
-    serde_json::from_str::<serde_json::Value>(body)
-        .ok()?
-        .get("next_character_count_reset_unix")?
-        .as_i64()
+/// Each is left out where the account does not say.
+#[derive(Serialize, Default, Debug, PartialEq)]
+pub struct Credits {
+    pub left: Option<i64>,
+    pub resets: Option<i64>,
+}
+
+fn credits(body: &str) -> Credits {
+    let parsed: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+    let number = |name: &str| parsed.get(name).and_then(|value| value.as_i64());
+    Credits {
+        left: number("character_limit").zip(number("character_count")).map(|(limit, used)| limit - used),
+        resets: number("next_character_count_reset_unix"),
+    }
 }
 
 /// Speak text. Returns base64 audio for the web view to play.
@@ -503,10 +512,13 @@ mod tests {
     }
 
     #[test]
-    fn when_the_credits_begin_again_is_read_if_it_is_there() {
-        assert_eq!(resets_at(r#"{"character_count":10000,"next_character_count_reset_unix":1798761600}"#), Some(1798761600));
-        assert_eq!(resets_at(r#"{"next_character_count_reset_unix":null}"#), None);
-        assert_eq!(resets_at("<html>"), None);
+    fn how_many_credits_are_left_and_until_when_is_read_if_it_is_there() {
+        assert_eq!(
+            credits(r#"{"character_count":9400,"character_limit":10000,"next_character_count_reset_unix":1798761600}"#),
+            Credits { left: Some(600), resets: Some(1798761600) }
+        );
+        assert_eq!(credits(r#"{"character_count":9400,"next_character_count_reset_unix":null}"#), Credits::default());
+        assert_eq!(credits("<html>"), Credits::default());
     }
 
     #[test]

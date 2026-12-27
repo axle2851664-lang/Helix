@@ -172,17 +172,23 @@ export function KeysPanel() {
 
   /** The voice behind it, heard before the day it is needed. */
   const [spare, setSpare] = useState<SpeechVoice | null | undefined>(undefined);
-  useEffect(() => {
-    void voice.backed?.localVoice().then(setSpare);
+  const [better, setBetter] = useState<string | null>(null);
+  const lookForSpare = useCallback(async () => {
+    setSpare(await voice.backed?.localVoice());
+    setBetter((await voice.backed?.withoutNatural()) ?? null);
   }, [voice]);
+  useEffect(() => void lookForSpare(), [lookForSpare]);
   const testSpare = async () => {
     setBusy('voice');
-    setNote(null);
+    setNote('Getting it ready...');
     try {
-      await voice.backed?.speakLocally('This is the voice I use when ElevenLabs runs out.');
+      await voice.backed?.speakLocally('This is the voice I use when ElevenLabs runs out. It is made on this computer, and costs nothing.');
+      setNote(null);
     } catch (error) {
       setNote(messageOf(error));
     }
+    // It may have turned out to be another one.
+    await lookForSpare();
     setBusy(null);
   };
 
@@ -270,7 +276,8 @@ export function KeysPanel() {
               <p className="victor-settings__note">
                 {spare === null
                   ? `When ElevenLabs runs out there is nothing to use instead. ${NONE_BRITISH}`
-                  : `When ElevenLabs runs out he uses ${shortName(spare)}, on this computer, and goes back by himself when it works again.${isBritish(spare) ? '' : ` ${NONE_BRITISH}`}`}
+                  : `When ElevenLabs runs out he uses ${shortName(spare)}, on this computer, and goes back by himself when it works again.${isBritish(spare) || better !== null ? '' : ` ${NONE_BRITISH}`}`}
+                {better !== null && ` ${better}`}
               </p>
               {spare !== null && (
                 <button type="button" className="hx-btn hx-btn--quiet" disabled={busy !== null} onClick={() => void testSpare()}>

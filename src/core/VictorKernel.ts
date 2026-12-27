@@ -115,6 +115,8 @@ import {
 import { Allowance, shareCredits } from '../voice/allowance.js';
 import { BackedVoice } from '../voice/BackedVoice.js';
 import { BrowserSpeechSynthesis } from '../voice/BrowserSpeechSynthesis.js';
+import { KokoroVoice } from '../voice/kokoro/KokoroVoice.js';
+import { LocalVoice } from '../voice/LocalVoice.js';
 import { voiceSwapped } from '../voice/standing.js';
 import { Stage } from '../spatial/stage.js';
 import type { KeyStanding, Running } from '../understanding/running.js';
@@ -499,14 +501,26 @@ export class VictorKernel {
       Apart, because a key can be good for one and not the other; the credits
       are the same ones, so running out is shared.
     */
+    const credits = () => tauriInvoke()?.<{ left: number | null; resets: number | null }>('elevenlabs_credits') ?? Promise.resolve(null);
     const speakingAllowance = new Allowance({
       resetsAt: async () => {
-        const seconds = await tauriInvoke()?.<number | null>('elevenlabs_resets');
+        const seconds = (await credits())?.resets;
         return typeof seconds === 'number' ? seconds * 1000 : null;
       },
     });
     const hearingAllowance = new Allowance();
     shareCredits(speakingAllowance, hearingAllowance);
+    const earsHere = new LocalWhisperProvider();
+    // In hand before the next thing is said, and not while he is speaking,
+    // which is when every core is wanted.
+    hearingAllowance.subscribe((resting) => {
+      if (resting === null || !voice.sessionOpen) return;
+      const quiet = voice.subscribe(({ state }) => {
+        if (state === 'speaking') return;
+        quiet();
+        void earsHere.load().catch(() => undefined);
+      });
+    });
     // A new key or a different voice may be all that was wrong.
     bus.on('CREDENTIALS_CHANGED', ({ name }) => {
       if (name !== 'ELEVENLABS_API_KEY') return;
@@ -548,7 +562,7 @@ export class VictorKernel {
           ? // Chosen explicitly, and the only remote recogniser that is. When
             // it cannot, what is on this computer hears the same recording.
             // That way round nothing goes anywhere it was not going already.
-            [new ElevenLabsSpeechToText({ invoke: shell, allowance: hearingAllowance, backup: new LocalWhisperProvider() })]
+            [new ElevenLabsSpeechToText({ invoke: shell, allowance: hearingAllowance, backup: earsHere })]
           : wantsBrowser && browserUsable
             ? [new BrowserSpeechRecognition()]
             : browserUsable
@@ -584,7 +598,17 @@ export class VictorKernel {
           });
           return {
             tts: BrowserSpeechSynthesis.isSupported()
-              ? new BackedVoice({ main: elevenLabs, backup: new BrowserSpeechSynthesis(), allowance: speakingAllowance })
+              ? new BackedVoice({
+                  main: elevenLabs,
+                  backup: new LocalVoice({
+                    natural: new KokoroVoice(),
+                    windows: new BrowserSpeechSynthesis(),
+                    trouble: (why) => logger.warn('The British voice stopped, so a Windows one is used.', { why }),
+                  }),
+                  allowance: speakingAllowance,
+                  // About a call's worth. Not known is not low.
+                  runningLow: async () => ((await credits())?.left ?? Infinity) < 2_000,
+                })
               : elevenLabs,
           };
         }

@@ -379,7 +379,7 @@ pub fn run() {
             voice::elevenlabs_voices,
             voice::elevenlabs_transcribe,
             voice::elevenlabs_speak,
-            voice::elevenlabs_resets,
+            voice::elevenlabs_credits,
             stamp::shell_commit,
             link::link_start,
             link::link_status,
