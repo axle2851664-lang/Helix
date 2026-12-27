@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Allowance } from '../allowance.js';
 import { BackedVoice } from '../BackedVoice.js';
+import { judge } from '../interruption.js';
 import { LocalVoice } from '../LocalVoice.js';
 import type { SpeechVoice, TextToSpeechProvider } from '../types.js';
 import { BRITISH, CutShort, fromThere, KokoroVoice, type Maker } from './KokoroVoice.js';
@@ -219,6 +220,12 @@ describe('and the ones Windows came with, behind it', () => {
     void t.voice.prepare();
     await settle();
     expect(t.makers).toHaveLength(1);
+  });
+});
+
+describe('changing their mind in one breath', () => {
+  it.each([['Wait. Okay, go on.', 'go on'], ['Hold on, sorry, carry on', 'go on'], ['Wait.', 'hold'], ['Wait, go on to the next one', 'take'], ['Tell me how it can go on', 'take']])('%s', (heard, meant) => {
+    expect(judge({ heard, saying: 'A black hole is a place.', progress: 0.5, afterMs: 900 }).meant).toBe(meant);
   });
 });
 

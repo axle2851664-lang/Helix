@@ -65,7 +65,7 @@ export function judge(over: Overheard): Judgement {
   if (GO_ON.test(said) || NODDING.test(said)) return { meant: 'go on' };
   const bare = said.replace(AROUND, ' ').replace(/\s+/g, ' ').trim();
   // "Wait... okay, go on", all in one. The last thing said is what stands.
-  const changed = /^(.+) (?:go on|go ahead|continue|carry on|keep going|resume)$/.exec(bare)?.[1];
+  const changed = /^(.+) (?:go on|go ahead|continue|carry on|keep going|resume)$/.exec(bare)?.[1]?.replace(/ (?:sorry|no|actually|never ?mind)$/, '');
   if (changed !== undefined && HOLD.test(changed)) return { meant: 'go on' };
   if (HOLD.test(said) || HOLD.test(bare) || /^(?:hey |ok |okay )?victor$/.test(said)) return { meant: 'hold' };
   // A scrap that ended when he did was most likely him.
