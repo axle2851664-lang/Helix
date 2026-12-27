@@ -37,6 +37,8 @@ export class Recent {
   #page: { page: Page; at: number } | null = null;
   #acted = -1;
   #asked = -1;
+  /** What the last pages he read actually said, newest first. */
+  #read: Array<{ text: string; at: number }> = [];
   /** What was still to be done when he had to ask something first. */
   #rest: { orders: readonly string[]; at: number } | null = null;
 
@@ -121,6 +123,27 @@ export class Recent {
     const rest = this.#fresh(this.#rest, 1)?.orders ?? [];
     this.#rest = null;
     return rest;
+  }
+
+  /**
+   * The words he read, so that the next question about them can be answered
+   * from them. Only the answer was kept, and "what about its battery?" was
+   * asked of somebody who had read the page and forgotten it.
+   */
+  readUp(text: string): void {
+    this.#read = [{ text, at: this.#turn() }, ...this.#read.filter((one) => one.text !== text)].slice(0, 3);
+  }
+  /** As much of it as fits, newest first. */
+  readings(letters: number): readonly string[] {
+    const fit: string[] = [];
+    let left = letters;
+    for (const one of this.#read) {
+      // From an earlier message. This one's own it has in front of it already.
+      if (one.at === this.#turn() || this.#fresh(one) === null || left < 500) continue;
+      fit.push(one.text.length <= left ? one.text : `${one.text.slice(0, left)}\n[Cut short.]`);
+      left -= one.text.length;
+    }
+    return fit;
   }
 
   found(query: string, pages: readonly Page[]): void {

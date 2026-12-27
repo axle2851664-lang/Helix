@@ -91,7 +91,6 @@ describe('GestureBridge', () => {
     | 'onSwitchWorkspace'
     | 'onMagnify'
     | 'onExplain'
-    | 'onOpenInterface'
     | 'onHighlight'
     | 'onPausedChange'
   >;
@@ -103,7 +102,6 @@ describe('GestureBridge', () => {
       onSwitchWorkspace: vi.fn<Required<GestureBridgeHandlers>['onSwitchWorkspace']>(),
       onMagnify: vi.fn<Required<GestureBridgeHandlers>['onMagnify']>(),
       onExplain: vi.fn<Required<GestureBridgeHandlers>['onExplain']>(),
-      onOpenInterface: vi.fn<Required<GestureBridgeHandlers>['onOpenInterface']>(),
       onHighlight: vi.fn<Required<GestureBridgeHandlers>['onHighlight']>(),
       onPausedChange: vi.fn<Required<GestureBridgeHandlers>['onPausedChange']>(),
     };
@@ -310,30 +308,13 @@ describe('GestureBridge', () => {
     });
   });
 
-  describe('a palm facing the camera opens the interface', () => {
-    it('calls the handler once the palm has been held', () => {
-      // Held, and not merely passing: an open hand is also just a hand.
-      run(bridge, repeat(PALM, 40));
-      expect(handlers.onOpenInterface).not.toHaveBeenCalled();
-      run(bridge, repeat(PALM, 120), 1640);
-      expect(handlers.onOpenInterface).toHaveBeenCalledTimes(1);
-    });
-
-    it('is asking about an object when there is one, and not for the panel', () => {
-      const object = scene.add({ label: 'Poster', x: 0.5, y: 0.5, scale: 1, rotation: 0 });
-      run(bridge, repeat(PALM, 160));
-      expect(handlers.onOpenInterface).not.toHaveBeenCalled();
-      bridge.reset();
-      scene.move(object.id, 0.05, 0.05);
-      scene.select(object.id);
-      run(bridge, repeat(PALM, 160), 20_000);
-      expect(handlers.onOpenInterface).not.toHaveBeenCalled();
-    });
-
-    it('does not fire for a palm turned edge-on', () => {
-      run(bridge, repeat({ pinchGap: 1.2, knuckleWidth: 0.2 }, 160));
-      expect(handlers.onOpenInterface).not.toHaveBeenCalled();
-    });
+  /*
+    It used to open the navigation, which came out over the stage whenever
+    somebody put a hand up. An open hand is what a hand looks like.
+  */
+  it('an open hand, however long it is held up, asks for nothing', () => {
+    run(bridge, repeat(PALM, 400));
+    for (const handler of [handlers.onSwitchWorkspace, handlers.onMagnify, handlers.onExplain, handlers.onPausedChange, handlers.onHighlight]) expect(handler).not.toHaveBeenCalled();
   });
 
   describe('a sideways swipe changes workspace', () => {

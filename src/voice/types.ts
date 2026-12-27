@@ -88,6 +88,8 @@ export interface SpeechVoice {
   id: string;
   name: string;
   lang: string;
+  /** False when the words are sent somewhere to be spoken. Left out if not known. */
+  local?: boolean;
 }
 
 export interface TextToSpeechProvider {

@@ -369,8 +369,14 @@ because later ones lean on earlier ones.
    a click, a right-click and closing the menu, dragging it to the other
    monitor, and opening and closing Victor's window.
    Spatial, with a real hand and webcam: pick something up, carry it corner to
-   corner and put it down; turn and stretch it with both hands; hold a fist and
-   a palm. If a shape is missed, "Numbers" says which measurement missed it.
+   corner and put it down; turn and stretch it with both hands; hold a fist. If a
+   shape is missed, "Numbers" says which measurement missed it. Putting an open
+   hand up must not bring the sidebar out: that gesture is gone.
+   ElevenLabs running out, on a call. Settings, Keys says which voice on the
+   computer he will use, and "Hear it" plays it. When the credits go he says the
+   same reply in that one, says so once on the sphere, and tries ElevenLabs again
+   about once an hour. Only tried here with a stand-in for both voices, and what
+   hears him without ElevenLabs (Whisper) could not be fetched here at all.
 2. "What's on my screen?" with Chrome open. It should name the page and count
    the tabs. This is the first real test of `sight.rs`.
 3. "Open a new tab in Chrome", "switch to my ... tab", "close this tab".

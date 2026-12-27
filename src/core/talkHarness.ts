@@ -20,14 +20,15 @@ import type { SearchResult } from '../web/types.js';
 import { WebResearch } from '../web/WebResearch.js';
 import { ActivityManager } from './ActivityManager.js';
 import { Logger } from './Logger.js';
-import { VictorOrchestrator } from './VictorOrchestrator.js';
+import { Recall } from '../conversations/Recall.js';
+import { VictorOrchestrator, type OrchestratorOptions } from './VictorOrchestrator.js';
 
 /**
  * A whole conversation with Victor, for tests: the real orchestrator, tools,
  * permissions and search, with stand-ins for the model, the web and the
  * desktop. `think` is the model, given everything it was sent.
  */
-export async function conversation(think: (messages: readonly ChatMessage[], tools: readonly unknown[]) => { text?: string; toolCalls?: Array<{ name: string; arguments: unknown }> } = () => ({ text: 'Noted.' })) {
+export async function conversation(think: (messages: readonly ChatMessage[], tools: readonly unknown[]) => { text?: string; toolCalls?: Array<{ name: string; arguments: unknown }> } = () => ({ text: 'Noted.' }), also: Partial<Pick<OrchestratorOptions, 'running' | 'stage' | 'recall'>> & { local?: boolean; recalls?: boolean } = {}) {
   const store = new MemoryKeyValueStore();
   const logger = new Logger('test', { level: 'ERROR', sinks: [] });
   const settings = new SettingsManager({ store, logger });
@@ -70,11 +71,13 @@ export async function conversation(think: (messages: readonly ChatMessage[], too
       usage: { inputTokens: null, outputTokens: null },
     };
   };
-  const ai = { generate, stream: async (m: never, r: unknown, _emit: unknown, t: never) => generate(m, r, t), describeSelection: () => ({ model: { id: 'test', name: 'Mistral 5 Flash' }, provider: { location: 'cloud' } }) } as unknown as AIRouter;
+  const ai = { generate, stream: async (m: never, r: unknown, _emit: unknown, t: never) => generate(m, r, t), describeSelection: () => ({ model: { id: 'test', name: 'Mistral 5 Flash' }, provider: also.local === true ? { id: 'ollama', name: 'Ollama', location: 'local' } : { id: 'mistral', name: 'Mistral', location: 'cloud' } }) } as unknown as AIRouter;
 
   const make = () => new VictorOrchestrator({
     settings, conversations, activity: new ActivityManager(), projects, memory, notepad, knowledge, logger, permissions,
     desktop, openInside: async (url) => void opened.push(url), research, ai, runner, actions: registry,
+    ...(also.running === undefined ? {} : { running: also.running }), ...(also.stage === undefined ? {} : { stage: also.stage }),
+    ...(also.recalls === true ? { recall: new Recall({ conversations }) } : {}),
   });
   let victor = make();
   const id = (await conversations.create()).id;

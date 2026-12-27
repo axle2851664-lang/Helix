@@ -35,8 +35,7 @@ export type GestureName =
   | 'swipe'
   | 'rotate'
   | 'point'
-  | 'pinch-hold'
-  | 'palm-forward';
+  | 'pinch-hold';
 
 export interface Reading {
   /** Whether the hand is in this shape right now. */
@@ -47,7 +46,6 @@ export interface Reading {
 
 const NO: Reading = { present: false, confidence: 0 };
 const TOGETHER = 0.62;
-const SQUARE_ON = 0.8;
 
 /**
  * How far past a threshold a value sits, as 0..1.
@@ -259,21 +257,3 @@ export function angleDelta(from: number, to: number): number {
 /* ------------------------------------------------------------------ */
 /* 10. Palm facing the camera                                          */
 /* ------------------------------------------------------------------ */
-
-/**
- * An open hand turned towards the lens, which opens Victor.
- *
- * Distinguished from an open palm held edge-on by area rather than by depth.
- * MediaPipe's z is relative and noisy; the projected spread of the knuckles
- * is not. A hand facing the camera projects a wide quadrilateral between
- * index and pinky knuckles; the same hand turned ninety degrees projects a
- * narrow one, whatever z says.
- */
-export function readPalmForward(hand: TrackedHand): Reading {
-  const open = readOpenPalm(hand);
-  const facing = hand.shape?.facing ?? 0;
-  // Square on, or near it. Measured in depth, which a hand turned edge-on
-  // cannot hide from by being narrow or wide.
-  if (!open.present || facing < SQUARE_ON) return NO;
-  return { present: true, confidence: Math.min(open.confidence, Math.max(0.2, margin(facing, SQUARE_ON, 1 - SQUARE_ON, false))) };
-}

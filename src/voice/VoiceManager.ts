@@ -11,6 +11,7 @@ import type {
   TextToSpeechProvider,
   VoiceState,
 } from './types.js';
+import { BackedVoice } from './BackedVoice.js';
 import { judge, wantsMore, type Judgement, type Overheard } from './interruption.js';
 import { OverlapDetector, type TalkOver } from './overlap.js';
 import { describeSelection, selectVoice } from './selectVoice.js';
@@ -81,6 +82,8 @@ export class VoiceManager {
   #offLevel: (() => void) | null = null;
   /** Tells them from him. One for the whole time, since it learns the room. */
   readonly #ears = new OverlapDetector();
+  /** Whose voice they have learnt. */
+  #earsKnow = '';
   /**
    * The chosen voice, resolved once. `undefined` means not yet looked up;
    * `null` means looked up and this machine has no voices at all - two states
@@ -264,7 +267,14 @@ export class VoiceManager {
       let progress: number | null = null;
       let afterMs = 0;
       const over: TalkOver = {
-        push: (level, at) => this.#ears.push(level, this.#tts?.level ?? 0, at),
+        push: (level, at) => {
+          const voice = this.backed?.voiceNow ?? '';
+          if (voice !== this.#earsKnow) {
+            this.#earsKnow = voice;
+            this.#ears.forget();
+          }
+          return this.#ears.push(level, this.#tts?.level ?? 0, at);
+        },
         done: said,
         began: (because) => {
           if (because === 'talking') {
@@ -496,11 +506,17 @@ export class VoiceManager {
    */
   async describeVoice(): Promise<string> {
     if (!this.#tts) return 'No speech provider is available in this build.';
+    if (this.#tts instanceof BackedVoice) return this.#tts.describe();
     const voice = await this.#resolveVoice(this.#tts);
     // An id with no language attached. Describing it would mean guessing an
     // accent, and "no English voice is installed" would be untrue.
     if (voice !== null && voice.lang === '') return `Using ${voice.name}.`;
     return describeSelection(voice);
+  }
+
+  /** The voice he is meant to have and the one behind it, when there are both. */
+  get backed(): BackedVoice | null {
+    return this.#tts instanceof BackedVoice ? this.#tts : null;
   }
 
   /** What would speak right now, by name. Null when nothing can. */

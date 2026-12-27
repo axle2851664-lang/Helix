@@ -53,11 +53,36 @@ const MAX_AUDIO_BYTES: usize = 25 * 1024 * 1024;
 #[derive(Serialize)]
 pub struct VoiceError {
     pub message: String,
+    /// What it means for what to do next: `spent` when the credits are gone,
+    /// `refused` when asking again will not help, `away` when it might.
+    pub kind: Option<&'static str>,
 }
 
 impl From<String> for VoiceError {
     fn from(message: String) -> Self {
-        VoiceError { message }
+        VoiceError { message, kind: None }
+    }
+}
+
+/// Which of those a refusal is.
+///
+/// By the code in the answer before the number. ElevenLabs says 401 both for a
+/// key it does not know and for one with no credits left, and only one of those
+/// comes right by waiting.
+fn kind(status: u16, body: &str) -> &'static str {
+    let parsed: Option<serde_json::Value> = serde_json::from_str(body).ok();
+    let detail = parsed.as_ref().and_then(|value| value.get("detail"));
+    let is = |name: &str| {
+        ["status", "code", "type"]
+            .iter()
+            .any(|field| detail.and_then(|detail| detail.get(field)).and_then(|value| value.as_str()) == Some(name))
+    };
+    if is("quota_exceeded") {
+        "spent"
+    } else if status == 429 || status == 408 || status >= 500 {
+        "away"
+    } else {
+        "refused"
     }
 }
 
@@ -88,7 +113,10 @@ fn client() -> Result<reqwest::Client, VoiceError> {
 /// key from one without permission from an exhausted quota from a voice the
 /// plan cannot use, and those need different fixes.
 fn failure(status: u16, body: &str) -> VoiceError {
-    VoiceError::from(format!("ElevenLabs returned {status}: {}", reason(body)))
+    VoiceError {
+        message: format!("ElevenLabs returned {status}: {}", reason(body)),
+        kind: Some(kind(status, body)),
+    }
 }
 
 /// The sentence inside an ElevenLabs error, without the JSON around it.
@@ -365,6 +393,33 @@ pub async fn elevenlabs_transcribe(
         .map_err(|error| VoiceError::from(format!("Response was not JSON: {error}")))
 }
 
+/// When the credits begin again, in seconds since 1970, where the account says.
+///
+/// A key made only for speaking may not read this. That is an ordinary answer
+/// of "not known", and not a failure of anything.
+#[tauri::command]
+pub async fn elevenlabs_resets() -> Result<Option<i64>, VoiceError> {
+    let key = require_key()?;
+    let response = client()?
+        .get(format!("{API_BASE}/v1/user/subscription"))
+        .header("xi-api-key", key)
+        .send()
+        .await
+        .map_err(|error| VoiceError::from(format!("Could not reach ElevenLabs: {error}")))?;
+    if !response.status().is_success() {
+        return Ok(None);
+    }
+    let text = response.text().await.unwrap_or_default();
+    Ok(resets_at(&text))
+}
+
+fn resets_at(body: &str) -> Option<i64> {
+    serde_json::from_str::<serde_json::Value>(body)
+        .ok()?
+        .get("next_character_count_reset_unix")?
+        .as_i64()
+}
+
 /// Speak text. Returns base64 audio for the web view to play.
 #[tauri::command]
 pub async fn elevenlabs_speak(text: String, voice_id: String) -> Result<String, VoiceError> {
@@ -432,6 +487,26 @@ mod tests {
             "The key is missing the permission text_to_speech."
         );
         assert_eq!(reason(r#"{"detail":"Not found"}"#), "Not found");
+    }
+
+    /// The same number for two things, one of which mends itself.
+    #[test]
+    fn having_no_credits_left_is_told_from_having_the_wrong_key() {
+        let spent = r#"{"detail":{"status":"quota_exceeded","message":"This request exceeds your quota of 10000. You have 12 credits remaining, while 230 credits are required for this request."}}"#;
+        assert_eq!(kind(401, spent), "spent");
+        assert_eq!(kind(401, r#"{"detail":{"type":"quota_error","code":"quota_exceeded","message":"No credits."}}"#), "spent");
+        assert_eq!(kind(401, r#"{"detail":{"status":"invalid_api_key","message":"Invalid API key"}}"#), "refused");
+        assert_eq!(kind(402, r#"{"detail":{"status":"payment_required","message":"Free users cannot use library voices."}}"#), "refused");
+        assert_eq!(kind(429, r#"{"detail":{"status":"too_many_concurrent_requests"}}"#), "away");
+        assert_eq!(kind(503, "Bad gateway"), "away");
+        assert_eq!(failure(401, spent).kind, Some("spent"));
+    }
+
+    #[test]
+    fn when_the_credits_begin_again_is_read_if_it_is_there() {
+        assert_eq!(resets_at(r#"{"character_count":10000,"next_character_count_reset_unix":1798761600}"#), Some(1798761600));
+        assert_eq!(resets_at(r#"{"next_character_count_reset_unix":null}"#), None);
+        assert_eq!(resets_at("<html>"), None);
     }
 
     #[test]

@@ -4,7 +4,6 @@ import { makeHand, type SyntheticHand } from './hands.js';
 import {
   readFist,
   readOpenPalm,
-  readPalmForward,
   readPinch,
   readPoint,
   readTwoFinger,
@@ -139,27 +138,6 @@ describe('pointing', () => {
   /** Two fingers out is not pointing; it is something else entirely. */
   it('refuses two fingers out', () => {
     expect(readPoint(hand({ fingers: [true, true, false, false] })).present).toBe(false);
-  });
-});
-
-describe('palm facing the camera', () => {
-  /**
-   * Told apart from an edge-on open hand by projected knuckle width, not by
-   * depth. MediaPipe's z is relative and noisy; the spread between the index
-   * and pinky knuckles in the image is not.
-   */
-  it('reads a wide-open hand facing the lens', () => {
-    expect(readPalmForward(hand({ pinchGap: 1.2, knuckleWidth: 0.9 })).present).toBe(true);
-  });
-
-  it('refuses the same hand turned edge-on', () => {
-    expect(readPalmForward(hand({ pinchGap: 1.2, knuckleWidth: 0.2 })).present).toBe(false);
-  });
-
-  it('refuses a closed hand however it is turned', () => {
-    expect(
-      readPalmForward(hand({ knuckleWidth: 0.9, fingers: [false, false, false, false] })).present,
-    ).toBe(false);
   });
 });
 

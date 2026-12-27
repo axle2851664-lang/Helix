@@ -12,7 +12,7 @@ import { readString } from './action.js';
  * goes near Chrome. A model researching something uses these, several times if
  * it needs to, and the person sees only what it found.
  */
-const MOST = 12_000;
+const MOST = 40_000;
 
 const ENTITIES: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', mdash: '-', ndash: '-', hellip: '...', rsquo: "'", lsquo: "'", ldquo: '"', rdquo: '"' };
 

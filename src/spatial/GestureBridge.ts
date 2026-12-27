@@ -56,8 +56,6 @@ export interface GestureBridgeHandlers {
    * would mean every magnify asked a model a question nobody wanted.
    */
   onExplain?: (objectId: string | null) => void;
-  /** A palm facing the camera asks for Victor's main interface. */
-  onOpenInterface?: () => void;
   /** Pointing highlights an object without selecting it. */
   onHighlight?: (objectId: string | null) => void;
   /**
@@ -300,15 +298,6 @@ export class GestureBridge {
       case 'double-pinch': {
         const target = event.point ? this.#scene.hitTest(this.#toScreen(event.point)) : null;
         this.#handlers.onMagnify?.(target?.id ?? this.#scene.selectedId);
-        break;
-      }
-      case 'palm-forward': {
-        // A palm over something is asking about that, and with something
-        // selected it is asking about it. Only a palm over nothing is asking
-        // for the panel, which used to come up over every menu.
-        const palm = frame.hands[0]?.palm;
-        const over = palm === undefined ? null : this.#scene.hitTest(this.#toScreen(palm));
-        if (over === null && this.#scene.selected === null) this.#handlers.onOpenInterface?.();
         break;
       }
       default:

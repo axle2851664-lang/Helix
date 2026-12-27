@@ -112,7 +112,12 @@ import {
   TauriGoogleTransport,
   TauriInferenceTransport,
 } from '../ai/transport.js';
+import { Allowance, shareCredits } from '../voice/allowance.js';
+import { BackedVoice } from '../voice/BackedVoice.js';
 import { BrowserSpeechSynthesis } from '../voice/BrowserSpeechSynthesis.js';
+import { voiceSwapped } from '../voice/standing.js';
+import { Stage } from '../spatial/stage.js';
+import type { KeyStanding, Running } from '../understanding/running.js';
 import { CameraManager } from '../camera/CameraManager.js';
 import { cameraActions } from '../actions/camera.js';
 import { credentialActions } from '../actions/credentials.js';
@@ -188,6 +193,8 @@ export interface KernelServices {
   readonly images: ImageSearch;
   /** The most recent image search, shared between the panel and the stage. */
   readonly imageResults: ImageResultsStore;
+  /** What is on the spatial stage, for the parts that do not draw it. */
+  readonly stage: Stage;
   /** Everything Victor can do to its own application (spec 5). */
   readonly actions: ActionRegistry;
   /** The one path from an intended action to a performed one (spec 5). */
@@ -487,6 +494,29 @@ export class VictorKernel {
 
     const camera = new CameraManager({ platform, settings, logger, bus });
 
+    /*
+      Whether ElevenLabs can be used just now, for his voice and for his ears.
+      Apart, because a key can be good for one and not the other; the credits
+      are the same ones, so running out is shared.
+    */
+    const speakingAllowance = new Allowance({
+      resetsAt: async () => {
+        const seconds = await tauriInvoke()?.<number | null>('elevenlabs_resets');
+        return typeof seconds === 'number' ? seconds * 1000 : null;
+      },
+    });
+    const hearingAllowance = new Allowance();
+    shareCredits(speakingAllowance, hearingAllowance);
+    // A new key or a different voice may be all that was wrong.
+    bus.on('CREDENTIALS_CHANGED', ({ name }) => {
+      if (name !== 'ELEVENLABS_API_KEY') return;
+      speakingAllowance.again();
+      hearingAllowance.again();
+    });
+    bus.on('SETTINGS_CHANGED', ({ keys }) => {
+      if (keys.includes('elevenLabsVoice1')) speakingAllowance.again();
+    });
+
     // Voice providers are constructed only where the platform supports them,
     // so VoiceManager reports 'not available in this build' rather than
     // failing at the moment the user presses the microphone.
@@ -515,10 +545,10 @@ export class VictorKernel {
         const shell = platform.kind === 'tauri' ? tauriInvoke() : null;
 
         const providers: SpeechToTextProvider[] = wantsElevenLabs && shell
-          ? // Chosen explicitly, and the only remote recogniser that is. No
-            // local provider behind it: falling back to Whisper would be a
-            // different model giving a different answer without saying so.
-            [new ElevenLabsSpeechToText({ invoke: shell })]
+          ? // Chosen explicitly, and the only remote recogniser that is. When
+            // it cannot, what is on this computer hears the same recording.
+            // That way round nothing goes anywhere it was not going already.
+            [new ElevenLabsSpeechToText({ invoke: shell, allowance: hearingAllowance, backup: new LocalWhisperProvider() })]
           : wantsBrowser && browserUsable
             ? [new BrowserSpeechRecognition()]
             : browserUsable
@@ -546,13 +576,16 @@ export class VictorKernel {
         const shell = platform.kind === 'tauri' ? tauriInvoke() : null;
 
         if (wantsElevenLabs && shell) {
+          const elevenLabs = new ElevenLabsTextToSpeech({
+            invoke: shell,
+            // Read per reply, not captured, so a voice changed in Settings
+            // applies to the next thing Victor says.
+            voice: () => settings.get('elevenLabsVoice1'),
+          });
           return {
-            tts: new ElevenLabsTextToSpeech({
-              invoke: shell,
-              // Read per reply, not captured, so a voice changed in Settings
-              // applies to the next thing Victor says.
-              voice: () => settings.get('elevenLabsVoice1'),
-            }),
+            tts: BrowserSpeechSynthesis.isSupported()
+              ? new BackedVoice({ main: elevenLabs, backup: new BrowserSpeechSynthesis(), allowance: speakingAllowance })
+              : elevenLabs,
           };
         }
         return BrowserSpeechSynthesis.isSupported()
@@ -560,6 +593,25 @@ export class VictorKernel {
           : {};
       })(),
     });
+
+    // Heard as a different voice, and said once in writing so it is no puzzle.
+    speakingAllowance.subscribe((resting) => {
+      void (async () => {
+        const text = voiceSwapped(resting, (await voice.backed?.localVoice()) ?? null);
+        logger.info('The voice changed.', { why: resting?.why ?? 'back' });
+        bus.emit('VOICE_SWAPPED', { text });
+      })();
+    });
+
+    /** What he can truthfully say he is running on. Never a key's value. */
+    const running: Running = {
+      keys: async () => (await tauriInvoke()?.<KeyStanding[]>('key_status').catch(() => null)) ?? null,
+      voice: async () => {
+        if (voice.outputBlocker() !== null) return null;
+        return { text: await voice.describeVoice(), elevenLabs: voice.backed?.onMain ?? voice.speakerName === 'ElevenLabs' };
+      },
+    };
+    const stage = new Stage();
 
     // The voice check listens exactly when Victor does. A second microphone
     // that outlived the first would be Victor listening after he had stopped.
@@ -861,6 +913,7 @@ export class VictorKernel {
           { id: 'cerebras', name: 'Cerebras' },
         ],
         has: (id) => inferenceTransport.hasCredential(id),
+        all: async () => (await running.keys())?.map(({ name, label, set }) => ({ id: name, name: label, configured: set })) ?? null,
       }),
     );
     /*
@@ -1019,6 +1072,8 @@ export class VictorKernel {
       ...(desktop !== null ? { desktop } : {}),
       ...(shell !== null ? { openInside: (url: string) => shell<void>('browser_open', { url }) } : {}),
       research,
+      running,
+      stage,
       settings,
       conversations,
       activity,
@@ -1590,6 +1645,7 @@ export class VictorKernel {
       gaming,
       images,
       imageResults,
+      stage,
       actions,
       runner,
       activity,

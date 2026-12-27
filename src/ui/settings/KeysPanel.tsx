@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { tauriInvoke } from '../../platform/TauriPlatform.js';
 import { useVictor, useSettings } from '../VictorProvider.js';
+import { isBritish } from '../../voice/selectVoice.js';
+import { NONE_BRITISH, shortName } from '../../voice/standing.js';
+import type { SpeechVoice } from '../../voice/types.js';
 
 /**
  * Where keys are put.
@@ -152,7 +155,7 @@ export function KeysPanel() {
    * whether a voice works was to hold a conversation and notice silence.
    */
   const testVoice = async () => {
-    if (voice.speakerName !== 'ElevenLabs') {
+    if (voice.backed === null && voice.speakerName !== 'ElevenLabs') {
       setNote(
         'Victor is not speaking through ElevenLabs yet. Set "Text to speech" to ElevenLabs under Voice, then close Victor and start him again.',
       );
@@ -160,8 +163,26 @@ export function KeysPanel() {
     }
     setBusy('voice');
     setNote('Asking ElevenLabs...');
+    // Asked for now, so not put off because it did not work a while ago.
+    voice.backed?.tryAgain();
     await voice.speak('This is the voice you chose for me.');
-    setNote(voice.snapshot.error ?? 'That was Victor, speaking through ElevenLabs.');
+    setNote(voice.snapshot.error ?? (voice.backed?.onMain === false ? await voice.describeVoice() : 'That was Victor, speaking through ElevenLabs.'));
+    setBusy(null);
+  };
+
+  /** The voice behind it, heard before the day it is needed. */
+  const [spare, setSpare] = useState<SpeechVoice | null | undefined>(undefined);
+  useEffect(() => {
+    void voice.backed?.localVoice().then(setSpare);
+  }, [voice]);
+  const testSpare = async () => {
+    setBusy('voice');
+    setNote(null);
+    try {
+      await voice.backed?.speakLocally('This is the voice I use when ElevenLabs runs out.');
+    } catch (error) {
+      setNote(messageOf(error));
+    }
     setBusy(null);
   };
 
@@ -243,6 +264,21 @@ export function KeysPanel() {
               List voices
             </button>
           </div>
+
+          {voice.backed !== null && spare !== undefined && (
+            <div className="victor-keys__controls">
+              <p className="victor-settings__note">
+                {spare === null
+                  ? `When ElevenLabs runs out there is nothing to use instead. ${NONE_BRITISH}`
+                  : `When ElevenLabs runs out he uses ${shortName(spare)}, on this computer, and goes back by himself when it works again.${isBritish(spare) ? '' : ` ${NONE_BRITISH}`}`}
+              </p>
+              {spare !== null && (
+                <button type="button" className="hx-btn hx-btn--quiet" disabled={busy !== null} onClick={() => void testSpare()}>
+                  Hear it
+                </button>
+              )}
+            </div>
+          )}
 
           {/* The account's own voices, so an id can be copied rather than
               hunted for on the website. */}

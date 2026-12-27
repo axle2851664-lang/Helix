@@ -109,6 +109,15 @@ function allowance(word: string): number {
 }
 
 /**
+ * Other words for the sidebar, understood when said and never guessed at.
+ *
+ * They are short, and ordinary words sit all round them: "show me a picture of
+ * a panda" brought the sidebar out, being two letters from "panel", and so did
+ * the navy, a pair of pants and anything under control.
+ */
+const ONLY_AS_SAID: ReadonlySet<string> = new Set(['panel', 'panels', 'menu', 'nav', 'controls']);
+
+/**
  * Repair a token towards the vocabulary, or leave it alone.
  *
  * Returns the correction only when it is unambiguous: one known word is
@@ -127,6 +136,7 @@ function repair(word: string, vocabulary: readonly string[]): string | null {
   let tied = false;
 
   for (const candidate of vocabulary) {
+    if (ONLY_AS_SAID.has(candidate)) continue;
     /**
      * The opening has to survive.
      *

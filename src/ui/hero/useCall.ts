@@ -24,7 +24,7 @@ export interface CallControl {
  * the whole time, so whatever has to be read is sent to the small one too.
  */
 export function useCall(send: Turn['send'], questions: ConsentQueue): CallControl {
-  const { voice, settings } = useVictor();
+  const { voice, settings, bus } = useVictor();
   const [live, setLive] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -43,6 +43,11 @@ export function useCall(send: Turn['send'], questions: ConsentQueue): CallContro
     },
     changed: setLive,
   }));
+
+  useEffect(() => bus.on('VOICE_SWAPPED', ({ text }) => {
+    setNotice(text);
+    void sayOnDock(text);
+  }), [bus]);
 
   useEffect(() => {
     if (notice === null) return;

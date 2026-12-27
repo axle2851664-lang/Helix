@@ -273,7 +273,7 @@ export function SpatialStage({
             {object.src ? (
               <img className="hx-obj__image" src={object.src} alt={object.label} draggable={false} />
             ) : (
-              <div className="hx-obj__placeholder">{object.label}</div>
+              <div className="hx-obj__placeholder">{object.test === true ? 'For practice' : object.label}</div>
             )}
             <span className="hx-obj__label">{object.label}</span>
 

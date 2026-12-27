@@ -43,6 +43,8 @@ export interface VictorEventMap {
   //     fall out of sync with actual device state. ---
   CAMERA_STARTED: { deviceId: string | null };
   CAMERA_STOPPED: { reason: string };
+  /** He is speaking with another voice, or his own again. What to say of it. */
+  VOICE_SWAPPED: { text: string };
   MICROPHONE_STARTED: { deviceId: string | null };
   MICROPHONE_STOPPED: { reason: string };
 

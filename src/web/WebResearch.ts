@@ -43,9 +43,9 @@ export interface ResearchFinding extends SearchOutcome {
 
 const DEFAULT_LIMIT = 5;
 const GENERAL_LIMIT = 8;
-const READ_PAGES = 3;
+const READ_PAGES = 5;
 const READ_MS = 7_000;
-const PAGE_TEXT = 3_500;
+const PAGE_TEXT = 8_000;
 const ABOUT_NEWS = /\b(?:news|headlines?|breaking|happening|latest|today)\b/i;
 
 export class WebResearch {
@@ -182,7 +182,8 @@ function normalise(url: string): string {
  * are shown to the user regardless. It raises the cost of an attack; it does
  * not remove it, and pretending otherwise would be the dangerous move.
  */
-export function asEvidence(finding: ResearchFinding): string {
+/** `each`: letters of any one page, for a model that reads slowly. */
+export function asEvidence(finding: ResearchFinding, each = PAGE_TEXT): string {
   if (finding.results.length === 0) return '';
 
   const blocks = finding.results
@@ -190,7 +191,7 @@ export function asEvidence(finding: ResearchFinding): string {
       (result, index) =>
         {
           const page = finding.pages.find((one) => one.url === result.url);
-          return `[${index + 1}] ${result.title}\nURL: ${result.url}\n${result.snippet}${page === undefined ? '' : `\nFrom the page itself:\n${page.text}`}`;
+          return `[${index + 1}] ${result.title}\nURL: ${result.url}\n${result.snippet}${page === undefined ? '' : `\nFrom the page itself:\n${page.text.slice(0, each)}`}`;
         },
     )
     .join('\n\n');

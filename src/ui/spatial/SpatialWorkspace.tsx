@@ -41,7 +41,6 @@ const GESTURE_LABELS: Record<GestureEvent['name'], string> = {
   rotate: 'Rotate',
   point: 'Pointing',
   'pinch-hold': 'Pinch held',
-  'palm-forward': 'Palm to camera',
 };
 
 export function SpatialWorkspace({
@@ -51,7 +50,7 @@ export function SpatialWorkspace({
   panelLayout?: PanelLayout;
   turn: Turn;
 }) {
-  const { camera, projects, logger, bus, actions, runner, imageResults, voice } = useVictor();
+  const { camera, projects, logger, bus, actions, runner, imageResults, stage, voice } = useVictor();
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const providerRef = useRef<MediaPipeGestureProvider | null>(null);
@@ -63,6 +62,8 @@ export function SpatialWorkspace({
     const video = videoRef.current;
     return onStage(point, { width: video?.videoWidth ?? 0, height: video?.videoHeight ?? 0 }, scene.layout);
   }, [scene]);
+  // So that he can say what is on it while it is open.
+  useEffect(() => stage.show(scene), [stage, scene]);
   const controller = useMemo(() => new GestureController({ scene, toStage }), [scene, toStage]);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const overlay = useRef<HandOverlay | null>(null);
@@ -180,11 +181,6 @@ export function SpatialWorkspace({
             }
             say(`Asking Victor about ${object.label}.`);
             void askRef.current(`Tell me about ${object.label}.`, { speak: { say: (reply) => voice.speak(reply), wanted: () => true } });
-          },
-          onOpenInterface: () => {
-            // Through the same channel Victor's own replies use, so there is
-            // one answer to whether the navigation is open.
-            bus.emit('UI_REQUESTED', { sidebar: 'show' });
           },
         },
       }),
@@ -489,7 +485,7 @@ export function SpatialWorkspace({
         <button
           type="button"
           className="hx-btn hx-btn--quiet"
-          onClick={() => scene.add({ label: `Object ${scene.objects.length + 1}`, x: 0.5, y: 0.5, scale: 1, rotation: 0 })}
+          onClick={() => scene.add({ label: `Test object ${scene.objects.filter((object) => object.test === true).length + 1}`, test: true, x: 0.5, y: 0.5, scale: 1, rotation: 0 })}
         >
           <Icon name="plus" size={15} /> Add test object
         </button>

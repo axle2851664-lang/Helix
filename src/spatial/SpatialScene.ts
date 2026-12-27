@@ -13,6 +13,8 @@ import type { EventBus } from '../core/EventBus.js';
 export interface SpatialObject {
   id: string;
   label: string;
+  /** Put there to practise on. It stands for nothing. */
+  test?: boolean;
   /** Normalised centre, 0..1 of the viewport. */
   x: number;
   y: number;
@@ -115,6 +117,7 @@ export class SpatialScene {
       ...(object.projectId !== undefined ? { projectId: object.projectId } : {}),
       ...(object.src !== undefined ? { src: object.src } : {}),
       ...(object.sourceUrl !== undefined ? { sourceUrl: object.sourceUrl } : {}),
+      ...(object.test === true ? { test: true } : {}),
     };
     this.#objects = [...this.#objects, created];
     this.#notify();

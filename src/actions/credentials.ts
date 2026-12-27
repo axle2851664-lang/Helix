@@ -18,6 +18,8 @@ export interface CredentialView {
   providers: ReadonlyArray<{ id: string; name: string }>;
   /** Whether a credential is stored. Never what it is. */
   has(id: string): boolean;
+  /** Every key there can be, voice and search among them. Null where they cannot be seen. */
+  all?(): Promise<ReadonlyArray<{ id: string; name: string; configured: boolean }> | null>;
 }
 
 export function credentialActions(view: CredentialView): ActionDefinition[] {
@@ -34,8 +36,8 @@ export function credentialActions(view: CredentialView): ActionDefinition[] {
       reversible: true,
       appliesTo: ['none', 'panel'],
       describe: () => 'Check which AI providers have a key saved.',
-      run: () => {
-        const rows = view.providers.map((provider) => ({
+      run: async () => {
+        const rows = (await view.all?.()) ?? view.providers.map((provider) => ({
           id: provider.id,
           name: provider.name,
           configured: view.has(provider.id),
@@ -50,10 +52,10 @@ export function credentialActions(view: CredentialView): ActionDefinition[] {
           parts.push(`Not set: ${missing.map((row) => row.name).join(', ')}.`);
         }
 
-        return Promise.resolve({
+        return {
           message: parts.length === 0 ? 'No providers are configured at all.' : parts.join(' '),
           data: rows,
-        });
+        };
       },
     },
   ];

@@ -56,15 +56,18 @@ export function scoreVoice(voice: SpeechVoice): number {
   const name = voice.name.toLowerCase();
   let score = 0;
 
-  if (BRITISH_TAGS.some((tag) => lang.startsWith(tag.replace('_', '-')))) score += 100;
+  if (BRITISH_TAGS.some((tag) => lang.startsWith(tag.replace('_', '-')))) score += 200;
   else if (lang.startsWith('en-')) score += 30;
   else if (lang.startsWith('en')) score += 20;
   // A non-English voice reading English is worse than no preference at all.
   else score -= 50;
 
-  if (MALE_NAME_HINTS.some((hint) => name.includes(hint))) score += 40;
-  if (FEMALE_NAME_HINTS.some((hint) => name.includes(hint))) score -= 25;
-  if (QUALITY_HINTS.some((hint) => name.includes(hint))) score += 15;
+  // How it sounds before who it sounds like. A voice made the new way that is
+  // not quite his is still a person talking, and an old one is a machine.
+  if (QUALITY_HINTS.some((hint) => name.includes(hint))) score += 60;
+  if (/\bdesktop\b/.test(name)) score -= 10;
+  if (FEMALE_NAME_HINTS.some((hint) => new RegExp(`\\b${hint}`).test(name))) score -= 5;
+  else if (MALE_NAME_HINTS.some((hint) => new RegExp(`\\b${hint}`).test(name))) score += 20;
 
   return score;
 }
@@ -77,6 +80,20 @@ export function rankVoices(voices: readonly SpeechVoice[]): VoiceScore[] {
   return voices
     .map((voice) => ({ voice, score: scoreVoice(voice) }))
     .sort((a, b) => b.score - a.score || a.voice.name.localeCompare(b.voice.name));
+}
+
+/** Whether it speaks British English. */
+export const isBritish = (voice: SpeechVoice): boolean => BRITISH_TAGS.some((tag) => voice.lang.toLowerCase().replace('_', '-').startsWith(tag.replace('_', '-')));
+
+/**
+ * The most British and least robotic voice on this computer.
+ *
+ * On this computer: some browsers list voices that send the words away to be
+ * spoken. Those sound better, and are not what a voice for when the internet
+ * one has run out is for.
+ */
+export function selectLocalVoice(voices: readonly SpeechVoice[]): SpeechVoice | null {
+  return selectVoice(voices.filter((voice) => voice.local !== false && !/\bonline\b/i.test(voice.name)));
 }
 
 /** The best available match, or null when no voices are installed. */

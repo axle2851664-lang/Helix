@@ -121,7 +121,7 @@ describe('rank', () => {
 
   /** Everything recalled is verbatim. A summary is a text nobody wrote. */
   it('quotes rather than summarising, truncating only what is too long', () => {
-    const long = `the supplier delivery problem ${'x'.repeat(600)}`;
+    const long = `the supplier delivery problem ${'x'.repeat(1_600)}`;
     const found = rank('supplier delivery problem', [message('a', long)], 1);
     expect(found[0]?.text.startsWith('the supplier delivery problem')).toBe(true);
     expect(found[0]?.text.endsWith('\u2026')).toBe(true);

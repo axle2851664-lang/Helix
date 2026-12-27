@@ -1,5 +1,6 @@
 import { LiveTurn } from './turn.js';
 import type { TalkOver } from './overlap.js';
+import type { Allowance } from './allowance.js';
 import { every } from './steady.js';
 import type {
   ProviderAvailability,
@@ -48,7 +49,16 @@ export interface ShellInvoke {
   <T>(command: string, args?: Record<string, unknown>): Promise<T>;
 }
 
+/** Something that can tell the words in a recording. */
+export interface Ears {
+  hear(recording: Blob): Promise<string>;
+}
+
 export interface ElevenLabsOptions {
+  /** Whether it can be used, shared by voice and ears. */
+  allowance?: Allowance;
+  /** What hears instead when it cannot. */
+  backup?: Ears;
   /** The shell bridge. Without one, neither provider is available. */
   invoke?: ShellInvoke | null;
   /** Injectable for tests. */
@@ -106,6 +116,8 @@ export class ElevenLabsSpeechToText implements SpeechToTextProvider {
 
   readonly #invoke: ShellInvoke | null;
   readonly #mediaDevices: MediaDevices | undefined;
+  readonly #allowance: Allowance | undefined;
+  readonly #backup: Ears | undefined;
 
   #turn: LiveTurn | null = null;
   #handlers: RecognitionHandlers | null = null;
@@ -115,6 +127,8 @@ export class ElevenLabsSpeechToText implements SpeechToTextProvider {
 
   constructor(options: ElevenLabsOptions = {}) {
     this.#invoke = options.invoke ?? null;
+    this.#allowance = options.allowance;
+    this.#backup = options.backup;
     this.#mediaDevices =
       options.mediaDevices ??
       (typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined);
@@ -213,14 +227,7 @@ export class ElevenLabsSpeechToText implements SpeechToTextProvider {
         return;
       }
 
-      const response = await invoke<{ text?: unknown }>('elevenlabs_transcribe', {
-        audio: await toBase64(blob),
-        // The recorder's own type, not an assumption: what MediaRecorder
-        // produces differs by browser, and labelling Ogg as WebM is a 400.
-        mime: type.split(';')[0] ?? 'audio/webm',
-      });
-
-      const text = typeof response.text === 'string' ? response.text.trim() : '';
+      const text = await this.#words(invoke, blob, type.split(';')[0] ?? 'audio/webm');
       if (text !== '') {
         handlers.onResult({
           transcript: text,
@@ -251,6 +258,44 @@ export class ElevenLabsSpeechToText implements SpeechToTextProvider {
       });
     } finally {
       handlers.onEnd();
+    }
+  }
+
+  /**
+   * What was said. By what is on this computer when ElevenLabs will not, and
+   * from the same recording, so nobody has to say it again.
+   *
+   * While ElevenLabs rests, that goes first, and ElevenLabs only if it cannot:
+   * what is on this computer may never have been installed, and being thought
+   * to be out of credits is no reason to go deaf.
+   */
+  async #words(invoke: ShellInvoke, recording: Blob, mime: string): Promise<string> {
+    const there = async () => {
+      try {
+        // The recorder's own type, not an assumption: what MediaRecorder
+        // produces differs by browser, and labelling Ogg as WebM is a 400.
+        const response = await invoke<{ text?: unknown }>('elevenlabs_transcribe', { audio: await toBase64(recording), mime });
+        this.#allowance?.clear();
+        return typeof response.text === 'string' ? response.text.trim() : '';
+      } catch (error) {
+        if (this.#allowance !== undefined) void this.#allowance.rest(error);
+        throw error;
+      }
+    };
+    const backup = this.#backup;
+    if (backup === undefined) return there();
+    const here = () => backup.hear(recording);
+    const [first, second] = this.#allowance?.resting == null ? [there, here] : [here, there];
+    try {
+      return await first();
+    } catch (one) {
+      try {
+        return await second();
+      } catch (two) {
+        const [eleven, local] = first === there ? [one, two] : [two, one];
+        const said = messageFrom(eleven).trim();
+        throw new Error(`${said}${/[.!?]$/.test(said) ? '' : '.'} I tried to hear you without it, and could not. ${messageFrom(local)}`);
+      }
     }
   }
 

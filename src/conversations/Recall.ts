@@ -75,6 +75,8 @@ interface IndexedMessage {
   at: number;
   text: string;
   words: Set<string>;
+  /** Which message of its conversation it is, counted from the first. */
+  place?: number;
 }
 
 /**
@@ -102,7 +104,7 @@ const MIN_QUESTION_WORDS = 2;
 
 /** Long enough to be worth recalling, short enough not to be the whole turn. */
 const MIN_LENGTH = 12;
-const MAX_LENGTH = 400;
+const MAX_LENGTH = 1_200;
 
 /**
  * Rank passages against a question. Pure, so the ranking can be tested without
@@ -112,6 +114,7 @@ export function rank(
   query: string,
   messages: readonly IndexedMessage[],
   limit: number,
+  perConversation = 1,
 ): Recollection[] {
   const asked = new Set(significantWords(query));
   if (asked.size < MIN_QUESTION_WORDS) return [];
@@ -138,17 +141,18 @@ export function rank(
   scored.sort((left, right) => right.overlap - left.overlap || right.at - left.at);
 
   /**
-   * At most one passage per conversation.
+   * At most one passage per conversation, unless it is the one being had.
    *
    * Three lines from the same chat crowd out three different conversations,
    * and the one the user is trying to remember is usually a different chat
    * rather than more of the same one.
    */
-  const seen = new Set<string>();
+  const seen = new Map<string, number>();
   const picked: Recollection[] = [];
   for (const hit of scored) {
-    if (seen.has(hit.conversationId)) continue;
-    seen.add(hit.conversationId);
+    const already = seen.get(hit.conversationId) ?? 0;
+    if (already >= perConversation) continue;
+    seen.set(hit.conversationId, already + 1);
     picked.push(hit);
     if (picked.length >= limit) break;
   }
@@ -188,7 +192,7 @@ export class Recall {
    * several turns, and recalling them as "from an earlier conversation" would
    * be both redundant and false.
    */
-  async recall(query: string, excludeConversationId?: string): Promise<Recollection[]> {
+  async recall(query: string, excludeConversationId?: string, limit = this.#limit): Promise<Recollection[]> {
     if (query.trim() === '') return [];
 
     const index = await this.#ensure();
@@ -197,7 +201,17 @@ export class Recall {
         ? index
         : index.filter((message) => message.conversationId !== excludeConversationId);
 
-    return rank(query, eligible, this.#limit);
+    return rank(query, eligible, limit);
+  }
+
+  /**
+   * The same, from further back in this conversation than the model is shown.
+   * `from` is the first message it is shown, so nothing is given it twice.
+   */
+  async earlierHere(query: string, conversationId: string, from: number, limit = 4): Promise<Recollection[]> {
+    if (from <= 0 || query.trim() === '') return [];
+    const index = await this.#ensure();
+    return rank(query, index.filter((message) => message.conversationId === conversationId && (message.place ?? 0) < from), limit, limit);
   }
 
   /** Drop the cache. For a caller that knows something changed underneath. */
@@ -226,7 +240,7 @@ export class Recall {
       const conversation: Conversation | undefined = await this.#conversations.get(summary.id);
       if (!conversation) continue;
 
-      for (const message of conversation.messages) {
+      for (const [place, message] of conversation.messages.entries()) {
         const text = message.text.trim();
         // A one-word reply recalls nothing useful and crowds out what does.
         if (text.length < MIN_LENGTH) continue;
@@ -237,6 +251,7 @@ export class Recall {
           at: conversation.updatedAt,
           text,
           words: new Set(significantWords(text)),
+          place,
         });
       }
     }

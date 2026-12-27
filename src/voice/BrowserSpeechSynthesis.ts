@@ -47,6 +47,7 @@ export class BrowserSpeechSynthesis implements TextToSpeechProvider {
       id: voice.voiceURI,
       name: voice.name,
       lang: voice.lang,
+      local: voice.localService,
     });
 
     const immediate = speechSynthesis.getVoices();
@@ -95,15 +96,21 @@ export class BrowserSpeechSynthesis implements TextToSpeechProvider {
       // Fires as each word begins, where the platform supports it. Chrome and
       // Edge do; some Linux voices do not, and there the core simply does not
       // swell rather than swelling on an invented rhythm.
+      this.#said = { of: trimmed.length, at: 0 };
       utterance.onboundary = (event) => {
+        this.#said.at = event.charIndex;
         if (event.name === 'word' || event.name === undefined) this.#announceWord();
       };
 
+      // Kept hold of: one the browser tidies away part-way never says it ended.
+      this.#utterance = utterance;
       utterance.onend = () => {
+        this.#over(utterance);
         resolve();
       };
 
       utterance.onerror = (event) => {
+        this.#over(utterance);
         // A deliberate interrupt is not a failure - the user asked for it.
         if (event.error === 'canceled' || event.error === 'interrupted') {
           resolve();
@@ -141,8 +148,40 @@ export class BrowserSpeechSynthesis implements TextToSpeechProvider {
     }
   }
 
+  #said = { of: 0, at: 0 };
+  /** By the word it has got to. */
+  get progress(): number | null {
+    return this.speaking && this.#said.of > 0 ? this.#said.at / this.#said.of : null;
+  }
+  /**
+   * As loud as he gets, since these voices do not say. It is only used to tell
+   * him from somebody talking over him, and this errs towards him finishing.
+   */
+  get level(): number {
+    return this.speaking && !this.#held ? 1 : 0;
+  }
+  #held = false;
+  #utterance: SpeechSynthesisUtterance | null = null;
+
+  #over(utterance: SpeechSynthesisUtterance): void {
+    if (this.#utterance !== utterance) return;
+    this.#utterance = null;
+    this.#held = false;
+  }
+
+  pause(): void {
+    this.#held = true;
+    speechSynthesis.pause();
+  }
+  resume(): void {
+    this.#held = false;
+    speechSynthesis.resume();
+  }
+
   cancel(): void {
     if (!BrowserSpeechSynthesis.isSupported()) return;
+    // Held and then cancelled, it would stay held for the next thing said.
+    if (this.#held) this.resume();
     try {
       speechSynthesis.cancel();
     } catch {

@@ -1,7 +1,7 @@
 import { STRAIGHT } from './measure.js';
 import { PINCH_ENGAGE } from './recognize.js';
 import { MIN_SIZE } from './stability.js';
-import { readFist, readOpenPalm, readPalmForward, readPinch, readPoint, readTwoFinger } from './vocabulary.js';
+import { readFist, readOpenPalm, readPinch, readPoint, readTwoFinger } from './vocabulary.js';
 import type { TrackedHand } from './types.js';
 
 /**
@@ -71,7 +71,6 @@ export function describeHand(hand: TrackedHand): HandReport {
   if (readFist(hand).present) present.push('fist');
   if (readPoint(hand).present) present.push('point');
   if (readTwoFinger(hand).present) present.push('two fingers');
-  if (readPalmForward(hand).present) present.push('palm to camera');
 
   return { handedness: hand.handedness, readings, present };
 }

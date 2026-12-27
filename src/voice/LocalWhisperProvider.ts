@@ -193,6 +193,14 @@ export class LocalWhisperProvider implements SpeechToTextProvider {
 
   readonly canTalkOver = true;
 
+  /** The words in a recording that something else made. */
+  async hear(recording: Blob): Promise<string> {
+    await this.load();
+    const samples = await this.#decode(recording);
+    if (samples.length < TARGET_SAMPLE_RATE / 4 || this.#transcribe === null) return '';
+    return (await this.#transcribe(samples)).text.trim();
+  }
+
   async start(handlers: RecognitionHandlers, over?: TalkOver): Promise<void> {
     const availability = this.isAvailable();
     if (!availability.available) {

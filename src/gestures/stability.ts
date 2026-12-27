@@ -4,7 +4,6 @@ import {
   pointTarget,
   readFist,
   readOpenPalm,
-  readPalmForward,
   readTwoFinger,
   twoFingerAngle,
   angleDelta,
@@ -100,7 +99,6 @@ export const DEFAULT_TUNING: GestureTuning = {
  */
 const COMMITTING: ReadonlySet<GestureName> = new Set([
   'open-palm',
-  'palm-forward',
   'fist',
 ]);
 
@@ -124,11 +122,14 @@ const COMMITTING: ReadonlySet<GestureName> = new Set([
 const INSTANT: ReadonlySet<GestureName> = new Set<GestureName>(['double-pinch']);
 
 /**
- * These are also what a hand does on its way to something else. Closing it
- * stops everything, and showing its palm covers the screen, so they wait
- * until it is plainly meant.
+ * Closing a hand is also what it does on its way to something else, and this
+ * stops everything, so it waits until it is plainly meant.
+ *
+ * An open hand facing the camera used to open the navigation. It is gone, and
+ * should not come back: that is simply what a hand looks like, so putting one
+ * up at all brought the sidebar out over the stage.
  */
-const LONGER: Partial<Record<GestureName, number>> = { fist: 1.8, 'palm-forward': 2.8 };
+const LONGER: Partial<Record<GestureName, number>> = { fist: 1.8 };
 
 export interface GestureEvent {
   name: GestureName;
@@ -314,7 +315,6 @@ export class GestureStability {
       this.#pointing = target
         ? { point: target, hand: primary.handedness, confidence: point.confidence }
         : null;
-      readings.set('palm-forward', readPalmForward(primary));
 
       /*
         Rotation is the one shape whose value is a change, not a posture, so

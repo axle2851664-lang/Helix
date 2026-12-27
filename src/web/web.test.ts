@@ -424,7 +424,7 @@ describe('which sources answer', () => {
       providers: [general('web', [page(1), page(2), page(3), page(4)])],
       readPage: async (url) => { if (url.includes('site2')) throw new Error('no'); return url.includes('site3') ? 'Accept cookies' : words; },
     }).search('best laptop');
-    expect(finding.pages.map((one) => one.url)).toEqual(['https://site1.example/a']);
+    expect(finding.pages.map((one) => one.url)).toEqual(['https://site1.example/a', 'https://site4.example/a']);
     expect(asEvidence(finding)).toContain('The Example 14 is the one to buy');
   });
 

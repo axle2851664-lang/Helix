@@ -53,6 +53,13 @@ export class OverlapDetector {
     this.#peak = 0;
   }
 
+  /** He has a different voice, or it comes from somewhere else. */
+  forget(): void {
+    this.#leak = 0;
+    this.#learnt = 0;
+    this.begin();
+  }
+
   /** It was him after all. Harder to convince from here on. */
   mistaken(): void {
     this.#leak = Math.max(this.#leak * 1.6, 0.02);
