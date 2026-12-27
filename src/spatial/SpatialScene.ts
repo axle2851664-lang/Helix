@@ -51,7 +51,22 @@ function clampPosition(value: number): number {
   return Math.min(1.05, Math.max(-0.05, value));
 }
 
+export interface StageLayout {
+  /** In pixels, as drawn. */
+  readonly width: number;
+  readonly height: number;
+  /** The side of an object whose scale is 1. */
+  readonly object: number;
+}
+
+/** How far outside an object still picks it up, in its own natural sizes. */
+const NEAR = 0.22;
+
+/** An object's natural size on a stage of this size. It grows with the stage. */
+export const objectSize = (width: number, height: number): number => Math.round(Math.max(110, Math.min(320, Math.min(width / 1.78, height) * 0.22)));
+
 export class SpatialScene {
+  #layout: StageLayout = { width: 1280, height: 720, object: objectSize(1280, 720) };
   #objects: SpatialObject[] = [];
   #selectedId: string | null = null;
   readonly #bus: EventBus | undefined;
@@ -110,21 +125,46 @@ export class SpatialScene {
     return this.#objects.find((object) => object.id === id);
   }
 
+  /** How big the stage is drawn, and an object on it at its natural size. */
+  get layout(): StageLayout {
+    return this.#layout;
+  }
+  set layout(next: StageLayout) {
+    if (next.width > 0 && next.height > 0 && next.object > 0) this.#layout = next;
+  }
+
   /**
-   * The object under a normalised point, topmost first.
+   * The object at a point, as it is drawn: its own size, turned as it is.
    *
-   * `radius` is the hit area in normalised units, scaled by the object's own
-   * scale so a larger object is easier to grab - which is what the user
-   * expects, and what makes pinching a small object at arm's length workable.
+   * It used to be anything within a fixed distance of the centre, measured
+   * across and down as though the stage were square. Corners could not be
+   * picked up, and the empty space beside a small picture could.
+   *
+   * Topmost first. If the point is on nothing, the nearest within `reach`
+   * pixels: a hand in the air is not a mouse, and nobody aims at nothing.
    */
-  hitTest(point: { x: number; y: number }, radius = 0.09): SpatialObject | null {
+  hitTest(point: { x: number; y: number }, reach = this.#layout.object * NEAR): SpatialObject | null {
+    let near: { object: SpatialObject; away: number } | null = null;
     for (let i = this.#objects.length - 1; i >= 0; i -= 1) {
       const object = this.#objects[i];
       if (!object) continue;
-      const reach = radius * Math.max(object.scale, 0.4);
-      if (Math.hypot(object.x - point.x, object.y - point.y) <= reach) return object;
+      const away = this.#distance(object, point);
+      if (away <= 0) return object;
+      if (away <= reach && (near === null || away < near.away)) near = { object, away };
     }
-    return null;
+    return near?.object ?? null;
+  }
+
+  /** From a point to an object's edge in pixels. Nothing or less is on it. */
+  #distance(object: SpatialObject, point: { x: number; y: number }): number {
+    const dx = (point.x - object.x) * this.#layout.width;
+    const dy = (point.y - object.y) * this.#layout.height;
+    const cos = Math.cos(-object.rotation);
+    const sin = Math.sin(-object.rotation);
+    const half = (this.#layout.object * object.scale) / 2;
+    const across = Math.abs(dx * cos - dy * sin) - half;
+    const down = Math.abs(dx * sin + dy * cos) - half;
+    return across <= 0 && down <= 0 ? Math.max(across, down) : Math.hypot(Math.max(0, across), Math.max(0, down));
   }
 
   select(id: string | null): void {

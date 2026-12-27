@@ -74,12 +74,17 @@ export interface GestureControllerOptions {
   dwellMs?: number;
   /** Mirrors the camera image horizontally, matching a selfie-view preview. */
   mirrored?: boolean;
+  /**
+   * Where something in the camera's picture is on the stage. The picture is
+   * cut to fill the stage, so they are not the same unless it says so.
+   */
+  toStage?: (point: { x: number; y: number }) => { x: number; y: number };
 }
 
 export class GestureController {
   readonly #scene: SpatialScene;
   readonly #dwellMs: number;
-  readonly #mirrored: boolean;
+  readonly #toStage: (point: { x: number; y: number }) => { x: number; y: number };
   readonly #listeners = new Set<(state: ControllerState) => void>();
 
   #mode: GestureMode = 'idle';
@@ -89,6 +94,8 @@ export class GestureController {
   /** Offset from the pinch point to the object centre, so it does not jump. */
   #grabOffset = { x: 0, y: 0 };
   #wasPinching = false;
+  /** A pinch that closed on nothing picks nothing up on its way past. */
+  #emptyHanded = false;
   #dwellStartedAt: number | null = null;
   #dwellObjectId: string | null = null;
   #dwellProgress = 0;
@@ -98,7 +105,8 @@ export class GestureController {
   constructor(options: GestureControllerOptions) {
     this.#scene = options.scene;
     this.#dwellMs = options.dwellMs ?? PALM_DWELL_MS;
-    this.#mirrored = options.mirrored ?? true;
+    const mirrored = options.mirrored ?? true;
+    this.#toStage = options.toStage ?? ((point) => ({ x: mirrored ? 1 - point.x : point.x, y: point.y }));
   }
 
   get state(): ControllerState {
@@ -131,14 +139,6 @@ export class GestureController {
     }
   }
 
-  /**
-   * The camera preview is mirrored, so a hand moving right appears to move
-   * right on screen. Landmark x must be flipped to match what the user sees.
-   */
-  #toScreen(point: { x: number; y: number }): { x: number; y: number } {
-    return { x: this.#mirrored ? 1 - point.x : point.x, y: point.y };
-  }
-
   /** Feed one gesture frame. Returns the resulting state. */
   update(frame: GestureFrame): ControllerState {
     const previousMode = this.#mode;
@@ -150,10 +150,11 @@ export class GestureController {
 
     // --- pinch and drag ---
     if (frame.pinch.active && frame.pinch.position) {
-      const point = this.#toScreen(frame.pinch.position);
+      const point = this.#toStage(frame.pinch.position);
 
-      if (this.#draggingId === null) {
+      if (this.#draggingId === null && !this.#emptyHanded) {
         const hit = this.#scene.hitTest(point);
+        this.#emptyHanded = hit === null;
         if (hit) {
           this.#draggingId = hit.id;
           // Preserve the grab offset so the object does not snap its centre to
@@ -166,7 +167,7 @@ export class GestureController {
           this.#menu = null;
           this.#resetDwell();
         }
-      } else {
+      } else if (this.#draggingId !== null) {
         this.#scene.move(
           this.#draggingId,
           point.x + this.#grabOffset.x,
@@ -180,6 +181,7 @@ export class GestureController {
     }
 
     // Pinch released: drop whatever was held.
+    this.#emptyHanded = false;
     if (this.#draggingId !== null) {
       this.#draggingId = null;
       this.#mode = 'idle';
@@ -188,7 +190,7 @@ export class GestureController {
 
     // --- open palm dwell reveals actions ---
     if (frame.openHand && frame.hands.length > 0) {
-      const palm = this.#toScreen(frame.hands[0]?.palm ?? { x: 0.5, y: 0.5 });
+      const palm = this.#toStage(frame.hands[0]?.palm ?? { x: 0.5, y: 0.5 });
       // "Near the hand or selected object": a palm held over an object asks
       // about that object, and a palm held over nothing asks about whatever is
       // already selected. Without the second case an open palm over empty
@@ -275,6 +277,7 @@ export class GestureController {
     this.#menu = null;
     this.#mode = 'idle';
     this.#wasPinching = false;
+    this.#emptyHanded = false;
     this.#handLastSeenAt = null;
     this.#resetDwell();
     this.#notify();

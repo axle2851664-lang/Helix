@@ -1,5 +1,6 @@
-import { LANDMARK, PINCH_ENGAGE, PINCH_RELEASE, distance, extendedFingerCount, fingerExtended, handSpan, midpoint, pinchDistance, indexIsReaching } from './recognize.js';
-import type { Point2D, Point3D, TrackedHand } from './types.js';
+import { isClosed, STRAIGHT } from './measure.js';
+import { LANDMARK, PINCH_RELEASE, distance, isOpen, isPinching, midpoint } from './recognize.js';
+import type { Point2D, TrackedHand } from './types.js';
 
 /**
  * The ten gestures, as pure functions over landmarks.
@@ -45,6 +46,8 @@ export interface Reading {
 }
 
 const NO: Reading = { present: false, confidence: 0 };
+const TOGETHER = 0.62;
+const SQUARE_ON = 0.8;
 
 /**
  * How far past a threshold a value sits, as 0..1.
@@ -72,31 +75,10 @@ function margin(value: number, threshold: number, span: number, below = true): n
  * flickers, and whatever it is holding is dropped and re-grabbed.
  */
 export function readPinch(hand: TrackedHand, engaged = false): Reading {
-  const d = pinchDistance(hand.landmarks);
-  if (d === null) return NO;
-  const threshold = engaged ? PINCH_RELEASE : PINCH_ENGAGE;
-  if (d >= threshold) return NO;
-
-  /*
-    A fist is not a pinch, and by thumb-to-index distance alone it is
-    indistinguishable from one.
-
-    Curl your fingers and the thumb tip ends up right beside the index tip -
-    which is exactly what a pinch measures. The exclusivity test caught this:
-    a closed hand read as both, so the gesture meant to *pause* interaction
-    would also have grabbed whatever was under it.
-
-    What separates them is where the index tip went. In a pinch it is out at
-    the thumb, well clear of the palm; in a fist it is folded back against
-    it. So the tip has to be a reasonable fraction of the hand's own span
-    away from the palm centre - which is scale-free, like everything else
-    here, and does not care how the hand is rotated.
-  */
-  // A fist puts the thumb beside the index too, so the gap alone is not a
-  // pinch. The index must not be folded into the palm - see indexIsReaching.
-  if (!indexIsReaching(hand.landmarks)) return NO;
-
-  return { present: true, confidence: margin(d, threshold, threshold) };
+  if (hand.shape === null) return NO;
+  if (!(hand.pinching ?? isPinching(hand.shape, engaged))) return NO;
+  // Sure by how closed it is, and never nothing: it has been decided already.
+  return { present: true, confidence: Math.max(0.2, margin(hand.shape.gap, PINCH_RELEASE, PINCH_RELEASE)) };
 }
 
 /**
@@ -161,11 +143,10 @@ export function readTwoHandPinch(
  * pinch passes through something close to it.
  */
 export function readOpenPalm(hand: TrackedHand): Reading {
-  const extended = extendedFingerCount(hand.landmarks);
-  if (extended < 4) return NO;
-  const d = pinchDistance(hand.landmarks);
-  if (d === null || d <= PINCH_RELEASE) return NO;
-  return { present: true, confidence: margin(d, PINCH_RELEASE, PINCH_RELEASE, false) };
+  const { shape } = hand;
+  if (hand.pinching === true || shape === null || !isOpen(shape)) return NO;
+  // By the least straight finger. It is the one that would make it something else.
+  return { present: true, confidence: Math.max(0.2, margin(Math.min(...shape.reach), STRAIGHT, 0.4, false)) };
 }
 
 /* ------------------------------------------------------------------ */
@@ -180,23 +161,9 @@ export function readOpenPalm(hand: TrackedHand): Reading {
  * for every finger, but they are nowhere near the palm centre.
  */
 export function readFist(hand: TrackedHand): Reading {
-  if (extendedFingerCount(hand.landmarks) > 0) return NO;
-
-  const span = handSpan(hand.landmarks);
-  const tips = [
-    LANDMARK.INDEX_TIP,
-    LANDMARK.MIDDLE_TIP,
-    LANDMARK.RING_TIP,
-    LANDMARK.PINKY_TIP,
-  ]
-    .map((index) => hand.landmarks[index])
-    .filter((point): point is Point3D => point !== undefined);
-  if (tips.length < 4) return NO;
-
-  const furthest = Math.max(...tips.map((tip) => distance(tip, hand.palm) / span));
-  const LIMIT = 0.9;
-  if (furthest >= LIMIT) return NO;
-  return { present: true, confidence: margin(furthest, LIMIT, LIMIT) };
+  const { shape } = hand;
+  if (hand.pinching === true || shape === null || !isClosed(shape)) return NO;
+  return { present: true, confidence: Math.max(0.2, margin(Math.max(...shape.reach), STRAIGHT, 0.4)) };
 }
 
 /* ------------------------------------------------------------------ */
@@ -210,25 +177,11 @@ export function readFist(hand: TrackedHand): Reading {
  * requiring it tucked rejects most real pointing.
  */
 export function readPoint(hand: TrackedHand): Reading {
-  const index = fingerExtended(hand.landmarks, LANDMARK.INDEX_TIP, LANDMARK.INDEX_PIP);
-  if (!index) return NO;
-
-  const others = [
-    [LANDMARK.MIDDLE_TIP, LANDMARK.MIDDLE_PIP],
-    [LANDMARK.RING_TIP, LANDMARK.RING_PIP],
-    [LANDMARK.PINKY_TIP, LANDMARK.PINKY_PIP],
-  ] as const;
-  const curled = others.filter(([tip, pip]) => !fingerExtended(hand.landmarks, tip, pip)).length;
-  if (curled < 3) return NO;
-
-  // How far the index reaches past the curled fingers, as the margin: a
-  // barely-straightened finger beside three curled ones is a weak point.
-  const span = handSpan(hand.landmarks);
-  const tip = hand.landmarks[LANDMARK.INDEX_TIP];
-  const wrist = hand.landmarks[LANDMARK.WRIST];
-  if (!tip || !wrist) return NO;
-  const reach = distance(tip, wrist) / span;
-  return { present: true, confidence: margin(reach, 1.4, 0.6, false) };
+  const { shape } = hand;
+  if (hand.pinching === true || shape === null) return NO;
+  const [index, ...others] = shape.reach;
+  if (index < STRAIGHT || others.some((reach) => reach >= STRAIGHT)) return NO;
+  return { present: true, confidence: Math.max(0.2, margin(index - Math.max(...others), 0.15, 0.5, false)) };
 }
 
 /** Where the index finger is aimed, for highlighting. */
@@ -264,35 +217,13 @@ export function pointTarget(hand: TrackedHand): Point2D | null {
  * only means anything while they are judged independently.
  */
 export function readTwoFinger(hand: TrackedHand): Reading {
-  const index = fingerExtended(hand.landmarks, LANDMARK.INDEX_TIP, LANDMARK.INDEX_PIP);
-  const middle = fingerExtended(hand.landmarks, LANDMARK.MIDDLE_TIP, LANDMARK.MIDDLE_PIP);
-  if (!index || !middle) return NO;
-
-  const ring = fingerExtended(hand.landmarks, LANDMARK.RING_TIP, LANDMARK.RING_PIP);
-  const pinky = fingerExtended(hand.landmarks, LANDMARK.PINKY_TIP, LANDMARK.PINKY_PIP);
-  if (ring || pinky) return NO;
-
-  const span = handSpan(hand.landmarks);
-  const indexTip = hand.landmarks[LANDMARK.INDEX_TIP];
-  const middleTip = hand.landmarks[LANDMARK.MIDDLE_TIP];
-  const wrist = hand.landmarks[LANDMARK.WRIST];
-  if (!indexTip || !middleTip || !wrist || span <= 0) return NO;
-
-  /*
-    The two fingers have to be together, not splayed.
-
-    A peace sign and a rotation grip are the same four-finger pattern, and
-    the thing that separates them is the gap between the two tips. Left in,
-    every V-sign at the camera would turn whatever was selected.
-  */
-  const gap = distance(indexTip, middleTip) / span;
-  if (gap > 0.55) return NO;
-
-  // Both fingers genuinely out, measured the same way `readPoint` measures
-  // its one, so a barely-straightened pair is a weak reading rather than a
-  // confident one.
-  const reach = (distance(indexTip, wrist) + distance(middleTip, wrist)) / (2 * span);
-  return { present: true, confidence: margin(reach, 1.4, 0.6, false) };
+  const { shape } = hand;
+  if (hand.pinching === true || shape === null) return NO;
+  const [index, middle, ring, little] = shape.reach;
+  if (index < STRAIGHT || middle < STRAIGHT || ring >= STRAIGHT || little >= STRAIGHT) return NO;
+  // Together, and not a V: a peace sign is the same fingers.
+  if (shape.tipsApart > TOGETHER) return NO;
+  return { present: true, confidence: Math.max(0.2, margin(Math.min(index, middle), STRAIGHT, 0.4, false)) };
 }
 
 /**
@@ -307,12 +238,7 @@ export function readTwoFinger(hand: TrackedHand): Reading {
  * untestable against a single synthetic hand.
  */
 export function twoFingerAngle(hand: TrackedHand): number | null {
-  const knuckle = hand.landmarks[LANDMARK.INDEX_MCP];
-  const indexTip = hand.landmarks[LANDMARK.INDEX_TIP];
-  const middleTip = hand.landmarks[LANDMARK.MIDDLE_TIP];
-  if (!knuckle || !indexTip || !middleTip) return null;
-  const tip = midpoint(indexTip, middleTip);
-  return Math.atan2(tip.y - knuckle.y, tip.x - knuckle.x);
+  return hand.shape?.turn ?? null;
 }
 
 /**
@@ -345,19 +271,9 @@ export function angleDelta(from: number, to: number): number {
  */
 export function readPalmForward(hand: TrackedHand): Reading {
   const open = readOpenPalm(hand);
-  if (!open.present) return NO;
-
-  const indexMcp = hand.landmarks[LANDMARK.INDEX_MCP];
-  const pinkyMcp = hand.landmarks[LANDMARK.PINKY_MCP];
-  if (!indexMcp || !pinkyMcp) return NO;
-
-  const span = handSpan(hand.landmarks);
-  const knuckleWidth = distance(indexMcp, pinkyMcp) / span;
-  const FACING = 0.65;
-  if (knuckleWidth <= FACING) return NO;
-
-  return {
-    present: true,
-    confidence: Math.min(open.confidence, margin(knuckleWidth, FACING, 0.35, false)),
-  };
+  const facing = hand.shape?.facing ?? 0;
+  // Square on, or near it. Measured in depth, which a hand turned edge-on
+  // cannot hide from by being narrow or wide.
+  if (!open.present || facing < SQUARE_ON) return NO;
+  return { present: true, confidence: Math.min(open.confidence, Math.max(0.2, margin(facing, SQUARE_ON, 1 - SQUARE_ON, false))) };
 }

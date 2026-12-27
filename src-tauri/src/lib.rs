@@ -343,6 +343,7 @@ pub fn run() {
             frame::frame_close_heard,
             frame::frame_hide,
             frame::frame_drag,
+            frame::frame_fullscreen,
             hands::hands_begin,
             hands::hands_end,
             hands::hands_stop,

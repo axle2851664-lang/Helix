@@ -64,6 +64,12 @@ function makeHand(options: {
     set(tip, centre.x, centre.y - tipOffset);
   }
 
+  // Closed, the thumb is on the joints and there is no gap to ask for.
+  if (!extended) {
+    set(LANDMARK.THUMB_TIP, centre.x, centre.y - pipOffset);
+    return points;
+  }
+
   // Thumb and index tips separated horizontally by the requested gap.
   set(LANDMARK.THUMB_TIP, centre.x - gap / 2, centre.y - tipOffset);
   set(LANDMARK.INDEX_TIP, centre.x + gap / 2, centre.y - tipOffset);

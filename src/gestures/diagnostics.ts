@@ -1,5 +1,7 @@
-import { LANDMARK, distance, fingerExtended, handSpan, palmCentre, pinchDistance } from './recognize.js';
-import { readFist, readOpenPalm, readPalmForward, readPoint } from './vocabulary.js';
+import { STRAIGHT } from './measure.js';
+import { PINCH_ENGAGE } from './recognize.js';
+import { MIN_SIZE } from './stability.js';
+import { readFist, readOpenPalm, readPalmForward, readPinch, readPoint, readTwoFinger } from './vocabulary.js';
 import type { TrackedHand } from './types.js';
 
 /**
@@ -48,32 +50,27 @@ function check(reading: Reading): Reading {
   return { ...reading, pass };
 }
 
-/** The pinch gap at which a grab engages, from recognize.ts. */
-export const ENGAGE = 0.32;
-
 export function describeHand(hand: TrackedHand): HandReport {
-  const span = handSpan(hand.landmarks);
-  const gap = pinchDistance(hand.landmarks) ?? 0;
-  const palm = palmCentre(hand.landmarks);
-  const tip = hand.landmarks[LANDMARK.INDEX_TIP];
-  const reach = palm && tip && span > 0 ? distance(tip, palm) / span : 0;
-  const indexExtended = fingerExtended(hand.landmarks, LANDMARK.INDEX_TIP, LANDMARK.INDEX_PIP);
+  const { shape } = hand;
+  if (shape === null) return { handedness: hand.handedness, readings: [], present: [] };
+  const straight = (label: string, value: number): Reading => check({ label, value, threshold: STRAIGHT, direction: 'above' });
 
   const readings: Reading[] = [
-    check({ label: 'Hand span', value: span, threshold: 0.08, direction: 'above' }),
-    check({ label: 'Pinch gap', value: gap, threshold: ENGAGE, direction: 'below' }),
-    // Reported but no longer gating anything. Kept visible because it is the
-    // number that was wrong, and seeing where a real hand sits on it is the
-    // only way to know how wrong.
-    { label: 'Index reach', value: reach },
-    { label: 'Index not folded', value: indexExtended ? 1 : 0, threshold: 1, direction: 'above' },
+    check({ label: 'Hand size', value: shape.size, threshold: MIN_SIZE, direction: 'above' }),
+    check({ label: 'Pinch gap', value: shape.gap, threshold: PINCH_ENGAGE, direction: 'below' }),
+    straight('Index straight', shape.reach[0]),
+    straight('Middle straight', shape.reach[1]),
+    straight('Ring straight', shape.reach[2]),
+    straight('Little straight', shape.reach[3]),
+    { label: 'Facing', value: shape.facing },
   ];
 
   const present: string[] = [];
-  if (gap < ENGAGE && indexExtended) present.push('pinch');
+  if (readPinch(hand).present) present.push('pinch');
   if (readOpenPalm(hand).present) present.push('open palm');
   if (readFist(hand).present) present.push('fist');
   if (readPoint(hand).present) present.push('point');
+  if (readTwoFinger(hand).present) present.push('two fingers');
   if (readPalmForward(hand).present) present.push('palm to camera');
 
   return { handedness: hand.handedness, readings, present };

@@ -247,7 +247,7 @@ describe('GestureBridge', () => {
     it('does nothing while gestures are paused', () => {
       const object = scene.add({ label: 'Model', x: 0.5, y: 0.5, scale: 1, rotation: 0 });
       scene.select(object.id);
-      run(bridge, repeat(FIST, 30));
+      run(bridge, repeat(FIST, 60));
       expect(bridge.paused).toBe(true);
       run(bridge, turning([0, 0, 0, 0, 0.5]), 5000);
       expect(scene.get(object.id)?.rotation).toBe(0);
@@ -289,7 +289,7 @@ describe('GestureBridge', () => {
       run(bridge, repeat(pointingAt({ x: 0.5, y: 0.5 }), 10));
       expect(bridge.highlighted).toBe(object.id);
 
-      run(bridge, repeat(FIST, 40), 2000);
+      run(bridge, repeat(FIST, 60), 2000);
       expect(bridge.paused).toBe(true);
       expect(handlers.onPausedChange).toHaveBeenCalledWith(true);
       // Pausing clears what was active, rather than freezing it mid-gesture.
@@ -302,9 +302,9 @@ describe('GestureBridge', () => {
     });
 
     it('a second fist resumes', () => {
-      run(bridge, repeat(FIST, 40), 2000);
+      run(bridge, repeat(FIST, 60), 2000);
       expect(bridge.paused).toBe(true);
-      run(bridge, repeat(FIST, 40), 20_000);
+      run(bridge, repeat(FIST, 60), 20_000);
       expect(bridge.paused).toBe(false);
       expect(handlers.onPausedChange).toHaveBeenLastCalledWith(false);
     });
@@ -312,12 +312,26 @@ describe('GestureBridge', () => {
 
   describe('a palm facing the camera opens the interface', () => {
     it('calls the handler once the palm has been held', () => {
+      // Held, and not merely passing: an open hand is also just a hand.
       run(bridge, repeat(PALM, 40));
-      expect(handlers.onOpenInterface).toHaveBeenCalled();
+      expect(handlers.onOpenInterface).not.toHaveBeenCalled();
+      run(bridge, repeat(PALM, 120), 1640);
+      expect(handlers.onOpenInterface).toHaveBeenCalledTimes(1);
+    });
+
+    it('is asking about an object when there is one, and not for the panel', () => {
+      const object = scene.add({ label: 'Poster', x: 0.5, y: 0.5, scale: 1, rotation: 0 });
+      run(bridge, repeat(PALM, 160));
+      expect(handlers.onOpenInterface).not.toHaveBeenCalled();
+      bridge.reset();
+      scene.move(object.id, 0.05, 0.05);
+      scene.select(object.id);
+      run(bridge, repeat(PALM, 160), 20_000);
+      expect(handlers.onOpenInterface).not.toHaveBeenCalled();
     });
 
     it('does not fire for a palm turned edge-on', () => {
-      run(bridge, repeat({ pinchGap: 1.2, knuckleWidth: 0.2 }, 40));
+      run(bridge, repeat({ pinchGap: 1.2, knuckleWidth: 0.2 }, 160));
       expect(handlers.onOpenInterface).not.toHaveBeenCalled();
     });
   });
@@ -334,6 +348,13 @@ describe('GestureBridge', () => {
       run(bridge, shapes);
 
       expect(handlers.onSwitchWorkspace).toHaveBeenCalledWith('left');
+    });
+
+    it('is not what carrying something quickly is', () => {
+      const object = scene.add({ label: 'Poster', x: 0.8, y: 0.5, scale: 1, rotation: 0 });
+      run(bridge, Array.from({ length: 16 }, (_, i) => ({ ...PINCH, centre: { x: 0.2 + i * 0.03, y: 0.55 } })));
+      expect(handlers.onSwitchWorkspace).not.toHaveBeenCalled();
+      expect(scene.get(object.id)?.x).toBeLessThan(0.5);
     });
 
     it('ignores a vertical sweep rather than rounding it to a side', () => {
@@ -409,7 +430,7 @@ describe('GestureBridge', () => {
 
   describe('reset', () => {
     it('clears the pause, so a fist cannot outlive the camera', () => {
-      run(bridge, repeat(FIST, 40), 2000);
+      run(bridge, repeat(FIST, 60), 2000);
       expect(bridge.paused).toBe(true);
 
       bridge.reset();
@@ -510,7 +531,7 @@ describe('GestureBridge: floating panels', () => {
 
   it('pausing with a fist drops the panel', () => {
     bridge.update(frame([pinchAt(0.4, 0.4)], 1000));
-    run(bridge, repeat(FIST, 40), 2000);
+    run(bridge, repeat(FIST, 60), 2000);
     expect(bridge.paused).toBe(true);
 
     run(bridge, repeat(null, 2), 9000);

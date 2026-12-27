@@ -117,7 +117,8 @@ pub fn restore(app: &AppHandle) {
 /// The window moved or changed size. Remembered now, written in a moment:
 /// this is called for every pixel of a drag.
 pub fn moved(window: &tauri::Window) {
-    if window.is_minimized().unwrap_or(true) {
+    // The whole screen is not a size it was given, and is not to open at.
+    if window.is_minimized().unwrap_or(true) || window.is_fullscreen().unwrap_or(false) {
         return;
     }
     let maximised = window.is_maximized().unwrap_or(false);
@@ -184,6 +185,16 @@ pub fn frame_maximise(app: AppHandle) -> Result<bool, String> {
     if maximised { window.unmaximize() } else { window.maximize() }
         .map_err(|error| error.to_string())?;
     Ok(!maximised)
+}
+
+/// Fill the whole screen, or go back. The answer is which it is now.
+#[tauri::command]
+pub fn frame_fullscreen(app: AppHandle, on: bool) -> Result<bool, String> {
+    let window = main_window(&app)?;
+    if window.is_fullscreen().unwrap_or(false) != on {
+        window.set_fullscreen(on).map_err(|error| error.to_string())?;
+    }
+    Ok(on)
 }
 
 #[tauri::command]

@@ -123,7 +123,19 @@ export function makeHand(options: SyntheticHand = {}): Point3D[] {
   // The thumb sits off the index side, its tip `gap` from the index tip.
   const indexTip = points[LANDMARK.INDEX_TIP] as Point3D;
   set(LANDMARK.THUMB_MCP, centre.x - half * 1.2, centre.y + span * 0.3);
-  set(LANDMARK.THUMB_TIP, indexTip.x - gap, indexTip.y);
+  // In a closed hand it rests across the joints. This used to put it on the
+  // fingertip there as well, which a real one shown to the real tracker never
+  // does, and the code was written to suit.
+  const indexJoint = points[LANDMARK.INDEX_PIP] as Point3D;
+  if ((fingers[0] ?? true) || options.pinching === true) set(LANDMARK.THUMB_TIP, indexTip.x - gap, indexTip.y);
+  else set(LANDMARK.THUMB_TIP, indexJoint.x - span * 0.08, indexJoint.y);
+
+  // Narrower than a hand is means turned away, and what is lost across is
+  // still there in depth.
+  const seen = Math.min(1, (options.knuckleWidth ?? 0.8) / 0.8);
+  if (seen < 1) {
+    for (const point of points) point.z = ((point.x - centre.x) / seen) * Math.sqrt(1 - seen * seen);
+  }
 
   // Turned last, so every point above could be written in the hand's own
   // upright frame and the rotation is one transform rather than twenty-one.

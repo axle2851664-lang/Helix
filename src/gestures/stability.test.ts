@@ -162,7 +162,7 @@ describe('activation distance', () => {
 describe('the fist pauses and resumes', () => {
   it('stops other gestures firing while paused', () => {
     const engine = new GestureStability();
-    hold(engine, FIST, 40, 1000, 16);
+    hold(engine, FIST, 60, 1000, 16);
     expect(engine.paused).toBe(true);
 
     const afterPause = hold(engine, PINCH, 20, 5000, 16);
@@ -172,9 +172,9 @@ describe('the fist pauses and resumes', () => {
   /** And the fist itself still works, or there would be no way back. */
   it('and a second fist resumes', () => {
     const engine = new GestureStability();
-    hold(engine, FIST, 40, 1000, 16);
+    hold(engine, FIST, 60, 1000, 16);
     expect(engine.paused).toBe(true);
-    hold(engine, FIST, 40, 9000, 16);
+    hold(engine, FIST, 60, 9000, 16);
     expect(engine.paused).toBe(false);
   });
 });

@@ -1,4 +1,4 @@
-import { distance, handSpan } from './recognize.js';
+import { distance } from './recognize.js';
 import {
   pinchPoint,
   pointTarget,
@@ -51,6 +51,9 @@ import type { Handedness, Point2D, TrackedHand } from './types.js';
  * directly, so the timing rules are testable without waiting in real time.
  */
 
+/** The smallest palm worth reading, as a part of the picture's height. */
+export const MIN_SIZE = 0.07;
+
 export interface GestureTuning {
   /**
    * 0..1 from the user's sensitivity setting, applied to the two thresholds
@@ -80,7 +83,7 @@ export const DEFAULT_TUNING: GestureTuning = {
   holdMs: 350,
   cooldownMs: 700,
   minConfidence: 0.15,
-  minHandSpan: 0.08,
+  minHandSpan: MIN_SIZE,
 };
 
 /**
@@ -120,6 +123,13 @@ const COMMITTING: ReadonlySet<GestureName> = new Set([
  */
 const INSTANT: ReadonlySet<GestureName> = new Set<GestureName>(['double-pinch']);
 
+/**
+ * These are also what a hand does on its way to something else. Closing it
+ * stops everything, and showing its palm covers the screen, so they wait
+ * until it is plainly meant.
+ */
+const LONGER: Partial<Record<GestureName, number>> = { fist: 1.8, 'palm-forward': 2.8 };
+
 export interface GestureEvent {
   name: GestureName;
   at: number;
@@ -156,6 +166,8 @@ interface Candidate {
   since: number;
   /** Best confidence seen during this run. */
   confidence: number;
+  /** Said once, and not again until it has been let go of. */
+  fired: boolean;
 }
 
 /** One sample of where a hand was, for the motion gestures. */
@@ -165,19 +177,19 @@ interface Sample {
 }
 
 const TRAIL_MS = 400;
+const SILENCE_MS = 600;
 const SWIPE_MIN_TRAVEL = 0.22;
 const DOUBLE_PINCH_WINDOW_MS = 600;
-const ROTATE_MIN_RADIANS = 0.25;
 
 export class GestureStability {
   #tuning: GestureTuning;
   #candidates = new Map<GestureName, Candidate>();
+  #pushedAt = 0;
   #firedAt = new Map<GestureName, number>();
   #trail: Sample[] = [];
   #pinching = false;
   #pinchStartedAt: number | null = null;
   #lastPinchEndedAt: number | null = null;
-  #lastAngle: number | null = null;
   /** While paused, shapes are still read but nothing is emitted. */
   #paused = false;
   /** Where an extended index finger last pointed, for `heldPoint`. */
@@ -216,7 +228,6 @@ export class GestureStability {
     this.#pinchStartedAt = null;
     this.#doublePinchStart = null;
     this.#lastPinchEndedAt = null;
-    this.#lastAngle = null;
     this.#pointing = null;
     // The pause must not survive a restart. A fist thrown just before the
     // camera stopped would otherwise leave gestures dead on the way back,
@@ -253,8 +264,14 @@ export class GestureStability {
    * hand cannot contribute a single frame towards any candidate.
    */
   push(hands: readonly TrackedHand[], now: number): GestureEvent[] {
+    // Every hand has only just been lost. That is not evidence of anything,
+    // and nor is it the end of whatever they were doing.
+    if (hands.length > 0 && hands.every((hand) => !hand.seen)) return [];
+    // Nothing for this long is an end, whatever was being held up to it.
+    if (now - this.#pushedAt > SILENCE_MS) this.#candidates.clear();
+    this.#pushedAt = now;
     const close = hands.filter(
-      (hand) => handSpan(hand.landmarks) >= this.#tuning.minHandSpan,
+      (hand) => hand.shape !== null && hand.shape.size >= this.#tuning.minHandSpan,
     );
 
     const events: GestureEvent[] = [];
@@ -273,11 +290,14 @@ export class GestureStability {
       this.#pinchStartedAt = null;
     }
 
-    if (primary) {
+    // A swipe is an open hand. A quick drag used to be one as well.
+    if (primary && readOpenPalm(primary).present) {
       this.#trail.push({ at: now, point: primary.palm });
       this.#trail = this.#trail.filter((sample) => now - sample.at <= TRAIL_MS);
     } else {
       this.#trail = [];
+    }
+    if (!primary) {
       this.#pointing = null;
       this.#turning = null;
     }
@@ -336,16 +356,18 @@ export class GestureStability {
             frames: existing.frames + 1,
             since: existing.since,
             confidence: Math.max(existing.confidence, reading.confidence),
+            fired: existing.fired,
           }
-        : { frames: 1, since: now, confidence: reading.confidence };
+        : { frames: 1, since: now, confidence: reading.confidence, fired: false };
       this.#candidates.set(name, candidate);
 
       if (!INSTANT.has(name) && candidate.frames < this.#framesNeeded()) continue;
-      if (COMMITTING.has(name) && now - candidate.since < this.#holdNeeded()) continue;
-      if (!this.#ready(name, now)) continue;
+      if (COMMITTING.has(name) && now - candidate.since < this.#holdNeeded() * (LONGER[name] ?? 1)) continue;
+      if (candidate.fired || !this.#ready(name, now)) continue;
       if (this.#paused && name !== 'fist') continue;
 
       this.#firedAt.set(name, now);
+      candidate.fired = true;
       events.push(this.#event(name, candidate.confidence, now, primary, two, swipe));
     }
 
@@ -476,32 +498,6 @@ export class GestureStability {
     const gap = now - this.#lastPinchEndedAt;
     if (gap > DOUBLE_PINCH_WINDOW_MS) return null;
     return { present: true, confidence: 1 - gap / DOUBLE_PINCH_WINDOW_MS };
-  }
-
-  /**
-   * Two-finger rotation, as the change in the pinch axis since last frame.
-   *
-   * Reported rather than fired: rotation is a continuous quantity, and
-   * confirming it over frames would make it lag the hand by exactly the
-   * confirmation window. The gate is that it only reports while a two-handed
-   * pinch is active, which has already been confirmed.
-   */
-  rotationDelta(hands: readonly TrackedHand[]): number | null {
-    const two = readTwoHandPinch(hands, this.#pinching);
-    if (!two.present || two.angle === null) {
-      this.#lastAngle = null;
-      return null;
-    }
-    const previous = this.#lastAngle;
-    this.#lastAngle = two.angle;
-    if (previous === null) return null;
-
-    let delta = two.angle - previous;
-    // Shortest way round, so crossing the discontinuity at pi does not read
-    // as a sudden near-full rotation.
-    while (delta > Math.PI) delta -= 2 * Math.PI;
-    while (delta < -Math.PI) delta += 2 * Math.PI;
-    return Math.abs(delta) < ROTATE_MIN_RADIANS ? 0 : delta;
   }
 
   #event(

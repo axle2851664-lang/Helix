@@ -1061,12 +1061,112 @@
 }
 
 /* =========================== spatial stage ==================== */
-.hx-stage {
+/*
+  The whole window. It was a box in a column in the middle of it, about a third
+  of its size, and a hand moving across all of the camera's view moved a few
+  inches. Everything else floats over it.
+*/
+.hx-spatial {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.hx-app[data-workspace='spatial'] .hx-topbar {
   position: relative;
-  aspect-ratio: 16 / 9;
-  width: 100%;
-  border-radius: var(--hx-radius);
-  border: 1px solid var(--hx-border);
+  z-index: 3;
+}
+
+.hx-app[data-workspace='spatial'] .hx-dock {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 0;
+  opacity: 1;
+  pointer-events: auto;
+  z-index: 3;
+}
+
+.hx-app[data-workspace='spatial'] .hx-main__warning {
+  position: relative;
+  z-index: 3;
+}
+
+.hx-spatial__bar {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 8px;
+  border-radius: 16px;
+  border: 1px solid var(--vg-rim-2);
+  background: rgba(16, 14, 17, 0.62);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(20px) saturate(1.3);
+}
+
+.hx-spatial__gap {
+  width: 1px;
+  height: 22px;
+  margin: 0 4px;
+  background: var(--hx-border);
+}
+
+.hx-spatial__says {
+  position: absolute;
+  left: 20px;
+  top: 88px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 340px;
+  pointer-events: none;
+}
+
+.hx-spatial__read,
+.hx-spatial__says .hx-gnum,
+.hx-spatial__says .hx-notice,
+.hx-spatial__help {
+  border-radius: 12px;
+  border: 1px solid var(--vg-rim-2);
+  background: rgba(16, 14, 17, 0.66);
+  backdrop-filter: blur(18px) saturate(1.3);
+}
+
+.hx-spatial__read {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 12px;
+  font-size: 12.5px;
+}
+
+.hx-spatial__help {
+  position: absolute;
+  left: 50%;
+  bottom: 88px;
+  transform: translateX(-50%);
+  z-index: 4;
+  width: min(680px, calc(100% - 32px));
+  max-height: calc(100% - 190px);
+  overflow-y: auto;
+  padding: 16px 20px;
+}
+
+.hx-stage {
+  position: absolute;
+  inset: 0;
   background: rgba(0, 0, 0, 0.45);
   overflow: hidden;
   touch-action: none;
@@ -1083,7 +1183,8 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  /* Selfie view: the user's hand moves the way they expect on screen. */
+  /* Selfie view: the user's hand moves the way they expect on screen. Where
+     it is cut to fit is allowed for in `fit.ts`. */
   transform: scaleX(-1);
   transition: opacity 260ms ease;
 }
@@ -1106,14 +1207,22 @@
   font-size: 13.5px;
 }
 
+.hx-stage__hands {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 5;
+  pointer-events: none;
+}
+
 /* ------------------------- spatial object --------------------- */
+/* Exactly its picture, with nothing in the box besides, so that its middle is
+   where it is. The name used to be part of it and pushed it off centre. */
 .hx-obj {
   position: absolute;
-  width: 128px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
+  width: var(--hx-obj, 128px);
+  height: var(--hx-obj, 128px);
   cursor: grab;
   transition: filter 160ms ease;
 }
@@ -1127,8 +1236,10 @@
 
 .hx-obj__image,
 .hx-obj__placeholder {
-  width: 128px;
-  height: 128px;
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
   border-radius: 12px;
   border: 2px solid transparent;
   object-fit: cover;
@@ -1157,7 +1268,12 @@
   font-size: 10px;
   letter-spacing: 0.06em;
   color: var(--hx-text-dim);
-  max-width: 128px;
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  text-align: center;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1185,7 +1301,7 @@
 /* -------------------------- action menu ----------------------- */
 .hx-objmenu {
   position: absolute;
-  transform: translate(-50%, calc(-50% - 108px));
+  transform: translate(-50%, -50%);
   min-width: 168px;
   padding: 8px;
   border-radius: 12px;

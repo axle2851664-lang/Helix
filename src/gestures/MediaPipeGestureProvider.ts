@@ -3,11 +3,10 @@ import type {
   GestureAvailability,
   GestureFrame,
   GestureProvider,
-  Handedness,
   Point3D,
-  TrackedHand,
 } from './types.js';
-import { buildHand, recognize } from './recognize.js';
+import { HandReader } from './reader.js';
+import type { RawHand } from './steady.js';
 import { frameInterval, type PacingTuning } from './pacing.js';
 
 /**
@@ -37,8 +36,7 @@ export class MediaPipeGestureProvider implements GestureProvider {
   #running = false;
   #rafId: number | null = null;
   #lastVideoTime = -1;
-  /** Carried between frames so pinch hysteresis works across the stream. */
-  #wasPinching = false;
+  readonly #reader = new HandReader();
   /** When a hand was last in view, which decides the detection rate. */
   #lastHandAt: number | null = null;
   #lastDetectionAt = 0;
@@ -76,9 +74,9 @@ export class MediaPipeGestureProvider implements GestureProvider {
       );
     }
 
-    try {
-      this.#landmarker = await HandLandmarker.createFromOptions(vision, {
-        baseOptions: { modelAssetPath: MODEL_PATH, delegate: 'GPU' },
+    const create = (delegate: 'GPU' | 'CPU') =>
+      HandLandmarker.createFromOptions(vision, {
+        baseOptions: { modelAssetPath: MODEL_PATH, delegate },
         runningMode: 'VIDEO',
         numHands: 2,
         // Raised from the defaults: a false hand causes objects to jump, which
@@ -87,6 +85,9 @@ export class MediaPipeGestureProvider implements GestureProvider {
         minHandPresenceConfidence: 0.6,
         minTrackingConfidence: 0.6,
       });
+    try {
+      // Slower without a graphics card that will do it, and better than not.
+      this.#landmarker = await create('GPU').catch(() => create('CPU'));
     } catch (error) {
       throw new Error(
         'The hand tracking model could not be loaded. Run "npm run fetch:models" to download it.',
@@ -114,7 +115,9 @@ export class MediaPipeGestureProvider implements GestureProvider {
       // choice - detection is paced down when no hand has been in view, and
       // further down in performance mode, rather than running at the
       // display's rate regardless of whether there is anything to see.
-      const due = now - this.#lastDetectionAt >= this.#interval(now);
+      // Early by up to half a refresh is on time. Waiting for the next one
+      // instead halved the rate whenever the two nearly matched.
+      const due = now - this.#lastDetectionAt >= this.#interval(now) - 8;
 
       if (due && video.currentTime !== this.#lastVideoTime && video.readyState >= 2) {
         this.#lastVideoTime = video.currentTime;
@@ -122,32 +125,19 @@ export class MediaPipeGestureProvider implements GestureProvider {
 
         try {
           const result = this.#landmarker.detectForVideo(video, performance.now());
-          const hands: TrackedHand[] = [];
-
-          result.landmarks.forEach((landmarks, index) => {
-            const points: Point3D[] = landmarks.map((point) => ({
-              x: point.x,
-              y: point.y,
-              z: typeof point.z === 'number' ? point.z : null,
-            }));
-
+          const solid = (points: readonly { x: number; y: number; z: number }[] | undefined): Point3D[] | null =>
+            points?.map(({ x, y, z }) => ({ x, y, z: typeof z === 'number' ? z : null })) ?? null;
+          const hands: RawHand[] = result.landmarks.map((landmarks, index) => {
             const category = result.handedness[index]?.[0];
-            const handedness: Handedness =
-              category?.categoryName === 'Left'
-                ? 'left'
-                : category?.categoryName === 'Right'
-                  ? 'right'
-                  : 'unknown';
-
-            const hand = buildHand(points, handedness, category?.score ?? null);
-            if (hand) hands.push(hand);
+            return {
+              handedness: category?.categoryName === 'Left' ? 'left' : category?.categoryName === 'Right' ? 'right' : 'unknown',
+              confidence: category?.score ?? null,
+              landmarks: solid(landmarks) ?? [],
+              world: solid(result.worldLandmarks[index]),
+            };
           });
 
-          const frame = recognize(hands, {
-            wasPinching: this.#wasPinching,
-            timestamp: performance.now(),
-          });
-          this.#wasPinching = frame.pinch.active;
+          const frame = this.#reader.read(hands, now, video.videoWidth > 0 && video.videoHeight > 0 ? video.videoWidth / video.videoHeight : 16 / 9);
           if (hands.length > 0) this.#lastHandAt = now;
           onFrame(frame);
         } catch {
@@ -195,7 +185,7 @@ export class MediaPipeGestureProvider implements GestureProvider {
       this.#rafId = null;
     }
     this.#lastVideoTime = -1;
-    this.#wasPinching = false;
+    this.#reader.reset();
     this.#lastHandAt = null;
     this.#lastDetectionAt = 0;
   }

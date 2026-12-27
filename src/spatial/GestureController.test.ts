@@ -18,7 +18,7 @@ const at = (screen: Point2D) => ({ x: 1 - screen.x, y: screen.y });
 function pinchFrame(screen: Point2D, timestamp = 0): GestureFrame {
   const position = at(screen);
   return {
-    hands: [{ handedness: 'right', confidence: 0.9, landmarks: [], palm: position }],
+    hands: [{ handedness: 'right', confidence: 0.9, landmarks: [], palm: position, shape: null, id: 1, seen: true }],
     pinch: { active: true, distance: 0.1, position },
     twoHand: { active: false, separation: null, angle: null },
     openHand: false,
@@ -29,7 +29,7 @@ function pinchFrame(screen: Point2D, timestamp = 0): GestureFrame {
 function palmFrame(screen: Point2D, timestamp = 0): GestureFrame {
   const palm = at(screen);
   return {
-    hands: [{ handedness: 'right', confidence: 0.9, landmarks: [], palm }],
+    hands: [{ handedness: 'right', confidence: 0.9, landmarks: [], palm, shape: null, id: 1, seen: true }],
     pinch: { active: false, distance: 0.6, position: null },
     twoHand: { active: false, separation: null, angle: null },
     openHand: true,
@@ -309,7 +309,7 @@ describe('GestureController: mirroring and reset', () => {
 
     // A hand at gesture x=0.2 appears at screen x=0.8.
     controller.update({
-      hands: [{ handedness: 'right', confidence: 1, landmarks: [], palm: { x: 0.2, y: 0.5 } }],
+      hands: [{ handedness: 'right', confidence: 1, landmarks: [], palm: { x: 0.2, y: 0.5 }, shape: null, id: 1, seen: true }],
       pinch: { active: true, distance: 0.1, position: { x: 0.2, y: 0.5 } },
       twoHand: { active: false, separation: null, angle: null },
       openHand: false,
@@ -325,7 +325,7 @@ describe('GestureController: mirroring and reset', () => {
     const controller = new GestureController({ scene, mirrored: false });
 
     controller.update({
-      hands: [{ handedness: 'right', confidence: 1, landmarks: [], palm: { x: 0.2, y: 0.5 } }],
+      hands: [{ handedness: 'right', confidence: 1, landmarks: [], palm: { x: 0.2, y: 0.5 }, shape: null, id: 1, seen: true }],
       pinch: { active: true, distance: 0.1, position: { x: 0.2, y: 0.5 } },
       twoHand: { active: false, separation: null, angle: null },
       openHand: false,

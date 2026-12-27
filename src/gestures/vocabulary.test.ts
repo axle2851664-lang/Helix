@@ -38,7 +38,7 @@ describe('pinch', () => {
    * and that difference is the whole point.
    */
   it('holds a pinch that has already started, at a gap that would not start one', () => {
-    const borderline = hand({ pinchGap: 0.38 });
+    const borderline = hand({ pinchGap: 0.54 });
     expect(readPinch(borderline, false).present).toBe(false);
     expect(readPinch(borderline, true).present).toBe(true);
   });

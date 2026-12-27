@@ -1,6 +1,7 @@
 import { GestureStability, type GestureEvent, type GestureTuning } from '../gestures/stability.js';
+import { isClosed } from '../gestures/measure.js';
 import type { GestureFrame } from '../gestures/types.js';
-import { readTwoHandPinch } from '../gestures/vocabulary.js';
+import { angleDelta, pinchPoint, readTwoHandPinch } from '../gestures/vocabulary.js';
 import type { GestureController } from './GestureController.js';
 import type { SpatialScene } from './SpatialScene.js';
 import type { PanelLayout } from '../windows/PanelLayout.js';
@@ -89,15 +90,42 @@ export interface GestureBridgeOptions {
   tuning?: Partial<GestureTuning>;
   /** Matches the mirrored selfie-view preview, as the controller does. */
   mirrored?: boolean;
+  /** Where something in the camera's picture is on the stage. As the controller's. */
+  toStage?: (point: { x: number; y: number }) => { x: number; y: number };
+  /** Where something on the stage is in the window, for the panels over it. */
+  toWindow?: (point: { x: number; y: number }) => { x: number; y: number };
 }
 
 /** A resize or rotation in progress, with the state it started from. */
 interface Manipulation {
   objectId: string;
+  /** Between the hands when it began, in pixels as drawn. */
   separation: number;
   scale: number;
   rotation: number;
+  /** The line between the hands, followed all the way round. */
+  angle: number;
+  turned: number;
+  /** Their middle, and where the object was from it. */
+  dx: number;
+  dy: number;
 }
+
+/** Thumb and finger this close, in palms, may be on their way to something. */
+const REACHING = 1.1;
+
+/** This much before it counts, so that doing one does not do the other. */
+const SIZING_FROM = 0.05;
+const TURNING_FROM = 0.09;
+
+/**
+ * Nothing up to `from`, and then all of it, without a jump: what was waited for
+ * is made up over the next little way.
+ */
+const past = (value: number, from: number): number => {
+  const much = Math.abs(value);
+  return much <= from ? 0 : Math.sign(value) * (much - from * Math.exp(-(much - from) / from));
+};
 
 export class GestureBridge {
   readonly #scene: SpatialScene;
@@ -105,6 +133,8 @@ export class GestureBridge {
   readonly #handlers: GestureBridgeHandlers;
   readonly #stability: GestureStability;
   readonly #mirrored: boolean;
+  readonly #toStage: (point: { x: number; y: number }) => { x: number; y: number };
+  readonly #toWindow: ((point: { x: number; y: number }) => { x: number; y: number }) | undefined;
 
   readonly #panels: PanelLayout | undefined;
   readonly #viewport: () => Viewport;
@@ -122,6 +152,8 @@ export class GestureBridge {
     this.#controller = options.controller;
     this.#handlers = options.handlers ?? {};
     this.#mirrored = options.mirrored ?? true;
+    this.#toStage = options.toStage ?? ((point) => ({ x: this.#mirrored ? 1 - point.x : point.x, y: point.y }));
+    this.#toWindow = options.toWindow;
     this.#panels = options.panels;
     this.#viewport =
       options.viewport ??
@@ -143,7 +175,25 @@ export class GestureBridge {
   }
 
   #toScreen(point: { x: number; y: number }): { x: number; y: number } {
-    return { x: this.#mirrored ? 1 - point.x : point.x, y: point.y };
+    return this.#toStage(point);
+  }
+
+  /**
+   * Both pinches as they are drawn: how far apart in pixels, at what angle, and
+   * their middle. In the camera's own numbers a wide picture made the same
+   * two hands further apart, or turned, just by where they were.
+   */
+  #between(frame: GestureFrame): { separation: number; angle: number; x: number; y: number } | null {
+    const [first, second] = frame.hands;
+    if (!first || !second || !readTwoHandPinch(frame.hands, true).present) return null;
+    // The same way round every time, whichever hand is leading.
+    const [one, other] = first.id <= second.id ? [first, second] : [second, first];
+    const a = this.#toStage(pinchPoint(one));
+    const b = this.#toStage(pinchPoint(other));
+    const { width, height } = this.#scene.layout;
+    const dx = (b.x - a.x) * width;
+    const dy = (b.y - a.y) * height;
+    return { separation: Math.hypot(dx, dy), angle: Math.atan2(dy, dx), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
   }
 
   /** Feed one frame. Returns the gestures confirmed by it. */
@@ -208,7 +258,7 @@ export class GestureBridge {
 
     const view = this.#viewport();
     const screen = this.#toScreen(frame.pinch.position);
-    const point = { x: view.left + screen.x * view.width, y: view.top + screen.y * view.height };
+    const point = this.#toWindow?.(screen) ?? { x: view.left + screen.x * view.width, y: view.top + screen.y * view.height };
 
     if (!this.#heldPanel) {
       const name = panels.at(point);
@@ -230,7 +280,8 @@ export class GestureBridge {
   #apply(event: GestureEvent, frame: GestureFrame): void {
     switch (event.name) {
       case 'two-hand-pinch': {
-        this.#beginManipulation(event);
+        // Not again while it lasts, or it would start over from here.
+        if (this.#manipulation === null) this.#beginManipulation(event, frame);
         break;
       }
       case 'swipe': {
@@ -252,21 +303,27 @@ export class GestureBridge {
         break;
       }
       case 'palm-forward': {
-        this.#handlers.onOpenInterface?.();
+        // A palm over something is asking about that, and with something
+        // selected it is asking about it. Only a palm over nothing is asking
+        // for the panel, which used to come up over every menu.
+        const palm = frame.hands[0]?.palm;
+        const over = palm === undefined ? null : this.#scene.hitTest(this.#toScreen(palm));
+        if (over === null && this.#scene.selected === null) this.#handlers.onOpenInterface?.();
         break;
       }
       default:
         break;
     }
-    void frame;
   }
 
   /**
    * Both hands pinching starts a resize of the selected object, or of whatever
    * is between the hands when nothing is selected.
    */
-  #beginManipulation(event: GestureEvent): void {
-    if (event.separation === undefined) return;
+  #beginManipulation(event: GestureEvent, frame: GestureFrame): void {
+    const hands = this.#between(frame);
+    if (hands === null || hands.separation <= 0) return;
+    const begun = { separation: hands.separation, angle: hands.angle, turned: 0 };
 
     // A focused panel takes the resize. The alternative - always resizing
     // the stage object - would mean two hands over a panel resized something
@@ -275,10 +332,7 @@ export class GestureBridge {
     const focused = panels?.focused;
     if (panels && focused && panels.get(focused)) {
       this.#manipulation = {
-        objectId: `panel:${focused}`,
-        separation: event.separation,
-        scale: 1,
-        rotation: 0,
+        ...begun, objectId: `panel:${focused}`, scale: 1, rotation: 0, dx: 0, dy: 0,
       };
       return;
     }
@@ -286,15 +340,15 @@ export class GestureBridge {
     const selected = this.#scene.selected;
     const target =
       selected ??
-      (event.point ? this.#scene.hitTest(this.#toScreen(event.point), 0.2) : null);
+      this.#scene.hitTest(hands, hands.separation / 2);
+    void event;
     if (!target) return;
 
     this.#scene.select(target.id);
+    // One hand may have picked it up on the way to being two.
+    this.#controller.reset();
     this.#manipulation = {
-      objectId: target.id,
-      separation: event.separation,
-      scale: target.scale,
-      rotation: target.rotation,
+      ...begun, objectId: target.id, scale: target.scale, rotation: target.rotation, dx: target.x - hands.x, dy: target.y - hands.y,
     };
   }
 
@@ -303,8 +357,8 @@ export class GestureBridge {
     const manipulation = this.#manipulation;
     if (!manipulation) return;
 
-    const two = readTwoHandPinch(frame.hands, true);
-    if (!two.present || two.separation === null) {
+    const two = this.#between(frame);
+    if (two === null) {
       this.#manipulation = null;
       return;
     }
@@ -328,17 +382,19 @@ export class GestureBridge {
       return;
     }
 
-    if (manipulation.separation > 0) {
-      this.#scene.setScale(
-        manipulation.objectId,
-        manipulation.scale * (two.separation / manipulation.separation),
-      );
-    }
-
-    const delta = this.#stability.rotationDelta(frame.hands);
-    if (delta !== null && delta !== 0) {
-      this.#scene.setRotation(manipulation.objectId, object.rotation + delta);
-    }
+    /*
+      From where the hands began, and not from the last frame. Turning used to
+      be added up a frame at a time with anything under fourteen degrees left
+      out, and nobody turns their hands fourteen degrees in a thirtieth of a
+      second, so nothing ever turned.
+    */
+    manipulation.turned += angleDelta(manipulation.angle, two.angle);
+    manipulation.angle = two.angle;
+    const grown = Math.log(two.separation / manipulation.separation);
+    this.#scene.setScale(manipulation.objectId, manipulation.scale * Math.exp(past(grown, SIZING_FROM)));
+    this.#scene.setRotation(manipulation.objectId, manipulation.rotation + past(manipulation.turned, TURNING_FROM));
+    // Held by both hands, it goes where they go.
+    this.#scene.move(manipulation.objectId, two.x + manipulation.dx, two.y + manipulation.dy);
   }
 
   /**
@@ -402,8 +458,12 @@ export class GestureBridge {
   #trackPointer(frame: GestureFrame): void {
     const pointing = this.#stability.heldPoint(frame.timestamp);
     if (!pointing?.point) {
-      this.#setHighlight(null);
       this.#report(null);
+      // Fingers about to close: what they would close on. It is the only way
+      // to know before it is done.
+      const hand = frame.hands[0];
+      const about = hand?.shape != null && hand.pinching === false && hand.shape.gap < REACHING && !isClosed(hand.shape);
+      this.#setHighlight(about ? (this.#scene.hitTest(this.#toScreen(pinchPoint(hand)))?.id ?? null) : null);
       return;
     }
     const screen = this.#toScreen(pointing.point);

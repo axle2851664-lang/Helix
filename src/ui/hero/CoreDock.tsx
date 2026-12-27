@@ -52,7 +52,10 @@ function coreSizeFor(width: number, height: number, aside: boolean): number {
   return Math.round(Math.max(240, Math.min(ceiling, width * share, height * tall)));
 }
 
-export function CoreDock({ call, aside = true }: { call: CallControl; aside?: boolean }) {
+/** Over the spatial screen, where it is beside the work and not beside a column. */
+const SMALL = 200;
+
+export function CoreDock({ call, aside = true, small = false }: { call: CallControl; aside?: boolean; small?: boolean }) {
   /* The sphere's aura follows whatever the status engine says. */
   const { status } = useVictor();
   const [code, setCode] = useState<StatusCode>('white');
@@ -175,7 +178,7 @@ export function CoreDock({ call, aside = true }: { call: CallControl; aside?: bo
         tint={statusTint}
         level={level}
         reduceMotion={config.reduceMotion === true || easy}
-        size={coreSize}
+        size={small ? SMALL : coreSize}
         onActivate={call.toggle}
         label={call.live ? 'Hang up' : 'Call Victor'}
       />

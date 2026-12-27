@@ -368,6 +368,9 @@ because later ones lean on earlier ones.
    The small sphere has no title bar and no grey line round it, after each of:
    a click, a right-click and closing the menu, dragging it to the other
    monitor, and opening and closing Victor's window.
+   Spatial, with a real hand and webcam: pick something up, carry it corner to
+   corner and put it down; turn and stretch it with both hands; hold a fist and
+   a palm. If a shape is missed, "Numbers" says which measurement missed it.
 2. "What's on my screen?" with Chrome open. It should name the page and count
    the tabs. This is the first real test of `sight.rs`.
 3. "Open a new tab in Chrome", "switch to my ... tab", "close this tab".

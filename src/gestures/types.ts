@@ -14,6 +14,8 @@
  * objects - as a fallback, not as a disguise for gestures.
  */
 
+import type { HandShape } from './measure.js';
+
 /** Normalised 0..1 coordinates, so they survive any preview size. */
 export interface Point2D {
   x: number;
@@ -35,6 +37,14 @@ export interface TrackedHand {
   landmarks: Point3D[];
   /** Centre of the palm, for coarse positioning. */
   palm: Point2D;
+  /** What it measures, however it is held. Null when there was too little of it. */
+  shape: HandShape | null;
+  /** The same for as long as it is the same hand. */
+  id: number;
+  /** False while it has only just been lost, and may well be back. */
+  seen: boolean;
+  /** Whether it is pinching, once that is settled. Left out if nobody has. */
+  pinching?: boolean;
 }
 
 export interface PinchState {

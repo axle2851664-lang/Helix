@@ -201,8 +201,8 @@ export class CameraManager {
       // asking would widen the permission beyond what is needed.
       audio: false,
       video: preferred
-        ? { deviceId: { ideal: preferred }, width: { ideal: 1280 }, height: { ideal: 720 } }
-        : { width: { ideal: 1280 }, height: { ideal: 720 } },
+        ? { deviceId: { ideal: preferred }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } }
+        : { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } },
     };
 
     let stream: MediaStream;

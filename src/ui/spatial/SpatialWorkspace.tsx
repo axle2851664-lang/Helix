@@ -10,6 +10,10 @@ import type { Turn } from '../chat/useTurn.js';
 import type { GestureEvent } from '../../gestures/stability.js';
 import { describeHand, type HandReport } from '../../gestures/diagnostics.js';
 import { MediaPipeGestureProvider } from '../../gestures/MediaPipeGestureProvider.js';
+import { setWindowFullScreen } from '../../platform/screenMode.js';
+import { toClient } from './aim.js';
+import { onStage } from './fit.js';
+import { HandOverlay } from './HandOverlay.js';
 import { SpatialStage } from './SpatialStage.js';
 import { spatialActions, SPATIAL_ACTION_IDS } from '../../actions/spatial.js';
 import type { CameraSnapshot } from '../../camera/CameraManager.js';
@@ -54,7 +58,14 @@ export function SpatialWorkspace({
 
   // One scene and controller for the lifetime of the workspace.
   const scene = useMemo(() => new SpatialScene(bus), [bus]);
-  const controller = useMemo(() => new GestureController({ scene }), [scene]);
+  /** From the camera's picture to the stage, whatever shape each of them is. */
+  const toStage = useCallback((point: { x: number; y: number }) => {
+    const video = videoRef.current;
+    return onStage(point, { width: video?.videoWidth ?? 0, height: video?.videoHeight ?? 0 }, scene.layout);
+  }, [scene]);
+  const controller = useMemo(() => new GestureController({ scene, toStage }), [scene, toStage]);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const overlay = useRef<HandOverlay | null>(null);
 
   /**
    * The stage's actions exist only while the stage does, because they hold
@@ -127,6 +138,11 @@ export function SpatialWorkspace({
       new GestureBridge({
         scene,
         controller,
+        toStage,
+        toWindow: (point) => {
+          const box = canvasRef.current?.getBoundingClientRect();
+          return box === undefined ? { x: point.x * window.innerWidth, y: point.y * window.innerHeight } : toClient(point, box);
+        },
         // When panels are open, a hand over one moves the panel rather than
         // whatever is on the stage behind it.
         ...(panelLayout ? { panels: panelLayout } : {}),
@@ -173,7 +189,7 @@ export function SpatialWorkspace({
         },
       }),
     // `say` is stable, and the bus is for the lifetime of the app.
-    [scene, controller, bus, say, panelLayout],
+    [scene, controller, toStage, bus, say, panelLayout],
   );
 
   const stopTracking = useCallback(() => {
@@ -184,6 +200,7 @@ export function SpatialWorkspace({
     setGesturesPaused(false);
     setHighlighted(null);
     setPointAt(null);
+    overlay.current?.clear();
     bridge.reset();
   }, [bridge]);
 
@@ -217,9 +234,17 @@ export function SpatialWorkspace({
     }
 
     const video = videoRef.current;
-    if (!video || !cameraState.live) {
-      say('The camera must be running before I can track your hands.');
-      return;
+    if (!video) return;
+    // One press for both. It is still a press: the camera never starts itself.
+    if (!cameraState.live) {
+      try {
+        await camera.start();
+      } catch (error) {
+        say(toUserMessage(error));
+        return;
+      }
+      video.srcObject = camera.stream;
+      await video.play().catch(() => undefined);
     }
 
     const provider = providerRef.current ?? new MediaPipeGestureProvider();
@@ -237,6 +262,8 @@ export function SpatialWorkspace({
       await provider.start(video, (frame) => {
         setHandsSeen(frame.hands.length);
         bridge.update(frame);
+        const canvas = canvasRef.current;
+        if (canvas !== null) (overlay.current ??= new HandOverlay(canvas, toStage)).draw(frame, bridge.paused);
 
         // Five times a second, not sixty: these are numbers for a person to
         // read, and at frame rate they are an unreadable blur.
@@ -321,18 +348,30 @@ export function SpatialWorkspace({
     }
   };
 
-  return (
-    <div className="hx-page">
-      {notice && (
-        <div className="hx-notice hx-notice--warn" role="status">
-          {notice}
-        </div>
-      )}
+  const [fullScreen, setFullScreen] = useState(false);
+  const toggleFullScreen = useCallback((on: boolean) => {
+    void setWindowFullScreen(on).then(setFullScreen);
+  }, []);
+  // Escape leaves it, and so does going to another screen.
+  useEffect(() => {
+    if (!fullScreen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.shiftKey) toggleFullScreen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [fullScreen, toggleFullScreen]);
+  useEffect(() => () => void setWindowFullScreen(false), []);
 
+  const [help, setHelp] = useState(false);
+
+  return (
+    <div className="hx-spatial">
       <SpatialStage
         scene={scene}
         controller={controller}
         videoRef={videoRef}
+        overlayRef={canvasRef}
         cameraLive={cameraState.live}
         actions={objectActions}
         highlightedId={highlighted}
@@ -349,79 +388,25 @@ export function SpatialWorkspace({
         }}
       />
 
-      <section className="hx-panel">
-        <div className="hx-field__actions">
-          <button type="button" className="hx-btn" onClick={() => void toggleCamera()}>
-            <Icon name={cameraState.live ? 'close' : 'gesture'} size={15} />
-            {cameraState.live ? 'Turn off camera' : 'Turn on camera'}
-          </button>
-
-          <button
-            type="button"
-            className="hx-btn"
-            disabled={!cameraState.live || loadingModel}
-            onClick={() => void toggleTracking()}
-          >
-            <Icon name="gesture" size={15} />
-            {loadingModel ? 'Loading model...' : tracking ? 'Stop hand tracking' : 'Start hand tracking'}
-          </button>
-
-          <button type="button" className="hx-btn hx-btn--quiet" onClick={placeSearchResults}>
-            <Icon name="image" size={15} /> Place image results
-          </button>
-
-          <button
-            type="button"
-            className="hx-btn hx-btn--quiet"
-            onClick={() =>
-              scene.add({
-                label: `Object ${scene.objects.length + 1}`,
-                x: 0.5,
-                y: 0.5,
-                scale: 1,
-                rotation: 0,
-              })
-            }
-          >
-            <Icon name="plus" size={15} /> Add test object
-          </button>
-
-          <button
-            type="button"
-            className="hx-btn hx-btn--quiet"
-            aria-pressed={showNumbers}
-            onClick={() => setShowNumbers((on) => !on)}
-          >
-            <Icon name="gesture" size={15} />
-            {showNumbers ? 'Hide the numbers' : 'Show the numbers'}
-          </button>
-
-          <button
-            type="button"
-            className="hx-btn hx-btn--quiet"
-            aria-pressed={performanceMode}
-            onClick={() => {
-              const next = !performanceMode;
-              setPerformanceMode(next);
-              // Takes effect immediately on a running tracker, not at the
-              // next restart: the point of the switch is the frame after it.
-              if (providerRef.current) providerRef.current.performanceMode = next;
-            }}
-          >
-            <Icon name="gesture" size={15} />
-            {performanceMode ? 'Performance mode on' : 'Performance mode'}
-          </button>
-
-          {tracking && (
-            <span className={`hx-track${handsSeen > 0 ? ' hx-track--seen' : ''}`}>
-              <span className={`hx-dot hx-dot--${handsSeen > 0 ? 'ok' : 'off'}`} />
-              {handsSeen === 0
-                ? 'Tracking, no hands in view'
-                : `${handsSeen} ${handsSeen === 1 ? 'hand' : 'hands'} tracked`}
-            </span>
-          )}
-        </div>
-
+      <div className="hx-spatial__says">
+        {notice && (
+          <div className="hx-notice hx-notice--warn" role="status">
+            {notice}
+          </div>
+        )}
+        {tracking && (
+          <div className="hx-spatial__read" role="status" aria-live="polite">
+            <span className={`hx-dot hx-dot--${handsSeen > 0 ? 'ok' : 'off'}`} />
+            {gesturesPaused ? (
+              <span className="hx-gread__paused">Paused. Close your fist again to go on.</span>
+            ) : (
+              <>
+                <span>{handsSeen === 0 ? 'No hands in view' : handsSeen === 1 ? 'One hand' : 'Both hands'}</span>
+                {lastGesture && handsSeen > 0 && <span className="hx-gread__name">{GESTURE_LABELS[lastGesture.name]}</span>}
+              </>
+            )}
+          </div>
+        )}
         {tracking && showNumbers && (
           <div className="hx-gnum">
             {report ? (
@@ -431,27 +416,19 @@ export function SpatialWorkspace({
                     <li
                       key={reading.label}
                       className={`hx-gnum__row${
-                        reading.pass === undefined
-                          ? ''
-                          : reading.pass
-                            ? ' hx-gnum__row--pass'
-                            : ' hx-gnum__row--fail'
+                        reading.pass === undefined ? '' : reading.pass ? ' hx-gnum__row--pass' : ' hx-gnum__row--fail'
                       }`}
                     >
                       <span className="hx-gnum__label">{reading.label}</span>
                       <span className="hx-gnum__value">{reading.value.toFixed(2)}</span>
                       <span className="hx-gnum__want">
-                        {reading.threshold === undefined
-                          ? ''
-                          : `${reading.direction === 'below' ? '<' : '\u2265'} ${reading.threshold}`}
+                        {reading.threshold === undefined ? '' : `${reading.direction === 'below' ? '<' : '\u2265'} ${reading.threshold}`}
                       </span>
                     </li>
                   ))}
                 </ul>
                 <p className="hx-gnum__present">
-                  {report.present.length === 0
-                    ? 'No shape recognised on this frame.'
-                    : `Reading: ${report.present.join(', ')}`}
+                  {report.present.length === 0 ? 'No shape recognised on this frame.' : `Reading: ${report.present.join(', ')}`}
                 </p>
               </>
             ) : (
@@ -459,98 +436,89 @@ export function SpatialWorkspace({
             )}
           </div>
         )}
+      </div>
 
-        {tracking && (
-          <div className="hx-gread" role="status" aria-live="polite">
-            {gesturesPaused ? (
-              <span className="hx-gread__paused">
-                Gestures paused. Close your fist again to resume.
-              </span>
-            ) : lastGesture ? (
-              <span className="hx-gread__last">
-                <span className="hx-gread__name">{GESTURE_LABELS[lastGesture.name]}</span>
-                <span className="hx-gread__hand">
-                  {lastGesture.hand === 'unknown' ? 'hand' : `${lastGesture.hand} hand`}
-                </span>
-                <span className="hx-gread__conf">
-                  {Math.round(lastGesture.confidence * 100)}%
-                </span>
-              </span>
-            ) : (
-              <span className="hx-muted">No gesture recognised yet.</span>
-            )}
-          </div>
-        )}
+      {help && (
+        <section className="hx-spatial__help" aria-label="How to use it">
+          <h2 className="hx-panel__title">How to use it</h2>
+          <ul className="hx-list">
+            <li><strong>Pinch</strong> thumb and finger over something to pick it up, and open them to put it down. The ring shows where a pinch will take hold.</li>
+            <li><strong>Pinch with both hands</strong> to resize, turn and move what is selected.</li>
+            <li><strong>Hold an open palm</strong> over something for its menu, and <strong>point</strong> at an item to press it. Delete asks first.</li>
+            <li><strong>Two fingers together</strong>, turned, turn what is selected. <strong>Double pinch</strong> makes it bigger.</li>
+            <li><strong>Hold a fist</strong> to pause, and again to go on. <strong>Hold a palm</strong> to the camera, over nothing, for the navigation.</li>
+            <li><strong>Mouse:</strong> drag to move, right-click for the menu, with or without the camera.</li>
+          </ul>
+          <p className="hx-settings__note">
+            Best about an arm&rsquo;s length away, with light on your hands and not behind them. The
+            tracking runs on this computer and the camera&rsquo;s pictures are never sent anywhere.
+          </p>
+        </section>
+      )}
 
+      <div className="hx-spatial__bar" role="toolbar" aria-label="Spatial">
+        <button type="button" className="hx-btn" disabled={loadingModel} onClick={() => void toggleTracking()}>
+          <Icon name="gesture" size={15} />
+          {loadingModel ? 'Starting...' : tracking ? 'Stop hand tracking' : 'Start hand tracking'}
+        </button>
+        <button type="button" className="hx-btn hx-btn--quiet" disabled={loadingModel} onClick={() => void toggleCamera()}>
+          {cameraState.live ? 'Turn off camera' : 'Camera only'}
+        </button>
+        <span className="hx-spatial__gap" aria-hidden="true" />
+        <button type="button" className="hx-btn hx-btn--quiet" onClick={placeSearchResults}>
+          <Icon name="image" size={15} /> Place image results
+        </button>
         {projectList.length > 0 && (
-          <div className="hx-field__actions">
-            <select
-              className="hx-select hx-select--inline"
-              defaultValue=""
-              aria-label="Load a project onto the stage"
-              onChange={(event) => {
-                if (event.target.value) void loadProject(event.target.value);
-                event.target.value = '';
-              }}
-            >
-              <option value="">Place a project&rsquo;s images&hellip;</option>
-              {projectList.map((project) => (
-                <option key={project.id} value={project.id}>
-                  {project.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          <select
+            className="hx-select hx-select--inline"
+            defaultValue=""
+            aria-label="Load a project onto the stage"
+            onChange={(event) => {
+              if (event.target.value) void loadProject(event.target.value);
+              event.target.value = '';
+            }}
+          >
+            <option value="">Place a project&rsquo;s images&hellip;</option>
+            {projectList.map((project) => (
+              <option key={project.id} value={project.id}>
+                {project.name}
+              </option>
+            ))}
+          </select>
         )}
-      </section>
-
-      <section className="hx-panel">
-        <h2 className="hx-panel__title">How to use it</h2>
-        <ul className="hx-list">
-          <li>
-            <strong>Pinch</strong> thumb and forefinger over an object to grab it, then move your
-            hand to drag it. Opening your hand releases it.
-          </li>
-          <li>
-            <strong>Hold an open palm</strong> over an object for a moment to open its menu. A
-            ring fills to show the wait, so a passing hand does not trigger it. The menu lists
-            only what can actually be done to that object, and Delete asks before it acts.
-          </li>
-          <li>
-            <strong>Both hands pinching</strong> resizes the selected object, and turning them
-            rotates it. The gesture is confirmed once, then follows your hands until you let go.
-          </li>
-          <li>
-            <strong>Point</strong> with your index finger to highlight what it is over. A highlight
-            is only a hint - pointing never selects, so the next gesture cannot act on whatever
-            your finger last crossed.
-          </li>
-          <li>
-            <strong>Double pinch</strong> magnifies an object. <strong>Palm to the camera</strong>{' '}
-            opens the navigation panel. <strong>Swipe sideways</strong> asks for the next
-            workspace; there is only this one so far, and it says so rather than doing nothing.
-          </li>
-          <li>
-            <strong>Close your fist</strong> to pause gestures, and again to resume. While paused
-            nothing is acted on, including the gesture you were mid-way through.
-          </li>
-          <li>
-            <strong>Mouse:</strong> drag to move, right-click for the same menu. This works whether
-            hand tracking is running or not.
-          </li>
-        </ul>
-        <p className="hx-settings__note">
-          No gesture fires from a single frame. Each one has to hold its shape across several
-          frames, and the poses that commit to something - an open palm, a palm to the camera, a
-          fist - also have to be held for a moment. Recognition accuracy against your own hands,
-          in your own light, is something only you can measure; the figures beside each gesture
-          above are its confidence, so you can see what Victor thought it saw.
-        </p>
-        <p className="hx-settings__note">
-          Hand tracking runs entirely on this machine. The runtime and model are served from Victor
-          itself, so camera frames are never sent anywhere.
-        </p>
-      </section>
+        <button
+          type="button"
+          className="hx-btn hx-btn--quiet"
+          onClick={() => scene.add({ label: `Object ${scene.objects.length + 1}`, x: 0.5, y: 0.5, scale: 1, rotation: 0 })}
+        >
+          <Icon name="plus" size={15} /> Add test object
+        </button>
+        <span className="hx-spatial__gap" aria-hidden="true" />
+        <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={showNumbers} onClick={() => setShowNumbers((on) => !on)}>
+          Numbers
+        </button>
+        <button
+          type="button"
+          className="hx-btn hx-btn--quiet"
+          aria-pressed={performanceMode}
+          title="Track less often, to leave the computer to something else"
+          onClick={() => {
+            const next = !performanceMode;
+            setPerformanceMode(next);
+            // Takes effect immediately on a running tracker, not at the
+            // next restart: the point of the switch is the frame after it.
+            if (providerRef.current) providerRef.current.performanceMode = next;
+          }}
+        >
+          Performance mode
+        </button>
+        <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={help} onClick={() => setHelp((on) => !on)}>
+          How to
+        </button>
+        <button type="button" className="hx-btn" aria-pressed={fullScreen} onClick={() => toggleFullScreen(!fullScreen)}>
+          <Icon name="panel" size={15} /> {fullScreen ? 'Leave full screen' : 'Full screen'}
+        </button>
+      </div>
     </div>
   );
 }

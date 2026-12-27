@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '../components/Icon.js';
 import type { GestureController, ControllerState } from '../../spatial/GestureController.js';
-import type { SpatialObject, SpatialScene } from '../../spatial/SpatialScene.js';
+import { objectSize, type SpatialObject, type SpatialScene } from '../../spatial/SpatialScene.js';
 import type { ActionDefinition } from '../../actions/action.js';
 import { AimDwell, boxAt, toClient } from './aim.js';
 
@@ -35,6 +35,8 @@ interface SpatialStageProps {
   /** Live camera element to show behind the objects, when running. */
   videoRef: React.RefObject<HTMLVideoElement | null>;
   cameraLive: boolean;
+  /** Where the hands are drawn, over everything but the menu. */
+  overlayRef: React.RefObject<HTMLCanvasElement | null>;
   /** What the registry says applies to a stage object. */
   actions: readonly ActionDefinition[];
   /**
@@ -60,12 +62,33 @@ export function SpatialStage({
   controller,
   videoRef,
   cameraLive,
+  overlayRef,
   actions,
   highlightedId = null,
   pointAt = null,
   onRun,
 }: SpatialStageProps) {
   const stageRef = useRef<HTMLDivElement>(null);
+  const [objectPx, setObjectPx] = useState(scene.layout.object);
+
+  // The scene is told how big it is drawn, so that what is picked up is what is
+  // under the hand and not something of a size decided somewhere else.
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (stage === null) return;
+    const fit = () => {
+      const { clientWidth: width, clientHeight: height } = stage;
+      if (width === 0 || height === 0) return;
+      const object = objectSize(width, height);
+      scene.layout = { width, height, object };
+      setObjectPx(object);
+    };
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(stage);
+    return () => watch.disconnect();
+  }, [scene]);
+
   const [objects, setObjects] = useState<readonly SpatialObject[]>(scene.objects);
   const [selectedId, setSelectedId] = useState<string | null>(scene.selectedId);
   const [control, setControl] = useState<ControllerState>(controller.state);
@@ -82,6 +105,19 @@ export function SpatialStage({
   }, [scene]);
 
   useEffect(() => controller.subscribe(setControl), [controller]);
+
+  // Escape is "never mind", here as everywhere.
+  const menuOpen = control.menu !== null;
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      controller.dismissMenu();
+      event.stopPropagation();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [controller, menuOpen]);
 
   /** Convert a pointer event to normalised stage coordinates. */
   const toNormalised = useCallback((event: { clientX: number; clientY: number }) => {
@@ -184,6 +220,7 @@ export function SpatialStage({
     <div
       className={`hx-stage${cameraLive ? ' hx-stage--camera' : ''}`}
       ref={stageRef}
+      style={{ ['--hx-obj' as string]: `${objectPx}px` }}
       onPointerDown={(event) => {
         // A click on empty space clears the selection and any open menu.
         if (event.target === stageRef.current) {
@@ -205,7 +242,7 @@ export function SpatialStage({
         <div className="hx-stage__empty">
           <Icon name="image" size={26} />
           <p>No objects on the stage.</p>
-          <p className="hx-muted">Add one below, or open a project with images.</p>
+          <p className="hx-muted">Add one with the buttons below, or place a project&rsquo;s images.</p>
         </div>
       )}
 
@@ -251,11 +288,15 @@ export function SpatialStage({
         );
       })}
 
+      <canvas ref={overlayRef} className="hx-stage__hands" aria-hidden="true" />
+
       {menu && menuObject && (
         <div
           ref={menuRef}
           className="hx-objmenu"
-          style={{ left: `${menuObject.x * 100}%`, top: `${menuObject.y * 100}%` }}
+          // Beside it, on whichever side has room, so that what it is about can
+          // still be seen. Kept clear of the edges and of both bars.
+          style={{ left: `clamp(120px, calc(${menuObject.x * 100}% ${menuObject.x < 0.55 ? '+' : '-'} ${Math.round((objectPx * menuObject.scale) / 2 + 108)}px), calc(100% - 120px))`, top: `clamp(230px, ${menuObject.y * 100}%, calc(100% - 250px))` }}
           role="menu"
           aria-label={`Actions for ${menuObject.label}`}
         >
