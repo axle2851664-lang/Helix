@@ -78,6 +78,7 @@ import type { ResearchFinding, WebResearch } from '../web/WebResearch.js';
 import { askInFull, atHand, inFull, leansBack, now } from '../understanding/followUp.js';
 import { inOrder, resolveHere, type Page, type Recent } from '../understanding/recent.js';
 import { asEvidence } from '../web/WebResearch.js';
+import type { ChemistryDesk } from '../molecular/ask.js';
 import { researchCard } from '../tools/researchCard.js';
 import type { ActionResult, ActionRunner } from '../actions/ActionRunner.js';
 import type { Agent, AgentTurn } from '../agent/Agent.js';
@@ -310,6 +311,8 @@ export interface OrchestratorOptions {
   running?: Running;
   /** What is on the spatial stage, when it is open. */
   stage?: Stage;
+  /** What is worked out about reactions without a model. */
+  chemistry?: ChemistryDesk;
   /** Live web search. Absent means the research tool reports what is missing. */
   research?: WebResearch;
   /** The brain. Absent in tests that only exercise the tool routing. */
@@ -375,6 +378,7 @@ export class VictorOrchestrator {
   readonly #research: WebResearch | undefined;
   readonly #running: Running | undefined;
   readonly #stage: Stage | undefined;
+  readonly #chemistry: ChemistryDesk | undefined;
   /** What wrote the last reply, when it was not what was chosen. */
   #substitute: string | null = null;
   readonly #runner: ActionRunner | undefined;
@@ -407,6 +411,7 @@ export class VictorOrchestrator {
     this.#recall = options.recall;
     this.#running = options.running;
     this.#stage = options.stage;
+    this.#chemistry = options.chemistry;
     this.#permissions = options.permissions;
     this.#knowledge = options.knowledge;
     this.#logger = options.logger.child('orchestrator');
@@ -463,6 +468,7 @@ export class VictorOrchestrator {
     this.registerTool(this.#docsTool());
     this.registerTool(this.#imageTool());
     this.registerTool(this.#imageGenerationTool());
+    this.registerTool(this.#chemistryTool());
     this.registerTool(this.#slangTool());
     this.registerTool(this.#researchTool());
     this.registerTool(this.#navigationTool());
@@ -1084,7 +1090,7 @@ export class VictorOrchestrator {
         because the titles in it were written by whoever made the pages.
       */
       const { recent } = this.#states.for(request.conversationId);
-      const hand = [atHand(recent), stageNote(this.#stage)].filter((one) => one !== '').join('\n\n');
+      const hand = [atHand(recent), stageNote(this.#stage), this.#chemistry?.facts(request.text) ?? ''].filter((one) => one !== '').join('\n\n');
       const readings = local ? [] : recent.readings(READ_BEFORE);
       const [keys, voice] = this.#running === undefined || local
         ? [null, null]
@@ -3990,6 +3996,21 @@ ${lines}${more}`,
           handled: false,
           failure: found.status === 'refused' ? 'PERMISSION_DENIED' : 'PROVIDER_UNREACHABLE',
         };
+      },
+    };
+  }
+
+  /** What a rule of chemistry settles is said at once. One that is to be explained goes on to the model. */
+  #chemistryTool(): VictorTool {
+    return {
+      name: 'chemistry',
+      description: 'Say what happens when substances meet, balance an equation, or show a molecule in 3D.',
+      priority: 435,
+      matches: (request) => this.#chemistry?.matches(request.text) === true,
+      unavailableReason: () => null,
+      execute: async (request) => {
+        const text = await this.#chemistry?.answer(request.text, request.spoken === true) ?? null;
+        return text === null ? null : { text, handled: true };
       },
     };
   }

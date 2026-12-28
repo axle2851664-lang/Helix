@@ -1,12 +1,18 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { angle, bondLength } from '../../molecular/geometry.js';
-import type { Molecule } from '../../molecular/molecule.js';
+import type { Atom, Molecule } from '../../molecular/molecule.js';
 import { BUILDS, FOCAL, Painter, radiusOf, type Build, type Eye, type Style } from './painter.js';
 import { extentOf, facing, farEnough, hitAt, seenAt, spin, STILL, times, towards, trued, type Extent, type Hit } from './turning.js';
 
 export interface MoleculeViewHandle { fit(): void; zoom(by: number): void; turn(axis: 0 | 1 | 2, by: number): void }
 export interface MoleculeViewProps {
   readonly molecule: Molecule;
+  /** The same atoms on their way somewhere, painted instead without looking afresh. */
+  readonly frame?: Molecule;
+  /** Room is left for these as well. */
+  readonly also?: readonly Atom[];
+  /** Laid out to be seen from the front. */
+  readonly level?: boolean;
   readonly style: Style;
   /** Chosen atoms, in the order they were chosen. */
   readonly atoms: readonly number[];
@@ -34,7 +40,8 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
   const inkRef = useRef<HTMLCanvasElement>(null);
   const latest = useRef(props);
   latest.current = props;
-  const extent = useRef<Extent>(extentOf(props.molecule));
+  const roomFor = ({ molecule, also }: MoleculeViewProps) => extentOf(also === undefined ? molecule : { ...molecule, atoms: [...molecule.atoms, ...also] });
+  const extent = useRef<Extent>(roomFor(props));
   const eye = useRef<Eye>({ turn: STILL, target: [0, 0, 0], away: 20 });
   const goal = useRef<Eye>(eye.current);
   const build = useRef<Build>(BUILDS[props.style]);
@@ -49,7 +56,7 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
     const { width, height } = size.current;
     if (width === 0) return;
     const { molecule, inset } = latest.current;
-    goal.current = { turn: fresh ? facing(molecule, extent.current) : goal.current.turn, target: extent.current.middle, away: farEnough(extent.current, width - inset, height) };
+    goal.current = { turn: fresh ? (latest.current.level === true ? spin(0, 0.22) : facing(molecule, extent.current)) : goal.current.turn, target: extent.current.middle, away: farEnough(extent.current, width - inset, height) };
     wake();
   };
   const closer = (by: number) => {
@@ -59,13 +66,14 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
   useImperativeHandle(ref, () => ({ fit: () => fit(true), zoom: closer, turn: (axis, by) => { goal.current = { ...goal.current, turn: trued(times(spin(axis, by), goal.current.turn)) }; wake(); } }));
 
   useEffect(() => {
-    extent.current = extentOf(props.molecule);
+    extent.current = roomFor(props);
     changed.current = { molecule: true, marks: true };
     hover.current = null;
     fit(true);
     // Come upon from a little further off, so it is seen to arrive.
     if (!latest.current.still) eye.current = { ...goal.current, away: goal.current.away * 1.7, turn: trued(times(spin(1, -0.8), goal.current.turn)) };
   }, [props.molecule]);
+  useEffect(() => { changed.current.molecule = true; wake(); }, [props.frame]);
   useEffect(() => { changed.current.marks = true; wake(); }, [props.atoms, props.bond, props.part]);
   useEffect(wake, [props.style, props.names, props.measures, props.spinning]);
 
@@ -101,7 +109,8 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
 
     const paint = (now: number) => {
       request = requestAnimationFrame(paint);
-      const { molecule, atoms, bond, part, style, names, measures, spinning, still, inset } = latest.current;
+      const { atoms, bond, part, style, names, measures, spinning, still, inset } = latest.current;
+      const molecule = latest.current.frame ?? latest.current.molecule;
       const { width, height } = size.current;
       if (width === 0) return;
       const turning = spinning && !still && drag.current === null;
@@ -223,7 +232,7 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
     const box = inkRef.current?.getBoundingClientRect();
     if (box === undefined) return null;
     const { width, height } = size.current;
-    return hitAt(latest.current.molecule, eye.current, build.current, height, event.clientX - box.left - width / 2 - latest.current.inset / 2, event.clientY - box.top - height / 2);
+    return hitAt(latest.current.frame ?? latest.current.molecule, eye.current, build.current, height, event.clientX - box.left - width / 2 - latest.current.inset / 2, event.clientY - box.top - height / 2);
   };
   return (
     <>
@@ -266,7 +275,7 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
         onPointerLeave={() => { hover.current = null; wake(); }}
         onDoubleClick={(event) => {
           const hit = under(event);
-          const atom = hit !== null && 'atom' in hit ? latest.current.molecule.atoms[hit.atom] : undefined;
+          const atom = hit !== null && 'atom' in hit ? (latest.current.frame ?? latest.current.molecule).atoms[hit.atom] : undefined;
           if (atom === undefined) return fit(true);
           goal.current = { ...goal.current, target: [atom.x, atom.y, atom.z], away: Math.min(goal.current.away, 9) };
           wake();

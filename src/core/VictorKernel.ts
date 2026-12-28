@@ -125,6 +125,7 @@ import { cameraActions } from '../actions/camera.js';
 import { credentialActions } from '../actions/credentials.js';
 import { libraryActions } from '../actions/library.js';
 import { chemistryActions } from '../actions/chemistry.js';
+import { ChemistryDesk } from '../molecular/ask.js';
 import { Lab } from '../molecular/Lab.js';
 import { Galaxy } from '../galaxy/Galaxy.js';
 import type { ChromeLibrary } from '../galaxy/universe.js';
@@ -1131,6 +1132,7 @@ export class VictorKernel {
       research,
       running,
       stage,
+      chemistry: new ChemistryDesk(lab, bus),
       settings,
       conversations,
       activity,

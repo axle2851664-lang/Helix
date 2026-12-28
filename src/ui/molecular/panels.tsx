@@ -3,6 +3,8 @@ import { bySymbol, colourOfElement, configurationOf, electrons, neutrons, notesO
 import { angle, bondLength, centreOf, kindOfBond, pointGroup, polarity, shapeAt } from '../../molecular/geometry.js';
 import { groupsIn, type Group } from '../../molecular/groups.js';
 import type { Subject } from '../../molecular/Lab.js';
+import { atomsOfSide, massOfSide, signed as signedNumber, type Reaction, type Term } from '../../molecular/reactions.js';
+import type { Scene } from '../../molecular/scene.js';
 import { countAtoms, formulaOf, type Molecule, type Origin, type Source } from '../../molecular/molecule.js';
 
 const ORIGINS: Readonly<Record<Origin, string>> = { experiment: 'Measured', database: 'Database', computed: 'Computed', theory: 'Theory' };
@@ -178,4 +180,57 @@ export function MoleculePanel({ subject, part, onPart }: { subject: Subject; par
     </>
   );
 }
+/** With what is small set small: "2 SO₄²⁻(aq)". */
+export function Side({ of }: { of: readonly Term[] }) {
+  return <>{of.map(({ n, of: one }, i) => <span key={i} className="hx-mol__term">{i === 0 ? null : <em>+</em>}{n === 1 ? null : <b>{n}</b>}<Formula text={one.formula} />{one.charge === 0 ? null : <sup>{Math.abs(one.charge) === 1 ? '' : Math.abs(one.charge)}{one.charge > 0 ? '+' : '\u2212'}</sup>}{one.state === null ? null : <small>({one.state})</small>}</span>)}</>;
+}
+export const Equation = ({ of }: { of: Pick<Reaction, 'reactants' | 'products'> & { readonly reversible?: boolean } }) => <><Side of={of.reactants} /><em className="hx-mol__arrow">{of.reversible === true ? '\u21cc' : '\u2192'}</em><Side of={of.products} /></>;
+
+const VERDICTS: Readonly<Record<Reaction['verdict'], string>> = { established: 'Well established', given: 'Balanced, not vouched for', none: 'Nothing happens', unknown: 'Not known', refused: 'Not worked out' };
+/** Where it starts and where it ends up. What is between is not known, and not drawn. */
+function Energy({ heat }: { heat: number }) {
+  const [from, to] = heat < 0 ? [22, 74] : [74, 22];
+  return (
+    <svg className="hx-mol__energy" viewBox="0 0 300 96" role="img" aria-label={`${Math.abs(heat)} kilojoules ${heat < 0 ? 'given out' : 'taken in'}`}>
+      <path d={`M10 ${from}H110M190 ${to}H290`} stroke="#e9e2e5" strokeWidth="3" strokeLinecap="round" />
+      <path d={`M110 ${from}H190M190 ${from}V${to}`} stroke="rgba(255,255,255,0.25)" strokeDasharray="4 4" fill="none" />
+      <path d={`M150 ${from}V${to + (heat < 0 ? -7 : 7)}m-5 ${heat < 0 ? -7 : 7}l5 ${heat < 0 ? 7 : -7}l5 ${heat < 0 ? -7 : 7}`} stroke={heat < 0 ? '#ff5a70' : '#6db4ff'} strokeWidth="2.5" fill="none" />
+      <text x="60" y={from + (from < 48 ? 18 : -9)} textAnchor="middle">Before</text>
+      <text x="240" y={to + (to < 48 ? 18 : -9)} textAnchor="middle">After</text>
+    </svg>
+  );
+}
+export function ReactionPanel({ it, scene, onOpen }: { it: Reaction; scene: Scene | null; onOpen: (name: string) => void }) {
+  const [left, right] = [atomsOfSide(it.reactants), atomsOfSide(it.products)];
+  const done = it.products.length > 0 && (it.verdict === 'established' || it.verdict === 'given');
+  const bonds = (all: Scene['made']) => all.map(([bond, n]) => `${n} ${bond}`).join(', ');
+  const things = (terms: readonly Term[]) => <div className="hx-mol__groups">{terms.map(({ of }, i) => <button key={i} type="button" className="hx-btn hx-btn--quiet" onClick={() => onOpen(of.ions === null ? of.name : of.formula)}>{of.name}</button>)}</div>;
+  return (
+    <>
+      <p className="hx-mol__verdict" data-verdict={it.verdict}>{VERDICTS[it.verdict]}<span>{it.verdict === 'none' && it.kind === 'dissolving' ? 'dissolves, but does not react' : it.kind}</span></p>
+      <p className="hx-mol__text">{it.why}</p>
+      {it.notes.map((note) => <p key={note} className="hx-mol__note">{note}</p>)}
+      {it.sources[0] === undefined ? null : <From source={it.sources[0]} />}
+      {it.reactants.length === 0 ? null : <><h3 className="hx-mol__head">Starting with</h3>{things(it.reactants)}</>}
+      {!done ? null : (
+        <>
+          <h3 className="hx-mol__head">Making</h3>{things(it.products)}
+          <h3 className="hx-mol__head">Energy</h3>
+          {it.heat === null ? <p className="hx-mol__note">I have no measured value for one of these, so I will not give a figure.</p> : <><Energy heat={it.heat} /><p className="hx-mol__text"><b>{Math.abs(it.heat)} kJ</b> {it.heat < 0 ? 'given out' : 'taken in'} for the amounts as balanced, in moles, at 25 °C. How much of a push it needs first is not shown.</p>{it.sources[1] === undefined ? null : <From source={it.sources[1]} />}</>}
+          <h3 className="hx-mol__head">Bonds</h3>
+          {scene === null ? <p className="hx-mol__note">I have no shape for one of these, so there is no picture, and the bonds are not counted.</p> : <Rows of={[['Broken', bonds(scene.broken) || 'No shared pairs'], ['Made', bonds(scene.made) || 'No shared pairs. Ions come together.']]} />}
+          <h3 className="hx-mol__head">Electrons</h3>
+          {it.electrons.length === 0 ? <p className="hx-mol__text">{it.electronsWhole ? 'None change hands, so it is not an oxidation or reduction.' : 'I could not work this out for everything in it.'}</p> : <Rows of={it.electrons.map(({ symbol, from, to }) => { const [up, down] = [Math.max(...to) > Math.max(...from), Math.min(...to) < Math.min(...from)]; return [bySymbol(symbol)?.name ?? symbol, `${from.map(signedNumber).join(' and ')} to ${to.map(signedNumber).join(' and ')}: ${up && down ? 'some oxidised and some reduced' : up ? 'loses electrons, oxidised' : 'gains electrons, reduced'}`] as const; })} />}
+          {it.electronsWhole || it.electrons.length === 0 ? null : <p className="hx-mol__note">Not all of them could be worked out, so this may leave something out.</p>}
+          {it.net === null ? null : <><h3 className="hx-mol__head">What really changes</h3><p className="hx-mol__net"><Equation of={it.net} /></p><p className="hx-mol__note">In water the ions are apart. {it.net.watching.map((one) => one.replace('^', ' ')).join(' and ')} only watch{it.net.watching.length === 1 ? 'es' : ''}.</p></>}
+          <h3 className="hx-mol__head">Nothing is lost</h3>
+          <Rows of={[...[...left].map(([symbol, n]) => [bySymbol(symbol)?.name ?? symbol, `${n} before, ${right.get(symbol) ?? 0} after`] as const), ['Mass', `${massOfSide(it.reactants).toFixed(2)} before, ${massOfSide(it.products).toFixed(2)} after, in grams per mole of it as balanced`]]} />
+        </>
+      )}
+      {it.conditions === '' ? null : <><h3 className="hx-mol__head">What affects it</h3><p className="hx-mol__text">{it.conditions}</p></>}
+      {it.reversible ? <p className="hx-mol__text">It goes both ways at once, until each is as fast as the other. That balance is called equilibrium.</p> : null}
+    </>
+  );
+}
+
 export const titleFormula = (subject: Subject): string | null => subject.molecule?.formula !== undefined && subject.element === null ? subject.molecule.formula : subject.compound?.formula ?? (subject.molecule === null || subject.molecule.protein === true || subject.element !== null ? null : formulaOf(subject.molecule));

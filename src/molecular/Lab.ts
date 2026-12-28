@@ -4,10 +4,13 @@ import { crystalOf, formOf } from './crystals.js';
 import { findElement, notesOn, shells, valence, whyItBehaves, type Element } from './elements.js';
 import { bondLength, centreOf, kindOfBond, pointGroup, polarity, shapeAt } from './geometry.js';
 import { groupsIn } from './groups.js';
-import { countAtoms, formulaOf, massOf, readFormula, readPdb, readSdf, type Molecule } from './molecule.js';
+import { formulaOf, readFormula, readPdb, readSdf, type Molecule } from './molecule.js';
 import { PubChem, type Compound, type Fact } from './pubchem.js';
+import { react, sidesOf, signed, writeReaction, writeSide, writeSpecies, type Reaction } from './reactions.js';
 import { concern } from './safety.js';
 import { SAMPLES } from './samples.js';
+import { sceneOf, type Scene } from './scene.js';
+import { readSpecies, type Species } from './species.js';
 
 export interface Subject {
   readonly title: string;
@@ -25,6 +28,8 @@ export interface Subject {
 }
 export interface LabState {
   readonly subject: Subject | null;
+  /** Instead of a subject. */
+  readonly reaction: { readonly of: Reaction; readonly scene: Scene | null } | null;
   readonly looking: string | null;
   readonly error: string | null;
 }
@@ -40,7 +45,7 @@ const WHOLE = 2 * 1024 * 1024 - 8;
 export class Lab {
   readonly #pubchem: PubChem;
   readonly #transport: WebTransport;
-  #state: LabState = { subject: null, looking: null, error: null };
+  #state: LabState = { subject: null, reaction: null, looking: null, error: null };
   readonly #heard = new Set<() => void>();
   #turn = 0;
 
@@ -60,6 +65,34 @@ export class Lab {
     for (const hear of this.#heard) hear();
   }
 
+  /**
+   * What becomes of them. All of it is worked out here, so there is an answer at
+   * once; only a name that is not known here has to be looked up first.
+   */
+  async react(words: string, show = true): Promise<Reaction> {
+    const turn = show ? (this.#turn += 1) : -1;
+    if (show) this.#set({ looking: words, error: null });
+    try {
+      const found = await Promise.all(sidesOf(words).map((side) => Promise.all(side.map((one) => this.#species(one)))));
+      const [left = [], right = []] = found;
+      if (left.length === 0) throw new VictorError('VALIDATION_FAILED', 'Which substances? Write them with a plus between, such as "sodium + water".', { technical: 'no reactants' });
+      const reaction = react(words, left, right);
+      if (turn === this.#turn) this.#set({ subject: null, reaction: { of: reaction, scene: sceneOf(reaction) }, looking: null });
+      return reaction;
+    } catch (error) {
+      if (turn === this.#turn) this.#set({ looking: null, error: error instanceof Error ? error.message : String(error) });
+      throw error;
+    }
+  }
+  async #species(name: string): Promise<Species> {
+    const here = readSpecies(name);
+    if (here !== null) return here;
+    const compound = this.#pubchem.unavailable() === null ? await this.#pubchem.find(name) : null;
+    const counts = compound === null ? undefined : readFormula(compound.formula)?.counts;
+    if (compound === null || counts === undefined) throw new VictorError('NOT_FOUND', `I do not know a substance called "${name}".`, { technical: 'not a species' });
+    return { ...(readSpecies(compound.formula) ?? { ions: null, state: null }), formula: compound.formula.replace(/[+-]\d*$/, ''), name: compound.title.toLowerCase(), counts, charge: compound.charge };
+  }
+
   /** Put it on the bench, and fetch the rest about it afterwards. */
   async open(words: string): Promise<Subject> {
     const turn = (this.#turn += 1);
@@ -68,7 +101,7 @@ export class Lab {
       const subject = await this.look(words);
       // Something else was asked for meanwhile, and that is what is wanted.
       if (turn === this.#turn) {
-        this.#set({ subject, looking: null });
+        this.#set({ subject, reaction: null, looking: null });
         void this.facts(subject).then((full) => {
           if (this.#state.subject === subject) this.#set({ subject: full });
         });
@@ -122,7 +155,7 @@ export class Lab {
 
   #sample(said: string): Subject | null {
     const words = said.toLowerCase();
-    const one = SAMPLES.find((each) => each.name.toLowerCase() === words || each.also.includes(words));
+    const one = SAMPLES.find((each) => each.name.toLowerCase() === words || each.formula === said || (each.formula.toLowerCase() === words && /\d/.test(words)) || each.also.includes(words));
     if (one === undefined) return null;
     const online = this.#pubchem.unavailable() === null;
     return { title: one.name, element: null, compound: null, facts: online ? null : [], concern: null, molecule: readSdf(one.sdf, one.name, { ...PUBCHEM_3D, url: `https://pubchem.ncbi.nlm.nih.gov/compound/${one.cid}` }), ...(online ? { ask: one.name } : {}) };
@@ -144,6 +177,14 @@ export class Lab {
     const how = /^EXPDTA\s+(.+)$/m.exec(body)?.[1]?.trim();
     return { title: `${id}`, element: null, compound: null, concern: null, facts: title === '' ? [] : [{ what: 'Description', value: title.charAt(0) + title.slice(1).toLowerCase(), source: { origin: 'database', name: 'RCSB Protein Data Bank', url: `https://www.rcsb.org/structure/${id}` } }],
       molecule: readPdb(body, id, { origin: how === undefined || /THEORETICAL/.test(how) ? 'database' : 'experiment', name: 'RCSB Protein Data Bank', url: `https://www.rcsb.org/structure/${id}`, ...(how === undefined ? {} : { note: `${how.charAt(0)}${how.slice(1).toLowerCase()}. Bonds are drawn where atoms are close enough. Water is left out.` }) }) };
+  }
+
+  /** As much as there is in a moment. Somebody is waiting for the answer, and the screen has the rest when it comes. */
+  async soon(subject: Subject, most = 1_500): Promise<Subject> {
+    if (subject.facts !== null) return subject;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<Subject>((done) => { timer = setTimeout(() => done({ ...subject, trouble: 'PubChem\u2019s measurements had not arrived in time for this answer.' }), most); });
+    return Promise.race([this.facts(subject), late]).finally(() => clearTimeout(timer));
   }
 
   /** Each on its own, so one that fails does not lose the others. */
@@ -192,4 +233,19 @@ export function inWords({ title, molecule, element, compound, facts, trouble }: 
   if (trouble !== undefined) lines.push(trouble);
   return lines.join('\n');
 }
-export const massFromAtoms = (molecule: Molecule): number => massOf(countAtoms(molecule.atoms.map((atom) => atom.symbol)));
+
+/** The same of a reaction. */
+export function reactionInWords(it: Reaction): string {
+  const verdict = { established: 'A well established kind of reaction, by standard rules. Not a record of this very experiment.', given: 'The products are the person\u2019s own. Only the balancing has been checked.', none: 'Nothing to speak of happens.', unknown: 'NOT KNOWN. Say so, and do not supply products.', refused: 'Not worked out, on purpose.' }[it.verdict];
+  const lines = [`- Verdict: ${verdict}`, `- Kind: ${it.kind}`, `- Starting substances: ${it.reactants.map(({ of }) => `${of.name} (${writeSpecies(of)})`).join(', ')}`];
+  if (it.verdict === 'established' || it.verdict === 'given') {
+    const scene = sceneOf(it);
+    lines.push(`- Balanced: ${writeReaction(it)} [worked out]`, `- Products: ${it.products.map(({ of }) => of.name).join(', ')}`);
+    if (it.net !== null) lines.push(`- What really changes: ${writeSide(it.net.reactants)} \u2192 ${writeSide(it.net.products)}. Only watching: ${it.net.watching.join(', ')} [worked out]`);
+    if (scene !== null) lines.push(`- Bonds broken: ${scene.broken.map(([bond, n]) => `${n} ${bond}`).join(', ') || 'none that are shared pairs'}. Made: ${scene.made.map(([bond, n]) => `${n} ${bond}`).join(', ') || 'none that are shared pairs; ions come together'} [worked out]`);
+    lines.push(it.electrons.length === 0 ? !it.electronsWhole ? '- Whether electrons change hands could not be worked out' : '- No oxidation or reduction' : `- Oxidation numbers: ${it.electrons.map(({ symbol, from, to }) => `${symbol} ${from.map(signed).join(' and ')} to ${to.map(signed).join(' and ')}`).join('; ')}${it.electronsWhole ? '' : ' (not all could be worked out)'} [worked out]`);
+    lines.push(it.heat === null ? '- Energy: not known here, as I lack a value for one of them' : `- Energy: ${Math.abs(it.heat)} kJ ${it.heat < 0 ? 'given out' : 'taken in'} for the amounts as balanced, at 25 C [from measured enthalpies of formation]`);
+    if (it.reversible) lines.push('- It goes both ways, to an equilibrium');
+  }
+  return [...lines, `- Why: ${it.why} [theory]`, ...(it.conditions === '' ? [] : [`- What affects it: ${it.conditions}`]), ...it.notes.map((note) => `- Note: ${note}`)].join('\n');
+}

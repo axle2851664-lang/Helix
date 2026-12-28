@@ -4,9 +4,13 @@ import { SAMPLES } from '../../molecular/samples.js';
 import { useSettings, useVictor } from '../VictorProvider.js';
 import { MoleculeView, type MoleculeViewHandle } from './MoleculeView.js';
 import type { Style } from './painter.js';
-import { AtomPanel, BondPanel, ElementPanel, Formula, From, MeasurePanel, MoleculePanel, titleFormula } from './panels.js';
+import { readsAsReaction } from '../../molecular/reactions.js';
+import { asked } from '../../molecular/ask.js';
+import { ReactionStage } from './ReactionStage.js';
+import { AtomPanel, BondPanel, ElementPanel, Formula, From, MeasurePanel, MoleculePanel, ReactionPanel, titleFormula } from './panels.js';
 import { PeriodicTable } from './PeriodicTable.js';
 
+const REACTIONS = ['sodium + water', 'methane + oxygen', 'vinegar + baking soda', 'silver nitrate + sodium chloride', 'iron + copper(II) sulfate', 'nitrogen + hydrogen'];
 const STYLES: ReadonlyArray<readonly [Style, string]> = [['ball', 'Ball and stick'], ['space', 'Space-filling'], ['stick', 'Sticks'], ['wire', 'Wireframe']];
 /** Past this many atoms balls are a crowd, and sticks can be read. */
 const MANY = 250;
@@ -18,7 +22,7 @@ const MANY = 250;
 export function MolecularWorkspace() {
   const { lab } = useVictor();
   const { reduceMotion } = useSettings(['reduceMotion']);
-  const { subject, looking, error } = useSyncExternalStore(lab.subscribe, () => lab.state);
+  const { subject, reaction, looking, error } = useSyncExternalStore(lab.subscribe, () => lab.state);
   const [words, setWords] = useState('');
   const [table, setTable] = useState(false);
   const [chosenStyle, setStyle] = useState<Style | null>(null);
@@ -33,11 +37,17 @@ export function MolecularWorkspace() {
   const molecule = subject?.molecule ?? null;
 
   // Something to look at when it is first opened, and not an empty room.
-  useEffect(() => { if (lab.state.subject === null && lab.state.looking === null) void lab.open('caffeine').catch(() => undefined); }, [lab]);
+  useEffect(() => { if (lab.state.subject === null && lab.state.reaction === null && lab.state.looking === null) void lab.open('caffeine').catch(() => undefined); }, [lab]);
   useEffect(() => { setAtoms([]); setBond(null); setPart(null); setStyle(null); }, [molecule]);
-  const open = (name: string) => { setTable(false); setWords(''); void lab.open(name).catch(() => undefined); };
+  const open = (name: string) => {
+    setTable(false);
+    setWords('');
+    const it = asked(name);
+    void (it !== null && 'react' in it ? lab.react(it.react) : readsAsReaction(name) ? lab.react(name) : lab.open(name)).catch(() => undefined);
+  };
   const style = chosenStyle ?? ((molecule?.atoms.length ?? 0) > MANY ? 'stick' : 'ball');
   const lit = useMemo(() => (part === null ? null : new Set(part.atoms)), [part]);
+  useEffect(() => { setCannot(null); }, [reaction]);
   const formula = subject === null ? null : titleFormula(subject);
 
   return (
@@ -54,17 +64,19 @@ export function MolecularWorkspace() {
           }}
         />
       )}
+      {reaction === null || cannot !== null ? null : <ReactionStage reaction={reaction.of} scene={reaction.scene} style={style} names={names} still={reduceMotion} onFail={setCannot} view={view} />}
       {cannot === null ? null : <p className="hx-mol__empty" role="alert">{cannot} What is known about it is still here.</p>}
       {subject !== null && molecule === null ? <p className="hx-mol__empty">{subject.trouble}</p> : null}
 
       <div className="hx-mol__side">
         <form className="hx-galaxy__find" onSubmit={(event) => { event.preventDefault(); if (words.trim() !== '') open(words); }}>
-          <input className="hx-input" value={words} onChange={(event) => setWords(event.target.value)} placeholder="A molecule, formula or element" aria-label="Find a molecule, formula or element" list="hx-mol-samples" />
-          <datalist id="hx-mol-samples">{SAMPLES.map((one) => <option key={one.name} value={one.name} />)}</datalist>
+          <input className="hx-input" value={words} onChange={(event) => setWords(event.target.value)} placeholder="A molecule, or sodium + water" aria-label="Find a molecule, formula or element, or a reaction" list="hx-mol-samples" />
+          <datalist id="hx-mol-samples">{REACTIONS.map((one) => <option key={one} value={one} />)}{SAMPLES.map((one) => <option key={one.name} value={one.name} />)}</datalist>
           <button type="submit" className="hx-btn">Show</button>
         </form>
         {looking === null ? null : <p className="hx-mol__status" role="status">Looking up {looking}{'\u2026'}</p>}
         {error === null ? null : <p className="hx-mol__status hx-mol__status--bad" role="alert">{error}</p>}
+        {reaction === null ? null : <section className="hx-mol__panel" aria-label="About the reaction"><h2>{reaction.of.reactants.map(({ of }) => of.name).join(' + ') || 'Reaction'}</h2><ReactionPanel it={reaction.of} scene={reaction.scene} onOpen={open} /></section>}
         {subject === null ? null : (
           <section className="hx-mol__panel" aria-label="About it">
             <h2>{subject.title}{formula === null ? null : <small><Formula text={formula} /></small>}</h2>

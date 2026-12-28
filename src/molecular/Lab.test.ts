@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { WebTransport } from '../web/types.js';
 import { crystalOf, formOf } from './crystals.js';
 import { bondLength } from './geometry.js';
-import { inWords, Lab } from './Lab.js';
+import { inWords, Lab, reactionInWords } from './Lab.js';
+import { between } from './scene.js';
 import { readFormula } from './molecule.js';
 import { PubChem, readHazards } from './pubchem.js';
 
@@ -44,8 +45,8 @@ describe('the lab', () => {
     let busy = 2;
     const said: string[] = [];
     const transport = web((url) => { said.push(url); return busy-- > 0 ? { status: 503, body: '' } : pubchem(url); });
-    expect((await lab(transport).look('sulfuric acid')).title).toBe('Sulfuric Acid');
-    expect(said.slice(0, 3).every((url) => url.includes('sulfuric'))).toBe(true);
+    expect((await lab(transport).look('acetaminophen')).title).toBe('Acetaminophen');
+    expect(said.slice(0, 3).every((url) => url.includes('acetaminophen'))).toBe(true);
   });
   it('asks for what is wanted before the rest about the last thing', async () => {
     const transport = web(pubchem);
@@ -83,6 +84,44 @@ describe('the lab', () => {
     expect(read('caf-ghs.json', 2519)[1]).toMatch(/^Harmful if swallowed \(/);
     // A dye is filed under salt in PubChem, and damages eyes.
     expect(read('salt-ghs.json', 5234)).toEqual(['Not classed as hazardous in 89.2% of reports', 'Causes serious eye irritation (10.8% of reports)']);
+  });
+});
+
+describe('reactions on the bench', () => {
+  const off: WebTransport = { unavailableReason: () => 'no', fetch: () => Promise.reject(new Error('no')) };
+  it('are there at once, with no internet, and with the same atoms before and after', async () => {
+    const one = lab(off);
+    for (const words of ['methane + oxygen', 'sodium + water', 'octane + oxygen', 'vinegar + baking soda', 'silver nitrate + sodium chloride', 'H2SO4 + KOH', 'nitrogen + hydrogen', 'iron + copper sulfate']) {
+      const from = performance.now();
+      await one.react(words);
+      expect(performance.now() - from, words).toBeLessThan(200);
+      const scene = one.state.reaction?.scene;
+      expect(scene, words).not.toBeNull();
+      expect(scene?.before.atoms.map((atom) => atom.symbol)).toEqual(scene?.after.atoms.map((atom) => atom.symbol));
+      expect(scene === undefined || scene === null ? 0 : between(scene, 0.5).atoms.length).toBe(scene?.before.atoms.length);
+    }
+  });
+  it('put a solid together, and leave what is dissolved apart', async () => {
+    const one = lab(off);
+    await one.react('silver nitrate + sodium chloride');
+    const { before, after } = one.state.reaction?.scene ?? {};
+    const gap = (it: typeof before) => { const at = (symbol: string) => it?.atoms.find((atom) => atom.symbol === symbol); const [a, b] = [at('Ag'), at('Cl')]; return Math.hypot((a?.x ?? 0) - (b?.x ?? 0), (a?.y ?? 0) - (b?.y ?? 0)); };
+    expect(gap(after)).toBeLessThan(3);
+    expect(gap(before)).toBeGreaterThan(3.5);
+  });
+  it('count the bonds that change', async () => {
+    const one = lab(off);
+    await one.react('methane + oxygen');
+    expect(one.state.reaction?.scene).toMatchObject({ broken: [['C–H', 4], ['O=O', 2]], made: [['C=O', 2], ['O–H', 4]] });
+  });
+  it('tell a model not to fill in what is not known', async () => {
+    expect(reactionInWords(await lab(off).react('copper + nitric acid'))).toContain('do not supply products');
+  });
+  it('do not keep anybody waiting for PubChem', async () => {
+    const slow: WebTransport = { unavailableReason: () => null, fetch: () => new Promise(() => {}) };
+    const one = lab(slow);
+    const got = await one.soon(await one.look('water'), 30);
+    expect(got.trouble).toContain('not arrived in time');
   });
 });
 

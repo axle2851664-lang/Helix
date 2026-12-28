@@ -1666,6 +1666,121 @@ a.hx-mol__from:hover {
   color: var(--hx-text-dim);
 }
 
+.hx-mol__equation {
+  position: absolute;
+  left: 390px;
+  right: 40px;
+  top: 92px;
+  z-index: 2;
+  text-align: center;
+  pointer-events: none;
+}
+
+.hx-mol__equation p {
+  margin: 0 0 8px;
+  font-size: clamp(17px, 2vw, 28px);
+  font-weight: 500;
+  text-shadow: 0 2px 14px #000;
+}
+
+.hx-mol__equation small,
+.hx-mol__play span {
+  font-size: 11.5px;
+  color: var(--hx-text-dim);
+}
+
+.hx-mol__equation > small {
+  display: block;
+}
+
+.hx-mol__panel h2:first-letter,
+.hx-mol__equation p:first-letter {
+  text-transform: uppercase;
+}
+
+.hx-mol__term {
+  white-space: nowrap;
+}
+
+.hx-mol__term b {
+  margin-right: 0.18em;
+  color: #ff6a7f;
+}
+
+.hx-mol__equation .hx-mol__term small {
+  margin-left: 0.1em;
+  font-size: 0.55em;
+}
+
+.hx-mol__term em,
+.hx-mol__arrow {
+  margin: 0 0.4em;
+  font-style: normal;
+  color: var(--hx-text-dim);
+}
+
+.hx-mol__term sub,
+.hx-mol__term sup {
+  font-size: 0.65em;
+  line-height: 0;
+}
+
+.hx-mol__play {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 4px;
+  pointer-events: auto;
+}
+
+.hx-mol__play input {
+  width: 220px;
+  accent-color: #e0243c;
+}
+
+.hx-mol__verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 0 0 8px;
+  font-weight: 600;
+  color: #a5e6c6;
+}
+
+.hx-mol__verdict span {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--hx-text-dim);
+}
+
+.hx-mol__verdict[data-verdict='given'],
+.hx-mol__verdict[data-verdict='unknown'] {
+  color: #f0d29c;
+}
+
+.hx-mol__verdict[data-verdict='none'] {
+  color: #cfd6de;
+}
+
+.hx-mol__verdict[data-verdict='refused'] {
+  color: #ffb3bf;
+}
+
+.hx-mol__energy {
+  width: 100%;
+}
+
+.hx-mol__energy text {
+  font-size: 11px;
+  fill: var(--hx-text-dim);
+}
+
+.hx-mol__net {
+  margin: 6px 0;
+  font-size: 15px;
+}
+
 .hx-mol__rule {
   width: 1px;
   align-self: stretch;

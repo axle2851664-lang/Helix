@@ -42,8 +42,29 @@ facts a model is given.
 card for each dot. Changing style changes four numbers and not the model. It
 paints only while something changes.
 
+## Reactions
+
+"What happens when sodium and water react?", or type `sodium + water`, or a
+whole equation to have it balanced. `molecular/reactions.ts`.
+
+Products are given only where a rule chemists rely on gives them: burning, acid
+with base or carbonate, a metal with acid, water, oxygen or a halogen, one metal
+or halogen pushing out another, two salts that leave a solid, and a short list of
+textbook ones. Each answer is one of: **well established**, **balanced, not
+vouched for** (the person wrote the products), **nothing happens**, **not known**,
+or **not worked out** on purpose. It is never filled in.
+
+Energy is from measured enthalpies of formation, and not given if one is missing.
+The moving picture shows which atoms end up together. It is not a simulation.
+
+**Speed.** All of it is worked out here in under a millisecond, with no model and
+no internet, so a plain question is answered at once (`molecular/ask.ts`). One that
+asks why goes to the model a single time, with the facts already in the message.
+Looking something up waits on PubChem for 1.5 s at most before answering; the
+screen fills in the rest.
+
 ## Not built yet
 
-Combining elements, reactions, comparing two molecules, changing an atom, the
+Choosing elements to combine from the table, comparing two molecules, changing an atom, the
 four explanation levels, ChEBI and NIST directly, electron density, and
 computation (RDKit, Psi4, ASE). A picture here is never a quantum calculation.

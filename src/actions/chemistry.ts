@@ -1,5 +1,5 @@
 import type { EventBus } from '../core/EventBus.js';
-import { inWords, type Lab } from '../molecular/Lab.js';
+import { inWords, reactionInWords, type Lab } from '../molecular/Lab.js';
 import { RULE } from '../molecular/safety.js';
 import type { ActionDefinition } from './action.js';
 import { readString } from './action.js';
@@ -18,7 +18,7 @@ export function chemistryActions({ lab, bus }: { lab: Lab; bus: EventBus }): Act
       run: async (params) => {
         const subject = await lab.open(readString(params, 'name'));
         bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
-        return answer(inWords(await lab.facts(subject)), subject.molecule === null ? `${subject.title} is on the screen, without a model. ${subject.trouble ?? ''}` : `${subject.title} is on the screen in 3D.`);
+        return answer(inWords(await lab.soon(subject)), subject.molecule === null ? `${subject.title} is on the screen, without a model. ${subject.trouble ?? ''}` : `${subject.title} is on the screen in 3D.`);
       },
     },
     {
@@ -26,7 +26,18 @@ export function chemistryActions({ lab, bus }: { lab: Lab; bus: EventBus }): Act
       summary: 'Look up a compound or element in PubChem and work out its shape, polarity, bonds and functional groups, without opening anything. Use it for questions about chemistry, so that the answer rests on real data.',
       parameters: { name },
       describe: (params) => `Look up ${readString(params, 'name')}.`,
-      run: async (params) => answer(inWords(await lab.facts(await lab.look(readString(params, 'name')))), 'Found.'),
+      run: async (params) => answer(inWords(await lab.soon(await lab.look(readString(params, 'name')))), 'Found.'),
+    },
+    {
+      ...base, id: 'chemistry.react', label: 'Work out a reaction', group: 'workspace',
+      summary: 'Work out what happens when substances meet: products, balanced equation, energy, electrons and bonds, and show it in 3D on the Molecular screen. Answers at once. Use it for any question about what happens when two things combine, or to balance an equation. It says so when it is not known.',
+      parameters: { substances: { type: 'string', required: true, maxLength: 300, description: 'Names or formulas with a plus between: "sodium + water". To check an equation, add the products: "H2 + O2 -> H2O". For one thing breaking down, just its name.' } },
+      describe: (params) => `Work out ${readString(params, 'substances')}.`,
+      run: async (params) => {
+        const reaction = await lab.react(readString(params, 'substances'));
+        bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
+        return answer(reactionInWords(reaction), 'It is on the screen.');
+      },
     },
   ];
 }
