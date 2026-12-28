@@ -4,6 +4,7 @@ import type { Change } from './change.js';
 import { askedToChange, swap, SWAPPED, whichAtom } from './change.js';
 import { Builder } from './build.js';
 import { Chebi, chebiFacts, type ChebiEntry } from './chebi.js';
+import { combine, withStanding, type Combination } from './combine.js';
 import { compare, type Comparison } from './compare.js';
 import { crystalOf, formOf } from './crystals.js';
 import { bySymbol, findElement, notesOn, shells, valence, whyItBehaves, type Element } from './elements.js';
@@ -44,6 +45,8 @@ export interface LabState {
   readonly comparison: Comparison | null;
   /** An atom of what is on the bench, exchanged. */
   readonly change: Change | null;
+  /** Two elements, and what they could make. */
+  readonly combination: Combination | null;
   readonly looking: string | null;
   readonly error: string | null;
 }
@@ -59,7 +62,7 @@ const WHOLE = 2 * 1024 * 1024 - 8;
 export class Lab {
   readonly #pubchem: PubChem;
   readonly #transport: WebTransport;
-  #state: LabState = { subject: null, reaction: null, comparison: null, change: null, looking: null, error: null };
+  #state: LabState = { subject: null, reaction: null, comparison: null, change: null, combination: null, looking: null, error: null };
   readonly #heard = new Set<() => void>();
   #turn = 0;
 
@@ -112,6 +115,37 @@ export class Lab {
     return this.change(at, asked.now);
   }
 
+  /**
+   * What two elements could make, and which of those anybody has a record of.
+   *
+   * The arithmetic is here and instant. Whether each thing exists is PubChem's
+   * to say, and it is asked afterwards, one formula at a time, so the list is
+   * on the screen before the asking begins.
+   */
+  combineElements(one: Element, two: Element): Combination {
+    const turn = (this.#turn += 1);
+    const worked = combine(one, two);
+    this.#set({ subject: null, reaction: null, comparison: null, change: null, combination: worked, looking: null, error: null });
+    if (worked.candidates.length > 0 && this.#pubchem.unavailable() === null) void this.#verify(worked, turn);
+    return worked;
+  }
+  async #verify(worked: Combination, turn: number): Promise<void> {
+    const mine = () => turn === this.#turn && this.#state.combination?.elements === worked.elements;
+    for (const { formula } of worked.candidates) {
+      if (!mine()) return;
+      this.#set({ combination: withStanding(this.#state.combination as Combination, formula, 'looking') });
+      const found = await this.#pubchem.withFormula(formula).catch(() => undefined);
+      if (!mine()) return;
+      this.#set({
+        combination: found === undefined
+          ? withStanding(this.#state.combination as Combination, formula, 'could not ask')
+          : found === null
+            ? withStanding(this.#state.combination as Combination, formula, 'not in PubChem')
+            : withStanding(this.#state.combination as Combination, formula, 'found', { cid: found.cid, title: found.title, url: found.url }),
+      });
+    }
+  }
+
   /** Side by side at once from what is known, and again when PubChem has said its part. */
   async compare(names: readonly string[], show = true): Promise<Comparison> {
     const turn = show ? (this.#turn += 1) : -1;
@@ -122,7 +156,7 @@ export class Lab {
       const subjects = await Promise.all(names.map((name) => this.look(name)));
       const first = compare(subjects);
       if (turn === this.#turn) {
-        this.#set({ subject: null, reaction: null, change: null, comparison: first, looking: null });
+        this.#set({ subject: null, reaction: null, change: null, combination: null, comparison: first, looking: null });
         if (subjects.some((one) => one.facts === null)) void Promise.all(subjects.map((one) => this.facts(one))).then((full) => {
           // The shapes stay the ones that are there, or they would all be come upon again.
           if (this.#state.comparison === first) this.#set({ comparison: { ...compare(full), molecules: first.molecules, only: first.only } });
@@ -163,7 +197,7 @@ export class Lab {
       const [left = [], right = []] = found;
       if (left.length === 0) throw new VictorError('VALIDATION_FAILED', 'Which substances? Write them with a plus between, such as "sodium + water".', { technical: 'no reactants' });
       const reaction = react(words, left, right);
-      if (turn === this.#turn) this.#set({ subject: null, comparison: null, change: null, reaction: { of: reaction, scene: sceneOf(reaction) }, looking: null });
+      if (turn === this.#turn) this.#set({ subject: null, comparison: null, change: null, combination: null, reaction: { of: reaction, scene: sceneOf(reaction) }, looking: null });
       return reaction;
     } catch (error) {
       if (turn === this.#turn) this.#set({ looking: null, error: error instanceof Error ? error.message : String(error) });
@@ -187,7 +221,7 @@ export class Lab {
       const subject = await this.look(words);
       // Something else was asked for meanwhile, and that is what is wanted.
       if (turn === this.#turn) {
-        this.#set({ subject, reaction: null, comparison: null, change: null, looking: null });
+        this.#set({ subject, reaction: null, comparison: null, change: null, combination: null, looking: null });
         void this.facts(subject).then((full) => {
           if (this.#state.subject === subject) this.#set({ subject: full });
         });
@@ -351,6 +385,18 @@ export class Lab {
 }
 
 /** Everything known of it, each with where it is from, for a model to explain. */
+/** The two elements, what balances, and what was actually found. */
+export function combinationInWords(it: Combination): string {
+  const [one, two] = it.elements;
+  return [
+    `${one.name} with ${two.name}: ${it.kind}.`,
+    `- ${it.why} [theory]`,
+    ...it.candidates.map((each) => `- ${each.formula} (${each.name}): ${each.why} ${each.standing === 'found' ? `PubChem has a compound of this formula: ${each.title ?? ''} [database: PubChem]` : each.standing === 'not in PubChem' ? 'PubChem has no compound of this formula, so it is arithmetic and not an established substance. [database: PubChem]' : 'Not checked against any database, so it is arithmetic only.'}`),
+    ...it.notes.map((each) => `- ${each} [theory]`),
+    '- Balancing the charges says what would be even, not what exists or is stable. Say so.',
+  ].join('\n');
+}
+
 export function changeInWords({ was, now, to, follows, refused }: Change): string {
   if (to === null) return `Not changed: ${refused ?? ''}`;
   return [`${bySymbol(was)?.name} changed to ${bySymbol(now)?.name}, giving ${formulaOf(to)}.`, '- This molecule has been drawn by exchanging an atom. It is not a measured structure, and nothing here says the substance exists or is stable. [theory]', ...follows.map((one) => `- ${one} [theory]`)].join('\n');

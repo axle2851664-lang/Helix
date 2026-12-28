@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from 'react';
 import type { Change } from '../../molecular/change.js';
+import type { Candidate, Combination } from '../../molecular/combine.js';
 import { bySymbol, colourOfElement, configurationOf, electrons, neutrons, notesOn, placeOf, shells, valence, whyItBehaves, type Element } from '../../molecular/elements.js';
 import { angle, bondLength, centreOf, kindOfBond, pointGroup, polarity, shapeAt } from '../../molecular/geometry.js';
 import { groupsIn, type Group } from '../../molecular/groups.js';
@@ -261,6 +262,28 @@ export function ChangePanel({ it, onBack }: { it: Change; onBack: () => void }) 
       )}
       <div className="hx-mol__groups" style={{ marginTop: 10 }}><button type="button" className="hx-btn hx-btn--quiet" onClick={onBack}>Put it back</button></div>
     </div>
+  );
+}
+
+/** What two elements could make, and what a database says about each. */
+export function CombinationPanel({ it, onOpen }: { it: Combination; onOpen: (formula: string) => void }) {
+  const [one, two] = it.elements;
+  const SAYS: Readonly<Record<Candidate['standing'], string>> = { found: 'PubChem has it', 'not in PubChem': 'PubChem has no compound of this formula', looking: 'looking in PubChem\u2026', 'could not ask': 'PubChem would not answer, so this is unchecked', 'not looked for': 'not checked against any database' };
+  return (
+    <>
+      <p className="hx-mol__verdict" data-verdict={it.candidates.length === 0 ? 'none' : 'given'}>{it.kind}<span>{one.name} with {two.name}</span></p>
+      <p className="hx-mol__text">{it.why}</p>
+      {it.candidates.length === 0 ? null : <p className="hx-mol__warn">These follow from balancing charges. That says what would be even, not what exists or holds together.{it.candidates.some((one) => one.standing === 'looking' || one.standing === 'found' || one.standing === 'not in PubChem') ? ' Each is being looked for in PubChem.' : ''}</p>}
+      {it.candidates.map((candidate) => (
+        <div key={candidate.formula} className="hx-mol__maybe" data-standing={candidate.standing}>
+          <button type="button" onClick={() => onOpen(candidate.title ?? candidate.formula)}><b><Formula text={candidate.formula} /></b> {candidate.name}</button>
+          <p className="hx-mol__note">{candidate.why}</p>
+          <p className="hx-mol__stand">{SAYS[candidate.standing]}{candidate.title === undefined ? '' : `: ${candidate.title}`}{candidate.url === undefined ? null : <> <From source={{ origin: 'database', name: `PubChem ${candidate.cid ?? ''}`.trim(), url: candidate.url }} /></>}</p>
+        </div>
+      ))}
+      {it.notes.map((note) => <p key={note} className="hx-mol__note">{note}</p>)}
+      <From source={it.source} />
+    </>
   );
 }
 

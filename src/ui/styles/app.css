@@ -1912,6 +1912,53 @@ a.hx-mol__from:hover {
   opacity: 0.75;
 }
 
+.hx-mol__maybe {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-left: 3px solid rgba(255, 255, 255, 0.2);
+  border-radius: 10px;
+}
+
+.hx-mol__maybe[data-standing='found'] {
+  border-left-color: #5ad6a0;
+}
+
+.hx-mol__maybe[data-standing='not in PubChem'] {
+  border-left-color: #f0b65a;
+}
+
+.hx-mol__maybe button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--hx-text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hx-mol__maybe button:hover {
+  text-decoration: underline;
+}
+
+.hx-mol__stand {
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  color: var(--hx-text-dim);
+}
+
+.hx-mol__maybe[data-standing='found'] .hx-mol__stand {
+  color: #a5e6c6;
+}
+
+.hx-table__says {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  color: #ff8b9a;
+}
+
 .hx-mol__rule {
   width: 1px;
   align-self: stretch;

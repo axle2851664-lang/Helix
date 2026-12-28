@@ -9,7 +9,7 @@ import { ReactionStage } from './ReactionStage.js';
 import { ComparisonStage } from './ComparisonStage.js';
 import { comparing } from '../../molecular/ask.js';
 import { swapsFor } from '../../molecular/change.js';
-import { AtomPanel, BondPanel, ChangePanel, ElementPanel, Formula, From, MeasurePanel, MoleculePanel, ReactionPanel, titleFormula } from './panels.js';
+import { AtomPanel, BondPanel, ChangePanel, CombinationPanel, ElementPanel, Formula, From, MeasurePanel, MoleculePanel, ReactionPanel, titleFormula } from './panels.js';
 import { PeriodicTable } from './PeriodicTable.js';
 
 const STYLES: ReadonlyArray<readonly [Style, string]> = [['ball', 'Ball and stick'], ['space', 'Space-filling'], ['stick', 'Sticks'], ['wire', 'Wireframe']];
@@ -23,7 +23,7 @@ const MANY = 250;
 export function MolecularWorkspace() {
   const { lab } = useVictor();
   const { reduceMotion } = useSettings(['reduceMotion']);
-  const { subject, reaction, comparison, change, looking, error } = useSyncExternalStore(lab.subscribe, () => lab.state);
+  const { subject, reaction, comparison, change, combination, looking, error } = useSyncExternalStore(lab.subscribe, () => lab.state);
   const [words, setWords] = useState('');
   const [table, setTable] = useState(false);
   const [chosenStyle, setStyle] = useState<Style | null>(null);
@@ -39,7 +39,7 @@ export function MolecularWorkspace() {
   const molecule = change?.to ?? subject?.molecule ?? null;
 
   // Something to look at when it is first opened, and not an empty room.
-  useEffect(() => { if (lab.state.subject === null && lab.state.reaction === null && lab.state.comparison === null && lab.state.looking === null) void lab.open('caffeine').catch(() => undefined); }, [lab]);
+  useEffect(() => { if (lab.state.subject === null && lab.state.reaction === null && lab.state.comparison === null && lab.state.combination === null && lab.state.looking === null) void lab.open('caffeine').catch(() => undefined); }, [lab]);
   useEffect(() => { setAtoms([]); setBond(null); setPart(null); setStyle(null); }, [subject?.molecule]);
   const open = (name: string) => {
     setTable(false);
@@ -80,6 +80,12 @@ export function MolecularWorkspace() {
         </form>
         {looking === null ? null : <p className="hx-mol__status" role="status">Looking up {looking}{'\u2026'}</p>}
         {error === null ? null : <p className="hx-mol__status hx-mol__status--bad" role="alert">{error}</p>}
+        {combination === null ? null : (
+          <section className="hx-mol__panel" aria-label="What they can make">
+            <h2>{combination.elements[0].name} and {combination.elements[1].name}</h2>
+            <CombinationPanel it={combination} onOpen={open} />
+          </section>
+        )}
         {comparison === null ? null : (
           <section className="hx-mol__panel" aria-label="In short">
             <h2>{comparison.subjects.map((one) => one.title).join(' and ')}</h2>
@@ -109,7 +115,7 @@ export function MolecularWorkspace() {
         )}
       </div>
 
-      {table ? <PeriodicTable chosen={subject?.element?.symbol ?? null} onChoose={(one) => open(one.name)} onClose={() => setTable(false)} /> : null}
+      {table ? <PeriodicTable chosen={subject?.element?.symbol ?? null} onChoose={(one) => open(one.name)} onCombine={(one, two) => { setTable(false); lab.combineElements(one, two); }} onClose={() => setTable(false)} /> : null}
 
       <div className="hx-spatial__bar hx-mol__bar">
         <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={table} onClick={() => setTable(!table)}>Elements</button>

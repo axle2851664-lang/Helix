@@ -1,7 +1,9 @@
 import type { EventBus } from '../core/EventBus.js';
 import { askedToChange, swap, whichAtom, type Change } from './change.js';
+import { bySymbol, type Element } from './elements.js';
+import { combine, elementsOf, type Combination } from './combine.js';
 import { compare, comparisonInWords, sayComparison } from './compare.js';
-import { changeInWords, reactionInWords, type Lab, type Subject } from './Lab.js';
+import { changeInWords, combinationInWords, reactionInWords, type Lab, type Subject } from './Lab.js';
 import { react, readsAsReaction, sidesOf, writeReaction, type Reaction } from './reactions.js';
 import { RULE } from './safety.js';
 import { readSpecies, type Species } from './species.js';
@@ -26,6 +28,25 @@ const FORMS: readonly RegExp[] = [
 ];
 const BURN = /^(?:what (?:happens|would happen) (?:when|if) (?:you |i |we )?burn (.+?)|what (?:happens|would happen) (?:when|if) (.+?) burns)$/i;
 const SHOW = /^(?:show|give|get|open|pull up|bring up|display|let me see)(?: me| up)? (?:a |an |the )?(?:(?:3-?d |molecular |atomic |crystal )*(?:structure|model|molecule|atoms?) (?:of|for|in|that make up) (?:a |an |the )?(.+)|(.+?)(?:'s)? (?:molecule|molecular structure|3-?d structure|crystal structure|3-?d model)(?: in 3-?d)?)$/i;
+const COMBINE: readonly RegExp[] = [
+  /^what (?:compounds?|substances?|molecules?) (?:do|does|can|could|would) (.+?) (?:and|with) (.+?) (?:make|form|produce|give)$/i,
+  /^what can (.+?) (?:and|with) (.+?) (?:make|form|produce|give)(?: together)?$/i,
+  /^what (?:are|is) (?:the )?(?:known )?compounds? (?:of|between) (.+?) (?:and|with) (.+)$/i,
+  /^(?:what|which) compounds? (?:do|does) (.+?) (?:and|with) (.+?) (?:have|share|form)$/i,
+  // Guarded by both having to be elements, which keeps "what you and I make" out.
+  /^what (?:do |does |can |could |would )?(.+?) (?:and|with) (.+?) (?:make|form|produce|give)(?: together)?$/i,
+];
+/** The two elements asked about, when both are elements. Null otherwise. */
+export function combining(text: string): [string, string] | null {
+  const said = tidy(text);
+  for (const form of COMBINE) {
+    const [, a, b] = form.exec(said) ?? [];
+    if (a === undefined || b === undefined) continue;
+    const both = elementsOf(`${a} and ${b}`);
+    if (both !== null) return [both[0].symbol, both[1].symbol];
+  }
+  return null;
+}
 const COMPARE: readonly RegExp[] = [
   /^compare (.+)$/i, /^(?:what(?:'s| is| are) )?(?:the )?(?:main |big )?differences? (?:between|of) (.+)$/i, /^how (?:is|are) (.+?) different (?:from|to|than) (.+)$/i, /^how do(?:es)? (.+?) (?:compare (?:to|with)|differ from) (.+)$/i,
   /^(?:put |show me |show )(.+?) (?:side by side|next to each other)$/i, /^(.+?) (?:vs\.?|versus) (.+)$/i, /^(?:explain|tell me|teach me)(?: me)?(?: about)? (?:how|why) (.+?) (?:is|are) (?:so )?different (?:from|to) (.+)$/i,
@@ -44,7 +65,7 @@ export function comparing(text: string): string[] | null {
 }
 const DEEP = /\b(?:explain|why|how|detail|everything|in depth|mechanism|step by step|teach)\b/i;
 
-const tidy = (text: string): string => text.trim().replace(/[?.!]+$/, '').replace(/^(?:hey |ok(?:ay)? )?victor[, ]+/i, '').replace(/^(?:please |can you |could you |will you )+/i, '').replace(/,? please$/i, '').replace(/^tell me (?=what|the)/i, '').trim();
+const tidy = (text: string): string => text.trim().replace(/[?.!]+$/, '').replace(/^(?:hey |ok(?:ay)? )?victor[, ]+/i, '').replace(/^(?:please |can you |could you |will you )+/i, '').replace(/,? please$/i, '').replace(/^(?:tell me|explain) (?=what|the)/i, '').trim();
 export type Asked = { readonly react: string; readonly left: readonly Species[]; readonly right: readonly Species[]; readonly deep: boolean } | { readonly show: string };
 export function asked(text: string): Asked | null {
   const said = tidy(text);
@@ -53,7 +74,9 @@ export function asked(text: string): Asked | null {
     const [left, right] = sidesOf(words).map((side) => side.map(readSpecies)) as [Array<Species | null>, Array<Species | null>];
     // One that is not known here makes it something else, or something to look up.
     if (left.length === 0 || [...left, ...right].some((one) => one === null)) return null;
-    return { react: words, left: left as Species[], right: right as Species[], deep: DEEP.test(said) };
+    return { react: words, left: left as Species[], right: right as Species[], // Of what was actually said: "explain" is stripped before matching, and it
+    // is the very word that says an explanation is wanted.
+    deep: DEEP.test(text) };
   };
   const equation = said.replace(/^(?:balance|solve|check|work out|what is|what's|do)(?: this| the)?(?: equation| reaction)?:? /i, '');
   if (readsAsReaction(equation)) return as(equation);
@@ -87,6 +110,14 @@ export function sayReaction(it: Reaction, aloud = false): string {
 
 /** "How is it different" is a plain question, and "explain" is not. */
 const WHY = /\b(?:explain|why|detail|everything|in depth|teach)\b/i;
+/** The list, and what it is: arithmetic until a database says otherwise. */
+export function sayCombination(it: Combination): string {
+  const [one, two] = it.elements;
+  if (it.candidates.length === 0) return `${one.name} and ${two.name}: ${it.why}`;
+  const each = it.candidates.map((candidate) => `${candidate.formula}, ${candidate.name}`).join('; ');
+  return `${it.why} Balancing their charges gives ${each}. That is arithmetic: it says what would be even, not what exists. I am checking each against PubChem now, and the screen will say which it has.`;
+}
+
 /** Short, and never said as though the thing had been made. */
 export function sayChange(it: Change): string {
   if (it.to === null) return it.refused ?? '';
@@ -124,6 +155,7 @@ export class ChemistryDesk {
     return names === null || subjects.some((one) => one === null) ? null : { names, subjects: subjects as Subject[] };
   }
   matches(text: string): boolean {
+    if (combining(text) !== null) return !WHY.test(text);
     if (this.#show(text) !== null) return true;
     if (askedToChange(text) !== null) return !WHY.test(text);
     if (this.#side(text) !== null) return !WHY.test(text);
@@ -131,6 +163,11 @@ export class ChemistryDesk {
     return it !== null && !('deep' in it && it.deep);
   }
   async answer(text: string, aloud: boolean): Promise<string | null> {
+    const pair = combining(text);
+    if (pair !== null) {
+      this.#bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
+      return sayCombination(this.#lab.combineElements(bySymbol(pair[0]) as Element, bySymbol(pair[1]) as Element));
+    }
     const show = this.#show(text);
     if (show !== null) return this.answer(`show me the structure of ${show}`, aloud);
     if (askedToChange(text) !== null) {
@@ -160,6 +197,13 @@ export class ChemistryDesk {
   }
   /** For a model that is to explain it: the facts, and the picture while it writes. */
   facts(text: string): string | null {
+    const pair = combining(text);
+    if (pair !== null) {
+      this.#bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
+      const [one, two] = [bySymbol(pair[0]) as Element, bySymbol(pair[1]) as Element];
+      this.#lab.combineElements(one, two);
+      return `Worked out by Victor's own chemistry, and already on the screen.\n${combinationInWords(combine(one, two))}\n\n${RULE}`;
+    }
     const made = this.#changeHere(text);
     if (made !== null) {
       this.#bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });

@@ -1,6 +1,7 @@
 import type { EventBus } from '../core/EventBus.js';
 import { comparisonInWords } from '../molecular/compare.js';
-import { changeInWords } from '../molecular/Lab.js';
+import { changeInWords, combinationInWords } from '../molecular/Lab.js';
+import { elementsOf } from '../molecular/combine.js';
 import { inWords, reactionInWords, type Lab } from '../molecular/Lab.js';
 import { RULE } from '../molecular/safety.js';
 import type { ActionDefinition } from './action.js';
@@ -30,6 +31,19 @@ export function chemistryActions({ lab, bus }: { lab: Lab; bus: EventBus }): Act
       parameters: { name },
       describe: (params) => `Look up ${readString(params, 'name')}.`,
       run: async (params) => answer(inWords(await lab.soon(await lab.look(readString(params, 'name')))), 'Found.'),
+    },
+    {
+      ...base, id: 'chemistry.combine', label: 'What two elements can make', group: 'workspace',
+      summary: 'Work out which compounds two elements could make, by balancing their charges, and check each against PubChem. Use it for "what can iron and oxygen make". It says plainly which are only arithmetic and which a database has.',
+      parameters: { elements: { type: 'string', required: true, maxLength: 60, description: 'Two elements: "iron and oxygen".' } },
+      describe: (params) => `Work out what ${readString(params, 'elements')} can make.`,
+      run: async (params) => {
+        const both = elementsOf(readString(params, 'elements'));
+        if (both === null) throw new VictorError('VALIDATION_FAILED', 'Name two elements, such as "iron and oxygen".', { technical: 'not two elements' });
+        const made = lab.combineElements(both[0], both[1]);
+        bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
+        return answer(combinationInWords(made), 'It is on the screen, and each formula is being checked against PubChem now.');
+      },
     },
     {
       ...base, id: 'chemistry.change', label: 'Change one atom', group: 'workspace',

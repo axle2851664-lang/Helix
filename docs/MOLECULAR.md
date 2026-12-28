@@ -99,6 +99,21 @@ Melting and boiling points of some 26 common substances are kept here
 About 46 common molecules are kept here with their shapes, so those need no
 internet to be shown.
 
+## What two elements can make
+
+Open **Elements**, press **Combine two**, pick two. Or ask: "what compounds do
+iron and oxygen make". `molecular/combine.ts`.
+
+The formulas come from balancing charges and usual valences, which is
+arithmetic: it says what would be even, not what exists. Each is then looked
+for in PubChem, one at a time, and marked **PubChem has it**, **PubChem has no
+compound of this formula**, or **PubChem would not answer**. The list is on the
+screen in about 40 ms; the marks arrive afterwards. Clicking one opens it.
+
+Two metals give an alloy and no formula. A noble gas gives nothing, bar the
+xenon and krypton fluorides. Where a metal has no settled list of charges,
+nothing is offered rather than a guess.
+
 ## Changing one atom
 
 Click an atom and choose what it should be, or ask: "what if the oxygen in
@@ -118,6 +133,6 @@ atom, symmetry. **Put it back** undoes it.
 
 ## Not built yet
 
-Choosing elements to combine from the table, changing an atom, the
+Changing an atom, the
 four explanation levels, ChEBI and NIST directly, electron density, and
 computation (RDKit, Psi4, ASE). A picture here is never a quantum calculation.
