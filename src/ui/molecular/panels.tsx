@@ -244,7 +244,7 @@ export function ReactionPanel({ it, scene, onOpen }: { it: Reaction; scene: Scen
 export function ChangePanel({ it, onBack }: { it: Change; onBack: () => void }) {
   return (
     <div className="hx-mol__pick">
-      <h3 className="hx-mol__chosen"><i style={{ background: colourOfElement(it.was) }} />\u2192<i style={{ background: colourOfElement(it.now) }} />{bySymbol(it.was)?.name} changed to {bySymbol(it.now)?.name}</h3>
+      <h3 className="hx-mol__chosen"><i style={{ background: colourOfElement(it.was) }} />{'→'}<i style={{ background: colourOfElement(it.now) }} />{bySymbol(it.was)?.name} changed to {bySymbol(it.now)?.name}</h3>
       {it.to === null ? <p className="hx-mol__text">{it.refused}</p> : (
         <>
           <p className="hx-mol__warn">This molecule has been drawn by exchanging an atom. Nobody has made or measured it, and nothing here says it would exist or hold together.</p>
