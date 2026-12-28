@@ -262,7 +262,12 @@ export class Lab {
   async #elsewhere(said: string, busy: string | null = null, found: ChebiEntry | null = null): Promise<Subject> {
     const entry = found ?? (await this.#chebi.find(said).catch(() => null));
     if (entry !== null) {
-      const base: Subject = { title: entry.name.charAt(0).toUpperCase() + entry.name.slice(1), element: null, compound: null, chebi: entry, molecule: null, facts: chebiFacts(entry), uses: chebiFacts(entry).filter((one) => one.what === 'Used for'), concern: concern(said, entry.name, entry.formula ?? undefined) };
+      // A bare entry is a name and nothing else, which tells nobody anything.
+      // Then the web is read as well, for what the thing is and is used for.
+      const thin = entry.definition === null && entry.uses.length === 0;
+      const also = thin ? (await this.#web(said))?.facts ?? [] : [];
+      const facts = [...chebiFacts(entry), ...also];
+      const base: Subject = { title: entry.name.charAt(0).toUpperCase() + entry.name.slice(1), element: null, compound: null, chebi: entry, molecule: null, facts, uses: facts.filter((one) => one.what === 'Used for'), concern: concern(said, entry.name, entry.formula ?? undefined) };
       if (entry.smiles === null) return { ...base, trouble: `ChEBI knows ${entry.name}, but holds no structure for it. Things like this are often a mixture, or a chain that goes on and on, so there is no one molecule to draw.` };
       try {
         return { ...base, molecule: await this.#builder.molecule(entry.smiles, entry.name, entry.url) };

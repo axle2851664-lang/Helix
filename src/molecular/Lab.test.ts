@@ -209,3 +209,19 @@ describe('the open web, when no chemical database has it', () => {
     expect(inWords(got)).toContain('Wikipedia');
   });
 });
+
+describe('a database entry that is only a name', () => {
+  it('is filled in from the web, with both said apart', async () => {
+    const transport = web((url) => {
+      if (url.includes('es_search')) return { status: 200, body: JSON.stringify({ results: [{ _id: '1', _source: { name: 'xanthan gum', stars: 2 } }] }) };
+      if (url.includes('/compound/1/')) return { status: 200, body: JSON.stringify({ id: 1, chebi_accession: 'CHEBI:1', name: 'xanthan gum', definition: '', chemical_data: null, default_structure: null, roles_classification: [], names: {} }) };
+      return { status: 503, body: '' };
+    });
+    const research = { search: async () => ({ results: [{ title: 'Xanthan gum', url: 'https://example.org/x', snippet: 'A thickener made by fermenting sugar, used in sauces and gluten-free baking.', provider: 'Wikipedia' }], failures: [], answered: [], pages: [], searched: true }) };
+    const got = await new Lab(transport, { pubchem: new PubChem(transport, now), chebi: new Chebi(transport), research: research as never }).look('xanthan gum');
+    expect(got.chebi?.accession).toBe('CHEBI:1');
+    expect(got.facts?.map((one) => one.source.name)).toEqual(['Wikipedia']);
+    expect(got.facts?.[0]?.value).toContain('thickener');
+    expect(got.molecule).toBeNull();
+  });
+});
