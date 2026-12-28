@@ -15,7 +15,7 @@ const settle = async () => { for (let i = 0; i < 40; i += 1) await Promise.resol
 const DAVID: SpeechVoice = { id: 'david', name: 'Microsoft David - English (United States)', lang: 'en-US', local: true };
 
 /** The voice, joined to something that says it made what it was asked to. */
-function make(options: { missing?: boolean; cores?: boolean } = {}) {
+function make(options: { missing?: boolean; cores?: boolean; always?: () => boolean } = {}) {
   const sent: ToMaker[] = [];
   const makers: Array<Maker & { say: (message: FromMaker) => void; ended: boolean }> = [];
   const player = {
@@ -28,6 +28,7 @@ function make(options: { missing?: boolean; cores?: boolean } = {}) {
   const voice = new KokoroVoice({
     player: player as unknown as Player,
     manyCores: () => options.cores ?? true,
+    ...(options.always === undefined ? {} : { always: options.always }),
     // What Vite and Tauri both answer for a file that is not there.
     fetch: (async () => new Response('', { headers: { 'content-type': options.missing === true ? 'text/html' : 'application/octet-stream' } })) as typeof fetch,
     make: () => {
@@ -143,16 +144,37 @@ describe('the British voice', () => {
     expect(t.makers).toHaveLength(2);
   });
 
-  it('steps aside for a while when the computer is too busy, and a short word is no sign of it', async () => {
+  it('steps aside for a while when the computer is hopeless, and a short word is no sign of it', async () => {
     vi.useFakeTimers();
     const t = make();
     await t.say();
     for (let i = 0; i < 6; i += 1) t.piece(0.1, 1500, 0.6);
     expect(t.voice.isAvailable().available).toBe(true);
-    for (let i = 0; i < 4; i += 1) t.piece(0.5, 7000, 3);
+    for (let i = 0; i < 4; i += 1) t.piece(0.5, 12_000, 3);
     expect(t.voice.isAvailable().available).toBe(false);
-    await vi.advanceTimersByTimeAsync(11 * 60_000);
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
     expect(t.voice.isAvailable().available).toBe(true);
+  });
+
+  /**
+   * Four cores with nothing else running make a second of speech in about one
+   * and three quarters. That is slow, and it is still George, which is the
+   * whole point of him.
+   */
+  it('stays for a pace a plain computer actually manages', async () => {
+    const t = make();
+    await t.say();
+    for (let i = 0; i < 6; i += 1) t.piece(0.5, 5_250, 3);
+    expect(t.voice.isAvailable().available).toBe(true);
+    expect(t.voice.pace).toBeCloseTo(1.75, 1);
+  });
+
+  it('stays whatever his pace when he is asked for always', async () => {
+    const t = make({ always: () => true });
+    await t.say();
+    for (let i = 0; i < 4; i += 1) t.piece(0.5, 30_000, 3);
+    expect(t.voice.isAvailable().available).toBe(true);
+    expect(t.voice.tooSlow).toBe(false);
   });
 });
 

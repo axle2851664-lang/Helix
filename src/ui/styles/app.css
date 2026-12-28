@@ -6088,3 +6088,51 @@ body {
 .victor-permission__is--yes {
   color: var(--hx-ok);
 }
+
+/* ----------------------------- George's test ---------------------------- */
+.hx-george__verdict {
+  margin: 10px 0 6px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(224, 36, 60, 0.16);
+  color: #ffb3bf;
+}
+
+.hx-george__verdict--ok {
+  background: rgba(80, 200, 140, 0.16);
+  color: #a5e6c6;
+}
+
+.hx-george__steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+}
+
+.hx-george__steps li {
+  padding: 3px 0 3px 22px;
+  position: relative;
+  color: var(--hx-text-dim);
+}
+
+.hx-george__steps li::before {
+  position: absolute;
+  left: 2px;
+  content: '\2713';
+  color: #5ad6a0;
+}
+
+.hx-george__steps li[data-ok='no']::before {
+  content: '\2715';
+  color: #ff5a70;
+}
+
+.hx-george__steps li[data-ok='warn']::before {
+  content: '!';
+  color: #f0b65a;
+}
+
+.hx-george__steps b {
+  color: var(--hx-text);
+}

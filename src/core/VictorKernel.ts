@@ -237,6 +237,8 @@ export interface KernelServices {
   readonly ai: AIRouter;
   readonly outbound: OutboundManager;
   readonly voice: VoiceManager;
+  /** The British voice itself, for the test in Settings. */
+  readonly george: KokoroVoice;
   readonly camera: CameraManager;
   readonly orchestrator: VictorOrchestrator;
   /** The screen brightness while a film or a game is on. */
@@ -544,6 +546,9 @@ export class VictorKernel {
     // Voice providers are constructed only where the platform supports them,
     // so VoiceManager reports 'not available in this build' rather than
     // failing at the moment the user presses the microphone.
+    /** The British voice, made here so Settings can test the very one in use. */
+    const natural = new KokoroVoice({ always: () => settings.get('britishVoiceAlways') });
+
     const voice = new VoiceManager({
       settings,
       logger,
@@ -597,9 +602,11 @@ export class VictorKernel {
       })(),
       ...(() => {
         const wantsElevenLabs = settings.get('textToSpeechProvider') === 'elevenlabs';
+        // Kept, so Settings can put it through its paces and say what failed.
+        const george = natural;
         // George first, whether he is the voice or stands behind ElevenLabs.
         const voicesHere = () => new LocalVoice({
-          natural: new KokoroVoice(),
+          natural: george,
           windows: new BrowserSpeechSynthesis(),
           trouble: (why) => logger.warn('The British voice stopped, so a Windows one is used.', { why }),
         });
@@ -1729,6 +1736,7 @@ export class VictorKernel {
       backup,
       outbound,
       voice,
+      george: natural,
       camera,
       orchestrator,
       google: googleTransport,

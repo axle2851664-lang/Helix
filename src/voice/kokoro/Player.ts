@@ -16,6 +16,7 @@ export class Player {
   #paused = false;
   /** How many have been said to the end. */
   #said = 0;
+  #spokenFor = 0;
   level = 0;
   onLevel: ((level: number) => void) | null = null;
   /** Nothing is left to say. More may be on its way. */
@@ -31,6 +32,14 @@ export class Player {
       : [this.#held?.buffer, this.#held?.from ?? 0];
     return buffer === undefined ? 0 : Math.min(1, at / buffer.duration);
   }
+  /** What the sound card is doing: none yet, running, or held by the browser. */
+  get state(): 'none' | AudioContextState {
+    return this.#context?.state ?? 'none';
+  }
+  /** Seconds of sound handed to it since it began. */
+  get spoken(): number {
+    return this.#spokenFor;
+  }
   get empty(): boolean {
     return this.#now === null && this.#held === null && this.#waiting.length === 0;
   }
@@ -39,6 +48,7 @@ export class Player {
     const context = (this.#context ??= new AudioContext());
     // Asked for a gesture first, and there has been one: he was called.
     if (!this.#paused) void context.resume().catch(() => undefined);
+    this.#spokenFor += samples.length / RATE;
     const buffer = context.createBuffer(1, samples.length, RATE);
     buffer.copyToChannel(samples, 0);
     this.#waiting.push(buffer);

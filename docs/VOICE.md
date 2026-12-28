@@ -57,3 +57,27 @@ Without them it is made on one, and if that is too slow Windows' voices are used
 hearing them. What it says was written down by Whisper word for word.
 
 Not measured: how it sounds to a person, and how fast it is on Vice's computer.
+
+## When George does not speak
+
+Settings → **George, the British voice** → **Test George**. It walks the whole
+chain and says which step failed: the three model files (by asking for their
+first bytes, with their sizes, so a download that stopped half way is caught),
+the speech runtime beside them, whether this computer can make sound and run a
+thread, and then it makes him say a sentence and reports what reached the sound
+card. **Copy this** puts the lot on the clipboard.
+
+Two things that used to silence him without a word:
+
+- **His own speed limit.** He switched himself off for ten minutes whenever he
+  needed more than 2 seconds of work for a second of speech. A plain four-core
+  machine with nothing else running needs about 1.75, so anything else going on
+  pushed him over and a Windows voice took the call. The limit is 3.4 now, the
+  rest is two minutes, and **Always use George** (on by default) ignores it
+  altogether. Only breaking takes him away.
+- **A file that stopped downloading.** Present on disk, useless, and reported
+  as installed. Sizes are checked now.
+
+Measured here, on four cores with no graphics card: 9.8 s for the first
+sentence (which includes loading the 163 MB model) and 4.8 s a sentence after
+that, for 2.8 s of speech.

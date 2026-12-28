@@ -150,6 +150,17 @@ export const SETTINGS_SCHEMA = {
     },
     default: 'local',
   },
+  /**
+   * George is the voice that was asked for, over and over. Being slow is not
+   * a reason to take him away, only breaking is.
+   */
+  britishVoiceAlways: {
+    kind: 'boolean',
+    section: 'voice',
+    label: 'Always use George, even when he is slow',
+    description: 'George is made on this computer, which takes a few seconds a sentence. With this off, Victor passes him over for a Windows voice when he cannot keep up.',
+    default: true,
+  },
   textToSpeechProvider: {
     kind: 'enum',
     section: 'voice',

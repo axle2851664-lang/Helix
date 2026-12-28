@@ -5,13 +5,20 @@ import { MODEL, RATE, VOICE, type FromMaker, type ToMaker } from './protocol.js'
 
 /** Kept ready this long after it was last wanted. It is half a gigabyte. */
 const KEPT_MS = 5 * 60_000;
-/** Slower than this and the gaps between sentences are longer than they are. */
-const TOO_SLOW = 2;
+/**
+ * Slower than this and he is giving less than he costs.
+ *
+ * It was 2, and 2 is what a four-core machine with nothing else running does:
+ * he switched himself off and a Windows voice took over, which is exactly what
+ * nobody wanted. Only hopeless is hopeless now, and `always` overrides even that.
+ */
+const TOO_SLOW = 3.4;
 /** A word or two takes about as long to make as a sentence, and says nothing. */
 const WORTH_TIMING_S = 2;
 /** Longer than this is worse than a pause between two sentences. */
 const MOST_WAIT_MS = 3_500;
-const BUSY_MS = 10 * 60_000;
+/** Looked at again soon: a game that was running may have stopped. */
+const BUSY_MS = 2 * 60_000;
 
 export const BRITISH: SpeechVoice = { id: `kokoro:${VOICE}`, name: 'George (Natural)', lang: 'en-GB', local: true };
 
@@ -35,6 +42,8 @@ export interface KokoroOptions {
   readonly fetch?: typeof globalThis.fetch;
   /** Whether it may use more than one processor core. On one it takes twice as long. */
   readonly manyCores?: () => boolean;
+  /** Keep him whatever his pace: the person would rather wait than have a robot. */
+  readonly always?: () => boolean;
 }
 
 /**
@@ -66,6 +75,11 @@ export class KokoroVoice implements TextToSpeechProvider {
   /** Learnt as he goes, and kept for the next thing he says. */
   #speed: Speed = AT_FIRST;
 
+  /** What the sound card is doing, and how much has been handed to it. */
+  get sound(): { state: string; spoken: number } {
+    return { state: this.#player.state, spoken: this.#player.spoken };
+  }
+
   constructor(options: KokoroOptions = {}) {
     this.#options = options;
     this.#player = options.player ?? new Player();
@@ -87,7 +101,11 @@ export class KokoroVoice implements TextToSpeechProvider {
     return { available: true };
   }
   get tooSlow(): boolean {
-    return Date.now() < this.#slowUntil;
+    return this.#options.always?.() !== true && Date.now() < this.#slowUntil;
+  }
+  /** Seconds of work to a second of speech, lately. Null until he has spoken enough to say. */
+  get pace(): number | null {
+    return this.#pace.length === 0 ? null : this.#pace.reduce((sum, one) => sum + one, 0) / this.#pace.length;
   }
   #time(took: number, seconds: number): void {
     if (seconds < WORTH_TIMING_S) return;
@@ -100,16 +118,24 @@ export class KokoroVoice implements TextToSpeechProvider {
 
   /**
    * Whether it has been fetched. Asked again while it has not, since it can be
-   * at any time. The type is looked at because a page that is missing is
-   * answered with the application itself, and says that all is well.
+   * at any time.
+   *
+   * By asking for the first few bytes, and not with a HEAD: a HEAD is answered
+   * differently by different servers, and in a built app by one that was never
+   * meant to take one. The type is looked at because a page that is missing is
+   * answered with the application itself, and says that all is well. The size
+   * is looked at because a download that stopped half way leaves a file that
+   * is there and useless.
    */
   async installed(): Promise<boolean> {
     this.#installed ??= (async () => {
-      const there = async (path: string) => {
-        const response = await (this.#options.fetch ?? fetch)(new URL(`models/${MODEL}/${path}`, document.baseURI), { method: 'HEAD' });
-        return response.ok && !(response.headers.get('content-type') ?? '').includes('html');
+      const there = async (path: string, least: number) => {
+        const response = await (this.#options.fetch ?? fetch)(new URL(`models/${MODEL}/${path}`, document.baseURI), { headers: { Range: 'bytes=0-63' } });
+        if (!response.ok || (response.headers.get('content-type') ?? '').includes('html')) return false;
+        const whole = Number(/\/(\d+)$/.exec(response.headers.get('content-range') ?? '')?.[1] ?? response.headers.get('content-length') ?? 0);
+        return whole === 0 || whole >= least;
       };
-      return (await Promise.all([there('onnx/model_fp16.onnx'), there(`voices/${VOICE}.bin`), there('tokenizer.json')])).every(Boolean);
+      return (await Promise.all([there('onnx/model_fp16.onnx', 100_000_000), there(`voices/${VOICE}.bin`, 400_000), there('tokenizer.json', 2_000)])).every(Boolean);
     })().catch(() => false);
     const is = await this.#installed;
     if (!is) this.#installed = null;

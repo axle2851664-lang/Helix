@@ -7,6 +7,7 @@ import { FoldersPanel } from '../settings/FoldersPanel.js';
 import { LinkPanel } from '../settings/LinkPanel.js';
 import { RelayPanel } from '../relay/RelayPanel.js';
 import { KeysPanel } from '../settings/KeysPanel.js';
+import { GeorgePanel } from '../settings/GeorgePanel.js';
 import { ReportPanel } from '../settings/ReportPanel.js';
 import { BrightnessPanel } from '../settings/BrightnessPanel.js';
 import { ScreenPanel } from '../settings/ScreenPanel.js';
@@ -137,6 +138,7 @@ export function SettingsWorkspace() {
         back to a key that never arrived.
       */}
       <KeysPanel />
+      <GeorgePanel />
       <ReportPanel />
       <FoldersPanel />
       <StartupPanel />
