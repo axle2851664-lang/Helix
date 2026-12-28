@@ -6,6 +6,7 @@ import { bondLength } from './geometry.js';
 import { inWords, Lab, reactionInWords } from './Lab.js';
 import { between } from './scene.js';
 import { readFormula } from './molecule.js';
+import { Chebi } from './chebi.js';
 import { PubChem, readHazards } from './pubchem.js';
 
 const props = JSON.parse(readFileSync(new URL('./fixtures/props.json', import.meta.url), 'utf8')) as { PropertyTable: { Properties: Array<{ CID: number; Title: string }> } };
@@ -24,7 +25,7 @@ const pubchem = (url: string) => {
   return cid === '2519' || cid === '962' ? { status: 200, body: sdf(Number(cid)) } : { status: 404, body: '' };
 };
 const now = () => Promise.resolve();
-const lab = (transport: WebTransport) => new Lab(transport, new PubChem(transport, now));
+const lab = (transport: WebTransport) => new Lab(transport, { pubchem: new PubChem(transport, now), chebi: new Chebi(transport) });
 
 describe('the lab', () => {
   it('finds a molecule, and says where its shape is from', async () => {
@@ -42,7 +43,7 @@ describe('the lab', () => {
     expect(transport.asked).toEqual([]);
   });
   it('makes nothing up when there is nothing', async () => {
-    await expect(lab(web(pubchem)).look('unobtainium')).rejects.toThrow(/no compound called/);
+    await expect(lab(web(pubchem)).look('unobtainium')).rejects.toThrow(/has anything called/);
   });
   it('shows salt as the crystal it is, and not a pair of atoms', async () => {
     const got = await lab(web(pubchem)).look('sodium chloride');
@@ -161,5 +162,50 @@ describe('crystals and gases', () => {
   it('are not made up for what nobody measured', () => {
     expect(formOf('Og')).toBeNull();
     expect(formOf('O')?.atoms).toHaveLength(2);
+  });
+});
+
+describe('when PubChem is busy or has nothing', () => {
+  const answer = (url: string): { status: number; body: string } => {
+    if (url.includes('pubchem')) return { status: 503, body: '' };
+    if (url.includes('es_search')) return { status: 200, body: JSON.stringify({ results: [{ _id: '753740', _source: { name: 'xanthan gum', stars: 2 } }] }) };
+    if (url.includes('/compound/753740/')) return { status: 200, body: JSON.stringify({ id: 753740, chebi_accession: 'CHEBI:753740', name: 'xanthan gum', definition: 'A polysaccharide.', chemical_data: null, default_structure: null, roles_classification: [{ name: 'food thickening agent', application: true }], names: { SYNONYM: [{ name: 'E-415' }] } }) };
+    return { status: 404, body: '' };
+  };
+  it('asks ChEBI, and says what it is for', async () => {
+    const got = await lab(web(answer)).look('xanthan gum');
+    expect(got.title).toBe('Xanthan gum');
+    expect(got.chebi?.uses).toEqual(['food thickening agent']);
+    expect(got.molecule).toBeNull();
+    expect(got.trouble).toContain('no one molecule to draw');
+    expect(inWords(got)).toContain('ChEBI CHEBI:753740');
+  });
+  it('builds a shape from ChEBI\u2019s letters where it has them', async () => {
+    const withSmiles = (url: string): { status: number; body: string } => {
+      if (url.includes('es_search')) return { status: 200, body: JSON.stringify({ results: [{ _id: '16236', _source: { name: 'ethyl hydroxide', stars: 3 } }] }) };
+      if (url.includes('/compound/16236/')) return { status: 200, body: JSON.stringify({ id: 16236, chebi_accession: 'CHEBI:16236', name: 'ethyl hydroxide', default_structure: { smiles: 'CCO' }, chemical_data: { formula: 'C2H6O' }, roles_classification: [] }) };
+      return answer(url);
+    };
+    const got = await lab(web(withSmiles)).look('ethyl hydroxide');
+    expect(got.molecule?.atoms).toHaveLength(9);
+    expect(got.molecule?.shape.origin).toBe('computed');
+    expect(got.molecule?.shape.name).toContain('OpenChemLib');
+  }, 30_000);
+  it('says plainly when nobody has it', async () => {
+    await expect(lab(web(() => ({ status: 404, body: '' }))).look('moon dust')).rejects.toThrow(/Neither PubChem nor ChEBI/);
+    await expect(lab(web((url) => (url.includes('pubchem') ? { status: 503, body: '' } : { status: 404, body: '' }))).look('moon dust')).rejects.toThrow(/too busy/);
+  });
+});
+
+describe('the open web, when no chemical database has it', () => {
+  const research = { search: async () => ({ results: [{ title: 'Moon dust - Encyclopedia', url: 'https://example.org/moon', snippet: 'Lunar regolith is a mixture of glass and mineral fragments.', provider: 'Wikipedia' }], failures: [], answered: ['Wikipedia'], pages: [], searched: true }) };
+  it('is read for what a thing is, marked as somebody else\u2019s writing, and never for a structure', async () => {
+    const transport = web(() => ({ status: 404, body: '' }));
+    const got = await new Lab(transport, { pubchem: new PubChem(transport, now), chebi: new Chebi(transport), research: research as never }).look('moon dust');
+    expect(got.molecule).toBeNull();
+    expect(got.trouble).toContain('somebody else');
+    expect(got.facts?.[0]?.value).toContain('Lunar regolith');
+    expect(got.facts?.[0]?.source.url).toBe('https://example.org/moon');
+    expect(inWords(got)).toContain('Wikipedia');
   });
 });

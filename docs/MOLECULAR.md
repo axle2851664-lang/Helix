@@ -14,8 +14,26 @@ Everything on the screen, and every fact given to the model, says which:
 | Computed | By a program. PubChem's 3D shapes are MMFF94 force field, not measured |
 | Theory | Textbook reasoning: VSEPR, electronegativity, symmetry |
 
-- **PubChem**: names, formulas, structures, measurements, hazards. One question
-  at a time, 0.22 s apart, and again after a while when it says it is busy.
+Anything can be typed in, not only what is listed. The order of asking:
+
+1. What is kept here (about 46 molecules, the elements, common crystals): at once.
+2. **PubChem** compounds, by name or formula.
+3. **ChEBI**, asked at the same time as PubChem, because it keeps what is not one
+   molecule: xanthan gum, guar gum, pectin, carrageenan, gelatin. It also says
+   what a thing is used as.
+4. The **open web**, through Victor's own search, when no chemical database has
+   it. Read for what the thing is, never for a structure, and marked as
+   somebody else's writing.
+
+Where nobody has a 3D shape, one is **worked out here** from how the atoms are
+joined (OpenChemLib, MMFF94 force field), in a worker so the window does not
+stop. That is a computed shape, said to be so, and not a measurement. Something
+that is a mixture or an endless chain has no one molecule, and then there is no
+model and it says why.
+
+- **PubChem**: names, formulas, structures, measurements, uses, hazards. One
+  question at a time, 0.22 s apart, three tries while it says it is busy, and
+  then it is left to the others.
 - **RCSB Protein Data Bank**: `pdb 1CRN`. PDB files up to 2 MB, whole or not at all.
 - **Elements** (`data/elements.json`): PubChem's periodic table; iron and lead by
   IUPAC; isotopes from NIST through `chemical-elements` (MIT); covalent radii from

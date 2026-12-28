@@ -9,6 +9,8 @@ import type { Source } from './molecule.js';
  */
 const HOME = 'https://pubchem.ncbi.nlm.nih.gov';
 const REST_MS = 220;
+/** Asked again while it says it is busy, and then left to somebody else. */
+const TRIES = 3;
 const FIELDS = 'Title,IUPACName,MolecularFormula,MolecularWeight,SMILES,InChI,InChIKey,Charge,XLogP,TPSA,HBondDonorCount,HBondAcceptorCount,RotatableBondCount';
 
 export interface Compound {
@@ -157,7 +159,7 @@ export class PubChem {
       const { status, body } = await this.#transport.fetch(`${HOME}/rest/${path}`);
       if (status === 404 || status === 400) return null;
       if (status < 300) return body;
-      if (time >= 5) throw new VictorError('PROVIDER_UNREACHABLE', 'PubChem is too busy to answer just now. Try again in a minute.', { technical: `PubChem ${status}` });
+      if (time >= TRIES) throw new VictorError('PROVIDER_UNREACHABLE', 'PubChem is too busy to answer just now. Try again in a minute.', { technical: `PubChem ${status}` });
       await this.#wait(700 * time);
     }
   }
@@ -193,6 +195,11 @@ export class PubChem {
     })
       // What it is, before that it is on a list of what does harm, which is said below.
       .sort((a, b) => rank(a) - rank(b)).slice(0, 3);
+  }
+  /** What it is used for, as the records say. */
+  async uses(cid: number): Promise<Fact[]> {
+    const body = await this.get(`pug_view/data/compound/${cid}/JSON?heading=Uses`);
+    return body === null ? [] : readPage(body, ['Uses', 'Drug Indication', 'Therapeutic Uses', 'Industry Uses', 'Consumer Uses'], 2, cid).map((fact) => ({ ...fact, what: 'Used for' }));
   }
   async measured(cid: number): Promise<Fact[]> {
     const body = await this.get(`pug_view/data/compound/${cid}/JSON?heading=Experimental+Properties`);

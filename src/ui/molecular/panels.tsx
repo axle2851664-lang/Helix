@@ -124,19 +124,26 @@ export function MeasurePanel({ molecule, atoms }: { molecule: Molecule; atoms: r
 }
 
 export function MoleculePanel({ subject, part, onPart }: { subject: Subject; part: Group | null; onPart: (one: Group | null) => void }) {
-  const { molecule, compound, facts } = subject;
+  const { molecule, compound, facts, chebi } = subject;
   const known = useMemo(() => {
     if (molecule === null) return null;
     const centre = centreOf(molecule);
     return { group: pointGroup(molecule), polar: polarity(molecule), groups: groupsIn(molecule), counts: countAtoms(molecule.atoms.map((atom) => atom.symbol)), shape: centre !== null && molecule.atoms.length <= 12 ? shapeAt(molecule, centre) : null, centre };
   }, [molecule]);
   const said = (what: string) => (facts ?? []).filter((one) => one.what === what);
-  const measured = (facts ?? []).filter((one) => !['Description', 'Hazard', 'Signal word'].includes(one.what));
+  const measured = (facts ?? []).filter((one) => !['Description', 'Hazard', 'Signal word', 'Used for'].includes(one.what));
   const hazards = said('Hazard');
   return (
     <>
       {subject.concern === null ? null : <p className="hx-mol__warn">This is {subject.concern}. Victor will explain what it is and how people are kept safe from it, but not how it is made.</p>}
+      {(subject.uses ?? []).slice(0, 2).map((one) => <div key={one.value} className="hx-mol__use"><h3 className="hx-mol__head">Used for</h3><p className="hx-mol__text">{one.value}</p><From source={one.source} /></div>)}
       {said('Description').slice(0, 1).map((one) => <div key={one.value}><p className="hx-mol__text">{one.value}</p><From source={one.source} /></div>)}
+      {chebi === undefined ? null : (
+        <>
+          <Rows of={[['Known as', chebi.accession], chebi.formula === null ? null : ['Formula', <Formula key="f" text={chebi.formula} />], chebi.mass === null ? null : ['Molar mass', `${chebi.mass} g/mol`], chebi.also.length === 0 ? null : ['Also called', chebi.also.join(', ')]]} />
+          <From source={{ origin: 'database', name: 'ChEBI', url: chebi.url }} />
+        </>
+      )}
       {compound === null ? null : (
         <>
           <Rows of={[['Molar mass', `${compound.mass} g/mol`], compound.iupac === null ? null : ['IUPAC name', compound.iupac], compound.charge === 0 ? null : ['Charge', signed(compound.charge)], compound.smiles === null ? null : ['SMILES', <code key="s">{compound.smiles}</code>], compound.inchi === null ? null : ['InChI', <code key="i">{compound.inchi}</code>]]} />

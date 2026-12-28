@@ -1019,7 +1019,7 @@ export class VictorKernel {
       });
     }
     actions.registerAll(webActions({ transport: webTransport, research }));
-    const lab = new Lab(webTransport);
+    const lab = new Lab(webTransport, { research });
     actions.registerAll(chemistryActions({ lab, bus }));
 
     const runner = new ActionRunner({

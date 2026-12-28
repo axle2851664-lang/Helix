@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Group } from '../../molecular/groups.js';
-import { SAMPLES } from '../../molecular/samples.js';
 import { useSettings, useVictor } from '../VictorProvider.js';
 import { MoleculeView, type MoleculeViewHandle } from './MoleculeView.js';
 import type { Style } from './painter.js';
@@ -13,7 +12,6 @@ import { swapsFor } from '../../molecular/change.js';
 import { AtomPanel, BondPanel, ChangePanel, ElementPanel, Formula, From, MeasurePanel, MoleculePanel, ReactionPanel, titleFormula } from './panels.js';
 import { PeriodicTable } from './PeriodicTable.js';
 
-const REACTIONS = ['sodium + water', 'methane + oxygen', 'vinegar + baking soda', 'silver nitrate + sodium chloride', 'iron + copper(II) sulfate', 'nitrogen + hydrogen', 'water vs methane', 'ethanol vs methanol', 'sodium vs neon'];
 const STYLES: ReadonlyArray<readonly [Style, string]> = [['ball', 'Ball and stick'], ['space', 'Space-filling'], ['stick', 'Sticks'], ['wire', 'Wireframe']];
 /** Past this many atoms balls are a crowd, and sticks can be read. */
 const MANY = 250;
@@ -77,8 +75,7 @@ export function MolecularWorkspace() {
 
       <div className="hx-mol__side">
         <form className="hx-galaxy__find" onSubmit={(event) => { event.preventDefault(); if (words.trim() !== '') open(words); }}>
-          <input className="hx-input" value={words} onChange={(event) => setWords(event.target.value)} placeholder="A molecule, sodium + water, or water vs ammonia" aria-label="Find a molecule, formula or element, or a reaction" list="hx-mol-samples" />
-          <datalist id="hx-mol-samples">{REACTIONS.map((one) => <option key={one} value={one} />)}{SAMPLES.map((one) => <option key={one.name} value={one.name} />)}</datalist>
+          <input className="hx-input" value={words} onChange={(event) => setWords(event.target.value)} placeholder="Any chemical, by name or formula" aria-label="Find a molecule, formula or element, a reaction, or two things to compare" autoComplete="off" />
           <button type="submit" className="hx-btn">Show</button>
         </form>
         {looking === null ? null : <p className="hx-mol__status" role="status">Looking up {looking}{'\u2026'}</p>}

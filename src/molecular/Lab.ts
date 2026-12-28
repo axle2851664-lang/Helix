@@ -2,6 +2,8 @@ import { VictorError } from '../core/VictorError.js';
 import type { WebTransport } from '../web/types.js';
 import type { Change } from './change.js';
 import { askedToChange, swap, SWAPPED, whichAtom } from './change.js';
+import { Builder } from './build.js';
+import { Chebi, chebiFacts, type ChebiEntry } from './chebi.js';
 import { compare, type Comparison } from './compare.js';
 import { crystalOf, formOf } from './crystals.js';
 import { bySymbol, findElement, notesOn, shells, valence, whyItBehaves, type Element } from './elements.js';
@@ -9,6 +11,7 @@ import { bondLength, centreOf, kindOfBond, pointGroup, polarity, shapeAt } from 
 import { groupsIn } from './groups.js';
 import { formulaOf, readFormula, readPdb, readSdf, type Molecule } from './molecule.js';
 import { PubChem, type Compound, type Fact } from './pubchem.js';
+import type { WebResearch } from '../web/WebResearch.js';
 import { react, sidesOf, signed, writeReaction, writeSide, writeSpecies, type Reaction } from './reactions.js';
 import { concern } from './safety.js';
 import { MORE, SAMPLES } from './samples.js';
@@ -21,6 +24,10 @@ export interface Subject {
   readonly molecule: Molecule | null;
   readonly element: Element | null;
   readonly compound: Compound | null;
+  /** Where it was found, when it was not PubChem's compounds. */
+  readonly chebi?: ChebiEntry;
+  /** What it is used for, each with who says so. */
+  readonly uses?: readonly Fact[];
   /** Null while they are being fetched. */
   readonly facts: readonly Fact[] | null;
   /** What it is, if it is dangerous enough that making it is not discussed. */
@@ -56,9 +63,15 @@ export class Lab {
   readonly #heard = new Set<() => void>();
   #turn = 0;
 
-  constructor(transport: WebTransport, pubchem = new PubChem(transport)) {
+  readonly #chebi: Chebi;
+  readonly #builder: Builder;
+  readonly #research: WebResearch | undefined;
+  constructor(transport: WebTransport, options: { pubchem?: PubChem; chebi?: Chebi; builder?: Builder; research?: WebResearch } = {}) {
     this.#transport = transport;
-    this.#pubchem = pubchem;
+    this.#pubchem = options.pubchem ?? new PubChem(transport);
+    this.#chebi = options.chebi ?? new Chebi(transport);
+    this.#builder = options.builder ?? new Builder();
+    this.#research = options.research;
   }
   get state(): LabState {
     return this.#state;
@@ -200,14 +213,24 @@ export class Lab {
     if (kept !== null) return kept;
     const formula = readFormula(said);
     if (this.#pubchem.unavailable() !== null) return this.#kept(said, formula?.counts ?? null);
-    let compound: Compound | null;
+    /*
+      ChEBI is asked at the same time, not after.
+      Everything PubChem's compounds do not have is something ChEBI might, and
+      waiting out PubChem's retries first put nine seconds in front of every
+      answer about xanthan gum. Formulas are not sent: ChEBI searches by name.
+    */
+    const elsewhere = formula === null ? this.#chebi.find(said).catch(() => null) : Promise.resolve(null);
+    let compound: Compound | null = null;
+    let busy: string | null = null;
     try {
       compound = await this.#pubchem.find(said) ?? (formula === null || formula.counts.size + [...formula.counts.values()].reduce((a, b) => a + b, 0) < 3 ? null : await this.#pubchem.withFormula(said));
     } catch (error) {
-      // No internet is no reason not to show what is here already.
-      try { return this.#kept(said, formula?.counts ?? null); } catch { throw error; }
+      // No internet is no reason not to show what is here already, and PubChem
+      // being busy is no reason not to ask anybody else.
+      try { return this.#kept(said, formula?.counts ?? null); } catch { /* then the others */ }
+      busy = error instanceof Error ? error.message : String(error);
     }
-    if (compound === null) throw new VictorError('NOT_FOUND', `PubChem has no compound called "${said}". That does not prove there is none, but I will not make one up.`, { technical: 'PubChem 404' });
+    if (compound === null) return this.#elsewhere(said, busy, await elsewhere);
     const title = compound.title;
     const base = { title, element: null, compound, facts: null, concern: concern(said, title, compound.iupac ?? undefined, compound.formula) };
     const counts = readFormula(compound.formula)?.counts;
@@ -215,10 +238,55 @@ export class Lab {
     if (crystal !== null) return { ...base, molecule: crystal };
     const deep = await this.#pubchem.structure(compound.cid, true);
     if (deep !== null) return { ...base, molecule: readSdf(deep, title, { ...PUBCHEM_3D, url: compound.url }) };
+    // Nobody has a shape for it, so one is worked out from how its atoms are joined.
+    if (compound.smiles !== null) {
+      try {
+        return { ...base, molecule: await this.#builder.molecule(compound.smiles, title, compound.url), trouble: 'PubChem has no measured or computed shape for this one, so I worked one out here.' };
+      } catch {
+        // Then the flat drawing, which at least says what is joined to what.
+      }
+    }
     const drawn = await this.#pubchem.structure(compound.cid, false);
     if (drawn === null) return { ...base, molecule: null, trouble: 'PubChem has a record of this but no structure.' };
     const flat = readSdf(drawn, title, { origin: 'database', name: 'PubChem 2D drawing', url: compound.url, note: 'No 3D shape is known for this one, so this is the flat drawing. Its angles and lengths mean nothing.' });
     return { ...base, molecule: { ...flat, flat: true } };
+  }
+
+  /**
+   * What PubChem's compounds do not have.
+   *
+   * Xanthan gum, guar gum, carrageenan and the like are not one molecule, so
+   * they have no compound record at all. ChEBI keeps them, and after that the
+   * open web, which is read for what the thing is and never for a structure.
+   */
+  async #elsewhere(said: string, busy: string | null = null, found: ChebiEntry | null = null): Promise<Subject> {
+    const entry = found ?? (await this.#chebi.find(said).catch(() => null));
+    if (entry !== null) {
+      const base: Subject = { title: entry.name.charAt(0).toUpperCase() + entry.name.slice(1), element: null, compound: null, chebi: entry, molecule: null, facts: chebiFacts(entry), uses: chebiFacts(entry).filter((one) => one.what === 'Used for'), concern: concern(said, entry.name, entry.formula ?? undefined) };
+      if (entry.smiles === null) return { ...base, trouble: `ChEBI knows ${entry.name}, but holds no structure for it. Things like this are often a mixture, or a chain that goes on and on, so there is no one molecule to draw.` };
+      try {
+        return { ...base, molecule: await this.#builder.molecule(entry.smiles, entry.name, entry.url) };
+      } catch (error) {
+        return { ...base, trouble: `I could not work a shape out for it: ${error instanceof Error ? error.message : String(error)}` };
+      }
+    }
+    const read = await this.#web(said);
+    if (read !== null) return busy === null ? read : { ...read, trouble: `${busy} ${read.trouble ?? ''}`.trim() };
+    if (busy !== null) throw new VictorError('PROVIDER_UNREACHABLE', busy, { technical: 'PubChem busy, and nobody else had it' });
+    throw new VictorError('NOT_FOUND', `Neither PubChem nor ChEBI has anything called "${said}", and I found nothing on the web either. That does not prove there is none, but I will not make one up.`, { technical: 'not found anywhere' });
+  }
+
+  /** The open web, for what a thing is when no chemical database has it. */
+  async #web(said: string): Promise<Subject | null> {
+    if (this.#research === undefined) return null;
+    const finding = await this.#research.search(`${said} chemical compound what it is used for`).catch(() => null);
+    const results = finding?.results.slice(0, 3) ?? [];
+    if (results.length === 0) return null;
+    const facts: Fact[] = results.map((one) => ({ what: 'From the web', value: one.snippet.slice(0, 400), source: { origin: 'database', name: one.provider, url: one.url, note: `"${one.title}". Written by other people, and not a chemical database.` } }));
+    return {
+      title: said.charAt(0).toUpperCase() + said.slice(1), element: null, compound: null, molecule: null, facts, uses: [], concern: concern(said),
+      trouble: 'No chemical database I use has this, so there is no structure and no measured figures. What is below was read on the web, and is somebody else\'s writing rather than a record.',
+    };
   }
 
   element(element: Element): Subject {
@@ -269,8 +337,11 @@ export class Lab {
     const { cid } = compound;
     const failed: string[] = [];
     const or = (what: string) => (error: unknown): Fact[] => { failed.push(`${what}: ${error instanceof Error ? error.message : String(error)}`); return []; };
-    const parts = await Promise.all([this.#pubchem.description(cid).catch(or('description')), this.#pubchem.measured(cid).catch(or('measurements')), this.#pubchem.hazards(cid).catch(or('hazards'))]);
-    return { ...subject, compound, facts: parts.flat(), ...(failed.length > 0 ? { trouble: `Some of it could not be fetched (${failed.map((one) => one.split(':')[0]).join(', ')}).` } : {}) };
+    const parts = await Promise.all([this.#pubchem.description(cid).catch(or('description')), this.#pubchem.uses(cid).catch(or('uses')), this.#pubchem.measured(cid).catch(or('measurements')), this.#pubchem.hazards(cid).catch(or('hazards'))]);
+    // ChEBI says plainly what a thing is for, where PubChem quotes a report.
+    const also = subject.chebi ?? (await this.#chebi.find(subject.title).catch(() => null));
+    const uses = [...(parts[1] ?? []), ...(also === null || also === undefined ? [] : chebiFacts(also).filter((one) => one.what === 'Used for'))];
+    return { ...subject, compound, uses, facts: [...parts.flat(), ...(also === null || also === undefined ? [] : chebiFacts(also).filter((one) => one.what === 'Its part in living things'))], ...(failed.length > 0 ? { trouble: `Some of it could not be fetched (${failed.map((one) => one.split(':')[0]).join(', ')}).` } : {}) };
   }
 }
 
@@ -280,7 +351,7 @@ export function changeInWords({ was, now, to, follows, refused }: Change): strin
   return [`${bySymbol(was)?.name} changed to ${bySymbol(now)?.name}, giving ${formulaOf(to)}.`, '- This molecule has been drawn by exchanging an atom. It is not a measured structure, and nothing here says the substance exists or is stable. [theory]', ...follows.map((one) => `- ${one} [theory]`)].join('\n');
 }
 
-export function inWords({ title, molecule, element, compound, facts, trouble }: Subject): string {
+export function inWords({ title, molecule, element, compound, facts, uses, chebi, trouble }: Subject): string {
   const lines: string[] = [title];
   const say = (origin: string, text: string) => lines.push(`- ${text} [${origin}]`);
   if (element !== null) {
@@ -290,6 +361,7 @@ export function inWords({ title, molecule, element, compound, facts, trouble }: 
     say('theory', whyItBehaves(element));
     say('general reference', `${notes.behaviour}. Compounds: ${notes.compounds}. Uses: ${notes.uses}. Hazards: ${notes.hazards}.`);
   }
+  if (chebi !== null && chebi !== undefined) say(`database: ChEBI ${chebi.accession}, ${chebi.url}`, `${chebi.name}${chebi.formula === null ? '' : `, formula ${chebi.formula}`}${chebi.definition === null || chebi.definition === '' ? '' : `. ${chebi.definition.replace(/<[^>]+>/g, '')}`}`);
   if (compound !== null) {
     say(`database: PubChem, ${compound.url}`, `Formula ${compound.formula}, molar mass ${compound.mass} g/mol${compound.iupac === null ? '' : `, IUPAC name ${compound.iupac}`}${compound.smiles === null ? '' : `, SMILES ${compound.smiles}`}.`);
     if (compound.xlogp !== null) say('computed by PubChem', `XLogP ${compound.xlogp}; polar surface ${compound.tpsa ?? '?'} \u00c5\u00b2; hydrogen bond donors ${compound.donors ?? '?'}, acceptors ${compound.acceptors ?? '?'}.`);
@@ -308,6 +380,7 @@ export function inWords({ title, molecule, element, compound, facts, trouble }: 
       say('worked out from electronegativity', `Bonds: ${[...kinds.values()].slice(0, 12).join('; ')}.`);
     }
   }
+  for (const fact of uses ?? []) say(`database: ${fact.source.name}`, `Used for: ${fact.value.slice(0, 400)}`);
   for (const fact of facts ?? []) say(`database: ${fact.source.name}`, `${fact.what}: ${fact.value.slice(0, 700)}`);
   if (trouble !== undefined) lines.push(trouble);
   return lines.join('\n');
