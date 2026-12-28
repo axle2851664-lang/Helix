@@ -1,0 +1,99 @@
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { Group } from '../../molecular/groups.js';
+import { SAMPLES } from '../../molecular/samples.js';
+import { useSettings, useVictor } from '../VictorProvider.js';
+import { MoleculeView, type MoleculeViewHandle } from './MoleculeView.js';
+import type { Style } from './painter.js';
+import { AtomPanel, BondPanel, ElementPanel, Formula, From, MeasurePanel, MoleculePanel, titleFormula } from './panels.js';
+import { PeriodicTable } from './PeriodicTable.js';
+
+const STYLES: ReadonlyArray<readonly [Style, string]> = [['ball', 'Ball and stick'], ['space', 'Space-filling'], ['stick', 'Sticks'], ['wire', 'Wireframe']];
+/** Past this many atoms balls are a crowd, and sticks can be read. */
+const MANY = 250;
+
+/**
+ * Victor Molecular. A molecule fills the window, with what is known of it down
+ * the side and where each thing is known from beside it.
+ */
+export function MolecularWorkspace() {
+  const { lab } = useVictor();
+  const { reduceMotion } = useSettings(['reduceMotion']);
+  const { subject, looking, error } = useSyncExternalStore(lab.subscribe, () => lab.state);
+  const [words, setWords] = useState('');
+  const [table, setTable] = useState(false);
+  const [chosenStyle, setStyle] = useState<Style | null>(null);
+  const [names, setNames] = useState(false);
+  const [measures, setMeasures] = useState(false);
+  const [spinning, setSpinning] = useState(false);
+  const [atoms, setAtoms] = useState<readonly number[]>([]);
+  const [bond, setBond] = useState<number | null>(null);
+  const [part, setPart] = useState<Group | null>(null);
+  const [cannot, setCannot] = useState<string | null>(null);
+  const view = useRef<MoleculeViewHandle>(null);
+  const molecule = subject?.molecule ?? null;
+
+  // Something to look at when it is first opened, and not an empty room.
+  useEffect(() => { if (lab.state.subject === null && lab.state.looking === null) void lab.open('caffeine').catch(() => undefined); }, [lab]);
+  useEffect(() => { setAtoms([]); setBond(null); setPart(null); setStyle(null); }, [molecule]);
+  const open = (name: string) => { setTable(false); setWords(''); void lab.open(name).catch(() => undefined); };
+  const style = chosenStyle ?? ((molecule?.atoms.length ?? 0) > MANY ? 'stick' : 'ball');
+  const lit = useMemo(() => (part === null ? null : new Set(part.atoms)), [part]);
+  const formula = subject === null ? null : titleFormula(subject);
+
+  return (
+    <div className="hx-mol">
+      {molecule === null || cannot !== null ? null : (
+        <MoleculeView
+          ref={view} molecule={molecule} style={style} atoms={atoms} bond={bond} part={lit} names={names} measures={measures} spinning={spinning} still={reduceMotion} inset={360} onFail={setCannot}
+          onPick={(hit, also) => {
+            if (hit === null) { setAtoms([]); setBond(null); return; }
+            if ('bond' in hit) { setAtoms([]); setBond(hit.bond); return; }
+            setBond(null);
+            // One after another with shift: two for a distance, three for an angle.
+            setAtoms((had) => (!also ? [hit.atom] : had.includes(hit.atom) ? had.filter((one) => one !== hit.atom) : [...had, hit.atom].slice(-3)));
+          }}
+        />
+      )}
+      {cannot === null ? null : <p className="hx-mol__empty" role="alert">{cannot} What is known about it is still here.</p>}
+      {subject !== null && molecule === null ? <p className="hx-mol__empty">{subject.trouble}</p> : null}
+
+      <div className="hx-mol__side">
+        <form className="hx-galaxy__find" onSubmit={(event) => { event.preventDefault(); if (words.trim() !== '') open(words); }}>
+          <input className="hx-input" value={words} onChange={(event) => setWords(event.target.value)} placeholder="A molecule, formula or element" aria-label="Find a molecule, formula or element" list="hx-mol-samples" />
+          <datalist id="hx-mol-samples">{SAMPLES.map((one) => <option key={one.name} value={one.name} />)}</datalist>
+          <button type="submit" className="hx-btn">Show</button>
+        </form>
+        {looking === null ? null : <p className="hx-mol__status" role="status">Looking up {looking}{'\u2026'}</p>}
+        {error === null ? null : <p className="hx-mol__status hx-mol__status--bad" role="alert">{error}</p>}
+        {subject === null ? null : (
+          <section className="hx-mol__panel" aria-label="About it">
+            <h2>{subject.title}{formula === null ? null : <small><Formula text={formula} /></small>}</h2>
+            {molecule !== null && atoms.length === 1 ? <div className="hx-mol__pick"><AtomPanel molecule={molecule} at={atoms[0] ?? 0} /></div> : null}
+            {molecule !== null && atoms.length > 1 ? <div className="hx-mol__pick"><MeasurePanel molecule={molecule} atoms={atoms} /></div> : null}
+            {molecule !== null && bond !== null ? <div className="hx-mol__pick"><BondPanel molecule={molecule} at={bond} /></div> : null}
+            {subject.element === null ? <MoleculePanel subject={subject} part={part} onPart={setPart} /> : (
+              <>
+                <ElementPanel element={subject.element} />
+                {molecule === null ? <p className="hx-mol__note">{subject.trouble}</p> : <><h3 className="hx-mol__head">What is shown</h3><p className="hx-mol__note">{molecule.name}{molecule.lattice === undefined ? '' : `: ${molecule.lattice}`}. {molecule.shape.note}</p><From source={molecule.shape} /></>}
+              </>
+            )}
+          </section>
+        )}
+      </div>
+
+      {table ? <PeriodicTable chosen={subject?.element?.symbol ?? null} onChoose={(one) => open(one.name)} onClose={() => setTable(false)} /> : null}
+
+      <div className="hx-spatial__bar hx-mol__bar">
+        <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={table} onClick={() => setTable(!table)}>Elements</button>
+        <span className="hx-mol__rule" />
+        {STYLES.map(([id, label]) => <button key={id} type="button" className="hx-btn hx-btn--quiet" aria-pressed={style === id} onClick={() => setStyle(id)}>{label}</button>)}
+        <span className="hx-mol__rule" />
+        <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={names} onClick={() => setNames(!names)}>Names</button>
+        <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={measures} disabled={molecule === null || molecule.flat === true || molecule.atoms.length > 40} title={(molecule?.atoms.length ?? 0) > 40 ? 'There are too many to read. Click a bond instead.' : 'The length of every bond'} onClick={() => setMeasures(!measures)}>Lengths</button>
+        <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={spinning} disabled={reduceMotion} onClick={() => setSpinning(!spinning)}>Spin</button>
+        <button type="button" className="hx-btn hx-btn--quiet" onClick={() => view.current?.fit()}>Reset</button>
+      </div>
+      {molecule === null ? null : <p className="hx-mol__hint">Drag to turn, scroll to come closer, right-drag to slide, Shift-drag to roll. Click an atom or a bond; Shift-click two or three atoms to measure.</p>}
+    </div>
+  );
+}

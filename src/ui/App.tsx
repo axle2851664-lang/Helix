@@ -49,7 +49,7 @@ const SIDEBAR_OVERLAY_WIDTH = 820;
  * the same reason - a heading reading "Notepad / Notes you asked Victor to
  * keep" above a page you are typing on is furniture between you and the page.
  */
-const FULL_BLEED: ReadonlySet<WorkspaceId> = new Set<WorkspaceId>(['home', 'notepad', 'spatial', 'graph']);
+const FULL_BLEED: ReadonlySet<WorkspaceId> = new Set<WorkspaceId>(['home', 'notepad', 'spatial', 'graph', 'molecular']);
 
 /**
  * The Victor application shell: three columns - navigation, workspace, status.
@@ -536,7 +536,7 @@ function VictorWorkspaceShell() {
         permanent sphere means. It was inside the home workspace before, which
         made it a feature of one screen.
       */}
-      <CoreDock call={call} aside small={workspace === 'spatial' || workspace === 'graph'} />
+      <CoreDock call={call} aside small={workspace === 'spatial' || workspace === 'graph' || workspace === 'molecular'} />
 
       <div className="hx-main">
         <TopBar
@@ -572,7 +572,7 @@ function VictorWorkspaceShell() {
           className={`hx-main__body${workspace === 'home' ? ' hx-main__body--home' : ''}${
             workspace === 'notepad' ? ' hx-main__body--notepad' : ''
           }${
-            workspace === 'graph' ? ' hx-main__body--graph' : ''
+            workspace === 'graph' || workspace === 'molecular' ? ' hx-main__body--graph' : ''
           }`}
         >
           <WorkspaceView

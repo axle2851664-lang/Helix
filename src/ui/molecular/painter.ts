@@ -1,0 +1,288 @@
+import { bySymbol, colourOfElement } from '../../molecular/elements.js';
+import { neighbours, type Atom, type Molecule } from '../../molecular/molecule.js';
+
+/**
+ * A molecule, painted by the graphics card.
+ *
+ * An atom is one square that the card works a perfect ball out on, with its own
+ * depth, so balls pass through one another as they should however close the eye
+ * comes. The card is given the molecule once. Going from one style to another
+ * only changes four numbers, so nothing is made again.
+ */
+export type Style = 'ball' | 'space' | 'stick' | 'wire';
+/** A share of the atom's own radius, a radius for all, a bond's radius, and how far two of a double bond are apart. */
+export type Build = readonly [number, number, number, number];
+export const BUILDS: Readonly<Record<Style, Build>> = { ball: [0.25, 0, 0.1, 0.13], space: [1, 0, 0.05, 0.05], stick: [0, 0.19, 0.19, 0.12], wire: [0, 0.028, 0.026, 0.075] };
+
+/** Turned by `turn` (rows are right, up and towards the eye) about `target`, `away` in front. */
+export interface Eye { readonly turn: readonly number[]; readonly target: readonly [number, number, number]; readonly away: number }
+export const FOCAL = 2.4; // in half-heights: about 45 degrees
+/** In angstroms: van der Waals, unless it is an ion or in a metal. Two, where none was measured. */
+export const radiusOf = ({ symbol, radius }: Atom): number => radius ?? (bySymbol(symbol)?.vdw ?? 200) / 100;
+
+const COMMON = `#version 300 es
+precision highp float;
+uniform vec3 right, up, back, target;
+uniform vec4 eye; // away, width, height, shift
+uniform vec4 build;
+uniform float reach;
+vec3 seen(vec3 p) { vec3 q = p - target; return vec3(dot(q, right), dot(q, up), dot(q, back) - eye.x); }
+const float NEAR = 0.3, FAR = 3000.0;
+vec4 onto(vec3 v) { return vec4(v.x * ${FOCAL} * eye.z / eye.y - v.z * eye.w * 2.0 / eye.y, v.y * ${FOCAL}, -v.z * (FAR + NEAR) / (FAR - NEAR) - 2.0 * FAR * NEAR / (FAR - NEAR), -v.z); }`;
+const LIGHT = `
+vec3 lit(vec3 n, vec3 to, vec3 c, float state, float deep) {
+  vec3 key = normalize(vec3(-0.45, 0.7, 0.62));
+  float front = max(0.0, dot(n, key));
+  float under = max(0.0, dot(n, normalize(vec3(0.75, -0.5, 0.25))));
+  float shine = pow(max(0.0, dot(n, normalize(key + to))), 70.0);
+  float edge = pow(1.0 - max(0.0, dot(n, to)), 3.2);
+  // The window of a room, small, as glass and lacquer show it.
+  vec3 m = reflect(-to, n);
+  float pane = smoothstep(0.55, 0.75, m.y) * smoothstep(0.98, 0.7, m.y) * 0.13;
+  vec3 out_ = c * (0.2 + 0.88 * front) + c * vec3(0.55, 0.12, 0.17) * under * 0.55 + vec3(1.0) * (shine * 0.75 + pane * front) + mix(vec3(0.75, 0.8, 0.95), c, 0.35) * edge * 0.42;
+  if (state > 1.5) out_ = mix(out_, vec3(dot(out_, vec3(0.33))), 0.6) * 0.42;
+  else if (state > 0.5) out_ = out_ * 1.12 + vec3(1.0, 0.16, 0.26) * edge * 1.3;
+  float far = clamp((deep - eye.x + reach) / (2.0 * reach + 0.001), 0.0, 1.0);
+  return mix(out_, vec3(0.03, 0.018, 0.026), far * far * 0.5);
+}
+float depthOf(float z) { return ((FAR + NEAR) / (FAR - NEAR) + 2.0 * FAR * NEAR / ((FAR - NEAR) * z)) * 0.5 + 0.5; }`;
+const ATOMS = `${COMMON}
+layout(location=0) in vec2 corner;
+layout(location=1) in vec3 at;
+layout(location=2) in vec4 kind; // colour, radius
+layout(location=3) in float state;
+uniform float halo;
+out vec3 p; flat out vec3 c, tint; flat out float r, s; out vec2 q;
+void main() {
+  r = kind.w * build.x + build.y; s = state; tint = kind.rgb; q = corner;
+  if (halo > 0.5 && (state < 0.5 || state > 1.5)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  c = seen(at);
+  float d = length(c);
+  float wide = halo > 0.5 ? r * 1.25 + 0.35 : r * d / sqrt(max(d * d - r * r, 0.02)) * 1.03;
+  vec3 z = c / d, x = normalize(cross(vec3(0.0, 1.0, 0.0), z)), y = cross(z, x);
+  p = c + (x * corner.x + y * corner.y) * wide;
+  gl_Position = onto(p);
+}`;
+const ATOMS_INK = `${COMMON}${LIGHT}
+in vec3 p; flat in vec3 c, tint; flat in float r, s; in vec2 q;
+uniform float halo;
+out vec4 ink;
+void main() {
+  if (halo > 0.5) {
+    float g = max(0.0, 1.0 - length(q));
+    ink = vec4(vec3(1.0, 0.2, 0.3) * g * g * 0.45, 0.0); gl_FragDepth = depthOf(c.z + r); return;
+  }
+  vec3 ray = normalize(p);
+  float b = dot(ray, c), inside = r * r - dot(c - ray * b, c - ray * b);
+  float cover = clamp(inside / max(fwidth(inside), 1e-6) + 0.5, 0.0, 1.0);
+  if (cover <= 0.0) discard;
+  vec3 hit = ray * (b - sqrt(max(inside, 0.0)));
+  ink = vec4(lit((hit - c) / r, -ray, tint, s, -hit.z), cover);
+  gl_FragDepth = depthOf(hit.z);
+}`;
+const BONDS = `${COMMON}
+layout(location=0) in vec3 round_; // across, across, along
+layout(location=1) in vec3 from;
+layout(location=2) in vec3 to;
+layout(location=3) in vec3 side;
+layout(location=4) in vec4 one; // colour, which of how many
+layout(location=5) in vec4 two; // colour, how thick
+layout(location=6) in float state;
+out vec3 p, n, a, b; out float along; flat out float s;
+void main() {
+  vec3 axis = normalize(to - from), other = cross(axis, side);
+  float thick = build.z * two.w * (state > 0.5 && state < 1.5 ? 1.45 : 1.0);
+  vec3 normal = side * round_.x + other * round_.y;
+  p = seen(mix(from, to, round_.z) + side * one.w * build.w + normal * thick);
+  n = vec3(dot(normal, right), dot(normal, up), dot(normal, back));
+  a = one.rgb; b = two.rgb; along = round_.z; s = state;
+  gl_Position = onto(p);
+}`;
+const BONDS_INK = `${COMMON}${LIGHT}
+in vec3 p, n, a, b; in float along; flat in float s;
+out vec4 ink;
+void main() {
+  // A line as thin as a wire has little to catch the light with, so it is made paler.
+  vec3 c = mix(a, b, smoothstep(0.5 - fwidth(along), 0.5 + fwidth(along), along)) + 0.3 * (1.0 - smoothstep(0.03, 0.08, build.z));
+  ink = vec4(lit(normalize(n), normalize(-p), c, s, -p.z), 1.0); gl_FragDepth = depthOf(p.z);
+}`;
+const ROOM = `#version 300 es
+layout(location=0) in vec2 corner; out vec2 q;
+void main() { q = corner; gl_Position = vec4(corner, 1.0, 1.0); }`;
+const ROOM_INK = `#version 300 es
+precision highp float;
+in vec2 q; uniform vec2 room; out vec4 ink;
+void main() {
+  vec2 p = vec2((q.x - room.y) * room.x, q.y);
+  float d = length(p * vec2(0.8, 1.0));
+  vec3 c = mix(vec3(0.085, 0.06, 0.074), vec3(0.014, 0.01, 0.014), smoothstep(0.0, 1.25, d));
+  c += vec3(0.16, 0.012, 0.03) * pow(max(0.0, 1.0 - length((p - vec2(0.55, -0.85)) * vec2(0.6, 1.0))), 2.0);
+  // A little noise, or so dark a slope shows its steps.
+  c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.99, 78.23))) * 43758.5) - 0.5) / 200.0;
+  ink = vec4(c, 1.0);
+}`;
+
+type Gl = WebGL2RenderingContext;
+function program(gl: Gl, vertex: string, fragment: string) {
+  const it = gl.createProgram() as WebGLProgram;
+  for (const [type, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as const) {
+    const shader = gl.createShader(type) as WebGLShader;
+    gl.shaderSource(shader, text);
+    gl.compileShader(shader);
+    gl.attachShader(it, shader);
+  }
+  gl.linkProgram(it);
+  if (gl.getProgramParameter(it, gl.LINK_STATUS) !== true && !gl.isContextLost()) throw new Error(`The graphics card would not take it. ${[gl.getProgramInfoLog(it), ...(gl.getAttachedShaders(it) ?? []).map((one) => gl.getShaderInfoLog(one))].filter((one) => (one ?? '') !== '').join(' ')}`);
+  return { it, at: (name: string) => gl.getUniformLocation(it, name) };
+}
+const colour = (symbol: string): number[] => {
+  const hex = colourOfElement(symbol);
+  return [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 1.15);
+};
+
+/** Square to the bond, and in the plane of what is next to it, so a double bond lies flat as it is drawn. */
+function sideOf(molecule: Molecule, near: readonly number[][], a: number, b: number): [number, number, number] {
+  const p = (i: number) => { const one = molecule.atoms[i]; return [one?.x ?? 0, one?.y ?? 0, one?.z ?? 0] as const; };
+  const [from, to] = [p(a), p(b)];
+  const axis = [to[0] - from[0], to[1] - from[1], to[2] - from[2]] as const;
+  const length = Math.hypot(...axis) || 1;
+  const u = axis.map((one) => one / length) as [number, number, number];
+  const tries = [...(near[a] ?? []).filter((i) => i !== b).map((i) => [p(i), from] as const), ...(near[b] ?? []).filter((i) => i !== a).map((i) => [p(i), to] as const)]
+    .map(([one, base]) => [one[0] - base[0], one[1] - base[1], one[2] - base[2]] as const);
+  for (const v of [...tries, [0, 0, 1], [0, 1, 0]] as ReadonlyArray<readonly [number, number, number]>) {
+    const along = v[0] * u[0] + v[1] * u[1] + v[2] * u[2];
+    const out = [v[0] - u[0] * along, v[1] - u[1] * along, v[2] - u[2] * along] as const;
+    const size = Math.hypot(...out);
+    if (size > 0.2) return [out[0] / size, out[1] / size, out[2] / size];
+  }
+  return [1, 0, 0];
+}
+
+export class Painter {
+  readonly #gl: Gl;
+  readonly #atoms;
+  readonly #bonds;
+  readonly #room;
+  readonly #square: WebGLBuffer;
+  readonly #tube: WebGLBuffer;
+  readonly #tubeCount: number;
+  readonly #roomArray: WebGLVertexArrayObject;
+  #atomList: { array: WebGLVertexArrayObject; buffers: WebGLBuffer[]; state: WebGLBuffer; count: number } | null = null;
+  #bondList: { array: WebGLVertexArrayObject; buffers: WebGLBuffer[]; state: WebGLBuffer; count: number; which: number[] } | null = null;
+
+  constructor(canvas: HTMLCanvasElement) {
+    const gl = canvas.getContext('webgl2', { alpha: false, antialias: true, powerPreference: 'high-performance' });
+    if (gl === null) throw new Error('This computer\u2019s graphics cannot draw in 3D here.');
+    this.#gl = gl;
+    this.#atoms = program(gl, ATOMS, ATOMS_INK);
+    this.#bonds = program(gl, BONDS, BONDS_INK);
+    this.#room = program(gl, ROOM, ROOM_INK);
+    this.#square = this.#fill(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]));
+    const tube: number[] = [];
+    for (let i = 0; i <= 20; i += 1) { const by = (i / 20) * Math.PI * 2; tube.push(Math.cos(by), Math.sin(by), 0, Math.cos(by), Math.sin(by), 1); }
+    this.#tube = this.#fill(new Float32Array(tube));
+    this.#tubeCount = tube.length / 3;
+    this.#roomArray = gl.createVertexArray() as WebGLVertexArrayObject;
+    gl.bindVertexArray(this.#roomArray);
+    this.#point(this.#square, 0, 2, 0, 0, 0);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+  }
+  #fill(data: Float32Array<ArrayBuffer>): WebGLBuffer {
+    const gl = this.#gl;
+    const buffer = gl.createBuffer() as WebGLBuffer;
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    return buffer;
+  }
+  #point(buffer: WebGLBuffer, at: number, size: number, stride: number, offset: number, each: number) {
+    const gl = this.#gl;
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.enableVertexAttribArray(at);
+    gl.vertexAttribPointer(at, size, gl.FLOAT, false, stride * 4, offset * 4);
+    gl.vertexAttribDivisor(at, each);
+  }
+
+  load(molecule: Molecule): void {
+    const gl = this.#gl;
+    for (const old of [this.#atomList, this.#bondList]) if (old !== null) { gl.deleteVertexArray(old.array); [...old.buffers, old.state].forEach((one) => gl.deleteBuffer(one)); }
+    const atoms = this.#fill(new Float32Array(molecule.atoms.flatMap((atom) => [atom.x, atom.y, atom.z, ...colour(atom.symbol), radiusOf(atom)])));
+    const array = gl.createVertexArray() as WebGLVertexArrayObject;
+    gl.bindVertexArray(array);
+    this.#point(this.#square, 0, 2, 0, 0, 0);
+    this.#point(atoms, 1, 3, 7, 0, 1);
+    this.#point(atoms, 2, 4, 7, 3, 1);
+    const state = this.#fill(new Float32Array(molecule.atoms.length));
+    this.#point(state, 3, 1, 0, 0, 1);
+    this.#atomList = { array, buffers: [atoms], state, count: molecule.atoms.length };
+
+    const near = neighbours(molecule);
+    const which: number[] = [];
+    const strands = molecule.bonds.flatMap((bond, i) => {
+      const [a, b] = [molecule.atoms[bond.a], molecule.atoms[bond.b]];
+      if (a === undefined || b === undefined) return [];
+      const side = bond.order === 1 ? sideOf({ ...molecule, atoms: molecule.atoms }, [], bond.a, bond.b) : sideOf(molecule, near, bond.a, bond.b);
+      // In a crystal these mark what is next to what, and are not pairs of electrons.
+      const thick = molecule.lattice === undefined ? [1, 0.62, 0.5][bond.order - 1] ?? 1 : 0.5;
+      return ([[0], [-1, 1], [-1.25, 0, 1.25]][bond.order - 1] ?? [0]).flatMap((slot) => { which.push(i); return [a.x, a.y, a.z, b.x, b.y, b.z, ...side, ...colour(a.symbol), slot, ...colour(b.symbol), thick]; });
+    });
+    const bonds = this.#fill(new Float32Array(strands));
+    const second = gl.createVertexArray() as WebGLVertexArrayObject;
+    gl.bindVertexArray(second);
+    this.#point(this.#tube, 0, 3, 0, 0, 0);
+    [[1, 3, 0], [2, 3, 3], [3, 3, 6], [4, 4, 9], [5, 4, 13]].forEach(([at = 0, size = 0, offset = 0]) => this.#point(bonds, at, size, 17, offset, 1));
+    const lit = this.#fill(new Float32Array(which.length));
+    this.#point(lit, 6, 1, 0, 0, 1);
+    this.#bondList = { array: second, buffers: [bonds], state: lit, count: which.length, which };
+    gl.bindVertexArray(null);
+  }
+
+  /** 0 as it is, 1 chosen, 2 put in the shade. */
+  mark(atom: (i: number) => number, bond: (i: number) => number): void {
+    const gl = this.#gl;
+    const write = (buffer: WebGLBuffer, data: Float32Array<ArrayBuffer>) => { gl.bindBuffer(gl.ARRAY_BUFFER, buffer); gl.bufferSubData(gl.ARRAY_BUFFER, 0, data); };
+    if (this.#atomList !== null) write(this.#atomList.state, Float32Array.from({ length: this.#atomList.count }, (_, i) => atom(i)));
+    if (this.#bondList !== null) write(this.#bondList.state, Float32Array.from(this.#bondList.which, (i) => bond(i)));
+  }
+
+  paint({ eye, build, width, height, shift, reach }: { eye: Eye; build: Build; width: number; height: number; shift: number; reach: number }): void {
+    const gl = this.#gl;
+    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    gl.disable(gl.BLEND);
+    gl.depthMask(false);
+    gl.useProgram(this.#room.it);
+    gl.uniform2f(this.#room.at('room'), width / height, (shift * 2) / width);
+    gl.bindVertexArray(this.#roomArray);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.depthMask(true);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    const use = (it: { it: WebGLProgram; at: (name: string) => WebGLUniformLocation | null }) => {
+      gl.useProgram(it.it);
+      ['right', 'up', 'back'].forEach((name, i) => gl.uniform3f(it.at(name), eye.turn[i * 3] ?? 0, eye.turn[i * 3 + 1] ?? 0, eye.turn[i * 3 + 2] ?? 0));
+      gl.uniform3f(it.at('target'), ...eye.target);
+      gl.uniform4f(it.at('eye'), eye.away, width, height, shift);
+      gl.uniform4f(it.at('build'), ...build);
+      gl.uniform1f(it.at('reach'), reach);
+    };
+    if (this.#bondList !== null && this.#bondList.count > 0) {
+      use(this.#bonds);
+      gl.bindVertexArray(this.#bondList.array);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, this.#tubeCount, this.#bondList.count);
+    }
+    if (this.#atomList !== null) {
+      use(this.#atoms);
+      gl.uniform1f(this.#atoms.at('halo'), 0);
+      gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      gl.bindVertexArray(this.#atomList.array);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.#atomList.count);
+      gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE);
+      gl.depthMask(false);
+      gl.uniform1f(this.#atoms.at('halo'), 1);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.#atomList.count);
+      gl.depthMask(true);
+    }
+    gl.bindVertexArray(null);
+  }
+}

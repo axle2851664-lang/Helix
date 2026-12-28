@@ -1,0 +1,115 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import type { WebTransport } from '../web/types.js';
+import { crystalOf, formOf } from './crystals.js';
+import { bondLength } from './geometry.js';
+import { inWords, Lab } from './Lab.js';
+import { readFormula } from './molecule.js';
+import { PubChem, readHazards } from './pubchem.js';
+
+const props = JSON.parse(readFileSync(new URL('./fixtures/props.json', import.meta.url), 'utf8')) as { PropertyTable: { Properties: Array<{ CID: number; Title: string }> } };
+const sdf = (cid: number) => readFileSync(new URL(`./samples/c${cid}.sdf`, import.meta.url), 'utf8');
+function web(answer: (url: string) => { status: number; body: string }): WebTransport & { asked: string[] } {
+  const asked: string[] = [];
+  return { asked, unavailableReason: () => null, fetch: (url) => { asked.push(url); return Promise.resolve({ url, ...answer(url) }); } };
+}
+const pubchem = (url: string) => {
+  const name = /name\/([^/]+)\/property/.exec(url)?.[1];
+  const one = props.PropertyTable.Properties.find((each) => each.Title.toLowerCase() === decodeURIComponent(name ?? '').toLowerCase());
+  if (name !== undefined) return one === undefined ? { status: 404, body: '' } : { status: 200, body: JSON.stringify({ PropertyTable: { Properties: [one] } }) };
+  const cid = /cid\/(\d+)\/record.*3d/.exec(url)?.[1];
+  return cid === '2519' || cid === '962' ? { status: 200, body: sdf(Number(cid)) } : { status: 404, body: '' };
+};
+const now = () => Promise.resolve();
+const lab = (transport: WebTransport) => new Lab(transport, new PubChem(transport, now));
+
+describe('the lab', () => {
+  it('finds a molecule, and says where its shape is from', async () => {
+    const got = await lab(web(pubchem)).look('the structure of caffeine');
+    expect(got.molecule?.atoms).toHaveLength(24);
+    expect(got.molecule?.shape.origin).toBe('computed');
+    const said = inWords(await lab(web(pubchem)).facts(got));
+    expect(said).toContain('C8H10N4O2');
+    expect(said).toContain('not measured');
+  });
+  it('makes nothing up when there is nothing', async () => {
+    await expect(lab(web(pubchem)).look('unobtainium')).rejects.toThrow(/no compound called/);
+  });
+  it('shows salt as the crystal it is, and not a pair of atoms', async () => {
+    const got = await lab(web(pubchem)).look('sodium chloride');
+    expect(got.molecule?.lattice).toContain('rock salt');
+    expect(got.molecule?.atoms).toHaveLength(125);
+  });
+  it('asks again when it is told to wait, and one at a time', async () => {
+    let busy = 2;
+    const said: string[] = [];
+    const transport = web((url) => { said.push(url); return busy-- > 0 ? { status: 503, body: '' } : pubchem(url); });
+    expect((await lab(transport).look('sulfuric acid')).title).toBe('Sulfuric Acid');
+    expect(said.slice(0, 3).every((url) => url.includes('sulfuric'))).toBe(true);
+  });
+  it('asks for what is wanted before the rest about the last thing', async () => {
+    const transport = web(pubchem);
+    const one = new PubChem(transport, now);
+    await Promise.all([one.get('a'), one.get('b'), one.get('c'), one.get('wanted', true)]);
+    expect(transport.asked.map((url) => url.split('/').at(-1))).toEqual(['a', 'wanted', 'b', 'c']);
+  });
+  it('says what a thing is before what list it is on', async () => {
+    const all = [['OEHHA list', 'can cause'], ['ChEBI', 'is an acid']].map(([DescriptionSourceName, Description]) => ({ DescriptionSourceName, Description }));
+    const facts = await new PubChem(web(() => ({ status: 200, body: JSON.stringify({ InformationList: { Information: all } }) })), now).description(1);
+    expect(facts.map((one) => one.value)).toEqual(['is an acid', 'can cause']);
+  });
+  it('has a few without the internet, and is honest about the rest', async () => {
+    const off: WebTransport = { unavailableReason: () => 'no', fetch: () => Promise.reject(new Error('no')) };
+    expect((await lab(off).look('H2O')).molecule?.atoms).toHaveLength(3);
+    expect((await lab(off).look('NaCl')).molecule?.lattice).toBeDefined();
+    await expect(lab(off).look('aspirin')).rejects.toThrow(/cannot reach/);
+  });
+  it('shows what was asked for last, whichever comes first', async () => {
+    let free = () => {};
+    const slow = new Promise<void>((done) => { free = done; });
+    const transport = web(pubchem);
+    const held: WebTransport = { ...transport, fetch: async (url) => { if (url.includes('Acetaminophen')) await slow; return transport.fetch(url); } };
+    const one = lab(held);
+    const first = one.open('Acetaminophen');
+    const second = one.open('sodium');
+    free();
+    await Promise.all([first, second]);
+    expect(one.state.subject?.title).toBe('Sodium');
+    expect(one.state.looking).toBeNull();
+  });
+  it('says what is dangerous, by most of the reports and not the first', () => {
+    const read = (name: string, cid: number) => readHazards(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'), cid).map((one) => one.value);
+    expect(read('caf-ghs.json', 2519)[0]).toBe('Warning');
+    expect(read('caf-ghs.json', 2519)[1]).toMatch(/^Harmful if swallowed \(/);
+    // A dye is filed under salt in PubChem, and damages eyes.
+    expect(read('salt-ghs.json', 5234)).toEqual(['Not classed as hazardous in 89.2% of reports', 'Causes serious eye irritation (10.8% of reports)']);
+  });
+});
+
+describe('crystals and gases', () => {
+  const near = (formula: string) => { const it = crystalOf(readFormula(formula)?.counts ?? new Map(), formula); return it === null || it.bonds[0] === undefined ? null : bondLength(it, it.bonds[0]); };
+  it('have neighbours as far apart as they are', () => {
+    expect(near('NaCl')).toBeCloseTo(2.82, 2);
+    expect(near('C')).toBeCloseTo(1.545, 2);
+    expect(near('Fe')).toBeCloseTo(2.482, 2);
+    expect(near('Cu')).toBeCloseTo(2.556, 2);
+    expect(near('CaF2')).toBeCloseTo(2.366, 2);
+    expect(near('CO2')).toBeNull();
+  });
+  it('and as many: six in salt, eight in iron, twelve in copper, four in diamond', () => {
+    const most = (formula: string) => { const it = crystalOf(readFormula(formula)?.counts ?? new Map(), ''); const count = new Map<number, number>(); for (const { a, b } of it?.bonds ?? []) for (const i of [a, b]) count.set(i, (count.get(i) ?? 0) + 1); return Math.max(...count.values()); };
+    expect(['NaCl', 'CsCl', 'Fe', 'Cu', 'C'].map(most)).toEqual([6, 8, 8, 12, 4]);
+  });
+  it('have ions the size of ions, and are written as they are', () => {
+    const salt = crystalOf(readFormula('ClNa')?.counts ?? new Map(), 'salt');
+    const size = (symbol: string) => salt?.atoms.find((atom) => atom.symbol === symbol)?.radius ?? 0;
+    expect(salt?.formula).toBe('NaCl');
+    expect(crystalOf(readFormula('F2Ca')?.counts ?? new Map(), '')?.formula).toBe('CaF2');
+    expect(size('Cl')).toBeGreaterThan(size('Na') * 1.5);
+    expect(size('Cl') + size('Na')).toBeCloseTo(2.82, 1);
+  });
+  it('are not made up for what nobody measured', () => {
+    expect(formOf('Og')).toBeNull();
+    expect(formOf('O')?.atoms).toHaveLength(2);
+  });
+});

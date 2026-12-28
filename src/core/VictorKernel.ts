@@ -124,6 +124,8 @@ import { CameraManager } from '../camera/CameraManager.js';
 import { cameraActions } from '../actions/camera.js';
 import { credentialActions } from '../actions/credentials.js';
 import { libraryActions } from '../actions/library.js';
+import { chemistryActions } from '../actions/chemistry.js';
+import { Lab } from '../molecular/Lab.js';
 import { Galaxy } from '../galaxy/Galaxy.js';
 import type { ChromeLibrary } from '../galaxy/universe.js';
 import { workspaceActions } from '../actions/workspace.js';
@@ -200,6 +202,8 @@ export interface KernelServices {
   readonly imageResults: ImageResultsStore;
   /** What is on the spatial stage, for the parts that do not draw it. */
   readonly stage: Stage;
+  /** The molecule or element that is on the bench. */
+  readonly lab: Lab;
   /** Chrome, and what was put out of sight, for the galaxy. */
   readonly galaxy: Galaxy;
   /** Everything Victor can do to its own application (spec 5). */
@@ -1014,6 +1018,8 @@ export class VictorKernel {
       });
     }
     actions.registerAll(webActions({ transport: webTransport, research }));
+    const lab = new Lab(webTransport);
+    actions.registerAll(chemistryActions({ lab, bus }));
 
     const runner = new ActionRunner({
       registry: actions,
@@ -1698,6 +1704,7 @@ export class VictorKernel {
       imageResults,
       stage,
       galaxy,
+      lab,
       actions,
       runner,
       activity,

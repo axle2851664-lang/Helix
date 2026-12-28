@@ -1,0 +1,195 @@
+import { VictorError } from '../core/VictorError.js';
+import type { WebTransport } from '../web/types.js';
+import { crystalOf, formOf } from './crystals.js';
+import { findElement, notesOn, shells, valence, whyItBehaves, type Element } from './elements.js';
+import { bondLength, centreOf, kindOfBond, pointGroup, polarity, shapeAt } from './geometry.js';
+import { groupsIn } from './groups.js';
+import { countAtoms, formulaOf, massOf, readFormula, readPdb, readSdf, type Molecule } from './molecule.js';
+import { PubChem, type Compound, type Fact } from './pubchem.js';
+import { concern } from './safety.js';
+import { SAMPLES } from './samples.js';
+
+export interface Subject {
+  readonly title: string;
+  /** Null where nobody has measured or worked out a structure to show. */
+  readonly molecule: Molecule | null;
+  readonly element: Element | null;
+  readonly compound: Compound | null;
+  /** Null while they are being fetched. */
+  readonly facts: readonly Fact[] | null;
+  /** What it is, if it is dangerous enough that making it is not discussed. */
+  readonly concern: string | null;
+  /** Shown from what is kept here. PubChem is still to be asked, by this name. */
+  readonly ask?: string;
+  readonly trouble?: string;
+}
+export interface LabState {
+  readonly subject: Subject | null;
+  readonly looking: string | null;
+  readonly error: string | null;
+}
+
+const PUBCHEM_3D = { origin: 'computed', name: 'PubChem 3D conformer', note: 'Worked out by a force field (MMFF94), and not measured. One likely shape of the molecule on its own.' } as const;
+/** As much as the shell will bring back of a page. */
+const WHOLE = 2 * 1024 * 1024 - 8;
+
+/**
+ * What is on the bench. A screen shows it, and Victor puts things on it, so
+ * neither has to know about the other.
+ */
+export class Lab {
+  readonly #pubchem: PubChem;
+  readonly #transport: WebTransport;
+  #state: LabState = { subject: null, looking: null, error: null };
+  readonly #heard = new Set<() => void>();
+  #turn = 0;
+
+  constructor(transport: WebTransport, pubchem = new PubChem(transport)) {
+    this.#transport = transport;
+    this.#pubchem = pubchem;
+  }
+  get state(): LabState {
+    return this.#state;
+  }
+  readonly subscribe = (hear: () => void): (() => void) => {
+    this.#heard.add(hear);
+    return () => { this.#heard.delete(hear); };
+  };
+  #set(next: Partial<LabState>) {
+    this.#state = { ...this.#state, ...next };
+    for (const hear of this.#heard) hear();
+  }
+
+  /** Put it on the bench, and fetch the rest about it afterwards. */
+  async open(words: string): Promise<Subject> {
+    const turn = (this.#turn += 1);
+    this.#set({ looking: words, error: null });
+    try {
+      const subject = await this.look(words);
+      // Something else was asked for meanwhile, and that is what is wanted.
+      if (turn === this.#turn) {
+        this.#set({ subject, looking: null });
+        void this.facts(subject).then((full) => {
+          if (this.#state.subject === subject) this.#set({ subject: full });
+        });
+      }
+      return subject;
+    } catch (error) {
+      if (turn === this.#turn) this.#set({ looking: null, error: error instanceof Error ? error.message : String(error) });
+      throw error;
+    }
+  }
+
+  /** Find it without showing it. */
+  async look(words: string): Promise<Subject> {
+    const said = words.trim().replace(/[.?!]+$/, '').replace(/^(?:the )?(?:(?:3d )?(?:molecular )?(?:structure|model|molecule) of )?(?:an? |the )?/i, '').trim();
+    if (said === '') throw new VictorError('VALIDATION_FAILED', 'Which molecule or element?', { technical: 'empty name' });
+    const element = findElement(said);
+    if (element !== undefined) return this.element(element);
+    const protein = /^(?:pdb[ :]*)([1-9][a-z0-9]{3})$/i.exec(said)?.[1];
+    if (protein !== undefined) return this.#protein(protein.toUpperCase());
+
+    // One that is kept here is shown at once, and PubChem asked about it after.
+    const sample = this.#sample(said);
+    if (sample !== null) return sample;
+    const formula = readFormula(said);
+    if (this.#pubchem.unavailable() !== null) return this.#kept(said, formula?.counts ?? null);
+    let compound: Compound | null;
+    try {
+      compound = await this.#pubchem.find(said) ?? (formula === null || formula.counts.size + [...formula.counts.values()].reduce((a, b) => a + b, 0) < 3 ? null : await this.#pubchem.withFormula(said));
+    } catch (error) {
+      // No internet is no reason not to show what is here already.
+      try { return this.#kept(said, formula?.counts ?? null); } catch { throw error; }
+    }
+    if (compound === null) throw new VictorError('NOT_FOUND', `PubChem has no compound called "${said}". That does not prove there is none, but I will not make one up.`, { technical: 'PubChem 404' });
+    const title = compound.title;
+    const base = { title, element: null, compound, facts: null, concern: concern(said, title, compound.iupac ?? undefined, compound.formula) };
+    const counts = readFormula(compound.formula)?.counts;
+    const crystal = counts === undefined || counts.size > 2 || counts.size < 2 ? null : crystalOf(counts, title);
+    if (crystal !== null) return { ...base, molecule: crystal };
+    const deep = await this.#pubchem.structure(compound.cid, true);
+    if (deep !== null) return { ...base, molecule: readSdf(deep, title, { ...PUBCHEM_3D, url: compound.url }) };
+    const drawn = await this.#pubchem.structure(compound.cid, false);
+    if (drawn === null) return { ...base, molecule: null, trouble: 'PubChem has a record of this but no structure.' };
+    const flat = readSdf(drawn, title, { origin: 'database', name: 'PubChem 2D drawing', url: compound.url, note: 'No 3D shape is known for this one, so this is the flat drawing. Its angles and lengths mean nothing.' });
+    return { ...base, molecule: { ...flat, flat: true } };
+  }
+
+  element(element: Element): Subject {
+    const molecule = formOf(element.symbol);
+    return { title: element.name, element, compound: null, molecule, facts: [], concern: null, ...(molecule === null ? { trouble: `I have no measured structure of ${element.name.toLowerCase()} to show, so there is only its data.` } : {}) };
+  }
+
+  #sample(said: string): Subject | null {
+    const words = said.toLowerCase();
+    const one = SAMPLES.find((each) => each.name.toLowerCase() === words || each.also.includes(words));
+    if (one === undefined) return null;
+    const online = this.#pubchem.unavailable() === null;
+    return { title: one.name, element: null, compound: null, facts: online ? null : [], concern: null, molecule: readSdf(one.sdf, one.name, { ...PUBCHEM_3D, url: `https://pubchem.ncbi.nlm.nih.gov/compound/${one.cid}` }), ...(online ? { ask: one.name } : {}) };
+  }
+
+  #kept(said: string, counts: ReadonlyMap<string, number> | null): Subject {
+    const crystal = counts !== null && counts.size === 2 ? crystalOf(counts, said) : null;
+    if (crystal !== null) return { title: said, element: null, compound: null, facts: [], concern: null, molecule: crystal };
+    throw new VictorError('PROVIDER_UNREACHABLE', `I cannot reach PubChem from here, and "${said}" is not one of the few I keep.`, { technical: 'not in samples' });
+  }
+
+  async #protein(id: string): Promise<Subject> {
+    const blocked = this.#transport.unavailableReason();
+    if (blocked !== null) throw new VictorError('PROVIDER_UNREACHABLE', 'I can only fetch proteins from the desktop app.', { technical: blocked });
+    const { status, body } = await this.#transport.fetch(`https://files.rcsb.org/download/${id}.pdb`);
+    if (status !== 200) throw new VictorError('NOT_FOUND', `The Protein Data Bank has no file I can read for ${id}.`, { technical: `RCSB ${status}` });
+    if (body.length >= WHOLE) throw new VictorError('VALIDATION_FAILED', `${id} is too large for me to show whole, and I will not show part of it as if it were all.`, { technical: `${body.length} letters` });
+    const title = body.split(/\r?\n/).filter((line) => line.startsWith('TITLE')).map((line) => line.slice(10).trim()).join(' ');
+    const how = /^EXPDTA\s+(.+)$/m.exec(body)?.[1]?.trim();
+    return { title: `${id}`, element: null, compound: null, concern: null, facts: title === '' ? [] : [{ what: 'Description', value: title.charAt(0) + title.slice(1).toLowerCase(), source: { origin: 'database', name: 'RCSB Protein Data Bank', url: `https://www.rcsb.org/structure/${id}` } }],
+      molecule: readPdb(body, id, { origin: how === undefined || /THEORETICAL/.test(how) ? 'database' : 'experiment', name: 'RCSB Protein Data Bank', url: `https://www.rcsb.org/structure/${id}`, ...(how === undefined ? {} : { note: `${how.charAt(0)}${how.slice(1).toLowerCase()}. Bonds are drawn where atoms are close enough. Water is left out.` }) }) };
+  }
+
+  /** Each on its own, so one that fails does not lose the others. */
+  async facts(subject: Subject): Promise<Subject> {
+    if (subject.facts !== null) return subject;
+    const compound = subject.compound ?? (subject.ask === undefined ? null : await this.#pubchem.find(subject.ask).catch(() => null));
+    if (compound === null) return { ...subject, facts: [], trouble: 'PubChem could not be reached, so this is only what I keep here.' };
+    const { cid } = compound;
+    const failed: string[] = [];
+    const or = (what: string) => (error: unknown): Fact[] => { failed.push(`${what}: ${error instanceof Error ? error.message : String(error)}`); return []; };
+    const parts = await Promise.all([this.#pubchem.description(cid).catch(or('description')), this.#pubchem.measured(cid).catch(or('measurements')), this.#pubchem.hazards(cid).catch(or('hazards'))]);
+    return { ...subject, compound, facts: parts.flat(), ...(failed.length > 0 ? { trouble: `Some of it could not be fetched (${failed.map((one) => one.split(':')[0]).join(', ')}).` } : {}) };
+  }
+}
+
+/** Everything known of it, each with where it is from, for a model to explain. */
+export function inWords({ title, molecule, element, compound, facts, trouble }: Subject): string {
+  const lines: string[] = [title];
+  const say = (origin: string, text: string) => lines.push(`- ${text} [${origin}]`);
+  if (element !== null) {
+    const notes = notesOn(element);
+    say('database: PubChem periodic table', `Element ${element.z}, ${element.symbol}. ${element.kind}. Atomic mass ${element.mass}. Configuration ${element.config}; shells ${shells(element).join(', ')}; valence electrons ${valence(element) ?? 'vary'}. Oxidation states ${element.oxidation.join(', ') || 'not known'}.`);
+    say('database: PubChem periodic table', `Electronegativity ${element.en ?? 'not measured'}; ionisation energy ${element.ionization ?? 'not measured'} eV; electron affinity ${element.affinity ?? 'not measured'} eV; melts ${element.melt ?? 'not measured'} K; boils ${element.boil ?? 'not measured'} K; density ${element.density ?? 'not measured'} g/cm3.`);
+    say('theory', whyItBehaves(element));
+    say('general reference', `${notes.behaviour}. Compounds: ${notes.compounds}. Uses: ${notes.uses}. Hazards: ${notes.hazards}.`);
+  }
+  if (compound !== null) {
+    say(`database: PubChem, ${compound.url}`, `Formula ${compound.formula}, molar mass ${compound.mass} g/mol${compound.iupac === null ? '' : `, IUPAC name ${compound.iupac}`}${compound.smiles === null ? '' : `, SMILES ${compound.smiles}`}.`);
+    if (compound.xlogp !== null) say('computed by PubChem', `XLogP ${compound.xlogp}; polar surface ${compound.tpsa ?? '?'} \u00c5\u00b2; hydrogen bond donors ${compound.donors ?? '?'}, acceptors ${compound.acceptors ?? '?'}.`);
+  }
+  if (molecule !== null) {
+    say(`${molecule.shape.origin}: ${molecule.shape.name}`, `Structure shown: ${molecule.lattice ?? `${molecule.atoms.length} atoms${molecule.protein === true ? '' : `, ${formulaOf(molecule)}`}`}.${molecule.shape.note === undefined ? '' : ` ${molecule.shape.note}`}`);
+    if (molecule.lattice === undefined && molecule.protein !== true && element === null) {
+      const centre = centreOf(molecule);
+      const shape = centre === null ? null : shapeAt(molecule, centre);
+      const [group, polar, groups] = [pointGroup(molecule), polarity(molecule), groupsIn(molecule)];
+      if (shape !== null && centre !== null && molecule.atoms.length <= 12) say('theory (VSEPR), angles from the structure', `Around ${molecule.atoms[centre]?.symbol}: ${shape.shape}, ${shape.pairs} lone pairs, angles ${shape.angles.map((one) => `${one.toFixed(1)}\u00b0`).join(', ') || 'not known'}.`);
+      if (group !== null) say('worked out from the structure', `Point group ${group}.`);
+      if (polar !== null) say('worked out from the symmetry', `${polar.polar ? 'Polar' : 'Not polar'}. ${polar.why}`);
+      if (groups.length > 0) say('worked out from the structure', `Functional groups: ${groups.map((one) => one.name).join(', ')}.`);
+      const kinds = new Map(molecule.bonds.map((bond) => { const [a, b] = [molecule.atoms[bond.a]?.symbol ?? '', molecule.atoms[bond.b]?.symbol ?? ''].sort() as [string, string]; return [`${a}-${b}`, `${a}-${b} ${kindOfBond(a, b).kind}${molecule.flat === true ? '' : ` (about ${bondLength(molecule, bond).toFixed(2)} \u00c5)`}`] as const; }));
+      say('worked out from electronegativity', `Bonds: ${[...kinds.values()].slice(0, 12).join('; ')}.`);
+    }
+  }
+  for (const fact of facts ?? []) say(`database: ${fact.source.name}`, `${fact.what}: ${fact.value.slice(0, 700)}`);
+  if (trouble !== undefined) lines.push(trouble);
+  return lines.join('\n');
+}
+export const massFromAtoms = (molecule: Molecule): number => massOf(countAtoms(molecule.atoms.map((atom) => atom.symbol)));

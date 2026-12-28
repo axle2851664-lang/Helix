@@ -1,0 +1,278 @@
+import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import { angle, bondLength } from '../../molecular/geometry.js';
+import type { Molecule } from '../../molecular/molecule.js';
+import { BUILDS, FOCAL, Painter, radiusOf, type Build, type Eye, type Style } from './painter.js';
+import { extentOf, facing, farEnough, hitAt, seenAt, spin, STILL, times, towards, trued, type Extent, type Hit } from './turning.js';
+
+export interface MoleculeViewHandle { fit(): void; zoom(by: number): void; turn(axis: 0 | 1 | 2, by: number): void }
+export interface MoleculeViewProps {
+  readonly molecule: Molecule;
+  readonly style: Style;
+  /** Chosen atoms, in the order they were chosen. */
+  readonly atoms: readonly number[];
+  readonly bond: number | null;
+  /** A part of it to bring out, or null. */
+  readonly part: ReadonlySet<number> | null;
+  readonly names: boolean;
+  readonly measures: boolean;
+  readonly spinning: boolean;
+  /** The person would rather nothing moved by itself. */
+  readonly still: boolean;
+  /** How much of the left is under a panel. */
+  readonly inset: number;
+  readonly onPick: (hit: Hit, also: boolean) => void;
+  readonly onFail: (why: string) => void;
+}
+const FONT = 'Inter, system-ui, sans-serif';
+
+/**
+ * A molecule to turn about in the hand. Drag turns it, with shift it rolls, the
+ * right button slides it, the wheel comes closer, and a click chooses.
+ */
+export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(function MoleculeView(props, ref) {
+  const cardRef = useRef<HTMLCanvasElement>(null);
+  const inkRef = useRef<HTMLCanvasElement>(null);
+  const latest = useRef(props);
+  latest.current = props;
+  const extent = useRef<Extent>(extentOf(props.molecule));
+  const eye = useRef<Eye>({ turn: STILL, target: [0, 0, 0], away: 20 });
+  const goal = useRef<Eye>(eye.current);
+  const build = useRef<Build>(BUILDS[props.style]);
+  const size = useRef({ width: 0, height: 0 });
+  const hover = useRef<Hit>(null);
+  const drag = useRef<{ x: number; y: number; how: 'turn' | 'roll' | 'slide'; moved: boolean } | null>(null);
+  const changed = useRef({ molecule: true, marks: true });
+  const lively = useRef(0);
+  const wake = () => { lively.current = performance.now(); };
+
+  const fit = (fresh: boolean) => {
+    const { width, height } = size.current;
+    if (width === 0) return;
+    const { molecule, inset } = latest.current;
+    goal.current = { turn: fresh ? facing(molecule, extent.current) : goal.current.turn, target: extent.current.middle, away: farEnough(extent.current, width - inset, height) };
+    wake();
+  };
+  const closer = (by: number) => {
+    goal.current = { ...goal.current, away: Math.min(extent.current.reach * 14 + 20, Math.max(2.2, goal.current.away / by)) };
+    wake();
+  };
+  useImperativeHandle(ref, () => ({ fit: () => fit(true), zoom: closer, turn: (axis, by) => { goal.current = { ...goal.current, turn: trued(times(spin(axis, by), goal.current.turn)) }; wake(); } }));
+
+  useEffect(() => {
+    extent.current = extentOf(props.molecule);
+    changed.current = { molecule: true, marks: true };
+    hover.current = null;
+    fit(true);
+    // Come upon from a little further off, so it is seen to arrive.
+    if (!latest.current.still) eye.current = { ...goal.current, away: goal.current.away * 1.7, turn: trued(times(spin(1, -0.8), goal.current.turn)) };
+  }, [props.molecule]);
+  useEffect(() => { changed.current.marks = true; wake(); }, [props.atoms, props.bond, props.part]);
+  useEffect(wake, [props.style, props.names, props.measures, props.spinning]);
+
+  useEffect(() => {
+    const [card, ink] = [cardRef.current, inkRef.current];
+    const on = ink?.getContext('2d');
+    if (!card || !ink || !on) return;
+    let painter: Painter;
+    try {
+      painter = new Painter(card);
+    } catch (error) {
+      latest.current.onFail(error instanceof Error ? error.message : String(error));
+      return;
+    }
+    const lost = (event: Event) => { event.preventDefault(); latest.current.onFail('The graphics card was taken away.'); };
+    card.addEventListener('webglcontextlost', lost);
+    let request = 0;
+    let before = 0;
+    let first = true;
+    const measure = () => {
+      size.current = { width: card.clientWidth, height: card.clientHeight };
+      const sharp = Math.min(2, window.devicePixelRatio || 1);
+      for (const one of [card, ink]) { one.width = Math.round(size.current.width * sharp); one.height = Math.round(size.current.height * sharp); }
+      if (first && size.current.width > 0) {
+        first = false;
+        fit(true);
+        eye.current = latest.current.still ? goal.current : { ...goal.current, away: goal.current.away * 1.7, turn: trued(times(spin(1, -0.8), goal.current.turn)) };
+      } else fit(false);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(card);
+    measure();
+
+    const paint = (now: number) => {
+      request = requestAnimationFrame(paint);
+      const { molecule, atoms, bond, part, style, names, measures, spinning, still, inset } = latest.current;
+      const { width, height } = size.current;
+      if (width === 0) return;
+      const turning = spinning && !still && drag.current === null;
+      const [is, to, wants] = [eye.current, goal.current, BUILDS[style]];
+      const moving = Math.abs(to.away / is.away - 1) > 0.0008 || to.turn.some((one, i) => Math.abs(one - (is.turn[i] ?? 0)) > 0.0006) || to.target.some((one, i) => Math.abs(one - (is.target[i] ?? 0)) > 0.001) || wants.some((one, i) => Math.abs(one - (build.current[i] ?? 0)) > 0.0006);
+      // Nothing is painted while nothing changes.
+      if (!turning && !moving && !changed.current.molecule && !changed.current.marks && now - lively.current > 250) return;
+      const passed = Math.min(60, now - before);
+      before = now;
+      if (turning) goal.current = { ...goal.current, turn: trued(times(spin(1, passed * 0.00028), goal.current.turn)) };
+      const by = still ? 1 : 1 - Math.exp(-passed / 95);
+      const go = goal.current;
+      const mix = (a: number, b: number) => a + (b - a) * by;
+      eye.current = { turn: towards(is.turn, go.turn, by), away: is.away * (go.away / is.away) ** by, target: [mix(is.target[0], go.target[0]), mix(is.target[1], go.target[1]), mix(is.target[2], go.target[2])] };
+      build.current = build.current.map((one, i) => mix(one, wants[i] ?? 0)) as unknown as Build;
+      if (changed.current.molecule) painter.load(molecule);
+      if (changed.current.marks || changed.current.molecule) {
+        const chosen = new Set(atoms);
+        const shade = (i: number) => part !== null && !part.has(i);
+        painter.mark((i) => (chosen.has(i) ? 1 : shade(i) ? 2 : 0), (i) => (i === bond ? 1 : shade(molecule.bonds[i]?.a ?? -1) || shade(molecule.bonds[i]?.b ?? -1) ? 2 : 0));
+      }
+      changed.current = { molecule: false, marks: false };
+      const shift = inset / 2;
+      painter.paint({ eye: eye.current, build: build.current, width, height, shift, reach: extent.current.reach });
+
+      /* ---- words and measures ---- */
+      const sharp = ink.width / width;
+      on.setTransform(sharp, 0, 0, sharp, 0, 0);
+      on.clearRect(0, 0, width, height);
+      const [mx, my] = [width / 2 + shift, height / 2];
+      const spot = (i: number) => {
+        const atom = molecule.atoms[i];
+        const at = atom === undefined ? null : seenAt(atom, eye.current, height);
+        return at === null || atom === undefined ? null : { x: mx + at.x, y: my + at.y, r: (radiusOf(atom) * build.current[0] + build.current[1]) * at.scale, deep: at.deep };
+      };
+      const write = (text: string, x: number, y: number, font: string, colour: string) => {
+        on.font = font;
+        on.textAlign = 'center';
+        on.textBaseline = 'middle';
+        on.lineJoin = 'round';
+        on.lineWidth = 4;
+        on.strokeStyle = 'rgba(8,4,7,0.85)';
+        on.strokeText(text, x, y);
+        on.fillStyle = colour;
+        on.fillText(text, x, y);
+      };
+      if (names && molecule.atoms.length <= 400) molecule.atoms.forEach((atom, i) => {
+        const at = spot(i);
+        if (at === null || at.r < 4) return;
+        const charge = atom.charge === 0 ? '' : `${Math.abs(atom.charge) > 1 ? Math.abs(atom.charge) : ''}${atom.charge > 0 ? '+' : '\u2212'}`;
+        write(`${atom.symbol}${charge}`, at.x, at.y, `600 ${Math.max(10, Math.min(18, at.r * 0.75)).toFixed(0)}px ${FONT}`, '#fff');
+      });
+      const real = molecule.flat !== true;
+      const arc = (a: number, middle: number, b: number, strong: boolean) => {
+        const [p, q, r] = [spot(a), spot(middle), spot(b)];
+        if (p === null || q === null || r === null) return;
+        const [from, to2] = [Math.atan2(p.y - q.y, p.x - q.x), Math.atan2(r.y - q.y, r.x - q.x)];
+        const sweep = Math.atan2(Math.sin(to2 - from), Math.cos(to2 - from));
+        const wide = q.r + 14;
+        on.strokeStyle = strong ? 'rgba(255,90,110,0.95)' : 'rgba(255,255,255,0.45)';
+        on.lineWidth = strong ? 2 : 1.3;
+        on.beginPath();
+        on.arc(q.x, q.y, wide, from, from + sweep, sweep < 0);
+        on.stroke();
+        const mid = from + sweep / 2;
+        write(`${angle(molecule, a, middle, b).toFixed(1)}\u00b0`, q.x + Math.cos(mid) * (wide + 20), q.y + Math.sin(mid) * (wide + 14), `600 12.5px ${FONT}`, strong ? '#ffb3bf' : '#e6dfe2');
+      };
+      const span = (a: number, b: number, dashed: boolean) => {
+        const [p, q] = [spot(a), spot(b)];
+        if (p === null || q === null) return;
+        if (dashed) {
+          on.setLineDash([5, 5]);
+          on.strokeStyle = 'rgba(255,90,110,0.9)';
+          on.lineWidth = 1.6;
+          on.beginPath();
+          on.moveTo(p.x, p.y);
+          on.lineTo(q.x, q.y);
+          on.stroke();
+          on.setLineDash([]);
+        }
+        write(`${bondLength(molecule, { a, b, order: 1 }).toFixed(2)} \u00c5`, (p.x + q.x) / 2, (p.y + q.y) / 2 - 13, `600 12.5px ${FONT}`, dashed ? '#ffb3bf' : '#e6dfe2');
+      };
+      if (real) {
+        if (measures && molecule.atoms.length <= 40) molecule.bonds.forEach((one) => span(one.a, one.b, false));
+        const [a, b, c] = atoms;
+        if (a !== undefined && b !== undefined && c !== undefined) { arc(a, b, c, true); span(a, b, true); span(b, c, true); }
+        else if (a !== undefined && b !== undefined) span(a, b, true);
+        else if (a !== undefined && molecule.lattice === undefined) {
+          const near = molecule.bonds.flatMap((one) => (one.a === a ? [one.b] : one.b === a ? [one.a] : []));
+          if (near.length >= 2 && near.length <= 4) near.forEach((one, i) => near.slice(i + 1).forEach((other) => { if (near.length < 4 || i === 0) arc(one, a, other, false); }));
+        }
+        const chosen = bond === null ? undefined : molecule.bonds[bond];
+        if (chosen !== undefined) span(chosen.a, chosen.b, false);
+      }
+      const over = hover.current;
+      if (over !== null && 'atom' in over) {
+        const at = spot(over.atom);
+        if (at !== null) {
+          on.strokeStyle = 'rgba(255,255,255,0.75)';
+          on.lineWidth = 1.5;
+          on.beginPath();
+          on.arc(at.x, at.y, at.r + 4, 0, Math.PI * 2);
+          on.stroke();
+        }
+      }
+    };
+    request = requestAnimationFrame(paint);
+    const wheel = (event: WheelEvent) => { event.preventDefault(); closer(Math.exp(-Math.max(-120, Math.min(120, event.deltaY)) * 0.0022)); };
+    ink.addEventListener('wheel', wheel, { passive: false });
+    return () => {
+      cancelAnimationFrame(request);
+      observer.disconnect();
+      ink.removeEventListener('wheel', wheel);
+      card.removeEventListener('webglcontextlost', lost);
+    };
+  }, []);
+
+  const under = (event: { clientX: number; clientY: number }): Hit => {
+    const box = inkRef.current?.getBoundingClientRect();
+    if (box === undefined) return null;
+    const { width, height } = size.current;
+    return hitAt(latest.current.molecule, eye.current, build.current, height, event.clientX - box.left - width / 2 - latest.current.inset / 2, event.clientY - box.top - height / 2);
+  };
+  return (
+    <>
+      <canvas ref={cardRef} className="hx-galaxy__canvas" aria-hidden="true" />
+      <canvas
+        ref={inkRef}
+        className="hx-galaxy__canvas hx-mol__ink"
+        role="img"
+        aria-label={`A 3D model of ${props.molecule.name}. Drag to turn it, scroll to come closer, click an atom or a bond to learn about it.`}
+        onPointerDown={(event) => {
+          drag.current = { x: event.clientX, y: event.clientY, how: event.button !== 0 ? 'slide' : event.shiftKey ? 'roll' : 'turn', moved: false };
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }}
+        onPointerMove={(event) => {
+          const held = drag.current;
+          if (held === null) {
+            hover.current = under(event);
+            event.currentTarget.style.cursor = hover.current === null ? 'grab' : 'pointer';
+            wake();
+            return;
+          }
+          const [dx, dy] = [event.clientX - held.x, event.clientY - held.y];
+          if (!held.moved && Math.hypot(dx, dy) < 4) return;
+          drag.current = { ...held, x: event.clientX, y: event.clientY, moved: true };
+          event.currentTarget.style.cursor = 'grabbing';
+          const to = goal.current;
+          if (held.how === 'slide') {
+            const unit = to.away / ((FOCAL * size.current.height) / 2);
+            goal.current = { ...to, target: [0, 1, 2].map((i) => (to.target[i] ?? 0) - (to.turn[i] ?? 0) * dx * unit + (to.turn[3 + i] ?? 0) * dy * unit) as unknown as Eye['target'] };
+          } else goal.current = { ...to, turn: trued(times(held.how === 'roll' ? spin(2, -dx * 0.008) : times(spin(0, dy * 0.0075), spin(1, dx * 0.0075)), to.turn)) };
+          wake();
+        }}
+        onPointerUp={(event) => {
+          const held = drag.current;
+          drag.current = null;
+          wake();
+          if (held !== null && !held.moved && event.button === 0) latest.current.onPick(under(event), event.shiftKey || event.ctrlKey || event.metaKey);
+        }}
+        onPointerCancel={() => { drag.current = null; }}
+        onPointerLeave={() => { hover.current = null; wake(); }}
+        onDoubleClick={(event) => {
+          const hit = under(event);
+          const atom = hit !== null && 'atom' in hit ? latest.current.molecule.atoms[hit.atom] : undefined;
+          if (atom === undefined) return fit(true);
+          goal.current = { ...goal.current, target: [atom.x, atom.y, atom.z], away: Math.min(goal.current.away, 9) };
+          wake();
+        }}
+        onContextMenu={(event) => event.preventDefault()}
+      />
+    </>
+  );
+});

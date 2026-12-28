@@ -31,6 +31,7 @@ const ICONS: Record<WorkspaceId, IconName> = {
   'gesture-control': 'gesture',
   spatial: 'image',
   graph: 'activity',
+  molecular: 'chip',
   models: 'chip',
   settings: 'gear',
   system: 'activity',
