@@ -56,7 +56,11 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
     const { width, height } = size.current;
     if (width === 0) return;
     const { molecule, inset } = latest.current;
-    goal.current = { turn: fresh ? (latest.current.level === true ? spin(0, 0.22) : facing(molecule, extent.current)) : goal.current.turn, target: extent.current.middle, away: farEnough(extent.current, width - inset, height) };
+    const level = latest.current.level === true;
+    const [x, y, z] = extent.current.middle;
+    const away = farEnough(extent.current, width - inset, height);
+    goal.current = { turn: fresh ? (level ? spin(0, 0.22) : facing(molecule, extent.current)) : goal.current.turn, // Lower and further off, where an equation is written over the top.
+      target: [x, level ? y + extent.current.reach * 0.17 : y, z], away: level ? away * 1.16 : away };
     wake();
   };
   const closer = (by: number) => {

@@ -223,7 +223,7 @@ export class Painter {
       if (a === undefined || b === undefined) return [];
       const side = bond.order === 1 ? sideOf({ ...molecule, atoms: molecule.atoms }, [], bond.a, bond.b) : sideOf(molecule, near, bond.a, bond.b);
       // In a crystal these mark what is next to what, and are not pairs of electrons.
-      const thick = molecule.lattice === undefined ? [1, 0.62, 0.5][bond.order - 1] ?? 1 : 0.5;
+      const thick = molecule.lattice === undefined && bond.pull !== true ? [1, 0.62, 0.5][bond.order - 1] ?? 1 : 0.5;
       return ([[0], [-1, 1], [-1.25, 0, 1.25]][bond.order - 1] ?? [0]).flatMap((slot) => { which.push(i); return [a.x, a.y, a.z, b.x, b.y, b.z, ...side, ...colour(a.symbol), slot, ...colour(b.symbol), thick]; });
     });
     const bonds = this.#fill(new Float32Array(strands));

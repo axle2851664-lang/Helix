@@ -105,9 +105,12 @@ describe('reactions on the bench', () => {
     const one = lab(off);
     await one.react('silver nitrate + sodium chloride');
     const { before, after } = one.state.reaction?.scene ?? {};
-    const gap = (it: typeof before) => { const at = (symbol: string) => it?.atoms.find((atom) => atom.symbol === symbol); const [a, b] = [at('Ag'), at('Cl')]; return Math.hypot((a?.x ?? 0) - (b?.x ?? 0), (a?.y ?? 0) - (b?.y ?? 0)); };
+    const gap = (it: typeof before, one = 'Ag') => { const at = (symbol: string) => it?.atoms.find((atom) => atom.symbol === symbol); const [a, b] = [at(one), at('Cl')]; return Math.hypot((a?.x ?? 0) - (b?.x ?? 0), (a?.y ?? 0) - (b?.y ?? 0)); };
     expect(gap(after)).toBeLessThan(3);
     expect(gap(before)).toBeGreaterThan(3.5);
+    expect(gap(after, 'Na')).toBeGreaterThan(gap(after) * 1.5);
+    // Held by charge, which is not a bond that is shared.
+    expect(one.state.reaction?.scene?.made).toEqual([]);
   });
   it('count the bonds that change', async () => {
     const one = lab(off);

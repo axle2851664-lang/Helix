@@ -55,12 +55,15 @@ function together({ cation, cations, anion, anions }: NonNullable<Species['ions'
   const atoms: Atom[] = [];
   const bonds: Bond[] = [];
   let x = 0;
+  let last = -1;
   for (const one of row) {
     const piece = centred(ionPiece(one));
     const half = wide(piece) * 0.92;
     x += half;
     const from = atoms.length;
     atoms.push(...piece.atoms.map((each) => ({ ...each, x: each.x + x })));
+    if (last !== -1) bonds.push({ a: last, b: from, order: 1, pull: true });
+    last = from;
     bonds.push(...piece.bonds.map((bond) => ({ ...bond, a: bond.a + from, b: bond.b + from })));
     x += half;
   }
@@ -90,7 +93,8 @@ function centred({ atoms, bonds }: Piece): Piece {
   const [x, y, z] = [mean('x'), mean('y'), mean('z')];
   return { atoms: atoms.map((one) => ({ ...one, x: one.x - x, y: one.y - y, z: one.z - z })), bonds };
 }
-const sizeOf = (one: Piece) => Math.max(...one.atoms.map((each) => Math.hypot(each.x, each.y) + 0.55));
+/** One ion by itself is in water, and is given more room than ions that hold each other. */
+const sizeOf = (one: Piece) => Math.max(...one.atoms.map((each) => Math.hypot(each.x, each.y) + 0.55), one.atoms.reduce((sum, each) => sum + each.charge, 0) === 0 ? 0 : 2.7);
 
 /** In rows, with room between, as wide as they are high and half as much again. */
 function laidOut(all: readonly Piece[]): Piece {
@@ -124,7 +128,8 @@ function laidOut(all: readonly Piece[]): Piece {
 }
 const bondsOf = ({ atoms, bonds }: Piece) => {
   const all = new Map<string, number>();
-  for (const { a, b, order } of bonds) {
+  for (const { a, b, order, pull } of bonds) {
+    if (pull === true) continue;
     // Carbon first and then by letter, as they are usually said.
     const [p, q] = [atoms[a]?.symbol ?? '', atoms[b]?.symbol ?? ''].sort((x, y) => (x === 'C' ? -1 : y === 'C' ? 1 : x === 'H' ? 1 : y === 'H' ? -1 : x.localeCompare(y)));
     const name = `${p}${['\u2013', '=', '\u2261'][order - 1]}${q}`;

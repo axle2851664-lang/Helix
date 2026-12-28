@@ -167,7 +167,7 @@ function predict(all: readonly Species[]): Guess {
   const burns = both(isOrganic, is('O2'));
   if (burns !== null) {
     const respiration = burns[2].formula === 'C6H12O6';
-    return { verdict: 'established', kind: 'combustion', products: [known('CO2'), water], why: 'The C\u2013H and C\u2013C bonds are swapped for C=O and O\u2013H bonds, which are stronger. The difference is given out as heat and light.', conditions: 'It needs a flame or spark to begin, and plenty of oxygen. With too little it also makes soot and carbon monoxide, which is a silent poison.', notes: respiration ? ['Your cells do the same overall, in many small steps that keep the energy instead of burning.'] : [] };
+    return { verdict: 'established', kind: 'combustion', products: [known('CO2'), water], why: `The ${(burns[2].counts.get('C') ?? 0) > 1 ? 'C\u2013H and C\u2013C' : 'C\u2013H'} bonds are swapped for C=O and O\u2013H bonds, which are stronger. The difference is given out as heat and light.`, conditions: 'It needs a flame or spark to begin, and plenty of oxygen. With too little it also makes soot and carbon monoxide, which is a silent poison.', notes: respiration ? ['Your cells do the same overall, in many small steps that keep the energy instead of burning.'] : [] };
   }
 
   const neutral = both(acidOf, (it) => it.ions?.anion.formula === 'OH' || it.ions?.anion.formula === 'O' ? it.ions.cation : null);

@@ -38,6 +38,8 @@ export interface Bond {
   readonly b: number;
   readonly order: 1 | 2 | 3;
   readonly aromatic?: boolean;
+  /** Two ions that hold each other by their charge. No pair is shared, so it is not counted with those. */
+  readonly pull?: true;
 }
 export interface Molecule {
   readonly name: string;
