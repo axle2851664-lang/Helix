@@ -1,9 +1,11 @@
 import type { EventBus } from '../core/EventBus.js';
 import { comparisonInWords } from '../molecular/compare.js';
+import { changeInWords } from '../molecular/Lab.js';
 import { inWords, reactionInWords, type Lab } from '../molecular/Lab.js';
 import { RULE } from '../molecular/safety.js';
 import type { ActionDefinition } from './action.js';
-import { readString } from './action.js';
+import { optionalString, readString } from './action.js';
+import { VictorError } from '../core/VictorError.js';
 
 /** Looking a molecule or an element up, and putting it on the screen in 3D. */
 export function chemistryActions({ lab, bus }: { lab: Lab; bus: EventBus }): ActionDefinition[] {
@@ -28,6 +30,23 @@ export function chemistryActions({ lab, bus }: { lab: Lab; bus: EventBus }): Act
       parameters: { name },
       describe: (params) => `Look up ${readString(params, 'name')}.`,
       run: async (params) => answer(inWords(await lab.soon(await lab.look(readString(params, 'name')))), 'Found.'),
+    },
+    {
+      ...base, id: 'chemistry.change', label: 'Change one atom', group: 'workspace',
+      summary: 'Swap one atom of the molecule on the screen for another element, and say what would follow. Use it for "what if the oxygen were sulfur". The result is a drawing, not a substance anybody has made.',
+      parameters: {
+        was: { type: 'string', required: true, maxLength: 20, description: 'The element to change, such as "oxygen".' },
+        now: { type: 'string', required: true, maxLength: 20, description: 'What it becomes, such as "sulfur".' },
+        molecule: { type: 'string', required: false, maxLength: 100, description: 'Which molecule, if it is not already on the screen.' },
+      },
+      describe: (params) => `Change ${readString(params, 'was')} to ${readString(params, 'now')}.`,
+      run: async (params) => {
+        const where = optionalString(params, 'molecule');
+        const made = await lab.changeAsked(`change the ${readString(params, 'was')}${where === undefined ? '' : ` in ${where}`} to ${readString(params, 'now')}`);
+        if (made === null) throw new VictorError('VALIDATION_FAILED', 'I could not read that as changing one atom. Name the element it is now and the element it becomes.', { technical: 'not a swap' });
+        bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
+        return answer(changeInWords(made), made.to === null ? 'Not changed.' : 'It is on the screen, with the changed part lit up.');
+      },
     },
     {
       ...base, id: 'chemistry.compare', label: 'Compare molecules or elements', group: 'workspace',

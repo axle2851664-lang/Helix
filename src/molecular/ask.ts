@@ -1,6 +1,7 @@
 import type { EventBus } from '../core/EventBus.js';
+import { askedToChange, swap, whichAtom, type Change } from './change.js';
 import { compare, comparisonInWords, sayComparison } from './compare.js';
-import { reactionInWords, type Lab, type Subject } from './Lab.js';
+import { changeInWords, reactionInWords, type Lab, type Subject } from './Lab.js';
 import { react, readsAsReaction, sidesOf, writeReaction, type Reaction } from './reactions.js';
 import { RULE } from './safety.js';
 import { readSpecies, type Species } from './species.js';
@@ -86,6 +87,13 @@ export function sayReaction(it: Reaction, aloud = false): string {
 
 /** "How is it different" is a plain question, and "explain" is not. */
 const WHY = /\b(?:explain|why|detail|everything|in depth|teach)\b/i;
+/** Short, and never said as though the thing had been made. */
+export function sayChange(it: Change): string {
+  if (it.to === null) return it.refused ?? '';
+  const [first, ...rest] = it.follows;
+  return `${first ?? ''} ${rest.slice(0, 2).join(' ')} This is a drawing of the change, not a substance anybody has made here.`.replace(/\s+/g, ' ').trim();
+}
+
 /** As much as somebody will wait for before he says that it is on its way. */
 const PATIENCE_MS = 2_000;
 export class ChemistryDesk {
@@ -95,6 +103,20 @@ export class ChemistryDesk {
     this.#lab = lab;
     this.#bus = bus;
   }
+  /** "Show me benzene", where benzene is something Victor knows and not a file. */
+  #show(text: string): string | null {
+    const name = /^(?:show|open|bring up|pull up|display|let me see)(?: me| up)? (?:a |an |the )?([\w\s-]{2,40})$/i.exec(tidy(text))?.[1]?.trim();
+    return name === undefined || this.#lab.here(name) === null ? null : name;
+  }
+  /** The swap as it would be, worked out now, from what is known here. */
+  #changeHere(text: string): Change | null {
+    const asked = askedToChange(text);
+    if (asked === null) return null;
+    const molecule = (asked.molecule === null ? this.#lab.state.subject : this.#lab.here(asked.molecule))?.molecule ?? null;
+    if (molecule === null) return null;
+    const at = whichAtom(molecule, asked.was);
+    return at === null ? null : swap(molecule, at, asked.now);
+  }
   /** Only when all of them are known here. "Compare my two files" is for somebody else. */
   #side(text: string): { names: string[]; subjects: Subject[] } | null {
     const names = comparing(text);
@@ -102,11 +124,22 @@ export class ChemistryDesk {
     return names === null || subjects.some((one) => one === null) ? null : { names, subjects: subjects as Subject[] };
   }
   matches(text: string): boolean {
+    if (this.#show(text) !== null) return true;
+    if (askedToChange(text) !== null) return !WHY.test(text);
     if (this.#side(text) !== null) return !WHY.test(text);
     const it = asked(text);
     return it !== null && !('deep' in it && it.deep);
   }
   async answer(text: string, aloud: boolean): Promise<string | null> {
+    const show = this.#show(text);
+    if (show !== null) return this.answer(`show me the structure of ${show}`, aloud);
+    if (askedToChange(text) !== null) {
+      this.#bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
+      const made = await this.#lab.changeAsked(text);
+      if (made === null) return 'Which molecule? Open one first, or say which.';
+      if (made.to === null) return made.refused;
+      return `${sayChange(made)}${aloud ? '' : ' It is on the screen, with the changed part lit up.'}`;
+    }
     const side = this.#side(text);
     if (side !== null) {
       this.#bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
@@ -127,6 +160,12 @@ export class ChemistryDesk {
   }
   /** For a model that is to explain it: the facts, and the picture while it writes. */
   facts(text: string): string | null {
+    const made = this.#changeHere(text);
+    if (made !== null) {
+      this.#bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
+      void this.#lab.changeAsked(text).catch(() => undefined);
+      return `Worked out by Victor's own chemistry, and already on the screen.\n${changeInWords(made)}\n\n${RULE}`;
+    }
     const side = this.#side(text);
     if (side !== null) {
       this.#bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });

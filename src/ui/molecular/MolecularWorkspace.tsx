@@ -9,7 +9,8 @@ import { asked } from '../../molecular/ask.js';
 import { ReactionStage } from './ReactionStage.js';
 import { ComparisonStage } from './ComparisonStage.js';
 import { comparing } from '../../molecular/ask.js';
-import { AtomPanel, BondPanel, ElementPanel, Formula, From, MeasurePanel, MoleculePanel, ReactionPanel, titleFormula } from './panels.js';
+import { swapsFor } from '../../molecular/change.js';
+import { AtomPanel, BondPanel, ChangePanel, ElementPanel, Formula, From, MeasurePanel, MoleculePanel, ReactionPanel, titleFormula } from './panels.js';
 import { PeriodicTable } from './PeriodicTable.js';
 
 const REACTIONS = ['sodium + water', 'methane + oxygen', 'vinegar + baking soda', 'silver nitrate + sodium chloride', 'iron + copper(II) sulfate', 'nitrogen + hydrogen', 'water vs methane', 'ethanol vs methanol', 'sodium vs neon'];
@@ -24,7 +25,7 @@ const MANY = 250;
 export function MolecularWorkspace() {
   const { lab } = useVictor();
   const { reduceMotion } = useSettings(['reduceMotion']);
-  const { subject, reaction, comparison, looking, error } = useSyncExternalStore(lab.subscribe, () => lab.state);
+  const { subject, reaction, comparison, change, looking, error } = useSyncExternalStore(lab.subscribe, () => lab.state);
   const [words, setWords] = useState('');
   const [table, setTable] = useState(false);
   const [chosenStyle, setStyle] = useState<Style | null>(null);
@@ -36,11 +37,12 @@ export function MolecularWorkspace() {
   const [part, setPart] = useState<Group | null>(null);
   const [cannot, setCannot] = useState<string | null>(null);
   const view = useRef<MoleculeViewHandle>(null);
-  const molecule = subject?.molecule ?? null;
+  // What is shown is what it was changed into, where it has been.
+  const molecule = change?.to ?? subject?.molecule ?? null;
 
   // Something to look at when it is first opened, and not an empty room.
   useEffect(() => { if (lab.state.subject === null && lab.state.reaction === null && lab.state.comparison === null && lab.state.looking === null) void lab.open('caffeine').catch(() => undefined); }, [lab]);
-  useEffect(() => { setAtoms([]); setBond(null); setPart(null); setStyle(null); }, [molecule]);
+  useEffect(() => { setAtoms([]); setBond(null); setPart(null); setStyle(null); }, [subject?.molecule]);
   const open = (name: string) => {
     setTable(false);
     setWords('');
@@ -58,7 +60,7 @@ export function MolecularWorkspace() {
     <div className="hx-mol">
       {molecule === null || cannot !== null ? null : (
         <MoleculeView
-          ref={view} molecule={molecule} style={style} atoms={atoms} bond={bond} part={lit} names={names} measures={measures} spinning={spinning} still={reduceMotion} inset={360} onFail={setCannot}
+          ref={view} molecule={molecule} style={style} atoms={atoms} bond={bond} part={lit} {...(change?.to == null ? {} : { glow: change.lit })} names={names} measures={measures} spinning={spinning} still={reduceMotion} inset={360} onFail={setCannot}
           onPick={(hit, also) => {
             if (hit === null) { setAtoms([]); setBond(null); return; }
             if ('bond' in hit) { setAtoms([]); setBond(hit.bond); return; }
@@ -95,10 +97,12 @@ export function MolecularWorkspace() {
         {subject === null ? null : (
           <section className="hx-mol__panel" aria-label="About it">
             <h2>{subject.title}{formula === null ? null : <small><Formula text={formula} /></small>}</h2>
-            {molecule !== null && atoms.length === 1 ? <div className="hx-mol__pick"><AtomPanel molecule={molecule} at={atoms[0] ?? 0} /></div> : null}
+            {change === null ? null : <ChangePanel it={change} onBack={() => { lab.putBack(); setAtoms([]); }} />}
+            {molecule !== null && atoms.length === 1 ? <div className="hx-mol__pick"><AtomPanel molecule={molecule} at={atoms[0] ?? 0} swaps={swapsFor(molecule.atoms[atoms[0] ?? 0]?.symbol ?? '')} onSwap={(symbol) => { lab.change(atoms[0] ?? 0, symbol); setAtoms([]); }} /></div> : null}
             {molecule !== null && atoms.length > 1 ? <div className="hx-mol__pick"><MeasurePanel molecule={molecule} atoms={atoms} /></div> : null}
             {molecule !== null && bond !== null ? <div className="hx-mol__pick"><BondPanel molecule={molecule} at={bond} /></div> : null}
-            {subject.element === null ? <MoleculePanel subject={subject} part={part} onPart={setPart} /> : (
+            {change?.to != null || subject.element !== null ? null : <MoleculePanel subject={subject} part={part} onPart={setPart} />}
+            {subject.element === null ? null : (
               <>
                 <ElementPanel element={subject.element} />
                 {molecule === null ? <p className="hx-mol__note">{subject.trouble}</p> : <><h3 className="hx-mol__head">What is shown</h3><p className="hx-mol__note">{molecule.name}{molecule.lattice === undefined ? '' : `: ${molecule.lattice}`}. {molecule.shape.note}</p><From source={molecule.shape} /></>}

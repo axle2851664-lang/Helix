@@ -81,6 +81,23 @@ Melting and boiling points of some 26 common substances are kept here
 About 46 common molecules are kept here with their shapes, so those need no
 internet to be shown.
 
+## Changing one atom
+
+Click an atom and choose what it should be, or ask: "what if the oxygen in
+water were sulfur". `molecular/change.ts`.
+
+The swap is refused when the new element cannot hold the bonds that are there
+(oxygen in place of a ring carbon), on a crystal, and on a flat drawing.
+Hydrogens are added or taken away so the new atom has its usual number of
+bonds, and a new one is put where there is most room.
+
+**The result is a drawing.** The shape is the old one with an atom exchanged,
+so its lengths and angles are not right, and nothing says the substance exists
+or is stable. That is said on the screen, in the reply, and in the facts a
+model is given. What follows is only what the structure settles: formula, mass,
+pull on electrons, hydrogen bonding, polarity, functional groups, shape at that
+atom, symmetry. **Put it back** undoes it.
+
 ## Not built yet
 
 Choosing elements to combine from the table, changing an atom, the

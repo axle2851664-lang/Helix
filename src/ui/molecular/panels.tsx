@@ -1,4 +1,5 @@
 import { useMemo, type ReactNode } from 'react';
+import type { Change } from '../../molecular/change.js';
 import { bySymbol, colourOfElement, configurationOf, electrons, neutrons, notesOn, placeOf, shells, valence, whyItBehaves, type Element } from '../../molecular/elements.js';
 import { angle, bondLength, centreOf, kindOfBond, pointGroup, polarity, shapeAt } from '../../molecular/geometry.js';
 import { groupsIn, type Group } from '../../molecular/groups.js';
@@ -69,7 +70,7 @@ export function ElementPanel({ element }: { element: Element }) {
   );
 }
 
-export function AtomPanel({ molecule, at }: { molecule: Molecule; at: number }) {
+export function AtomPanel({ molecule, at, swaps, onSwap }: { molecule: Molecule; at: number; swaps?: readonly string[]; onSwap?: (symbol: string) => void }) {
   const atom = molecule.atoms[at];
   const element = bySymbol(atom?.symbol ?? '');
   const shape = useMemo(() => shapeAt(molecule, at), [molecule, at]);
@@ -86,6 +87,12 @@ export function AtomPanel({ molecule, at }: { molecule: Molecule; at: number }) 
         atom.fold === undefined ? null : ['Part of a', atom.fold === 'coil' ? 'loop' : atom.fold], ['Electronegativity', not(element.en)],
       ]} />
       {shape === null ? null : <From source={{ origin: 'theory', name: 'VSEPR, with angles from the structure' }} />}
+      {swaps === undefined || onSwap === undefined || swaps.length === 0 ? null : (
+        <>
+          <h3 className="hx-mol__head">What if this atom were</h3>
+          <div className="hx-mol__groups">{swaps.map((one) => <button key={one} type="button" className="hx-btn hx-btn--quiet" onClick={() => onSwap(one)}><i style={{ background: colourOfElement(one) }} />{bySymbol(one)?.name}</button>)}</div>
+        </>
+      )}
     </>
   );
 }
@@ -230,6 +237,23 @@ export function ReactionPanel({ it, scene, onOpen }: { it: Reaction; scene: Scen
       {it.conditions === '' ? null : <><h3 className="hx-mol__head">What affects it</h3><p className="hx-mol__text">{it.conditions}</p></>}
       {it.reversible ? <p className="hx-mol__text">It goes both ways at once, until each is as fast as the other. That balance is called equilibrium.</p> : null}
     </>
+  );
+}
+
+/** What a swap would mean. Never worded as though the thing had been made. */
+export function ChangePanel({ it, onBack }: { it: Change; onBack: () => void }) {
+  return (
+    <div className="hx-mol__pick">
+      <h3 className="hx-mol__chosen"><i style={{ background: colourOfElement(it.was) }} />\u2192<i style={{ background: colourOfElement(it.now) }} />{bySymbol(it.was)?.name} changed to {bySymbol(it.now)?.name}</h3>
+      {it.to === null ? <p className="hx-mol__text">{it.refused}</p> : (
+        <>
+          <p className="hx-mol__warn">This molecule has been drawn by exchanging an atom. Nobody has made or measured it, and nothing here says it would exist or hold together.</p>
+          {it.follows.map((one) => <p key={one} className="hx-mol__text">{one}</p>)}
+          <From source={it.source} />
+        </>
+      )}
+      <div className="hx-mol__groups" style={{ marginTop: 10 }}><button type="button" className="hx-btn hx-btn--quiet" onClick={onBack}>Put it back</button></div>
+    </div>
   );
 }
 

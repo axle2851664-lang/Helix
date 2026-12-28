@@ -1,8 +1,10 @@
 import { VictorError } from '../core/VictorError.js';
 import type { WebTransport } from '../web/types.js';
+import type { Change } from './change.js';
+import { askedToChange, swap, SWAPPED, whichAtom } from './change.js';
 import { compare, type Comparison } from './compare.js';
 import { crystalOf, formOf } from './crystals.js';
-import { findElement, notesOn, shells, valence, whyItBehaves, type Element } from './elements.js';
+import { bySymbol, findElement, notesOn, shells, valence, whyItBehaves, type Element } from './elements.js';
 import { bondLength, centreOf, kindOfBond, pointGroup, polarity, shapeAt } from './geometry.js';
 import { groupsIn } from './groups.js';
 import { formulaOf, readFormula, readPdb, readSdf, type Molecule } from './molecule.js';
@@ -33,6 +35,8 @@ export interface LabState {
   readonly reaction: { readonly of: Reaction; readonly scene: Scene | null } | null;
   /** Instead of either. */
   readonly comparison: Comparison | null;
+  /** An atom of what is on the bench, exchanged. */
+  readonly change: Change | null;
   readonly looking: string | null;
   readonly error: string | null;
 }
@@ -48,7 +52,7 @@ const WHOLE = 2 * 1024 * 1024 - 8;
 export class Lab {
   readonly #pubchem: PubChem;
   readonly #transport: WebTransport;
-  #state: LabState = { subject: null, reaction: null, comparison: null, looking: null, error: null };
+  #state: LabState = { subject: null, reaction: null, comparison: null, change: null, looking: null, error: null };
   readonly #heard = new Set<() => void>();
   #turn = 0;
 
@@ -68,6 +72,33 @@ export class Lab {
     for (const hear of this.#heard) hear();
   }
 
+  /** One atom of what is on the bench exchanged for another. Nothing is fetched. */
+  change(at: number, symbol: string): Change | null {
+    const molecule = this.#state.subject?.molecule ?? null;
+    if (molecule === null) return null;
+    const made = swap(this.#state.change?.to ?? molecule, at, symbol);
+    this.#set({ change: made.refused === null ? made : { ...made, from: this.#state.change?.from ?? molecule } });
+    return made;
+  }
+  putBack(): void {
+    this.#set({ change: null });
+  }
+  /** "Change the oxygen in water to sulfur". The molecule as well, when it is named. */
+  async changeAsked(text: string): Promise<Change | null> {
+    const asked = askedToChange(text);
+    if (asked === null) return null;
+    if (asked.molecule !== null) await this.open(asked.molecule);
+    const molecule = this.#state.subject?.molecule ?? null;
+    if (molecule === null) return null;
+    const at = whichAtom(molecule, asked.was);
+    if (at === null) {
+      const refused = `There is no ${bySymbol(asked.was)?.name.toLowerCase() ?? asked.was} atom in ${this.#state.subject?.title ?? 'it'}.`;
+      this.#set({ error: refused });
+      return { from: molecule, to: null, at: -1, was: asked.was, now: asked.now, hydrogens: 0, lit: new Set(), refused, follows: [], source: SWAPPED };
+    }
+    return this.change(at, asked.now);
+  }
+
   /** Side by side at once from what is known, and again when PubChem has said its part. */
   async compare(names: readonly string[], show = true): Promise<Comparison> {
     const turn = show ? (this.#turn += 1) : -1;
@@ -78,7 +109,7 @@ export class Lab {
       const subjects = await Promise.all(names.map((name) => this.look(name)));
       const first = compare(subjects);
       if (turn === this.#turn) {
-        this.#set({ subject: null, reaction: null, comparison: first, looking: null });
+        this.#set({ subject: null, reaction: null, change: null, comparison: first, looking: null });
         if (subjects.some((one) => one.facts === null)) void Promise.all(subjects.map((one) => this.facts(one))).then((full) => {
           // The shapes stay the ones that are there, or they would all be come upon again.
           if (this.#state.comparison === first) this.#set({ comparison: { ...compare(full), molecules: first.molecules, only: first.only } });
@@ -119,7 +150,7 @@ export class Lab {
       const [left = [], right = []] = found;
       if (left.length === 0) throw new VictorError('VALIDATION_FAILED', 'Which substances? Write them with a plus between, such as "sodium + water".', { technical: 'no reactants' });
       const reaction = react(words, left, right);
-      if (turn === this.#turn) this.#set({ subject: null, comparison: null, reaction: { of: reaction, scene: sceneOf(reaction) }, looking: null });
+      if (turn === this.#turn) this.#set({ subject: null, comparison: null, change: null, reaction: { of: reaction, scene: sceneOf(reaction) }, looking: null });
       return reaction;
     } catch (error) {
       if (turn === this.#turn) this.#set({ looking: null, error: error instanceof Error ? error.message : String(error) });
@@ -143,7 +174,7 @@ export class Lab {
       const subject = await this.look(words);
       // Something else was asked for meanwhile, and that is what is wanted.
       if (turn === this.#turn) {
-        this.#set({ subject, reaction: null, comparison: null, looking: null });
+        this.#set({ subject, reaction: null, comparison: null, change: null, looking: null });
         void this.facts(subject).then((full) => {
           if (this.#state.subject === subject) this.#set({ subject: full });
         });
@@ -244,6 +275,11 @@ export class Lab {
 }
 
 /** Everything known of it, each with where it is from, for a model to explain. */
+export function changeInWords({ was, now, to, follows, refused }: Change): string {
+  if (to === null) return `Not changed: ${refused ?? ''}`;
+  return [`${bySymbol(was)?.name} changed to ${bySymbol(now)?.name}, giving ${formulaOf(to)}.`, '- This molecule has been drawn by exchanging an atom. It is not a measured structure, and nothing here says the substance exists or is stable. [theory]', ...follows.map((one) => `- ${one} [theory]`)].join('\n');
+}
+
 export function inWords({ title, molecule, element, compound, facts, trouble }: Subject): string {
   const lines: string[] = [title];
   const say = (origin: string, text: string) => lines.push(`- ${text} [${origin}]`);
