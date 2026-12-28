@@ -1,4 +1,5 @@
 import type { EventBus } from '../core/EventBus.js';
+import { comparisonInWords } from '../molecular/compare.js';
 import { inWords, reactionInWords, type Lab } from '../molecular/Lab.js';
 import { RULE } from '../molecular/safety.js';
 import type { ActionDefinition } from './action.js';
@@ -27,6 +28,17 @@ export function chemistryActions({ lab, bus }: { lab: Lab; bus: EventBus }): Act
       parameters: { name },
       describe: (params) => `Look up ${readString(params, 'name')}.`,
       run: async (params) => answer(inWords(await lab.soon(await lab.look(readString(params, 'name')))), 'Found.'),
+    },
+    {
+      ...base, id: 'chemistry.compare', label: 'Compare molecules or elements', group: 'workspace',
+      summary: 'Put two to four compounds or elements side by side in 3D on the Molecular screen, with what differs lit up, and compare their structure, bonding, polarity, measured properties, uses and hazards. Use it for "compare X and Y" or "how is X different from Y" about chemistry.',
+      parameters: { names: { type: 'string', required: true, maxLength: 300, description: 'Two to four names or formulas with a comma between: "aspirin, paracetamol".' } },
+      describe: (params) => `Compare ${readString(params, 'names')}.`,
+      run: async (params) => {
+        const comparison = await lab.compare(readString(params, 'names').split(/\s*(?:,|;| vs\.? | and )\s*/i).filter((one) => one !== ''));
+        bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
+        return answer(comparisonInWords(comparison), 'They are side by side on the screen, which will add what PubChem has measured as it comes.');
+      },
     },
     {
       ...base, id: 'chemistry.react', label: 'Work out a reaction', group: 'workspace',

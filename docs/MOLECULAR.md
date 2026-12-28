@@ -63,8 +63,26 @@ asks why goes to the model a single time, with the facts already in the message.
 Looking something up waits on PubChem for 1.5 s at most before answering; the
 screen fills in the rest.
 
+## Comparing
+
+"Compare methane and carbon dioxide", or type `caffeine vs theobromine`. Two to
+four, elements too. `molecular/compare.ts`.
+
+What two molecules share is found by laying one over the other
+(`molecular/shared.ts`), and the second is turned so that it lies the same way.
+What is left over is lit up. It stops after so many steps, and says so if there
+may be a larger shared part.
+
+Reasons are only given when the figures bear them out: if one boils higher and
+neither its forces nor its size say why, he says that he has no reason to offer.
+Melting and boiling points of some 26 common substances are kept here
+(`wellKnown.ts`), so those are compared at once. Others come from PubChem.
+
+About 46 common molecules are kept here with their shapes, so those need no
+internet to be shown.
+
 ## Not built yet
 
-Choosing elements to combine from the table, comparing two molecules, changing an atom, the
+Choosing elements to combine from the table, changing an atom, the
 four explanation levels, ChEBI and NIST directly, electron density, and
 computation (RDKit, Psi4, ASE). A picture here is never a quantum calculation.

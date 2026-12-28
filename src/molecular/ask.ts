@@ -1,5 +1,6 @@
 import type { EventBus } from '../core/EventBus.js';
-import { reactionInWords, type Lab } from './Lab.js';
+import { compare, comparisonInWords, sayComparison } from './compare.js';
+import { reactionInWords, type Lab, type Subject } from './Lab.js';
 import { react, readsAsReaction, sidesOf, writeReaction, type Reaction } from './reactions.js';
 import { RULE } from './safety.js';
 import { readSpecies, type Species } from './species.js';
@@ -24,11 +25,28 @@ const FORMS: readonly RegExp[] = [
 ];
 const BURN = /^(?:what (?:happens|would happen) (?:when|if) (?:you |i |we )?burn (.+?)|what (?:happens|would happen) (?:when|if) (.+?) burns)$/i;
 const SHOW = /^(?:show|give|get|open|pull up|bring up|display|let me see)(?: me| up)? (?:a |an |the )?(?:(?:3-?d |molecular |atomic |crystal )*(?:structure|model|molecule|atoms?) (?:of|for|in|that make up) (?:a |an |the )?(.+)|(.+?)(?:'s)? (?:molecule|molecular structure|3-?d structure|crystal structure|3-?d model)(?: in 3-?d)?)$/i;
+const COMPARE: readonly RegExp[] = [
+  /^compare (.+)$/i, /^(?:what(?:'s| is| are) )?(?:the )?(?:main |big )?differences? (?:between|of) (.+)$/i, /^how (?:is|are) (.+?) different (?:from|to|than) (.+)$/i, /^how do(?:es)? (.+?) (?:compare (?:to|with)|differ from) (.+)$/i,
+  /^(?:put |show me |show )(.+?) (?:side by side|next to each other)$/i, /^(.+?) (?:vs\.?|versus) (.+)$/i, /^(?:explain|tell me|teach me)(?: me)?(?: about)? (?:how|why) (.+?) (?:is|are) (?:so )?different (?:from|to) (.+)$/i,
+];
+/** The names in it, or null. Whether they are of anything chemical is another matter. */
+export function comparing(text: string): string[] | null {
+  const said = tidy(text).replace(/^explain (?=(?:the )?difference)/i, '');
+  if (said.length > 160) return null;
+  for (const form of COMPARE) {
+    const got = form.exec(said)?.slice(1);
+    if (got === undefined) continue;
+    const names = got.join(' and ').split(/,\s*(?:and\s+)?|\s+(?:and|with|to|vs\.?|versus)\s+/i).map((one) => one.trim().replace(/^(?:the |an? )?(?:(?:structures?|molecules?) of )?(?:the |an? )?/i, '').replace(/ (?:molecules?|structures?)$/i, '')).filter((one) => one !== '');
+    return names.length >= 2 && names.length <= 4 ? names : null;
+  }
+  return null;
+}
 const DEEP = /\b(?:explain|why|how|detail|everything|in depth|mechanism|step by step|teach)\b/i;
 
+const tidy = (text: string): string => text.trim().replace(/[?.!]+$/, '').replace(/^(?:hey |ok(?:ay)? )?victor[, ]+/i, '').replace(/^(?:please |can you |could you |will you )+/i, '').replace(/,? please$/i, '').replace(/^tell me (?=what|the)/i, '').trim();
 export type Asked = { readonly react: string; readonly left: readonly Species[]; readonly right: readonly Species[]; readonly deep: boolean } | { readonly show: string };
 export function asked(text: string): Asked | null {
-  const said = text.trim().replace(/[?.!]+$/, '').replace(/^(?:hey |ok(?:ay)? )?victor[, ]+/i, '').replace(/^(?:please |can you |could you |will you )+/i, '').replace(/,? please$/i, '').replace(/^tell me (?=what)/i, '').trim();
+  const said = tidy(text);
   if (said.length > 200) return null;
   const as = (words: string): Asked | null => {
     const [left, right] = sidesOf(words).map((side) => side.map(readSpecies)) as [Array<Species | null>, Array<Species | null>];
@@ -66,6 +84,8 @@ export function sayReaction(it: Reaction, aloud = false): string {
   return aloud ? Object.entries(SPOKEN).reduce((now, [from, to]) => now.replaceAll(from, to), text).replace(/[\u2081-\u2089]/g, (digit) => ` ${digit.charCodeAt(0) - 0x2080} `).replace(/ {2,}/g, ' ') : text;
 }
 
+/** "How is it different" is a plain question, and "explain" is not. */
+const WHY = /\b(?:explain|why|detail|everything|in depth|teach)\b/i;
 /** As much as somebody will wait for before he says that it is on its way. */
 const PATIENCE_MS = 2_000;
 export class ChemistryDesk {
@@ -75,11 +95,23 @@ export class ChemistryDesk {
     this.#lab = lab;
     this.#bus = bus;
   }
+  /** Only when all of them are known here. "Compare my two files" is for somebody else. */
+  #side(text: string): { names: string[]; subjects: Subject[] } | null {
+    const names = comparing(text);
+    const subjects = names?.map((one) => this.#lab.here(one)) ?? [];
+    return names === null || subjects.some((one) => one === null) ? null : { names, subjects: subjects as Subject[] };
+  }
   matches(text: string): boolean {
+    if (this.#side(text) !== null) return !WHY.test(text);
     const it = asked(text);
     return it !== null && !('deep' in it && it.deep);
   }
   async answer(text: string, aloud: boolean): Promise<string | null> {
+    const side = this.#side(text);
+    if (side !== null) {
+      this.#bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
+      return sayComparison(await this.#lab.compare(side.names), aloud);
+    }
     const it = asked(text);
     if (it === null) return null;
     this.#bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
@@ -95,6 +127,12 @@ export class ChemistryDesk {
   }
   /** For a model that is to explain it: the facts, and the picture while it writes. */
   facts(text: string): string | null {
+    const side = this.#side(text);
+    if (side !== null) {
+      this.#bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
+      void this.#lab.compare(side.names).catch(() => undefined);
+      return `Compared by Victor's own chemistry, and already on the screen. Use it and do not look it up again.\n${comparisonInWords(compare(side.subjects))}\n\n${RULE}`;
+    }
     const it = asked(text);
     if (it === null || !('react' in it)) return null;
     this.#bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });

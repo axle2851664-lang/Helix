@@ -347,3 +347,13 @@ describe('an order that names something else, with something open', () => {
   it.each(['find the one about the website', 'search for the milk one', 'search my notes for milk'])(
     '%j is', (text) => expect(heard(text, 'notepad')).toBe('notepad search'));
 });
+
+describe('words that mean themselves', () => {
+  it.each(['water', 'train', 'remain', 'creative', 'apple', 'money', 'video', 'drink', 'shower', 'news', 'title', 'young', 'reach', 'country', 'react'])('%j is not mended into something else', (word) => {
+    expect(normalise(`the ${word}`, vocabulary()).tokens.at(-1)).toBe(word);
+  });
+  it('does not start the stopwatch for a glass of water', () => {
+    for (const said of ['how much water should I drink', 'compare water and methane', 'is the water hot']) expect(capabilityOf(said)).not.toBe('stopwatch');
+  });
+  it('and what was misheard is still mended', () => expect(normalise('opened my noats', vocabulary()).tokens.at(-1)).toBe('notes'));
+});

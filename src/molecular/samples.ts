@@ -1,3 +1,27 @@
+import acetone from './samples/c180.sdf?raw';
+import adrenaline from './samples/c5816.sdf?raw';
+import aspirin from './samples/c2244.sdf?raw';
+import cholesterol from './samples/c5997.sdf?raw';
+import citricAcid from './samples/c311.sdf?raw';
+import dopamine from './samples/c681.sdf?raw';
+import fructose from './samples/c2723872.sdf?raw';
+import glycerol from './samples/c753.sdf?raw';
+import glycine from './samples/c750.sdf?raw';
+import ibuprofen from './samples/c3672.sdf?raw';
+import lacticAcid from './samples/c612.sdf?raw';
+import melatonin from './samples/c896.sdf?raw';
+import menthol from './samples/c1254.sdf?raw';
+import naphthalene from './samples/c931.sdf?raw';
+import nicotine from './samples/c89594.sdf?raw';
+import paracetamol from './samples/c1983.sdf?raw';
+import quercetin from './samples/c5280343.sdf?raw';
+import serotonin from './samples/c5202.sdf?raw';
+import sucrose from './samples/c5988.sdf?raw';
+import theobromine from './samples/c5429.sdf?raw';
+import toluene from './samples/c1140.sdf?raw';
+import urea from './samples/c1176.sdf?raw';
+import vanillin from './samples/c1183.sdf?raw';
+import vitaminC from './samples/c54670067.sdf?raw';
 import acetic from './samples/c176.sdf?raw';
 import ammonia from './samples/c222.sdf?raw';
 import benzene from './samples/c241.sdf?raw';
@@ -47,3 +71,35 @@ export const SAMPLES: ReadonlyArray<{ readonly name: string; readonly cid: numbe
   { name: 'Sulfuric acid', cid: 1118, formula: 'H2SO4', also: [], sdf: sulfuricAcid },
 ];
 export const BUILT_IN: ReadonlyMap<string, string> = new Map(SAMPLES.map((one) => [one.formula, one.sdf]));
+
+/**
+ * More that people ask about, so that they need not wait for PubChem either. By
+ * name only: another thing can be made of the same atoms, as fructose is of
+ * glucose's, so a formula is not enough to mean one of these.
+ */
+export const MORE: ReadonlyArray<{ readonly name: string; readonly cid: number; readonly also: readonly string[]; readonly sdf: string }> = [
+  { name: 'Aspirin', cid: 2244, also: ['acetylsalicylic acid'], sdf: aspirin },
+  { name: 'Paracetamol', cid: 1983, also: ['acetaminophen', 'tylenol'], sdf: paracetamol },
+  { name: 'Ibuprofen', cid: 3672, also: ['advil'], sdf: ibuprofen },
+  { name: 'Theobromine', cid: 5429, also: [], sdf: theobromine },
+  { name: 'Fructose', cid: 2723872, also: ['d-fructose', 'fruit sugar'], sdf: fructose },
+  { name: 'Sucrose', cid: 5988, also: ['cane sugar'], sdf: sucrose },
+  { name: 'Vitamin C', cid: 54670067, also: ['ascorbic acid'], sdf: vitaminC },
+  { name: 'Dopamine', cid: 681, also: [], sdf: dopamine },
+  { name: 'Serotonin', cid: 5202, also: [], sdf: serotonin },
+  { name: 'Adrenaline', cid: 5816, also: ['epinephrine'], sdf: adrenaline },
+  { name: 'Cholesterol', cid: 5997, also: [], sdf: cholesterol },
+  { name: 'Nicotine', cid: 89594, also: [], sdf: nicotine },
+  { name: 'Menthol', cid: 1254, also: [], sdf: menthol },
+  { name: 'Vanillin', cid: 1183, also: ['vanilla'], sdf: vanillin },
+  { name: 'Citric acid', cid: 311, also: [], sdf: citricAcid },
+  { name: 'Acetone', cid: 180, also: ['propanone'], sdf: acetone },
+  { name: 'Urea', cid: 1176, also: [], sdf: urea },
+  { name: 'Glycine', cid: 750, also: [], sdf: glycine },
+  { name: 'Lactic acid', cid: 612, also: [], sdf: lacticAcid },
+  { name: 'Toluene', cid: 1140, also: ['methylbenzene'], sdf: toluene },
+  { name: 'Naphthalene', cid: 931, also: ['mothballs'], sdf: naphthalene },
+  { name: 'Glycerol', cid: 753, also: ['glycerin', 'glycerine'], sdf: glycerol },
+  { name: 'Melatonin', cid: 896, also: [], sdf: melatonin },
+  { name: 'Quercetin', cid: 5280343, also: [], sdf: quercetin },
+];

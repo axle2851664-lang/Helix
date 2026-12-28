@@ -1,5 +1,6 @@
 import { VictorError } from '../core/VictorError.js';
 import type { WebTransport } from '../web/types.js';
+import { compare, type Comparison } from './compare.js';
 import { crystalOf, formOf } from './crystals.js';
 import { findElement, notesOn, shells, valence, whyItBehaves, type Element } from './elements.js';
 import { bondLength, centreOf, kindOfBond, pointGroup, polarity, shapeAt } from './geometry.js';
@@ -8,7 +9,7 @@ import { formulaOf, readFormula, readPdb, readSdf, type Molecule } from './molec
 import { PubChem, type Compound, type Fact } from './pubchem.js';
 import { react, sidesOf, signed, writeReaction, writeSide, writeSpecies, type Reaction } from './reactions.js';
 import { concern } from './safety.js';
-import { SAMPLES } from './samples.js';
+import { MORE, SAMPLES } from './samples.js';
 import { sceneOf, type Scene } from './scene.js';
 import { readSpecies, type Species } from './species.js';
 
@@ -30,6 +31,8 @@ export interface LabState {
   readonly subject: Subject | null;
   /** Instead of a subject. */
   readonly reaction: { readonly of: Reaction; readonly scene: Scene | null } | null;
+  /** Instead of either. */
+  readonly comparison: Comparison | null;
   readonly looking: string | null;
   readonly error: string | null;
 }
@@ -45,7 +48,7 @@ const WHOLE = 2 * 1024 * 1024 - 8;
 export class Lab {
   readonly #pubchem: PubChem;
   readonly #transport: WebTransport;
-  #state: LabState = { subject: null, reaction: null, looking: null, error: null };
+  #state: LabState = { subject: null, reaction: null, comparison: null, looking: null, error: null };
   readonly #heard = new Set<() => void>();
   #turn = 0;
 
@@ -65,6 +68,45 @@ export class Lab {
     for (const hear of this.#heard) hear();
   }
 
+  /** Side by side at once from what is known, and again when PubChem has said its part. */
+  async compare(names: readonly string[], show = true): Promise<Comparison> {
+    const turn = show ? (this.#turn += 1) : -1;
+    if (show) this.#set({ looking: names.join(' and '), error: null });
+    try {
+      if (names.length < 2) throw new VictorError('VALIDATION_FAILED', 'Which two? Name them, such as "compare methane and carbon dioxide".', { technical: 'fewer than two' });
+      if (names.length > 4) throw new VictorError('VALIDATION_FAILED', 'Four at most can be read side by side.', { technical: 'more than four' });
+      const subjects = await Promise.all(names.map((name) => this.look(name)));
+      const first = compare(subjects);
+      if (turn === this.#turn) {
+        this.#set({ subject: null, reaction: null, comparison: first, looking: null });
+        if (subjects.some((one) => one.facts === null)) void Promise.all(subjects.map((one) => this.facts(one))).then((full) => {
+          // The shapes stay the ones that are there, or they would all be come upon again.
+          if (this.#state.comparison === first) this.#set({ comparison: { ...compare(full), molecules: first.molecules, only: first.only } });
+        });
+      }
+      return first;
+    } catch (error) {
+      if (turn === this.#turn) this.#set({ looking: null, error: error instanceof Error ? error.message : String(error) });
+      throw error;
+    }
+  }
+  /** What there is without asking anybody. Null for what would have to be looked up. */
+  here(name: string): Subject | null {
+    const said = name.trim().replace(/^(?:an? |the )/i, '');
+    const element = findElement(said);
+    if (element !== undefined && !/^\d+$/.test(said)) return this.element(element);
+    const sample = this.#sample(said);
+    if (sample !== null) return sample;
+    const known = readSpecies(said);
+    if (known === null) return null;
+    const by = known.ions === null ? this.#sample(known.formula) : null;
+    if (by !== null) return by;
+    const crystal = known.ions === null ? null : crystalOf(known.counts, known.name);
+    if (crystal === null) return null;
+    const online = this.#pubchem.unavailable() === null;
+    return { title: known.name.charAt(0).toUpperCase() + known.name.slice(1), element: null, compound: null, facts: online ? null : [], concern: null, molecule: crystal, ...(online ? { ask: known.name } : {}) };
+  }
+
   /**
    * What becomes of them. All of it is worked out here, so there is an answer at
    * once; only a name that is not known here has to be looked up first.
@@ -77,7 +119,7 @@ export class Lab {
       const [left = [], right = []] = found;
       if (left.length === 0) throw new VictorError('VALIDATION_FAILED', 'Which substances? Write them with a plus between, such as "sodium + water".', { technical: 'no reactants' });
       const reaction = react(words, left, right);
-      if (turn === this.#turn) this.#set({ subject: null, reaction: { of: reaction, scene: sceneOf(reaction) }, looking: null });
+      if (turn === this.#turn) this.#set({ subject: null, comparison: null, reaction: { of: reaction, scene: sceneOf(reaction) }, looking: null });
       return reaction;
     } catch (error) {
       if (turn === this.#turn) this.#set({ looking: null, error: error instanceof Error ? error.message : String(error) });
@@ -101,7 +143,7 @@ export class Lab {
       const subject = await this.look(words);
       // Something else was asked for meanwhile, and that is what is wanted.
       if (turn === this.#turn) {
-        this.#set({ subject, reaction: null, looking: null });
+        this.#set({ subject, reaction: null, comparison: null, looking: null });
         void this.facts(subject).then((full) => {
           if (this.#state.subject === subject) this.#set({ subject: full });
         });
@@ -123,8 +165,8 @@ export class Lab {
     if (protein !== undefined) return this.#protein(protein.toUpperCase());
 
     // One that is kept here is shown at once, and PubChem asked about it after.
-    const sample = this.#sample(said);
-    if (sample !== null) return sample;
+    const kept = this.here(said);
+    if (kept !== null) return kept;
     const formula = readFormula(said);
     if (this.#pubchem.unavailable() !== null) return this.#kept(said, formula?.counts ?? null);
     let compound: Compound | null;
@@ -155,7 +197,8 @@ export class Lab {
 
   #sample(said: string): Subject | null {
     const words = said.toLowerCase();
-    const one = SAMPLES.find((each) => each.name.toLowerCase() === words || each.formula === said || (each.formula.toLowerCase() === words && /\d/.test(words)) || each.also.includes(words));
+    const one = SAMPLES.find((each) => each.name.toLowerCase() === words || each.formula === said || (each.formula.toLowerCase() === words && /\d/.test(words)) || each.also.includes(words))
+      ?? MORE.find((each) => each.name.toLowerCase() === words || each.also.includes(words));
     if (one === undefined) return null;
     const online = this.#pubchem.unavailable() === null;
     return { title: one.name, element: null, compound: null, facts: online ? null : [], concern: null, molecule: readSdf(one.sdf, one.name, { ...PUBCHEM_3D, url: `https://pubchem.ncbi.nlm.nih.gov/compound/${one.cid}` }), ...(online ? { ask: one.name } : {}) };

@@ -9,6 +9,8 @@ import { readFormula } from './molecule.js';
 import { PubChem, readHazards } from './pubchem.js';
 
 const props = JSON.parse(readFileSync(new URL('./fixtures/props.json', import.meta.url), 'utf8')) as { PropertyTable: { Properties: Array<{ CID: number; Title: string }> } };
+// One that is not kept here, to stand for all that have to be asked for.
+props.PropertyTable.Properties.push({ ...(props.PropertyTable.Properties.find((one) => one.CID === 2519) as { CID: number; Title: string }), Title: 'Penicillin' });
 const sdf = (cid: number) => readFileSync(new URL(`./samples/c${cid}.sdf`, import.meta.url), 'utf8');
 function web(answer: (url: string) => { status: number; body: string }): WebTransport & { asked: string[] } {
   const asked: string[] = [];
@@ -33,6 +35,12 @@ describe('the lab', () => {
     expect(said).toContain('C8H10N4O2');
     expect(said).toContain('not measured');
   });
+  it('asks nobody before showing what it knows already', async () => {
+    const transport = web(pubchem);
+    const one = lab(transport);
+    for (const name of ['table salt', 'magnesium oxide', 'glucose', 'iron']) await one.look(name);
+    expect(transport.asked).toEqual([]);
+  });
   it('makes nothing up when there is nothing', async () => {
     await expect(lab(web(pubchem)).look('unobtainium')).rejects.toThrow(/no compound called/);
   });
@@ -45,8 +53,8 @@ describe('the lab', () => {
     let busy = 2;
     const said: string[] = [];
     const transport = web((url) => { said.push(url); return busy-- > 0 ? { status: 503, body: '' } : pubchem(url); });
-    expect((await lab(transport).look('acetaminophen')).title).toBe('Acetaminophen');
-    expect(said.slice(0, 3).every((url) => url.includes('acetaminophen'))).toBe(true);
+    expect((await lab(transport).look('penicillin')).title).toBe('Penicillin');
+    expect(said.slice(0, 3).every((url) => url.includes('penicillin'))).toBe(true);
   });
   it('asks for what is wanted before the rest about the last thing', async () => {
     const transport = web(pubchem);
@@ -63,15 +71,15 @@ describe('the lab', () => {
     const off: WebTransport = { unavailableReason: () => 'no', fetch: () => Promise.reject(new Error('no')) };
     expect((await lab(off).look('H2O')).molecule?.atoms).toHaveLength(3);
     expect((await lab(off).look('NaCl')).molecule?.lattice).toBeDefined();
-    await expect(lab(off).look('aspirin')).rejects.toThrow(/cannot reach/);
+    await expect(lab(off).look('penicillin')).rejects.toThrow(/cannot reach/);
   });
   it('shows what was asked for last, whichever comes first', async () => {
     let free = () => {};
     const slow = new Promise<void>((done) => { free = done; });
     const transport = web(pubchem);
-    const held: WebTransport = { ...transport, fetch: async (url) => { if (url.includes('Acetaminophen')) await slow; return transport.fetch(url); } };
+    const held: WebTransport = { ...transport, fetch: async (url) => { if (url.includes('Penicillin')) await slow; return transport.fetch(url); } };
     const one = lab(held);
-    const first = one.open('Acetaminophen');
+    const first = one.open('Penicillin');
     const second = one.open('sodium');
     free();
     await Promise.all([first, second]);

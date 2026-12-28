@@ -21,6 +21,8 @@
  * one about a "node", which is worse than not understanding it at all.
  */
 
+import { ORDINARY } from './ordinary.js';
+
 /**
  * Compounds a speech recogniser reliably splits, and the word meant.
  *
@@ -222,7 +224,7 @@ export function normalise(input: string, vocabulary: readonly string[] = []): No
 
   const repairs: Array<[string, string]> = [];
   const tokens = text.split(' ').filter(Boolean).map((word) => {
-    if (PROTECTED.has(word)) return word;
+    if (PROTECTED.has(word) || ORDINARY.has(word)) return word;
     const fixed = repair(word, vocabulary);
     if (fixed === null) return word;
     repairs.push([word, fixed]);

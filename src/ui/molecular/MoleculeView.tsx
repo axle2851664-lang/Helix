@@ -5,12 +5,18 @@ import { BUILDS, FOCAL, Painter, radiusOf, type Build, type Eye, type Style } fr
 import { extentOf, facing, farEnough, hitAt, seenAt, spin, STILL, times, towards, trued, type Extent, type Hit } from './turning.js';
 
 export interface MoleculeViewHandle { fit(): void; zoom(by: number): void; turn(axis: 0 | 1 | 2, by: number): void }
+/** What views side by side keep between them. Whichever is turned writes it, and the rest follow. */
+export interface Together { turn: readonly number[] | null; readonly reach: number }
 export interface MoleculeViewProps {
   readonly molecule: Molecule;
   /** The same atoms on their way somewhere, painted instead without looking afresh. */
   readonly frame?: Molecule;
   /** Room is left for these as well. */
   readonly also?: readonly Atom[];
+  /** Brought out, as those chosen are, and not measured. */
+  readonly glow?: ReadonlySet<number>;
+  /** Shared by several, so they are turned as one, and seen from as far off. */
+  readonly together?: Together;
   /** Laid out to be seen from the front. */
   readonly level?: boolean;
   readonly style: Style;
@@ -40,7 +46,7 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
   const inkRef = useRef<HTMLCanvasElement>(null);
   const latest = useRef(props);
   latest.current = props;
-  const roomFor = ({ molecule, also }: MoleculeViewProps) => extentOf(also === undefined ? molecule : { ...molecule, atoms: [...molecule.atoms, ...also] });
+  const roomFor = ({ molecule, also, together }: MoleculeViewProps) => { const it = extentOf(also === undefined ? molecule : { ...molecule, atoms: [...molecule.atoms, ...also] }); return together === undefined ? it : { ...it, reach: Math.max(it.reach, together.reach) }; };
   const extent = useRef<Extent>(roomFor(props));
   const eye = useRef<Eye>({ turn: STILL, target: [0, 0, 0], away: 20 });
   const goal = useRef<Eye>(eye.current);
@@ -59,15 +65,21 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
     const level = latest.current.level === true;
     const [x, y, z] = extent.current.middle;
     const away = farEnough(extent.current, width - inset, height);
-    goal.current = { turn: fresh ? (level ? spin(0, 0.22) : facing(molecule, extent.current)) : goal.current.turn, // Lower and further off, where an equation is written over the top.
-      target: [x, level ? y + extent.current.reach * 0.17 : y, z], away: level ? away * 1.16 : away };
+    const { together } = latest.current;
+    // The first of them to be ready says which way they all face.
+    if (together !== undefined && fresh) together.turn ??= facing(molecule, extent.current);
+    goal.current = {
+      turn: together?.turn != null ? together.turn : fresh ? (level ? spin(0, 0.22) : facing(molecule, extent.current)) : goal.current.turn,
+      // Lower and further off, where an equation is written over the top.
+      target: [x, level ? y + extent.current.reach * 0.17 : y, z], away: level ? away * 1.16 : away,
+    };
     wake();
   };
   const closer = (by: number) => {
     goal.current = { ...goal.current, away: Math.min(extent.current.reach * 14 + 20, Math.max(2.2, goal.current.away / by)) };
     wake();
   };
-  useImperativeHandle(ref, () => ({ fit: () => fit(true), zoom: closer, turn: (axis, by) => { goal.current = { ...goal.current, turn: trued(times(spin(axis, by), goal.current.turn)) }; wake(); } }));
+  useImperativeHandle(ref, () => ({ fit: () => { if (latest.current.together !== undefined) latest.current.together.turn = null; fit(true); }, zoom: closer, turn: (axis, by) => { goal.current = { ...goal.current, turn: trued(times(spin(axis, by), goal.current.turn)) }; wake(); } }));
 
   useEffect(() => {
     extent.current = roomFor(props);
@@ -78,7 +90,7 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
     if (!latest.current.still) eye.current = { ...goal.current, away: goal.current.away * 1.7, turn: trued(times(spin(1, -0.8), goal.current.turn)) };
   }, [props.molecule]);
   useEffect(() => { changed.current.molecule = true; wake(); }, [props.frame]);
-  useEffect(() => { changed.current.marks = true; wake(); }, [props.atoms, props.bond, props.part]);
+  useEffect(() => { changed.current.marks = true; wake(); }, [props.atoms, props.bond, props.part, props.glow]);
   useEffect(wake, [props.style, props.names, props.measures, props.spinning]);
 
   useEffect(() => {
@@ -117,6 +129,8 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
       const molecule = latest.current.frame ?? latest.current.molecule;
       const { width, height } = size.current;
       if (width === 0) return;
+      const { together, glow } = latest.current;
+      if (together?.turn != null && together.turn !== goal.current.turn) goal.current = { ...goal.current, turn: together.turn };
       const turning = spinning && !still && drag.current === null;
       const [is, to, wants] = [eye.current, goal.current, BUILDS[style]];
       const moving = Math.abs(to.away / is.away - 1) > 0.0008 || to.turn.some((one, i) => Math.abs(one - (is.turn[i] ?? 0)) > 0.0006) || to.target.some((one, i) => Math.abs(one - (is.target[i] ?? 0)) > 0.001) || wants.some((one, i) => Math.abs(one - (build.current[i] ?? 0)) > 0.0006);
@@ -124,7 +138,10 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
       if (!turning && !moving && !changed.current.molecule && !changed.current.marks && now - lively.current > 250) return;
       const passed = Math.min(60, now - before);
       before = now;
-      if (turning) goal.current = { ...goal.current, turn: trued(times(spin(1, passed * 0.00028), goal.current.turn)) };
+      if (turning) {
+        goal.current = { ...goal.current, turn: trued(times(spin(1, passed * 0.00028 / (together === undefined ? 1 : 2)), goal.current.turn)) };
+        if (together !== undefined) together.turn = goal.current.turn;
+      }
       const by = still ? 1 : 1 - Math.exp(-passed / 95);
       const go = goal.current;
       const mix = (a: number, b: number) => a + (b - a) * by;
@@ -134,7 +151,7 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
       if (changed.current.marks || changed.current.molecule) {
         const chosen = new Set(atoms);
         const shade = (i: number) => part !== null && !part.has(i);
-        painter.mark((i) => (chosen.has(i) ? 1 : shade(i) ? 2 : 0), (i) => (i === bond ? 1 : shade(molecule.bonds[i]?.a ?? -1) || shade(molecule.bonds[i]?.b ?? -1) ? 2 : 0));
+        painter.mark((i) => (chosen.has(i) || glow?.has(i) === true ? 1 : shade(i) ? 2 : 0), (i) => (i === bond ? 1 : shade(molecule.bonds[i]?.a ?? -1) || shade(molecule.bonds[i]?.b ?? -1) ? 2 : 0));
       }
       changed.current = { molecule: false, marks: false };
       const shift = inset / 2;
@@ -267,6 +284,7 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
             const unit = to.away / ((FOCAL * size.current.height) / 2);
             goal.current = { ...to, target: [0, 1, 2].map((i) => (to.target[i] ?? 0) - (to.turn[i] ?? 0) * dx * unit + (to.turn[3 + i] ?? 0) * dy * unit) as unknown as Eye['target'] };
           } else goal.current = { ...to, turn: trued(times(held.how === 'roll' ? spin(2, -dx * 0.008) : times(spin(0, dy * 0.0075), spin(1, dx * 0.0075)), to.turn)) };
+          if (held.how !== 'slide' && latest.current.together !== undefined) latest.current.together.turn = goal.current.turn;
           wake();
         }}
         onPointerUp={(event) => {
