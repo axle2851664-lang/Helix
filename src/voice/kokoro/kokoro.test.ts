@@ -178,6 +178,24 @@ describe('the British voice', () => {
   });
 });
 
+describe('the fast one, when that is what was chosen', () => {
+  it('is used and George is not so much as started', async () => {
+    const t = make();
+    const windows: string[] = [];
+    let george = false;
+    const local = new LocalVoice({
+      natural: t.voice, wanted: () => george,
+      windows: { id: 'browser', name: 'Windows', processing: 'unknown', speaking: false, isAvailable: () => ({ available: true }), listVoices: async () => [DAVID], speak: async (text: string) => void windows.push(text), cancel: () => undefined } as unknown as TextToSpeechProvider,
+    });
+    expect((await local.listVoices()).map((one) => one.name)).toEqual([DAVID.name]);
+    await local.prepare();
+    expect(t.sent).toEqual([]);
+    expect(await local.withoutNatural()).toBeNull();
+    george = true;
+    expect((await local.listVoices())[0]?.name).toContain('George');
+  });
+});
+
 describe('and the ones Windows came with, behind it', () => {
   function both(options: Parameters<typeof make>[0] = {}) {
     const t = make(options);

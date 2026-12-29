@@ -4009,7 +4009,9 @@ ${lines}${more}`,
       matches: (request) => this.#chemistry?.matches(request.text) === true,
       unavailableReason: () => null,
       execute: async (request) => {
-        const text = await this.#chemistry?.answer(request.text, request.spoken === true) ?? null;
+        // A simulation is answered twice: that it has begun, and what it came to.
+        const later = (said: string) => { void this.#conversations.appendMessage(request.conversationId, { role: 'victor', text: said }).catch(() => undefined); };
+        const text = await this.#chemistry?.answer(request.text, request.spoken === true, later) ?? null;
         return text === null ? null : { text, handled: true };
       },
     };

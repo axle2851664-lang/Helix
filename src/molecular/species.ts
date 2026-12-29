@@ -57,6 +57,8 @@ const EVERYDAY: Readonly<Record<string, string>> = { salt: 'NaCl', 'table salt':
 const molecule = ([formula, name, state]: (typeof MOLECULES)[number]): Species => ({ formula, name, state, counts: readFormula(formula)?.counts ?? new Map(), charge: 0, ions: null });
 const BY_FORMULA = new Map(MOLECULES.map((one) => [one[0], molecule(one)]));
 const BY_NAME = new Map(MOLECULES.flatMap((one) => [one[0], one[1], ...one[3]].map((name) => [name.toLowerCase(), molecule(one)] as const)));
+/** Every name this answers to, for telling what a misspelt one was meant to be. */
+export const KNOWN_NAMES: readonly string[] = [...MOLECULES.flatMap((one) => [one[1], ...one[3]]), ...Object.keys(EVERYDAY)].filter((one) => /^[a-z][a-z -]{3,}$/.test(one));
 /** One that is in the list above, which is where the products come from. */
 export const known = (formula: string, state?: State): Species => {
   const one = BY_FORMULA.get(formula) as Species;

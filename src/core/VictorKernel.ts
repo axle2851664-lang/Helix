@@ -73,7 +73,7 @@ import {
 } from '../voice/ElevenLabsProvider.js';
 import type { SpeechToTextProvider } from '../voice/types.js';
 import { SpeechChain } from '../voice/SpeechChain.js';
-import { AIRouter } from '../ai/AIRouter.js';
+import { AIRouter, classify } from '../ai/AIRouter.js';
 import { ModelRegistry } from '../ai/registry.js';
 import { backgroundActions } from '../actions/background.js';
 import { BackgroundWork } from '../agent/BackgroundWork.js';
@@ -547,7 +547,7 @@ export class VictorKernel {
     // so VoiceManager reports 'not available in this build' rather than
     // failing at the moment the user presses the microphone.
     /** The British voice, made here so Settings can test the very one in use. */
-    const natural = new KokoroVoice({ always: () => settings.get('britishVoiceAlways') });
+    const natural = new KokoroVoice({ always: () => settings.get('voiceHere') === 'george' });
 
     const voice = new VoiceManager({
       settings,
@@ -607,6 +607,7 @@ export class VictorKernel {
         // George first, whether he is the voice or stands behind ElevenLabs.
         const voicesHere = () => new LocalVoice({
           natural: george,
+          wanted: () => settings.get('voiceHere') === 'george',
           windows: new BrowserSpeechSynthesis(),
           trouble: (why) => logger.warn('The British voice stopped, so a Windows one is used.', { why }),
         });
@@ -1026,7 +1027,21 @@ export class VictorKernel {
       });
     }
     actions.registerAll(webActions({ transport: webTransport, research }));
-    const lab = new Lab(webTransport, { research });
+    const lab = new Lab(webTransport, {
+      research,
+      /*
+        For a mixture, the name of what it is mostly made of. Only a name is
+        taken from the model: the structure comes from a database, or not at all.
+      */
+      standIn: async (name) => {
+        const said = await ai.generate([
+          { role: 'system', content: 'You name chemicals. You are given the name of a material or mixture. Reply with the common name of the ONE pure chemical compound that best stands for it at the scale of molecules, as PubChem would list it. Reply with only that name and nothing else. If it is not a chemical material at all, such as a phone, a person or a file, reply NONE.' },
+          { role: 'user', content: name },
+        ], classify(''));
+        const words = said.text.trim().split('\n')[0]?.replace(/[."*]/g, '').trim() ?? '';
+        return words === '' || /^none$/i.test(words) || words.length > 60 ? null : words;
+      },
+    });
     actions.registerAll(chemistryActions({ lab, bus }));
 
     const runner = new ActionRunner({

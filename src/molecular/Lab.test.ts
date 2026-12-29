@@ -168,13 +168,13 @@ describe('crystals and gases', () => {
 describe('when PubChem is busy or has nothing', () => {
   const answer = (url: string): { status: number; body: string } => {
     if (url.includes('pubchem')) return { status: 503, body: '' };
-    if (url.includes('es_search')) return { status: 200, body: JSON.stringify({ results: [{ _id: '753740', _source: { name: 'xanthan gum', stars: 2 } }] }) };
-    if (url.includes('/compound/753740/')) return { status: 200, body: JSON.stringify({ id: 753740, chebi_accession: 'CHEBI:753740', name: 'xanthan gum', definition: 'A polysaccharide.', chemical_data: null, default_structure: null, roles_classification: [{ name: 'food thickening agent', application: true }], names: { SYNONYM: [{ name: 'E-415' }] } }) };
+    if (url.includes('es_search')) return { status: 200, body: JSON.stringify({ results: [{ _id: '753740', _source: { name: 'locust bean gum', stars: 2 } }] }) };
+    if (url.includes('/compound/753740/')) return { status: 200, body: JSON.stringify({ id: 753740, chebi_accession: 'CHEBI:753740', name: 'locust bean gum', definition: 'A polysaccharide.', chemical_data: null, default_structure: null, roles_classification: [{ name: 'food thickening agent', application: true }], names: { SYNONYM: [{ name: 'E-415' }] } }) };
     return { status: 404, body: '' };
   };
   it('asks ChEBI, and says what it is for', async () => {
-    const got = await lab(web(answer)).look('xanthan gum');
-    expect(got.title).toBe('Xanthan gum');
+    const got = await lab(web(answer)).look('locust bean gum');
+    expect(got.title).toBe('Locust bean gum');
     expect(got.chebi?.uses).toEqual(['food thickening agent']);
     expect(got.molecule).toBeNull();
     expect(got.trouble).toContain('no one molecule to draw');
@@ -213,12 +213,12 @@ describe('the open web, when no chemical database has it', () => {
 describe('a database entry that is only a name', () => {
   it('is filled in from the web, with both said apart', async () => {
     const transport = web((url) => {
-      if (url.includes('es_search')) return { status: 200, body: JSON.stringify({ results: [{ _id: '1', _source: { name: 'xanthan gum', stars: 2 } }] }) };
-      if (url.includes('/compound/1/')) return { status: 200, body: JSON.stringify({ id: 1, chebi_accession: 'CHEBI:1', name: 'xanthan gum', definition: '', chemical_data: null, default_structure: null, roles_classification: [], names: {} }) };
+      if (url.includes('es_search')) return { status: 200, body: JSON.stringify({ results: [{ _id: '1', _source: { name: 'locust bean gum', stars: 2 } }] }) };
+      if (url.includes('/compound/1/')) return { status: 200, body: JSON.stringify({ id: 1, chebi_accession: 'CHEBI:1', name: 'locust bean gum', definition: '', chemical_data: null, default_structure: null, roles_classification: [], names: {} }) };
       return { status: 503, body: '' };
     });
-    const research = { search: async () => ({ results: [{ title: 'Xanthan gum', url: 'https://example.org/x', snippet: 'A thickener made by fermenting sugar, used in sauces and gluten-free baking.', provider: 'Wikipedia' }], failures: [], answered: [], pages: [], searched: true }) };
-    const got = await new Lab(transport, { pubchem: new PubChem(transport, now), chebi: new Chebi(transport), research: research as never }).look('xanthan gum');
+    const research = { search: async () => ({ results: [{ title: 'Locust bean gum', url: 'https://example.org/x', snippet: 'A thickener made by fermenting sugar, used in sauces and gluten-free baking.', provider: 'Wikipedia' }], failures: [], answered: [], pages: [], searched: true }) };
+    const got = await new Lab(transport, { pubchem: new PubChem(transport, now), chebi: new Chebi(transport), research: research as never }).look('locust bean gum');
     expect(got.chebi?.accession).toBe('CHEBI:1');
     expect(got.facts?.map((one) => one.source.name)).toEqual(['Wikipedia']);
     expect(got.facts?.[0]?.value).toContain('thickener');

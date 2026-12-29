@@ -1738,6 +1738,11 @@ a.hx-mol__from:hover {
   accent-color: #e0243c;
 }
 
+.hx-mol__play progress {
+  width: 150px;
+  accent-color: #e0243c;
+}
+
 .hx-mol__verdict {
   display: flex;
   flex-wrap: wrap;

@@ -20,17 +20,20 @@ export class LocalVoice implements TextToSpeechProvider {
   readonly #windows: TextToSpeechProvider;
   readonly #now: () => number;
   readonly #trouble: ((why: string) => void) | undefined;
+  /** Whether the natural one is to be used at all. It is slow, and that is for the person to choose. */
+  readonly #wanted: () => boolean;
   #speaking: TextToSpeechProvider;
   #run = 0;
   #restUntil = 0;
   /** What went wrong with the natural one last. Null once it has spoken. */
   #why: string | null = null;
 
-  constructor(options: { natural: KokoroVoice; windows: TextToSpeechProvider; now?: () => number; trouble?: (why: string) => void }) {
+  constructor(options: { natural: KokoroVoice; windows: TextToSpeechProvider; now?: () => number; trouble?: (why: string) => void; wanted?: () => boolean }) {
     this.#natural = options.natural;
     this.#windows = options.windows;
     this.#now = options.now ?? (() => Date.now());
     this.#trouble = options.trouble;
+    this.#wanted = options.wanted ?? (() => true);
     this.#speaking = options.windows;
   }
 
@@ -41,12 +44,13 @@ export class LocalVoice implements TextToSpeechProvider {
 
   /** What could be used at this moment. One that has just failed could not. */
   async listVoices(): Promise<SpeechVoice[]> {
-    const natural = this.#now() < this.#restUntil ? [] : await this.#natural.listVoices();
+    const natural = !this.#wanted() || this.#now() < this.#restUntil ? [] : await this.#natural.listVoices();
     return [...natural, ...(await this.#windows.listVoices().catch(() => []))];
   }
 
   /** Why the natural one is not the one, where there is something to say. */
   async withoutNatural(): Promise<string | null> {
+    if (!this.#wanted()) return null;
     const { available, reason } = this.#natural.isAvailable();
     if (!available) return reason ?? null;
     if (!(await this.#natural.installed())) return 'George, the British voice, is not on this computer yet. Close Victor and start him again to fetch it.';
@@ -54,7 +58,7 @@ export class LocalVoice implements TextToSpeechProvider {
   }
 
   async prepare(): Promise<void> {
-    if (this.#now() >= this.#restUntil) await this.#natural.prepare().catch(() => undefined);
+    if (this.#wanted() && this.#now() >= this.#restUntil) await this.#natural.prepare().catch(() => undefined);
   }
 
   async speak(text: string, options: { voiceId?: string; rate?: number } = {}): Promise<void> {

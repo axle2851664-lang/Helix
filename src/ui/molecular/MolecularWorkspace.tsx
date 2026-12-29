@@ -1,3 +1,4 @@
+import { midway } from '../../molecular/md/plan.js';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Group } from '../../molecular/groups.js';
 import { useSettings, useVictor } from '../VictorProvider.js';
@@ -6,8 +7,9 @@ import type { Style } from './painter.js';
 import { readsAsReaction } from '../../molecular/reactions.js';
 import { asked } from '../../molecular/ask.js';
 import { ReactionStage } from './ReactionStage.js';
+import { SimulationPanel, SimulationStage } from './SimulationStage.js';
 import { ComparisonStage } from './ComparisonStage.js';
-import { comparing } from '../../molecular/ask.js';
+import { comparing, toSimulate } from '../../molecular/ask.js';
 import { swapsFor } from '../../molecular/change.js';
 import { AtomPanel, BondPanel, ChangePanel, CombinationPanel, ElementPanel, Formula, From, MeasurePanel, MoleculePanel, ReactionPanel, titleFormula } from './panels.js';
 import { PeriodicTable } from './PeriodicTable.js';
@@ -23,7 +25,7 @@ const MANY = 250;
 export function MolecularWorkspace() {
   const { lab } = useVictor();
   const { reduceMotion } = useSettings(['reduceMotion']);
-  const { subject, reaction, comparison, change, combination, looking, error } = useSyncExternalStore(lab.subscribe, () => lab.state);
+  const { subject, reaction, comparison, change, combination, simulation, looking, error } = useSyncExternalStore(lab.subscribe, () => lab.state);
   const [words, setWords] = useState('');
   const [table, setTable] = useState(false);
   const [chosenStyle, setStyle] = useState<Style | null>(null);
@@ -39,18 +41,21 @@ export function MolecularWorkspace() {
   const molecule = change?.to ?? subject?.molecule ?? null;
 
   // Something to look at when it is first opened, and not an empty room.
-  useEffect(() => { if (lab.state.subject === null && lab.state.reaction === null && lab.state.comparison === null && lab.state.combination === null && lab.state.looking === null) void lab.open('caffeine').catch(() => undefined); }, [lab]);
+  useEffect(() => { if (lab.state.subject === null && lab.state.reaction === null && lab.state.comparison === null && lab.state.combination === null && lab.state.simulation === null && lab.state.looking === null) void lab.open('caffeine').catch(() => undefined); }, [lab]);
   useEffect(() => { setAtoms([]); setBond(null); setPart(null); setStyle(null); }, [subject?.molecule]);
   const open = (name: string) => {
     setTable(false);
     setWords('');
     const it = asked(name);
     const several = comparing(name);
-    void (several !== null ? lab.compare(several) : it !== null && 'react' in it ? lab.react(it.react) : readsAsReaction(name) ? lab.react(name) : lab.open(name)).catch(() => undefined);
+    const box = several === null ? toSimulate(name) : null;
+    // One the box cannot hold may still be something the rules can answer.
+    const instead = (error: unknown) => (it !== null && 'react' in it ? lab.react(it.react) : Promise.reject(error instanceof Error ? error : new Error(String(error))));
+    void (box !== null ? lab.simulate(box.put, box.into, box.rule?.why ?? null).catch(instead) : several !== null ? lab.compare(several) : it !== null && 'react' in it ? lab.react(it.react) : readsAsReaction(name) ? lab.react(name) : lab.open(name)).catch(() => undefined);
   };
   const style = chosenStyle ?? ((molecule?.atoms.length ?? 0) > MANY ? 'stick' : 'ball');
   const lit = useMemo(() => (part === null ? null : new Set(part.atoms)), [part]);
-  useEffect(() => { setCannot(null); }, [reaction, comparison]);
+  useEffect(() => { setCannot(null); }, [reaction, comparison, simulation]);
   const views = useRef<Array<MoleculeViewHandle | null>>([]);
   const formula = subject === null ? null : titleFormula(subject);
 
@@ -69,13 +74,14 @@ export function MolecularWorkspace() {
         />
       )}
       {reaction === null || cannot !== null ? null : <ReactionStage reaction={reaction.of} scene={reaction.scene} style={style} names={names} still={reduceMotion} onFail={setCannot} view={view} />}
+      {simulation === null || cannot !== null ? null : <SimulationStage key={simulation.run.plan.world.at.length + simulation.run.plan.guest.name + simulation.run.plan.medium.name} run={simulation.run} style={style} spinning={spinning} still={reduceMotion} view={view} onFail={setCannot} />}
       {comparison === null || cannot !== null ? null : <ComparisonStage it={comparison} style={chosenStyle} names={names} spinning={spinning} still={reduceMotion} handles={views} onOpen={open} onFail={setCannot} />}
       {cannot === null ? null : <p className="hx-mol__empty" role="alert">{cannot} What is known about it is still here.</p>}
       {subject !== null && molecule === null ? <p className="hx-mol__empty">{subject.trouble}</p> : null}
 
       <div className="hx-mol__side">
         <form className="hx-galaxy__find" onSubmit={(event) => { event.preventDefault(); if (words.trim() !== '') open(words); }}>
-          <input className="hx-input" value={words} onChange={(event) => setWords(event.target.value)} placeholder="Any chemical, by name or formula" aria-label="Find a molecule, formula or element, a reaction, or two things to compare" autoComplete="off" />
+          <input className="hx-input" value={words} onChange={(event) => setWords(event.target.value)} placeholder="Any chemical, or two: salt in water" aria-label="Find a molecule, formula or element, a reaction, or two things to compare" autoComplete="off" />
           <button type="submit" className="hx-btn">Show</button>
         </form>
         {looking === null ? null : <p className="hx-mol__status" role="status">Looking up {looking}{'\u2026'}</p>}
@@ -96,6 +102,7 @@ export function MolecularWorkspace() {
             {comparison.subjects.map((one) => (one.trouble === undefined ? null : <p key={one.title} className="hx-mol__note">{one.title}: {one.trouble}</p>))}
           </section>
         )}
+        {simulation === null ? null : <section className="hx-mol__panel" aria-label="About the simulation"><h2>{simulation.run.plan.guest.name} in {midway(simulation.run.plan.medium.name)}</h2><SimulationPanel run={simulation.run} spelt={simulation.spelt} rule={simulation.rule} onOpen={open} /></section>}
         {reaction === null ? null : <section className="hx-mol__panel" aria-label="About the reaction"><h2>{reaction.of.reactants.map(({ of }) => of.name).join(' + ') || 'Reaction'}</h2><ReactionPanel it={reaction.of} scene={reaction.scene} onOpen={open} /></section>}
         {subject === null ? null : (
           <section className="hx-mol__panel" aria-label="About it">

@@ -58,9 +58,17 @@ hearing them. What it says was written down by Whisper word for word.
 
 Not measured: how it sounds to a person, and how fast it is on Vice's computer.
 
+## Which voice is used here
+
+**Settings → Voice on this computer.** Fast, a Windows voice, is what it starts
+as: George needs about five seconds a sentence on four cores, and that was too
+slow to talk to. ElevenLabs still comes first where it has credits. Windows can
+add a British voice that is just as fast: Settings, Time & language, Speech, add
+English (United Kingdom).
+
 ## When George does not speak
 
-Settings → **George, the British voice** → **Test George**. It walks the whole
+Settings → **Voice on this computer** → **Test George**. It walks the whole
 chain and says which step failed: the three model files (by asking for their
 first bytes, with their sizes, so a download that stopped half way is caught),
 the speech runtime beside them, whether this computer can make sound and run a
@@ -73,8 +81,7 @@ Two things that used to silence him without a word:
   needed more than 2 seconds of work for a second of speech. A plain four-core
   machine with nothing else running needs about 1.75, so anything else going on
   pushed him over and a Windows voice took the call. The limit is 3.4 now, the
-  rest is two minutes, and **Always use George** (on by default) ignores it
-  altogether. Only breaking takes him away.
+  rest is two minutes, and choosing him in Settings ignores it altogether.
 - **A file that stopped downloading.** Present on disk, useless, and reported
   as installed. Sizes are checked now.
 

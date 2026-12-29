@@ -151,15 +151,18 @@ export const SETTINGS_SCHEMA = {
     default: 'local',
   },
   /**
-   * George is the voice that was asked for, over and over. Being slow is not
-   * a reason to take him away, only breaking is.
+   * George sounds like a person and takes about five seconds a sentence on four
+   * cores. A Windows voice sounds like a machine and begins at once, which is
+   * what was asked for once both had been heard.
    */
-  britishVoiceAlways: {
-    kind: 'boolean',
+  voiceHere: {
+    kind: 'enum',
     section: 'voice',
-    label: 'Always use George, even when he is slow',
-    description: 'George is made on this computer, which takes a few seconds a sentence. With this off, Victor passes him over for a Windows voice when he cannot keep up.',
-    default: true,
+    label: 'Voice on this computer',
+    description: 'Used when ElevenLabs is not. Fast is a Windows voice, which starts at once. George sounds natural and is several seconds slower.',
+    options: ['fast', 'george'],
+    optionLabels: { fast: 'Fast (Windows)', george: 'George (natural, slow)' },
+    default: 'fast',
   },
   textToSpeechProvider: {
     kind: 'enum',

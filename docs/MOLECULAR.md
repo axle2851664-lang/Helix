@@ -81,6 +81,31 @@ asks why goes to the model a single time, with the facts already in the message.
 Looking something up waits on PubChem for 1.5 s at most before answering; the
 screen fills in the rest.
 
+## Simulating one thing in another
+
+"What happens when xanthan gum is put into hydrogen", "simulate salt in water",
+or type `oil in water`. `molecular/md/`.
+
+It is real molecular dynamics: every atom moved by the forces on it, about two
+femtoseconds at a time, live on the screen, on this computer and in a thread of
+its own. About a minute, and never the whole three unless asked for more.
+
+- **Finding them.** Misspellings are mended (`spelling.ts`). Gums, starches,
+  gelatin and plastics are chains with no structure on record, so a repeating
+  unit is used (`polymers.ts`), whose sugars the tests take apart and compare
+  with ChEBI. Then PubChem and ChEBI. A mixture such as honey is stood in for by
+  its main part: the AI model gives only its name, and a database the structure.
+- **The physics.** GAFF and AMBER sizes, TIP3P water, Joung-Cheatham ions,
+  charges after MMFF94. Tested: forces against the slope of the energy, energy
+  kept over picoseconds, and water's molecules as far apart as measured.
+- **The answer** is counted from the run: hydrogen bonds, contacts, pull. Not by
+  the pull alone, which said that water holds on to oil. By whether the liquid
+  can give a thing the hydrogen bonds it gives itself.
+- **What it cannot do.** Bonds do not break or form, so it never finds a
+  reaction; those go to the rules. Metals, strong acids and dangerous things are
+  declined. A gas is squeezed to about a hundred atmospheres, or there would be
+  one molecule in the box. A salt will not finish dissolving in the time.
+
 ## Comparing
 
 "Compare methane and carbon dioxide", or type `caffeine vs theobromine`. Two to

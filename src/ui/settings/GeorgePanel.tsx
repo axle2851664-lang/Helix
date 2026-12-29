@@ -11,7 +11,7 @@ import { useSettings, useVictor } from '../VictorProvider.js';
  */
 export function GeorgePanel() {
   const { george, settings } = useVictor();
-  const { britishVoiceAlways } = useSettings(['britishVoiceAlways']);
+  const { voiceHere } = useSettings(['voiceHere']);
   const [checked, setChecked] = useState<Checked | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
@@ -40,15 +40,15 @@ export function GeorgePanel() {
 
   return (
     <section className="victor-panel victor-settings__section">
-      <h2 className="victor-panel__title">George, the British voice</h2>
+      <h2 className="victor-panel__title">Voice on this computer</h2>
       <p className="victor-settings__note">
-        He is made on this computer, so he needs a 156 MB file that comes down once. When any part of him is missing Victor uses a Windows
-        voice instead. This makes him say one sentence now, and says which step failed if he cannot.
+        Used when ElevenLabs is not. The fast one comes with Windows and starts at once. For a British one that is just as fast, add English
+        (United Kingdom) in Windows Settings, Time &amp; language, Speech. George sounds natural but takes several seconds a sentence.
       </p>
-      <label className="victor-settings__row">
-        <input type="checkbox" checked={britishVoiceAlways} onChange={(event) => void settings.set('britishVoiceAlways', event.target.checked)} />
-        <span>Always use George, even when he is slow. With this off, a Windows voice takes over whenever he cannot keep up with himself.</span>
-      </label>
+      <div className="victor-settings__row" role="group" aria-label="Voice on this computer">
+        <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={voiceHere === 'fast'} onClick={() => void settings.set('voiceHere', 'fast')}>Fast (Windows)</button>
+        <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={voiceHere === 'george'} onClick={() => void settings.set('voiceHere', 'george')}>George (natural, slow)</button>
+      </div>
       <div className="victor-settings__row">
         <button type="button" className="hx-btn" onClick={() => void run()} disabled={busy}>
           {busy ? 'Trying\u2026' : 'Test George'}

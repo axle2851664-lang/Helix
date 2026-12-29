@@ -1,3 +1,4 @@
+import { midway } from './md/plan.js';
 import type { EventBus } from '../core/EventBus.js';
 import { askedToChange, swap, whichAtom, type Change } from './change.js';
 import { bySymbol, type Element } from './elements.js';
@@ -6,7 +7,9 @@ import { compare, comparisonInWords, sayComparison } from './compare.js';
 import { changeInWords, combinationInWords, reactionInWords, type Lab, type Subject } from './Lab.js';
 import { react, readsAsReaction, sidesOf, writeReaction, type Reaction } from './reactions.js';
 import { RULE } from './safety.js';
+import { mended } from './spelling.js';
 import { readSpecies, type Species } from './species.js';
+import type { Simulation } from './md/Simulation.js';
 
 /**
  * Chemistry answered without a model.
@@ -51,6 +54,52 @@ const COMPARE: readonly RegExp[] = [
   /^compare (.+)$/i, /^(?:what(?:'s| is| are) )?(?:the )?(?:main |big )?differences? (?:between|of) (.+)$/i, /^how (?:is|are) (.+?) different (?:from|to|than) (.+)$/i, /^how do(?:es)? (.+?) (?:compare (?:to|with)|differ from) (.+)$/i,
   /^(?:put |show me |show )(.+?) (?:side by side|next to each other)$/i, /^(.+?) (?:vs\.?|versus) (.+)$/i, /^(?:explain|tell me|teach me)(?: me)?(?: about)? (?:how|why) (.+?) (?:is|are) (?:so )?different (?:from|to) (.+)$/i,
 ];
+const MIXED = '(?:put|added|mixed|dropped|poured|dissolved|stirred|placed|dipped|dumped|thrown|combined|sprinkled)';
+const MIX = '(?:put|add|mix|drop|pour|dissolve|stir|place|dip|dump|throw|combine|sprinkle|stick)';
+const INTO = '(?:into|inside|in|to|with|onto|on|and|\\+)';
+/** Something put into something, whatever they are. */
+const SIMULATE: readonly RegExp[] = [
+  new RegExp(`^(?:simulate|run (?:me )?a simulation of|(?:show|make|give|create|do)(?: me)? a simulation of|simulation of)(?: what happens (?:when|if))?(?: (?:i|you|we))?(?: ${MIX}(?:s|ting|ing|ping)?)? (.+?)(?: (?:is|are|gets?|being)(?: ${MIXED})?| ${MIXED})? ${INTO} (.+?)(?: together)?$`, 'i'),
+  new RegExp(`^what (?:happens|would happen|will happen|happened|does it do) (?:when|if|to) (?:(?:i|you|we|someone) ${MIX}s? )?(.+?)(?: (?:is|are|gets?|was|were) ${MIXED}| ${MIXED}| (?:is|goes|gets|mixes|meets|touches)| when (?:it is|they are) ${MIXED})? ${INTO} (.+?)(?: together)?$`, 'i'),
+  new RegExp(`^${MIX} (.+?) ${INTO} (.+?)(?: together)?$`, 'i'), /^(.+?) (?:in|into) (.+)$/i,
+];
+export interface Mixing { readonly put: string; readonly into: string; /** They said the word, so it is certainly meant. */ readonly plainly: boolean }
+export function mixing(text: string): Mixing | null {
+  // As it comes off a keyboard in a hurry: "what happenes when X is put into... Y (example)".
+  const said = tidy(text.replace(/\([^)]*\)/g, ' ').replace(/\u2026|\.{2,}/g, ' ').replace(/\bhapp?en+e([sd])\b|\bhapens\b/gi, (_, end: string | undefined) => `happen${end ?? 's'}`).replace(/\s+/g, ' ').trim());
+  if (said.length > 160) return null;
+  const plainly = /\bsimulat/i.test(said);
+  for (const [i, form] of SIMULATE.entries()) {
+    const [, a = '', b = ''] = form.exec(said) ?? [];
+    const [put, into] = [a, b].map((one) => one.replace(/^(?:some |an? |the |my |a (?:bit|little|drop|spoon|pinch) of )+/i, '').replace(/,$/, '').trim()) as [string, string];
+    if (put === '' || into === '' || [put, into].some((one) => one.split(' ').length > 5 || /^(?:it|this|that|them|me|you|us|here|there|one)$/i.test(one))) continue;
+    // "Salt in water" could be about anything, so both have to be known.
+    if (i >= 2 && (mended(put) === null || mended(into) === null)) return null;
+    return { put, into, plainly };
+  }
+  return null;
+}
+/**
+ * What to put in the box for something that was typed, and what the rules say of
+ * it. Null when it is something else, and when it really reacts, since a
+ * reaction has a picture of its own.
+ */
+export function toSimulate(text: string): (Mixing & { readonly rule: Reaction | null }) | null {
+  const plain = asked(text);
+  if (plain !== null && 'react' in plain) {
+    const [a, b] = plain.left;
+    if (plain.right.length > 0 || a === undefined || b === undefined || plain.left.length !== 2) return null;
+    const rule = react(plain.react, plain.left, []);
+    return rule.verdict === 'none' || rule.verdict === 'unknown' ? { put: a.name, into: b.name, plainly: false, rule } : null;
+  }
+  const it = mixing(text);
+  if (it === null || !(it.plainly || mended(it.put) !== null || mended(it.into) !== null)) return null;
+  const [put, into] = [mended(it.put) ?? it.put, mended(it.into) ?? it.into];
+  const [left, right] = [readSpecies(put), readSpecies(into)];
+  if (left === null || right === null) return { ...it, rule: null };
+  const rule = react(`${put} + ${into}`, [left, right], []);
+  return rule.verdict === 'none' || rule.verdict === 'unknown' ? { ...it, rule } : null;
+}
 /** The names in it, or null. Whether they are of anything chemical is another matter. */
 export function comparing(text: string): string[] | null {
   const said = tidy(text).replace(/^explain (?=(?:the )?difference)/i, '');
@@ -125,6 +174,15 @@ export function sayChange(it: Change): string {
   return `${first ?? ''} ${rest.slice(0, 2).join(' ')} This is a drawing of the change, not a substance anybody has made here.`.replace(/\s+/g, ' ').trim();
 }
 
+/** What it came to, for when it is over. */
+export function saySimulation(run: Simulation, aloud = false): string {
+  const { finding, plan } = run;
+  if (finding === null) return run.why === null ? 'That simulation was stopped before it could show anything.' : `The simulation broke off: ${run.why}`;
+  const [held, , ...more] = finding.reasons;
+  const text = [finding.headline, held, ...more].join(' ');
+  return aloud ? text.replace(/kJ\/mol/g, 'kilojoules') : `**${plan.guest.name} in ${midway(plan.medium.name)}, simulated.** ${text}\n\n_${Math.round(finding.figures.ps)} trillionths of a second of ${plan.world.topology.symbols.length} atoms moving, by a force field. It shows how they mix and stick. It cannot show bonds breaking._`;
+}
+
 /** As much as somebody will wait for before he says that it is on its way. */
 const PATIENCE_MS = 2_000;
 export class ChemistryDesk {
@@ -154,15 +212,52 @@ export class ChemistryDesk {
     const subjects = names?.map((one) => this.#lab.here(one)) ?? [];
     return names === null || subjects.some((one) => one === null) ? null : { names, subjects: subjects as Subject[] };
   }
+  /**
+   * What is left when nothing reacts, or nobody can say: put it in a box and
+   * watch. A real reaction has gone to its own picture before it gets here.
+   */
+  async #simulated({ put, into, plainly, rule }: NonNullable<ReturnType<typeof toSimulate>>, aloud: boolean, later?: (text: string) => void): Promise<string | null> {
+    let started: Awaited<ReturnType<Lab['simulate']>>;
+    try {
+      started = await this.#lab.simulate(put, into, rule === null ? null : rule.why);
+    } catch (error) {
+      // "What happens if I drop my phone in water" is a question, and not one for this.
+      if (!plainly && (mended(put) === null || mended(into) === null) && !(error instanceof Error && /too large|simulate mixing|gives? its hydrogen/.test(error.message))) return null;
+      const why = error instanceof Error ? error.message : 'I could not simulate that.';
+      if (rule === null) return why;
+      // The rules still have something to say, and it goes on the screen instead.
+      this.#bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
+      return `${sayReaction(await this.#lab.react(`${put} + ${into}`), aloud)}${aloud ? '' : `\n\nI can\u2019t simulate it: ${why}`}`;
+    }
+    this.#bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
+    const { run, spelt } = started;
+    void run.finished().then((finding) => { if (finding !== null || run.why !== null) later?.(saySimulation(run)); });
+    const { guest, medium, copies } = run.plan;
+    const what = `I\u2019m simulating ${midway(guest.name)} in ${midway(medium.name)} now, atom by atom.`;
+    return [spelt.length === 0 ? '' : `I took that as ${list(spelt)}.`, rule === null ? '' : `${rule.kind === 'dissolving' || rule.verdict === 'none' ? 'No reaction by the usual rules.' : 'The usual rules do not say what these do.'} ${rule.verdict === 'none' ? rule.why : ''}`.trim(), what, aloud ? 'Watch the screen. It takes about a minute.' : `It is moving on the Molecular screen, ${copies.medium} of the one round ${copies.guest === 1 ? 'a piece' : copies.guest} of the other, and I\u2019ll write what it came to here in about a minute.`].filter((one) => one !== '').join(' ');
+  }
   matches(text: string): boolean {
+    const mix = toSimulate(text);
     if (combining(text) !== null) return !WHY.test(text);
     if (this.#show(text) !== null) return true;
+    if (mix !== null) return mix.plainly || !WHY.test(text);
+    const really = mixing(text);
+    if (really !== null && readSpecies(mended(really.put) ?? '') !== null && readSpecies(mended(really.into) ?? '') !== null) return !WHY.test(text);
     if (askedToChange(text) !== null) return !WHY.test(text);
     if (this.#side(text) !== null) return !WHY.test(text);
     const it = asked(text);
     return it !== null && !('deep' in it && it.deep);
   }
-  async answer(text: string, aloud: boolean): Promise<string | null> {
+  async answer(text: string, aloud: boolean, later?: (text: string) => void): Promise<string | null> {
+    const mix = combining(text) === null && this.#show(text) === null ? toSimulate(text) : null;
+    if (mix !== null && !(WHY.test(text) && !mix.plainly)) return this.#simulated(mix, aloud, later);
+    // "Drop sodium into water", which reacts, however it was put.
+    const really = asked(text) === null ? mixing(text) : null;
+    const names = really === null ? [] : [mended(really.put), mended(really.into)];
+    if (names.length === 2 && names.every((one) => one !== null && readSpecies(one) !== null)) {
+      this.#bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
+      return sayReaction(await this.#lab.react(names.join(' + ')), aloud);
+    }
     const pair = combining(text);
     if (pair !== null) {
       this.#bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });

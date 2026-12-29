@@ -5,6 +5,10 @@ import { askedToChange, swap, SWAPPED, whichAtom } from './change.js';
 import { Builder } from './build.js';
 import { Chebi, chebiFacts, type ChebiEntry } from './chebi.js';
 import { combine, withStanding, type Combination } from './combine.js';
+import { CannotSimulate, planFor } from './md/plan.js';
+import { Simulation } from './md/Simulation.js';
+import { chainNamed } from './polymers.js';
+import { find } from './substances.js';
 import { compare, type Comparison } from './compare.js';
 import { crystalOf, formOf } from './crystals.js';
 import { bySymbol, findElement, notesOn, shells, valence, whyItBehaves, type Element } from './elements.js';
@@ -47,6 +51,8 @@ export interface LabState {
   readonly change: Change | null;
   /** Two elements, and what they could make. */
   readonly combination: Combination | null;
+  /** Two things in a box, moving. */
+  readonly simulation: { readonly run: Simulation; readonly spelt: readonly string[]; readonly rule: string | null } | null;
   readonly looking: string | null;
   readonly error: string | null;
 }
@@ -62,14 +68,18 @@ const WHOLE = 2 * 1024 * 1024 - 8;
 export class Lab {
   readonly #pubchem: PubChem;
   readonly #transport: WebTransport;
-  #state: LabState = { subject: null, reaction: null, comparison: null, change: null, combination: null, looking: null, error: null };
+  #state: LabState = { subject: null, reaction: null, comparison: null, change: null, combination: null, simulation: null, looking: null, error: null };
   readonly #heard = new Set<() => void>();
   #turn = 0;
 
   readonly #chebi: Chebi;
   readonly #builder: Builder;
   readonly #research: WebResearch | undefined;
-  constructor(transport: WebTransport, options: { pubchem?: PubChem; chebi?: Chebi; builder?: Builder; research?: WebResearch } = {}) {
+  readonly #standIn: ((name: string) => Promise<string | null>) | undefined;
+  readonly #simulate: (plan: ReturnType<typeof planFor>) => Simulation;
+  constructor(transport: WebTransport, options: { pubchem?: PubChem; chebi?: Chebi; builder?: Builder; research?: WebResearch; standIn?: (name: string) => Promise<string | null>; simulate?: (plan: ReturnType<typeof planFor>) => Simulation } = {}) {
+    this.#standIn = options.standIn;
+    this.#simulate = options.simulate ?? ((plan) => new Simulation(plan));
     this.#transport = transport;
     this.#pubchem = options.pubchem ?? new PubChem(transport);
     this.#chebi = options.chebi ?? new Chebi(transport);
@@ -84,6 +94,9 @@ export class Lab {
     return () => { this.#heard.delete(hear); };
   };
   #set(next: Partial<LabState>) {
+    // It would go on computing with nobody looking.
+    const old = this.#state.simulation;
+    if (old !== null && ('subject' in next || 'simulation' in next) && next.simulation?.run !== old.run) { old.run.end(); next = { simulation: null, ...next }; }
     this.#state = { ...this.#state, ...next };
     for (const hear of this.#heard) hear();
   }
@@ -113,6 +126,30 @@ export class Lab {
       return { from: molecule, to: null, at: -1, was: asked.was, now: asked.now, hydrogens: 0, lit: new Set(), refused, follows: [], source: SWAPPED };
     }
     return this.change(at, asked.now);
+  }
+
+  /**
+   * Two things put in a box and left to move. Finding them can take a while;
+   * after that it is on the screen, and goes on by itself.
+   */
+  async simulate(put: string, into: string, rule: string | null = null): Promise<{ run: Simulation; spelt: readonly string[] }> {
+    const turn = (this.#turn += 1);
+    this.#set({ looking: `${put} and ${into}, to simulate them`, error: null });
+    try {
+      const places = { look: (name: string) => this.look(name), here: (name: string) => this.here(name), builder: this.#builder, ...(this.#standIn === undefined ? {} : { standIn: this.#standIn }) };
+      const [a, b] = await Promise.all([find(put, places), find(into, places)]);
+      if (a.substance.name === b.substance.name) throw new CannotSimulate(`That is ${a.substance.name.toLowerCase()} twice.`);
+      const spelt = [a.spelt, b.spelt].filter((one) => one !== null);
+      const run = this.#simulate(planFor(a.substance, b.substance));
+      if (turn !== this.#turn) run.end();
+      else {
+        this.#set({ subject: null, reaction: null, comparison: null, change: null, combination: null, simulation: { run, spelt, rule }, looking: null });
+      }
+      return { run, spelt };
+    } catch (error) {
+      if (turn === this.#turn) this.#set({ looking: null, error: error instanceof Error ? error.message : String(error) });
+      throw error;
+    }
   }
 
   /**
@@ -245,6 +282,11 @@ export class Lab {
     // One that is kept here is shown at once, and PubChem asked about it after.
     const kept = this.here(said);
     if (kept !== null) return kept;
+    const chain = chainNamed(said);
+    if (chain !== null) {
+      const source: Fact['source'] = { origin: 'theory', name: 'general reference, written for Victor' };
+      return { title: chain.name, element: null, compound: null, concern: null, molecule: { ...(await this.#builder.molecule(chain.smiles, chain.name)) }, facts: [{ what: 'Description', value: chain.what, source }, { what: 'In water', value: chain.wet, source }], uses: [{ what: 'Used for', value: chain.uses, source }], trouble: `The whole of it is not one molecule. Shown is ${chain.piece}.` };
+    }
     const formula = readFormula(said);
     if (this.#pubchem.unavailable() !== null) return this.#kept(said, formula?.counts ?? null);
     /*

@@ -1,0 +1,114 @@
+import { midway } from '../../molecular/md/plan.js';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { Molecule } from '../../molecular/molecule.js';
+import type { Simulation } from '../../molecular/md/Simulation.js';
+import { From, Rows } from './panels.js';
+import { MoleculeView, type MoleculeViewHandle, type Moving } from './MoleculeView.js';
+import type { Style } from './painter.js';
+
+const NONE: readonly number[] = [];
+const useRun = (run: Simulation) => useSyncExternalStore(run.subscribe, () => `${run.phase}${run.seen.length}${run.part}`);
+const things = (n: number) => (n >= 10 ? Math.round(n).toString() : n.toFixed(1));
+
+/** The box, alive. It eases from one frame to the next, since they come slower than the screen is painted. */
+export function SimulationStage({ run, style, spinning, still, view, onFail }: { run: Simulation; style: Style; spinning: boolean; still: boolean; view: React.RefObject<MoleculeViewHandle | null>; onFail: (why: string) => void }) {
+  useRun(run);
+  const { world, guest, medium } = run.plan;
+  const [around, setAround] = useState(true);
+  const [at, setAt] = useState<number | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const shown = useRef<{ now: Float32Array; box: number; was: number } | null>(null);
+  const target = useRef<{ at: Float32Array; box: number } | null>(null);
+  const front = world.groups[world.guests - 1]?.[1] ?? 0;
+  const count = around ? world.atoms.length : front;
+  const molecule = useMemo<Molecule>(() => ({ name: `${guest.name} in ${midway(medium.name)}`, shape: guest.source, atoms: world.atoms.slice(0, count).map((atom, i) => ({ ...atom, x: world.at[i * 3] ?? 0, y: world.at[i * 3 + 1] ?? 0, z: world.at[i * 3 + 2] ?? 0 })), bonds: world.bonds.filter((bond) => bond.a < count) }), [world, count, guest, medium]);
+  const replay = run.phase === 'done' && at !== null ? run.frames[Math.min(at, run.frames.length - 1)] : undefined;
+  target.current = replay ?? run.last;
+  useEffect(() => { shown.current = null; }, [count]);
+  useEffect(() => {
+    if (!playing || run.phase !== 'done') return;
+    const timer = setInterval(() => setAt((had) => { const next = (had ?? 0) + 1; if (next >= run.frames.length) { setPlaying(false); return run.frames.length - 1; } return next; }), 50);
+    return () => clearInterval(timer);
+  }, [playing, run, run.phase]);
+  const moving = useMemo<Moving>(() => ({
+    front, crowd: medium.state === 'l',
+    box: () => shown.current?.box ?? world.final,
+    next: (now) => {
+      const to = target.current;
+      if (to === null) return null;
+      const had = shown.current;
+      if (had === null) { shown.current = { now: to.at.slice(0, count * 3), box: to.box, was: now }; return shown.current.now; }
+      const by = still ? 1 : 1 - Math.exp(-Math.min(80, now - had.was) / 70);
+      had.was = now;
+      had.box = to.box;
+      let most = 0;
+      for (const [from, end] of world.groups) {
+        if (from >= count) break;
+        // Half way across at once is not movement: it went out at one side of
+        // the box and in at the other. A molecule does so as a whole, or it
+        // would be drawn stretched from the one side to the other.
+        const jumped = [0, 1, 2].some((k) => Math.abs((to.at[from * 3 + k] ?? 0) - (had.now[from * 3 + k] ?? 0)) > to.box * 0.45);
+        for (let k = from * 3; k < end * 3; k += 1) { const d = (to.at[k] ?? 0) - (had.now[k] ?? 0); most = Math.max(most, Math.abs(d)); had.now[k] = (had.now[k] ?? 0) + (jumped ? d : d * by); }
+      }
+      return most < 0.004 ? null : had.now;
+    },
+  }), [front, count, still, world, medium]);
+  const last = Math.max(0, run.frames.length - 1);
+  return (
+    <>
+      <MoleculeView ref={view} molecule={molecule} moving={moving} style={style} atoms={NONE} bond={null} part={null} names={false} measures={false} spinning={spinning} still={still} inset={360} onPick={() => undefined} onFail={onFail} />
+      <div className="hx-mol__equation">
+        <p>{guest.name} in {midway(medium.name)}</p>
+        <div className="hx-mol__play">
+          {run.phase === 'done' ? (
+            <>
+              <button type="button" className="hx-btn hx-btn--quiet" onClick={() => { if (!playing && (at === null || at >= last)) setAt(0); setPlaying(!playing); }}>{playing ? 'Pause' : 'Watch again'}</button>
+              <input type="range" min={0} max={last} step={1} value={at ?? last} aria-label="Through the simulation" onChange={(event) => { setPlaying(false); setAt(Number(event.target.value)); }} />
+              <button type="button" className="hx-btn hx-btn--quiet" onClick={() => { setPlaying(false); setAt(null); run.more(); }}>One more minute</button>
+            </>
+          ) : run.phase === 'failed' ? null : (
+            <>
+              <span role="status">{run.phase === 'settling' ? 'Letting them settle' : 'Computing, live'}</span>
+              <progress max={1} value={run.part} />
+              {run.phase === 'running' ? <button type="button" className="hx-btn hx-btn--quiet" onClick={() => run.stop()}>Stop here</button> : null}
+            </>
+          )}
+          <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={around} onClick={() => setAround(!around)}>Show the {midway(medium.name)}</button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+export function SimulationPanel({ run, spelt, rule, onOpen }: { run: Simulation; spelt: readonly string[]; rule: string | null; onOpen: (name: string) => void }) {
+  useRun(run);
+  const { guest, medium, copies, notes, world } = run.plan;
+  const seen = run.last?.seen;
+  const finding = run.finding;
+  return (
+    <>
+      {spelt.length === 0 ? null : <p className="hx-mol__note">I took that as {spelt.join(' and ')}.</p>}
+      {run.why === null ? null : <p className="hx-mol__warn" role="alert">It broke off: {run.why}</p>}
+      {finding === null ? <p className="hx-mol__text" role="status">{run.phase === 'settling' ? 'Putting them in a box and letting them find their places\u2026' : 'Every atom is being moved by the forces on it, about two femtoseconds at a time. What it comes to is written here at the end.'}</p> : (
+        <>
+          <p className="hx-mol__verdict" data-verdict={finding.how === 'takes no notice' ? 'none' : 'established'}>{finding.headline}</p>
+          {finding.reasons.map((one) => <p key={one} className="hx-mol__text">{one}</p>)}
+          <From source={{ origin: 'computed', name: 'counted from this simulation', note: 'Averages over the later part of it.' }} />
+        </>
+      )}
+      {rule === null ? null : <><h3 className="hx-mol__head">By the rules of chemistry</h3><p className="hx-mol__text">{rule}</p></>}
+      <h3 className="hx-mol__head">{finding === null ? 'At this moment' : 'At the end'}</h3>
+      <Rows of={seen === undefined ? [] : [
+        ['Time', `${seen.ps.toFixed(1)} picoseconds`], ['Temperature', 'Kept at 25 \u00b0C'], ['Pull between them', `${Math.round(-seen.pull)} kJ/mol`], ['Hydrogen bonds', seen.links], [`${medium.name} touching`, `${seen.touching} of ${copies.medium}`],
+        seen.together === null ? null : [guest.pieces.length > 1 ? 'Ions touching each ion' : 'Of its own touching each', things(seen.together)],
+      ]} />
+      <h3 className="hx-mol__head">In the box</h3>
+      <Rows of={[[guest.name, `${copies.guest}${guest.pieces.length > 1 ? ` units, as ${world.guests} ions` : ''}`], [medium.name, copies.medium], ['Atoms', world.atoms.length], ['Box', `${(world.final / 10).toFixed(1)} nanometres across`]]} />
+      <div className="hx-mol__groups">{[guest, medium].map((one) => <button key={one.name} type="button" className="hx-btn hx-btn--quiet" onClick={() => onOpen(one.name)}>{one.name}</button>)}</div>
+      {[...guest.notes, ...medium.notes, ...notes].map((one) => <p key={one} className="hx-mol__note">{one}</p>)}
+      <h3 className="hx-mol__head">What this is</h3>
+      <p className="hx-mol__note">Molecular dynamics with a classical force field (GAFF and AMBER sizes, TIP3P water, MMFF94-style charges). It shows how things mix, stick and move. It cannot show bonds breaking or forming, so it cannot find a reaction, and it covers trillionths of a second.</p>
+      <From source={{ origin: 'computed', name: 'worked out on this computer' }} />
+    </>
+  );
+}

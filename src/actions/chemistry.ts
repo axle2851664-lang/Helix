@@ -1,5 +1,6 @@
 import type { EventBus } from '../core/EventBus.js';
 import { comparisonInWords } from '../molecular/compare.js';
+import { saySimulation } from '../molecular/ask.js';
 import { changeInWords, combinationInWords } from '../molecular/Lab.js';
 import { elementsOf } from '../molecular/combine.js';
 import { inWords, reactionInWords, type Lab } from '../molecular/Lab.js';
@@ -31,6 +32,19 @@ export function chemistryActions({ lab, bus }: { lab: Lab; bus: EventBus }): Act
       parameters: { name },
       describe: (params) => `Look up ${readString(params, 'name')}.`,
       run: async (params) => answer(inWords(await lab.soon(await lab.look(readString(params, 'name')))), 'Found.'),
+    },
+    {
+      ...base, id: 'chemistry.simulate', label: 'Simulate one thing in another', group: 'workspace',
+      summary: 'Run a real molecular simulation of any one substance put into another, atom by atom, live on the Molecular screen, and give back what it came to. Takes about a minute. Use it for "what happens when X is put into Y" when it is not a known reaction, and for "simulate X in Y". Works for gums, plastics, foods and mixtures too.',
+      parameters: { put: { type: 'string', required: true, maxLength: 80, description: 'What is put in, such as "xanthan gum".' }, into: { type: 'string', required: true, maxLength: 80, description: 'What it is put into, such as "hydrogen".' } },
+      describe: (params) => `Simulate ${readString(params, 'put')} in ${readString(params, 'into')}.`,
+      run: async (params) => {
+        const { run } = await lab.simulate(readString(params, 'put'), readString(params, 'into'));
+        bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
+        await run.finished();
+        const { guest, medium, notes } = run.plan;
+        return answer([saySimulation(run), ...(run.finding?.reasons ?? []), ...guest.notes, ...medium.notes, ...notes].join('\n- '), 'It has run, and is on the screen. All of this is computed by a force field, which cannot show bonds breaking or forming.');
+      },
     },
     {
       ...base, id: 'chemistry.combine', label: 'What two elements can make', group: 'workspace',

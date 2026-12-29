@@ -40,7 +40,9 @@ vec3 lit(vec3 n, vec3 to, vec3 c, float state, float deep) {
   vec3 m = reflect(-to, n);
   float pane = smoothstep(0.55, 0.75, m.y) * smoothstep(0.98, 0.7, m.y) * 0.13;
   vec3 out_ = c * (0.2 + 0.88 * front) + c * vec3(0.55, 0.12, 0.17) * under * 0.55 + vec3(1.0) * (shine * 0.75 + pane * front) + mix(vec3(0.75, 0.8, 0.95), c, 0.35) * edge * 0.42;
-  if (state > 1.5) out_ = mix(out_, vec3(dot(out_, vec3(0.33))), 0.6) * 0.42;
+  // What it is all in, which is to be seen past.
+  if (state > 2.5) out_ = mix(out_, vec3(dot(out_, vec3(0.33))), 0.3) * (state > 3.5 ? 0.4 : 0.7);
+  else if (state > 1.5) out_ = mix(out_, vec3(dot(out_, vec3(0.33))), 0.6) * 0.42;
   else if (state > 0.5) out_ = out_ * 1.12 + vec3(1.0, 0.16, 0.26) * edge * 1.3;
   float far = clamp((deep - eye.x + reach) / (2.0 * reach + 0.001), 0.0, 1.0);
   return mix(out_, vec3(0.03, 0.018, 0.026), far * far * 0.5);
@@ -54,7 +56,7 @@ layout(location=3) in float state;
 uniform float halo;
 out vec3 p; flat out vec3 c, tint; flat out float r, s; out vec2 q;
 void main() {
-  r = kind.w * build.x + build.y; s = state; tint = kind.rgb; q = corner;
+  r = (kind.w * build.x + build.y) * (state > 3.5 ? 0.42 : state > 2.5 ? 0.7 : 1.0); s = state; tint = kind.rgb; q = corner;
   if (halo > 0.5 && (state < 0.5 || state > 1.5)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   c = seen(at);
   float d = length(c);
@@ -91,7 +93,7 @@ layout(location=6) in float state;
 out vec3 p, n, a, b; out float along; flat out float s;
 void main() {
   vec3 axis = normalize(to - from), other = cross(axis, side);
-  float thick = build.z * two.w * (state > 0.5 && state < 1.5 ? 1.45 : 1.0);
+  float thick = build.z * two.w * (state > 3.5 ? 0.4 : state > 2.5 ? 0.6 : state > 0.5 && state < 1.5 ? 1.45 : 1.0);
   vec3 normal = side * round_.x + other * round_.y;
   p = seen(mix(from, to, round_.z) + side * one.w * build.w + normal * thick);
   n = vec3(dot(normal, right), dot(normal, up), dot(normal, back));
@@ -169,6 +171,9 @@ export class Painter {
   readonly #roomArray: WebGLVertexArrayObject;
   #atomList: { array: WebGLVertexArrayObject; buffers: WebGLBuffer[]; state: WebGLBuffer; count: number } | null = null;
   #bondList: { array: WebGLVertexArrayObject; buffers: WebGLBuffer[]; state: WebGLBuffer; count: number; which: number[] } | null = null;
+  #atomData = new Float32Array(0);
+  #bondData = new Float32Array(0);
+  #ends: number[] = [];
 
   constructor(canvas: HTMLCanvasElement) {
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: true, powerPreference: 'high-performance' });
@@ -206,7 +211,7 @@ export class Painter {
   load(molecule: Molecule): void {
     const gl = this.#gl;
     for (const old of [this.#atomList, this.#bondList]) if (old !== null) { gl.deleteVertexArray(old.array); [...old.buffers, old.state].forEach((one) => gl.deleteBuffer(one)); }
-    const atoms = this.#fill(new Float32Array(molecule.atoms.flatMap((atom) => [atom.x, atom.y, atom.z, ...colour(atom.symbol), radiusOf(atom)])));
+    const atoms = this.#fill(this.#atomData = new Float32Array(molecule.atoms.flatMap((atom) => [atom.x, atom.y, atom.z, ...colour(atom.symbol), radiusOf(atom)])));
     const array = gl.createVertexArray() as WebGLVertexArrayObject;
     gl.bindVertexArray(array);
     this.#point(this.#square, 0, 2, 0, 0, 0);
@@ -226,7 +231,8 @@ export class Painter {
       const thick = molecule.lattice === undefined && bond.pull !== true ? [1, 0.62, 0.5][bond.order - 1] ?? 1 : 0.5;
       return ([[0], [-1, 1], [-1.25, 0, 1.25]][bond.order - 1] ?? [0]).flatMap((slot) => { which.push(i); return [a.x, a.y, a.z, b.x, b.y, b.z, ...side, ...colour(a.symbol), slot, ...colour(b.symbol), thick]; });
     });
-    const bonds = this.#fill(new Float32Array(strands));
+    const bonds = this.#fill(this.#bondData = new Float32Array(strands));
+    this.#ends = which.flatMap((i) => [molecule.bonds[i]?.a ?? 0, molecule.bonds[i]?.b ?? 0]);
     const second = gl.createVertexArray() as WebGLVertexArrayObject;
     gl.bindVertexArray(second);
     this.#point(this.#tube, 0, 3, 0, 0, 0);
@@ -237,7 +243,27 @@ export class Painter {
     gl.bindVertexArray(null);
   }
 
-  /** 0 as it is, 1 chosen, 2 put in the shade. */
+  /** The same atoms somewhere else. Only where they are is sent, which a thousand can bear sixty times a second. */
+  move(at: ArrayLike<number>): void {
+    const gl = this.#gl;
+    const [atoms, bonds] = [this.#atomData, this.#bondData];
+    for (let i = 0, n = atoms.length / 7; i < n; i += 1) for (let k = 0; k < 3; k += 1) atoms[i * 7 + k] = at[i * 3 + k] ?? 0;
+    for (let i = 0, n = bonds.length / 17; i < n; i += 1) {
+      const o = i * 17;
+      const [a, b] = [(this.#ends[i * 2] ?? 0) * 3, (this.#ends[i * 2 + 1] ?? 0) * 3];
+      let along = 0;
+      let long = 0;
+      for (let k = 0; k < 3; k += 1) { bonds[o + k] = at[a + k] ?? 0; bonds[o + 3 + k] = at[b + k] ?? 0; const d = (at[b + k] ?? 0) - (at[a + k] ?? 0); along += d * (bonds[o + 6 + k] ?? 0); long += d * d; }
+      // The side it is drawn towards is kept square to it as it turns.
+      let size = 0;
+      for (let k = 0; k < 3; k += 1) { const v = (bonds[o + 6 + k] ?? 0) - (((at[b + k] ?? 0) - (at[a + k] ?? 0)) * along) / (long || 1); bonds[o + 6 + k] = v; size += v * v; }
+      size = Math.sqrt(size);
+      if (size < 0.05) { const least = [0, 1, 2].sort((p, q) => Math.abs((at[b + p] ?? 0) - (at[a + p] ?? 0)) - Math.abs((at[b + q] ?? 0) - (at[a + q] ?? 0)))[0] ?? 0; for (let k = 0; k < 3; k += 1) bonds[o + 6 + k] = k === least ? 1 : 0; } else for (let k = 0; k < 3; k += 1) bonds[o + 6 + k] = (bonds[o + 6 + k] ?? 0) / size;
+    }
+    for (const [list, data] of [[this.#atomList, atoms], [this.#bondList, bonds]] as const) { const buffer = list?.buffers[0]; if (buffer === undefined) continue; gl.bindBuffer(gl.ARRAY_BUFFER, buffer); gl.bufferSubData(gl.ARRAY_BUFFER, 0, data); }
+  }
+
+  /** 0 as it is, 1 chosen, 2 put in the shade, 3 what the rest is in, 4 the same where there is a crowd of it. */
   mark(atom: (i: number) => number, bond: (i: number) => number): void {
     const gl = this.#gl;
     const write = (buffer: WebGLBuffer, data: Float32Array<ArrayBuffer>) => { gl.bindBuffer(gl.ARRAY_BUFFER, buffer); gl.bufferSubData(gl.ARRAY_BUFFER, 0, data); };

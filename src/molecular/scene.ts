@@ -88,6 +88,8 @@ function pieces({ n, of }: Term): Piece[] | null {
   const gas = formOf(symbol);
   return gas === null || gas.lattice !== undefined || gas.atoms.length !== count ? null : many(gas, n);
 }
+/** The things one unit of it is made of, each apart: the ions of a salt, or one molecule. Null where I have no shape. */
+export const partsOf = (of: Species): Molecule[] | null => pieces({ n: 1, of: of.ions === null ? of : { ...of, state: 'aq' } })?.map((one) => ({ ...one, name: of.name, shape: PICTURE })) ?? null;
 function centred({ atoms, bonds }: Piece): Piece {
   const mean = (k: 'x' | 'y' | 'z') => atoms.reduce((sum, one) => sum + one[k], 0) / atoms.length;
   const [x, y, z] = [mean('x'), mean('y'), mean('z')];
