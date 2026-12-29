@@ -10,6 +10,8 @@ import { RULE } from './safety.js';
 import { mended } from './spelling.js';
 import { readSpecies, type Species } from './species.js';
 import type { Simulation } from './md/Simulation.js';
+import { cannotSolve, sayElectrons } from './quantum/describe.js';
+import type { Electrons } from './quantum/Electrons.js';
 
 /**
  * Chemistry answered without a model.
@@ -174,6 +176,26 @@ export function sayChange(it: Change): string {
   return `${first ?? ''} ${rest.slice(0, 2).join(' ')} This is a drawing of the change, not a substance anybody has made here.`.replace(/\s+/g, ' ').trim();
 }
 
+/** Its electrons, as a cloud or as orbitals: "the electrons in water", "homo of ethene". Null name is whatever is open. */
+const CLOUD = "(?:electrons?(?: (?:cloud|density|map|orbitals?|clouds))?|(?:molecular |frontier )?orbitals?|charge (?:map|distribution|cloud)|electrostatic (?:map|potential)|(?:the )?homo|(?:the )?lumo|(?:highest|lowest) (?:filled|occupied|empty|unoccupied)(?: molecular)? orbital)";
+const ELECTRONS: readonly RegExp[] = [
+  new RegExp(`^(?:show|give|draw|display|let me see|bring up|calculate|compute|work out|solve)(?: me)? (?:where )?(?:the |an? )?(${CLOUD}) (?:of|in|for|on|around|round|inside) (?:an? |the )?(.+)$`, 'i'),
+  new RegExp(`^(?:what do|what does|what are|where are|where is|how are) (?:the )?(${CLOUD}) (?:of|in|for|on|around|inside) (?:an? |the )?(.+?)(?: look like| arranged| spread(?: out)?| go)?$`, 'i'),
+  new RegExp(`^(${CLOUD}) (?:of|in|for|around) (?:an? |the )?(.+)$`, 'i'),
+];
+const ITS = new RegExp(`^(?:show|draw|display|let me see|work out)(?: me)? (?:its|the|it's|this molecule's)(?: own)? (${CLOUD})$`, 'i');
+export function electronsOf(text: string): { readonly name: string | null; readonly which: 'charge' | 'highest' | 'lowest' } | null {
+  const said = tidy(text);
+  const kind = (words: string) => (/homo|highest/i.test(words) ? 'highest' : /lumo|lowest/i.test(words) ? 'lowest' : /orbital/i.test(words) ? 'highest' : 'charge');
+  const its = ITS.exec(said)?.[1];
+  if (its !== undefined) return { name: null, which: kind(its) };
+  for (const form of ELECTRONS) {
+    const [, words = '', name = ''] = form.exec(said) ?? [];
+    if (name === '' || name.split(' ').length > 5) continue;
+    return { name: /^(?:it|this|that|this molecule|this one)$/i.test(name) ? null : name, which: kind(words) };
+  }
+  return null;
+}
 /** What it came to, for when it is over. */
 export function saySimulation(run: Simulation, aloud = false): string {
   const { finding, plan } = run;
@@ -181,6 +203,12 @@ export function saySimulation(run: Simulation, aloud = false): string {
   const [held, , ...more] = finding.reasons;
   const text = [finding.headline, held, ...more].join(' ');
   return aloud ? text.replace(/kJ\/mol/g, 'kilojoules') : `**${plan.guest.name} in ${midway(plan.medium.name)}, simulated.** ${text}\n\n_${Math.round(finding.figures.ps)} trillionths of a second of ${plan.world.topology.symbols.length} atoms moving, by a force field. It shows how they mix and stick. It cannot show bonds breaking._`;
+}
+
+export function sayCloud(title: string, run: Electrons, aloud = false): string {
+  if (run.answer === null) return `I could not work out its electrons. ${run.why ?? 'It was stopped.'}`;
+  const said = sayElectrons(run.molecule, run.answer).join(' ');
+  return aloud ? said.replace(/ \([^)]*\)/g, '') : `**${title}\u2019s electrons.** ${said}\n\n_A real quantum calculation, of the simplest kind (Hartree\u2013Fock, STO-3G). Shapes can be trusted, and energies are rough._`;
 }
 
 /** As much as somebody will wait for before he says that it is on its way. */
@@ -236,7 +264,30 @@ export class ChemistryDesk {
     const what = `I\u2019m simulating ${midway(guest.name)} in ${midway(medium.name)} now, atom by atom.`;
     return [spelt.length === 0 ? '' : `I took that as ${list(spelt)}.`, rule === null ? '' : `${rule.kind === 'dissolving' || rule.verdict === 'none' ? 'No reaction by the usual rules.' : 'The usual rules do not say what these do.'} ${rule.verdict === 'none' ? rule.why : ''}`.trim(), what, aloud ? 'Watch the screen. It takes about a minute.' : `It is moving on the Molecular screen, ${copies.medium} of the one round ${copies.guest === 1 ? 'a piece' : copies.guest} of the other, and I\u2019ll write what it came to here in about a minute.`].filter((one) => one !== '').join(' ');
   }
+  /** Meant as chemistry: what is open, or a name that is known. "Electrons in a wire" is for the model. */
+  #cloud(text: string): ReturnType<typeof electronsOf> {
+    const it = electronsOf(text);
+    if (it === null || WHY.test(text)) return null;
+    if (it.name === null) return this.#lab.state.subject?.molecule == null ? null : it;
+    const here = this.#lab.here(mended(it.name) ?? it.name);
+    // Asked of a lump of iron, it is about iron's shells, which are not this.
+    if (here?.element != null && (here.molecule === null || cannotSolve(here.molecule) !== null)) return null;
+    return here !== null || /^(?:show|draw|display|calculate|compute|solve)/i.test(tidy(text)) ? it : null;
+  }
+  async #electrons({ name, which }: NonNullable<ReturnType<typeof electronsOf>>, aloud: boolean, later?: (text: string) => void): Promise<string> {
+    this.#bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
+    let made: Awaited<ReturnType<Lab['electrons']>>;
+    try { made = await this.#lab.electrons(name, which); } catch (error) { return error instanceof Error ? error.message : 'I could not work that out.'; }
+    const { run, title } = made;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const done = await Promise.race([run.settled().then(() => true), new Promise<false>((late) => { timer = setTimeout(() => late(false), PATIENCE_MS); })]).finally(() => clearTimeout(timer));
+    if (done) return sayCloud(title, run, aloud);
+    // Put away before it was finished is not something to report.
+    void run.settled().then((answer) => { if (answer !== null || run.why !== null) later?.(sayCloud(title, run)); });
+    return `I\u2019m solving for ${title.toLowerCase()}\u2019s electrons now. ${aloud ? 'Watch the screen.' : 'They will be on the Molecular screen in a moment, and I\u2019ll write what they show here.'}`;
+  }
   matches(text: string): boolean {
+    if (this.#cloud(text) !== null) return true;
     const mix = toSimulate(text);
     if (combining(text) !== null) return !WHY.test(text);
     if (this.#show(text) !== null) return true;
@@ -249,6 +300,8 @@ export class ChemistryDesk {
     return it !== null && !('deep' in it && it.deep);
   }
   async answer(text: string, aloud: boolean, later?: (text: string) => void): Promise<string | null> {
+    const cloud = this.#cloud(text);
+    if (cloud !== null) return this.#electrons(cloud, aloud, later);
     const mix = combining(text) === null && this.#show(text) === null ? toSimulate(text) : null;
     if (mix !== null && !(WHY.test(text) && !mix.plainly)) return this.#simulated(mix, aloud, later);
     // "Drop sodium into water", which reacts, however it was put.

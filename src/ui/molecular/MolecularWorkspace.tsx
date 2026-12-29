@@ -6,10 +6,12 @@ import { MoleculeView, type MoleculeViewHandle } from './MoleculeView.js';
 import type { Style } from './painter.js';
 import { readsAsReaction } from '../../molecular/reactions.js';
 import { asked } from '../../molecular/ask.js';
+import { cannotSolve } from '../../molecular/quantum/describe.js';
+import { ElectronPanel, useElectrons } from './ElectronPanel.js';
 import { ReactionStage } from './ReactionStage.js';
 import { SimulationPanel, SimulationStage } from './SimulationStage.js';
 import { ComparisonStage } from './ComparisonStage.js';
-import { comparing, toSimulate } from '../../molecular/ask.js';
+import { comparing, electronsOf, toSimulate } from '../../molecular/ask.js';
 import { swapsFor } from '../../molecular/change.js';
 import { AtomPanel, BondPanel, ChangePanel, CombinationPanel, ElementPanel, Formula, From, MeasurePanel, MoleculePanel, ReactionPanel, titleFormula } from './panels.js';
 import { PeriodicTable } from './PeriodicTable.js';
@@ -25,7 +27,7 @@ const MANY = 250;
 export function MolecularWorkspace() {
   const { lab } = useVictor();
   const { reduceMotion } = useSettings(['reduceMotion']);
-  const { subject, reaction, comparison, change, combination, simulation, looking, error } = useSyncExternalStore(lab.subscribe, () => lab.state);
+  const { subject, reaction, comparison, change, combination, simulation, electrons, looking, error } = useSyncExternalStore(lab.subscribe, () => lab.state);
   const [words, setWords] = useState('');
   const [table, setTable] = useState(false);
   const [chosenStyle, setStyle] = useState<Style | null>(null);
@@ -39,6 +41,8 @@ export function MolecularWorkspace() {
   const view = useRef<MoleculeViewHandle>(null);
   // What is shown is what it was changed into, where it has been.
   const molecule = change?.to ?? subject?.molecule ?? null;
+  useElectrons(electrons);
+  const noElectrons = useMemo(() => (molecule === null ? 'Open a molecule first.' : cannotSolve(molecule)), [molecule]);
 
   // Something to look at when it is first opened, and not an empty room.
   useEffect(() => { if (lab.state.subject === null && lab.state.reaction === null && lab.state.comparison === null && lab.state.combination === null && lab.state.simulation === null && lab.state.looking === null) void lab.open('caffeine').catch(() => undefined); }, [lab]);
@@ -46,6 +50,8 @@ export function MolecularWorkspace() {
   const open = (name: string) => {
     setTable(false);
     setWords('');
+    const cloud = electronsOf(name);
+    if (cloud !== null) { void lab.electrons(cloud.name, cloud.which).catch(() => undefined); return; }
     const it = asked(name);
     const several = comparing(name);
     const box = several === null ? toSimulate(name) : null;
@@ -63,7 +69,7 @@ export function MolecularWorkspace() {
     <div className="hx-mol">
       {molecule === null || cannot !== null ? null : (
         <MoleculeView
-          ref={view} molecule={molecule} style={style} atoms={atoms} bond={bond} part={lit} {...(change?.to == null ? {} : { glow: change.lit })} names={names} measures={measures} spinning={spinning} still={reduceMotion} inset={360} onFail={setCannot}
+          ref={view} molecule={molecule} style={style} atoms={atoms} bond={bond} part={lit} {...(change?.to == null ? {} : { glow: change.lit })} skin={electrons?.skin ?? null} names={names} measures={measures} spinning={spinning} still={reduceMotion} inset={360} onFail={setCannot}
           onPick={(hit, also) => {
             if (hit === null) { setAtoms([]); setBond(null); return; }
             if ('bond' in hit) { setAtoms([]); setBond(hit.bond); return; }
@@ -107,6 +113,7 @@ export function MolecularWorkspace() {
         {subject === null ? null : (
           <section className="hx-mol__panel" aria-label="About it">
             <h2>{subject.title}{formula === null ? null : <small><Formula text={formula} /></small>}</h2>
+            {electrons === null ? null : <ElectronPanel run={electrons} onClose={() => lab.hideElectrons()} />}
             {change === null ? null : <ChangePanel it={change} onBack={() => { lab.putBack(); setAtoms([]); }} />}
             {molecule !== null && atoms.length === 1 ? <div className="hx-mol__pick"><AtomPanel molecule={molecule} at={atoms[0] ?? 0} swaps={swapsFor(molecule.atoms[atoms[0] ?? 0]?.symbol ?? '')} onSwap={(symbol) => { lab.change(atoms[0] ?? 0, symbol); setAtoms([]); }} /></div> : null}
             {molecule !== null && atoms.length > 1 ? <div className="hx-mol__pick"><MeasurePanel molecule={molecule} atoms={atoms} /></div> : null}
@@ -129,6 +136,7 @@ export function MolecularWorkspace() {
         <span className="hx-mol__rule" />
         {STYLES.map(([id, label]) => <button key={id} type="button" className="hx-btn hx-btn--quiet" aria-pressed={(comparison !== null ? chosenStyle ?? 'ball' : style) === id} onClick={() => setStyle(id)}>{label}</button>)}
         <span className="hx-mol__rule" />
+        <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={electrons !== null} disabled={noElectrons !== null} title={noElectrons ?? 'Work out where its electrons are'} onClick={() => { if (electrons === null) void lab.electrons().catch(() => undefined); else lab.hideElectrons(); }}>Electrons</button>
         <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={names} onClick={() => setNames(!names)}>Names</button>
         <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={measures} disabled={molecule === null || molecule.flat === true || molecule.atoms.length > 40} title={(molecule?.atoms.length ?? 0) > 40 ? 'There are too many to read. Click a bond instead.' : 'The length of every bond'} onClick={() => setMeasures(!measures)}>Lengths</button>
         <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={spinning} disabled={reduceMotion} onClick={() => setSpinning(!spinning)}>Spin</button>

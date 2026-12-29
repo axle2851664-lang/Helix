@@ -106,6 +106,29 @@ its own. About a minute, and never the whole three unless asked for more.
   declined. A gas is squeezed to about a hundred atmospheres, or there would be
   one molecule in the box. A salt will not finish dissolving in the time.
 
+## Where the electrons are
+
+"Show me the electrons in water", "homo of benzene", or **Electrons** on the bar.
+`molecular/quantum/`.
+
+A real quantum calculation, written here so that nothing has to be installed:
+restricted Hartree-Fock in the STO-3G basis, in a thread of its own. Water is
+instant, benzene about a second, caffeine several.
+
+- **All, by charge** is the surface where the electrons thin out to 0.002 in
+  atomic units, coloured by the exact electrostatic potential there. Red is rich
+  in electrons and blue is poor.
+- **Orbitals** are picked from the ladder of their energies. Their two colours
+  are the two signs of the wave.
+- **Tested** against published energies (hydrogen in Szabo and Ostlund; water and
+  methane from the Crawford group, to a millionth of a hartree), against how many
+  electrons there are, and against a dipole's field far away.
+- **What to trust.** Shapes, and which end is which. Energies are rough, those of
+  empty orbitals most of all, and sulfur and phosphorus fare worse.
+- **Declined, with why:** elements past argon, crystals, proteins, flat drawings,
+  anything with an unpaired electron (oxygen gas too), and more than 110
+  orbitals, which is a little larger than caffeine.
+
 ## Comparing
 
 "Compare methane and carbon dioxide", or type `caffeine vs theobromine`. Two to

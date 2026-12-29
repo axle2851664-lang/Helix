@@ -9,6 +9,9 @@ import { CannotSimulate, planFor } from './md/plan.js';
 import { Simulation } from './md/Simulation.js';
 import { chainNamed } from './polymers.js';
 import { find } from './substances.js';
+import { mended } from './spelling.js';
+import { cannotSolve } from './quantum/describe.js';
+import { Electrons } from './quantum/Electrons.js';
 import { compare, type Comparison } from './compare.js';
 import { crystalOf, formOf } from './crystals.js';
 import { bySymbol, findElement, notesOn, shells, valence, whyItBehaves, type Element } from './elements.js';
@@ -53,6 +56,8 @@ export interface LabState {
   readonly combination: Combination | null;
   /** Two things in a box, moving. */
   readonly simulation: { readonly run: Simulation; readonly spelt: readonly string[]; readonly rule: string | null } | null;
+  /** Round the molecule that is on the bench. */
+  readonly electrons: Electrons | null;
   readonly looking: string | null;
   readonly error: string | null;
 }
@@ -68,16 +73,18 @@ const WHOLE = 2 * 1024 * 1024 - 8;
 export class Lab {
   readonly #pubchem: PubChem;
   readonly #transport: WebTransport;
-  #state: LabState = { subject: null, reaction: null, comparison: null, change: null, combination: null, simulation: null, looking: null, error: null };
+  #state: LabState = { subject: null, reaction: null, comparison: null, change: null, combination: null, simulation: null, electrons: null, looking: null, error: null };
   readonly #heard = new Set<() => void>();
   #turn = 0;
 
   readonly #chebi: Chebi;
   readonly #builder: Builder;
   readonly #research: WebResearch | undefined;
+  readonly #solve: (molecule: Molecule) => Electrons;
   readonly #standIn: ((name: string) => Promise<string | null>) | undefined;
   readonly #simulate: (plan: ReturnType<typeof planFor>) => Simulation;
-  constructor(transport: WebTransport, options: { pubchem?: PubChem; chebi?: Chebi; builder?: Builder; research?: WebResearch; standIn?: (name: string) => Promise<string | null>; simulate?: (plan: ReturnType<typeof planFor>) => Simulation } = {}) {
+  constructor(transport: WebTransport, options: { pubchem?: PubChem; chebi?: Chebi; builder?: Builder; research?: WebResearch; standIn?: (name: string) => Promise<string | null>; simulate?: (plan: ReturnType<typeof planFor>) => Simulation; solve?: (molecule: Molecule) => Electrons } = {}) {
+    this.#solve = options.solve ?? ((molecule) => new Electrons(molecule));
     this.#standIn = options.standIn;
     this.#simulate = options.simulate ?? ((plan) => new Simulation(plan));
     this.#transport = transport;
@@ -97,8 +104,36 @@ export class Lab {
     // It would go on computing with nobody looking.
     const old = this.#state.simulation;
     if (old !== null && ('subject' in next || 'simulation' in next) && next.simulation?.run !== old.run) { old.run.end(); next = { simulation: null, ...next }; }
+    const cloud = this.#state.electrons;
     this.#state = { ...this.#state, ...next };
+    // They are the electrons of one molecule in one shape. Of another they would be a lie.
+    if (cloud !== null && (this.#state.electrons !== cloud || this.#shown() !== cloud.molecule)) {
+      cloud.end();
+      if (this.#state.electrons === cloud) this.#state = { ...this.#state, electrons: null };
+    }
     for (const hear of this.#heard) hear();
+  }
+
+  #shown(): Molecule | null {
+    return this.#state.change?.to ?? this.#state.subject?.molecule ?? null;
+  }
+  /** Where the electrons are, by solving for them. Of what is on the bench, unless another is named. */
+  async electrons(name: string | null = null, which: 'charge' | 'highest' | 'lowest' = 'charge'): Promise<{ run: Electrons; title: string }> {
+    if (name !== null) await this.open(this.here(name) === null ? mended(name) ?? name : name);
+    const molecule = this.#shown();
+    const why = molecule === null ? 'Open a molecule first, or say which.' : cannotSolve(molecule);
+    if (molecule === null || why !== null) {
+      this.#set({ error: why });
+      throw new VictorError('VALIDATION_FAILED', why ?? '', { technical: 'electrons not solvable' });
+    }
+    const run = this.#state.electrons ?? this.#solve(molecule);
+    if (run !== this.#state.electrons) this.#set({ electrons: run, error: null });
+    if (which === 'charge' || run.phase === 'ready') run.show(which);
+    else void run.settled().then((answer) => { if (answer !== null) run.show(which); });
+    return { run, title: this.#state.subject?.title ?? molecule.name };
+  }
+  hideElectrons(): void {
+    this.#set({ electrons: null });
   }
 
   /** One atom of what is on the bench exchanged for another. Nothing is fetched. */

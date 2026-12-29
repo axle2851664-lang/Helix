@@ -1,6 +1,6 @@
 import type { EventBus } from '../core/EventBus.js';
 import { comparisonInWords } from '../molecular/compare.js';
-import { saySimulation } from '../molecular/ask.js';
+import { sayCloud, saySimulation } from '../molecular/ask.js';
 import { changeInWords, combinationInWords } from '../molecular/Lab.js';
 import { elementsOf } from '../molecular/combine.js';
 import { inWords, reactionInWords, type Lab } from '../molecular/Lab.js';
@@ -32,6 +32,19 @@ export function chemistryActions({ lab, bus }: { lab: Lab; bus: EventBus }): Act
       parameters: { name },
       describe: (params) => `Look up ${readString(params, 'name')}.`,
       run: async (params) => answer(inWords(await lab.soon(await lab.look(readString(params, 'name')))), 'Found.'),
+    },
+    {
+      ...base, id: 'chemistry.electrons', label: 'Show where a molecule\u2019s electrons are', group: 'workspace',
+      summary: 'Solve for the electrons of a small molecule (up to about caffeine) with a real quantum calculation, and show them round it in 3D, coloured by charge, or as its highest filled or lowest empty orbital. Use it for polarity, reactivity, electron clouds and orbitals. Gives back what they show.',
+      parameters: { name, show: { type: 'string', required: false, maxLength: 10, description: '"charge" (the default), "highest" for the highest filled orbital, or "lowest" for the lowest empty one.' } },
+      describe: (params) => `Work out where the electrons of ${readString(params, 'name')} are.`,
+      run: async (params) => {
+        const show = optionalString(params, 'show');
+        const { run, title } = await lab.electrons(readString(params, 'name'), show === 'highest' || show === 'lowest' ? show : 'charge');
+        bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
+        await run.settled();
+        return answer(sayCloud(title, run), 'It is on the screen. Hartree-Fock with a minimal basis: shapes and polarity can be trusted, energies are rough.');
+      },
     },
     {
       ...base, id: 'chemistry.simulate', label: 'Simulate one thing in another', group: 'workspace',

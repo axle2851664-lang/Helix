@@ -1743,6 +1743,71 @@ a.hx-mol__from:hover {
   accent-color: #e0243c;
 }
 
+.hx-mol__scale {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin: 10px 0;
+  font-size: 11.5px;
+  color: var(--hx-text-dim);
+}
+
+.hx-mol__scale i {
+  flex: 0 0 100%;
+  height: 7px;
+  margin-bottom: 4px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #eb1a2e, #dbd6db, #2961f2);
+}
+
+.hx-mol__ladder {
+  max-height: 190px;
+  margin: 0 0 10px;
+  overflow-y: auto;
+}
+
+.hx-mol__ladder button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--hx-text-dim);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hx-mol__ladder button:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.hx-mol__ladder button[aria-pressed='true'] {
+  background: rgba(224, 36, 60, 0.35);
+  color: #fff;
+}
+
+.hx-mol__ladder b {
+  flex: 0 0 42px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.hx-mol__ladder i {
+  flex: 0 0 34px;
+  height: 0;
+  border-top: 2px dashed rgba(255, 255, 255, 0.35);
+}
+
+.hx-mol__ladder button[data-filled='true'] i {
+  border-top: 3px solid #ff5a70;
+}
+
 .hx-mol__verdict {
   display: flex;
   flex-wrap: wrap;

@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { angle, bondLength } from '../../molecular/geometry.js';
+import type { Skin } from '../../molecular/quantum/cloud.js';
 import type { Atom, Molecule } from '../../molecular/molecule.js';
 import { BUILDS, FOCAL, Painter, radiusOf, type Build, type Eye, type Style } from './painter.js';
 import { extentOf, facing, farEnough, hitAt, seenAt, spin, STILL, times, towards, trued, type Extent, type Hit } from './turning.js';
@@ -28,6 +29,8 @@ export interface MoleculeViewProps {
   readonly together?: Together;
   /** Atoms that move by themselves. Asked each time it is painted for where they are now, or null if no different. */
   readonly moving?: Moving;
+  /** Its electrons, round it. */
+  readonly skin?: Skin | null;
   /** Laid out to be seen from the front. */
   readonly level?: boolean;
   readonly style: Style;
@@ -57,7 +60,7 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
   const inkRef = useRef<HTMLCanvasElement>(null);
   const latest = useRef(props);
   latest.current = props;
-  const roomFor = ({ molecule, also, together, moving }: MoleculeViewProps) => { if (moving !== undefined) return { middle: [0, moving.box() * 0.05, 0] as const, reach: moving.box() * 0.68 }; const it = extentOf(also === undefined ? molecule : { ...molecule, atoms: [...molecule.atoms, ...also] }); return together === undefined ? it : { ...it, reach: Math.max(it.reach, together.reach) }; };
+  const roomFor = ({ molecule, also, together, moving, skin }: MoleculeViewProps) => { if (moving !== undefined) return { middle: [0, moving.box() * 0.05, 0] as const, reach: moving.box() * 0.68 }; const it = extentOf(also === undefined ? molecule : { ...molecule, atoms: [...molecule.atoms, ...also] }); if (skin != null) { let most = it.reach ** 2; for (let i = 0; i < skin.corners.length; i += 9) most = Math.max(most, (skin.corners[i]! - it.middle[0]) ** 2 + (skin.corners[i + 1]! - it.middle[1]) ** 2 + (skin.corners[i + 2]! - it.middle[2]) ** 2); return { ...it, reach: Math.sqrt(most) * 1.08 }; } return together === undefined ? it : { ...it, reach: Math.max(it.reach, together.reach) }; };
   const extent = useRef<Extent>(roomFor(props));
   const eye = useRef<Eye>({ turn: STILL, target: [0, 0, 0], away: 20 });
   const goal = useRef<Eye>(eye.current);
@@ -66,6 +69,7 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
   const hover = useRef<Hit>(null);
   const drag = useRef<{ x: number; y: number; how: 'turn' | 'roll' | 'slide'; moved: boolean } | null>(null);
   const changed = useRef({ molecule: true, marks: true });
+  const skinned = useRef<{ now: Skin | null; since: number }>({ now: null, since: 0 });
   const lively = useRef(0);
   const wake = () => { lively.current = performance.now(); };
 
@@ -101,8 +105,10 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
     if (!latest.current.still) eye.current = { ...goal.current, away: goal.current.away * 1.7, turn: trued(times(spin(1, -0.8), goal.current.turn)) };
   }, [props.molecule]);
   useEffect(() => { changed.current.molecule = true; wake(); }, [props.frame]);
+  const wrapped = props.skin != null;
+  useEffect(() => { const reach = extent.current.reach; extent.current = roomFor(props); if (Math.abs(extent.current.reach - reach) > 0.05) fit(false); }, [wrapped]);
   useEffect(() => { changed.current.marks = true; wake(); }, [props.atoms, props.bond, props.part, props.glow, props.moving]);
-  useEffect(wake, [props.style, props.names, props.measures, props.spinning]);
+  useEffect(wake, [props.skin, props.style, props.names, props.measures, props.spinning]);
 
   useEffect(() => {
     const [card, ink] = [cardRef.current, inkRef.current];
@@ -141,12 +147,16 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
       const { width, height } = size.current;
       if (width === 0) return;
       const { together, glow, moving: living } = latest.current;
+      const skin = latest.current.skin ?? null;
       const places = living?.next(now) ?? null;
       if (together?.turn != null && together.turn !== goal.current.turn) goal.current = { ...goal.current, turn: together.turn };
       const turning = spinning && !still && drag.current === null;
       const [is, to, wants] = [eye.current, goal.current, BUILDS[style]];
       const moving = Math.abs(to.away / is.away - 1) > 0.0008 || to.turn.some((one, i) => Math.abs(one - (is.turn[i] ?? 0)) > 0.0006) || to.target.some((one, i) => Math.abs(one - (is.target[i] ?? 0)) > 0.001) || wants.some((one, i) => Math.abs(one - (build.current[i] ?? 0)) > 0.0006);
       // Nothing is painted while nothing changes.
+      if (skin !== skinned.current.now) { painter.wrap(skin); skinned.current = { now: skin, since: skinned.current.now === null ? now : 0 }; wake(); }
+      const shown = still ? 1 : Math.min(1, (now - skinned.current.since) / 500);
+      if (shown < 1) wake();
       if (places === null && !turning && !moving && !changed.current.molecule && !changed.current.marks && now - lively.current > 250) return;
       const passed = Math.min(60, now - before);
       before = now;
@@ -168,7 +178,7 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
       }
       changed.current = { molecule: false, marks: false };
       const shift = inset / 2;
-      painter.paint({ eye: eye.current, build: build.current, width, height, shift, reach: extent.current.reach });
+      painter.paint({ eye: eye.current, build: build.current, width, height, shift, reach: extent.current.reach, shown });
 
       /* ---- words and measures ---- */
       const sharp = ink.width / width;

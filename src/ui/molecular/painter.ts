@@ -1,4 +1,5 @@
 import { bySymbol, colourOfElement } from '../../molecular/elements.js';
+import type { Skin } from '../../molecular/quantum/cloud.js';
 import { neighbours, type Atom, type Molecule } from '../../molecular/molecule.js';
 
 /**
@@ -108,6 +109,26 @@ void main() {
   vec3 c = mix(a, b, smoothstep(0.5 - fwidth(along), 0.5 + fwidth(along), along)) + 0.3 * (1.0 - smoothstep(0.03, 0.08, build.z));
   ink = vec4(lit(normalize(n), normalize(-p), c, s, -p.z), 1.0); gl_FragDepth = depthOf(p.z);
 }`;
+/** Electrons, as tinted glass: clear where it is looked straight through, and dense at the edge. */
+const SKIN = `${COMMON}
+layout(location=0) in vec3 at;
+layout(location=1) in vec3 out_;
+layout(location=2) in vec3 tint;
+out vec3 p, n, c;
+void main() { p = seen(at); n = vec3(dot(out_, right), dot(out_, up), dot(out_, back)); c = tint; gl_Position = onto(p); }`;
+const SKIN_INK = `${COMMON}
+in vec3 p, n, c;
+uniform float inner, shown;
+out vec4 ink;
+void main() {
+  vec3 to = normalize(-p), m = normalize(n) * (inner > 0.5 ? -1.0 : 1.0);
+  float edge = pow(1.0 - clamp(dot(m, to), 0.0, 1.0), 2.0);
+  vec3 key = normalize(vec3(-0.45, 0.7, 0.62));
+  float shine = inner > 0.5 ? 0.0 : pow(max(0.0, dot(m, normalize(key + to))), 60.0);
+  vec3 colour = c * (0.45 + 0.6 * max(0.0, dot(m, key))) + c * edge * 0.55;
+  float cover = (inner > 0.5 ? 0.16 : mix(0.4, 0.88, edge)) * shown;
+  ink = vec4(colour * cover + vec3(shine * 0.6 * shown), cover);
+}`;
 const ROOM = `#version 300 es
 layout(location=0) in vec2 corner; out vec2 q;
 void main() { q = corner; gl_Position = vec4(corner, 1.0, 1.0); }`;
@@ -165,6 +186,8 @@ export class Painter {
   readonly #atoms;
   readonly #bonds;
   readonly #room;
+  readonly #glass;
+  #skin: { array: WebGLVertexArrayObject; buffers: WebGLBuffer[]; count: number } | null = null;
   readonly #square: WebGLBuffer;
   readonly #tube: WebGLBuffer;
   readonly #tubeCount: number;
@@ -182,6 +205,7 @@ export class Painter {
     this.#atoms = program(gl, ATOMS, ATOMS_INK);
     this.#bonds = program(gl, BONDS, BONDS_INK);
     this.#room = program(gl, ROOM, ROOM_INK);
+    this.#glass = program(gl, SKIN, SKIN_INK);
     this.#square = this.#fill(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]));
     const tube: number[] = [];
     for (let i = 0; i <= 20; i += 1) { const by = (i / 20) * Math.PI * 2; tube.push(Math.cos(by), Math.sin(by), 0, Math.cos(by), Math.sin(by), 1); }
@@ -243,6 +267,22 @@ export class Painter {
     gl.bindVertexArray(null);
   }
 
+  /** Something to be seen through, round the atoms. Null takes it away. */
+  wrap(skin: Skin | null): void {
+    const gl = this.#gl;
+    if (this.#skin !== null) { gl.deleteVertexArray(this.#skin.array); this.#skin.buffers.forEach((one) => gl.deleteBuffer(one)); this.#skin = null; }
+    if (skin === null || skin.faces.length === 0) return;
+    const array = gl.createVertexArray() as WebGLVertexArrayObject;
+    gl.bindVertexArray(array);
+    const corners = this.#fill(skin.corners);
+    [0, 1, 2].forEach((one) => this.#point(corners, one, 3, 9, one * 3, 0));
+    const faces = gl.createBuffer() as WebGLBuffer;
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, faces);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, skin.faces, gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+    this.#skin = { array, buffers: [corners, faces], count: skin.faces.length };
+  }
+
   /** The same atoms somewhere else. Only where they are is sent, which a thousand can bear sixty times a second. */
   move(at: ArrayLike<number>): void {
     const gl = this.#gl;
@@ -271,7 +311,7 @@ export class Painter {
     if (this.#bondList !== null) write(this.#bondList.state, Float32Array.from(this.#bondList.which, (i) => bond(i)));
   }
 
-  paint({ eye, build, width, height, shift, reach }: { eye: Eye; build: Build; width: number; height: number; shift: number; reach: number }): void {
+  paint({ eye, build, width, height, shift, reach, shown = 1 }: { eye: Eye; build: Build; width: number; height: number; shift: number; reach: number; /** How far the electrons have faded in. */ shown?: number }): void {
     const gl = this.#gl;
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
     gl.disable(gl.BLEND);
@@ -308,6 +348,23 @@ export class Painter {
       gl.uniform1f(this.#atoms.at('halo'), 1);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.#atomList.count);
       gl.depthMask(true);
+    }
+    if (this.#skin !== null && shown > 0) {
+      use(this.#glass);
+      gl.uniform1f(this.#glass.at('shown'), shown);
+      gl.bindVertexArray(this.#skin.array);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.enable(gl.CULL_FACE);
+      gl.depthMask(false);
+      // The far wall first and then the near one, so neither has to be sorted.
+      for (const inner of [1, 0]) {
+        gl.cullFace(inner === 1 ? gl.FRONT : gl.BACK);
+        gl.uniform1f(this.#glass.at('inner'), inner);
+        gl.drawElements(gl.TRIANGLES, this.#skin.count, gl.UNSIGNED_INT, 0);
+      }
+      gl.depthMask(true);
+      gl.disable(gl.CULL_FACE);
     }
     gl.bindVertexArray(null);
   }
