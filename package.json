@@ -15,10 +15,10 @@
   "scripts": {
     "dev": "vite",
     "dev:axum": "vite --config vite.axum.config.ts",
-    "build:axum": "tsc --build && vite build --config vite.axum.config.ts",
-    "build": "tsc --build && vite build",
+    "build:axum": "npm run check:links && tsc --build && vite build --config vite.axum.config.ts",
+    "build": "npm run check:links && tsc --build && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --build --force",
+    "typecheck": "npm run check:links && tsc --build --force",
     "test": "vitest run",
     "test:watch": "vitest",
     "verify": "npm run typecheck && npm run test && npm run build",
@@ -29,7 +29,8 @@
     "pack:drive": "vite build --config vite.pack.config.ts && node dist-pack/run-pack.js",
     "preview:axum": "vite preview --config vite.axum.config.ts",
     "start": "npm run build && vite preview",
-    "start:axum": "npm run build:axum && vite preview --config vite.axum.config.ts"
+    "start:axum": "npm run build:axum && vite preview --config vite.axum.config.ts",
+    "check:links": "node scripts/check-links.mjs"
   },
   "dependencies": {
     "@huggingface/transformers": "4.3.1",
