@@ -148,6 +148,22 @@ call, and for the model. `molecular/levels.ts`, `molecular/explain.ts`.
 - **Kept general.** For something made to do harm it stops at Educational.
 - Side-by-side comparisons do not follow the level yet.
 
+## Names on the molecule, and the colours
+
+**Labels** on the bar turns them off and back on; the arrow says which: symbols,
+element names, molecule names, bonds, or everything. `molecular/labels.ts`.
+Kept between molecules, ways of drawing, reactions and simulations. They are
+placed anew with every painting, from the positions the atoms are painted from.
+None is put over another. An atom that is behind another is not lettered, one
+that peeps out is lettered on the part that shows, and what has no room is
+counted and said.
+
+**Colours** have one source, `molecular/registry.ts`: the periodic table, every
+way of drawing an atom, and every panel. A family has a colour and each element a
+shade of it, since hydrogen, carbon, nitrogen and oxygen in one blue cannot be
+told apart. Settings, Appearance, **Colours of the elements** has the classic
+red oxygen and white hydrogen, which changes the table with the atoms.
+
 ## Comparing
 
 "Compare methane and carbon dioxide", or type `caffeine vs theobromine`. Two to

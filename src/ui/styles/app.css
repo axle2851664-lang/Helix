@@ -1808,6 +1808,51 @@ a.hx-mol__from:hover {
   border-top: 3px solid #ff5a70;
 }
 
+.hx-mol__labels {
+  position: relative;
+  display: inline-flex;
+  gap: 2px;
+}
+
+.hx-mol__labels > .hx-btn + .hx-btn {
+  padding-inline: 7px;
+}
+
+.hx-mol__menu {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 170px;
+  padding: 6px;
+  border: 1px solid var(--vg-rim-2);
+  border-radius: 12px;
+  background: linear-gradient(160deg, rgba(46, 32, 38, 0.97), rgba(14, 10, 13, 0.98));
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+}
+
+.hx-mol__menu button {
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hx-mol__menu button:hover,
+.hx-mol__menu button:focus-visible {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.hx-mol__menu button[aria-checked='true'] {
+  background: rgba(224, 36, 60, 0.35);
+}
+
 .hx-mol__levels {
   display: flex;
   gap: 4px;
@@ -2104,16 +2149,16 @@ a.hx-mol__from:hover {
 }
 
 .hx-table__cell {
-  --kind: 150, 150, 160;
   display: flex;
   flex-direction: column;
   align-items: center;
   min-width: 0;
   padding: 3px 1px 4px;
-  border: 1px solid rgba(var(--kind), 0.45);
+  border: 1px solid transparent;
+  border-bottom: 3px solid var(--family);
   border-radius: 7px;
-  background: linear-gradient(160deg, rgba(var(--kind), 0.34), rgba(var(--kind), 0.13));
-  color: #fff;
+  /* Its own colour, whole. A tint of it would be another colour than the atom's. */
+  background: var(--tile);
   font: inherit;
   cursor: pointer;
 }
@@ -2140,8 +2185,8 @@ a.hx-mol__from:hover {
 .hx-table__cell:hover,
 .hx-table__cell:focus-visible,
 .hx-table__cell[aria-pressed='true'] {
-  border-color: #fff;
-  background: rgba(var(--kind), 0.6);
+  outline: 2px solid #fff;
+  outline-offset: 1px;
 }
 
 .hx-table__cell[data-out] {
@@ -2163,11 +2208,10 @@ a.hx-mol__from:hover {
 }
 
 .hx-table__kind {
-  --kind: 150, 150, 160;
   padding: 3px 10px;
-  border: 1px solid rgba(var(--kind), 0.55);
+  border: 1px solid var(--family);
   border-radius: 99px;
-  background: rgba(var(--kind), 0.2);
+  background: color-mix(in srgb, var(--family) 22%, transparent);
   color: #fff;
   font: inherit;
   font-size: 11.5px;
@@ -2175,19 +2219,8 @@ a.hx-mol__from:hover {
 }
 
 .hx-table__kind[aria-pressed='true'] {
-  background: rgba(var(--kind), 0.65);
+  background: color-mix(in srgb, var(--family) 65%, transparent);
 }
-
-.hx-table__cell--nonmetal { --kind: 90, 170, 255; }
-.hx-table__cell--halogen { --kind: 60, 200, 170; }
-.hx-table__cell--noble-gas { --kind: 160, 120, 255; }
-.hx-table__cell--metalloid { --kind: 170, 185, 90; }
-.hx-table__cell--post-transition-metal { --kind: 130, 155, 175; }
-.hx-table__cell--alkali-metal { --kind: 235, 60, 80; }
-.hx-table__cell--alkaline-earth-metal { --kind: 245, 135, 60; }
-.hx-table__cell--transition-metal { --kind: 225, 180, 90; }
-.hx-table__cell--lanthanide { --kind: 220, 110, 170; }
-.hx-table__cell--actinide { --kind: 185, 85, 120; }
 
 /* =============================== galaxy ======================= */
 /* The whole window, as the spatial stage is. It was a box between two columns

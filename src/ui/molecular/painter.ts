@@ -1,4 +1,5 @@
-import { bySymbol, colourOfElement } from '../../molecular/elements.js';
+import { bySymbol } from '../../molecular/elements.js';
+import { colourOfElement } from '../../molecular/registry.js';
 import type { Skin } from '../../molecular/quantum/cloud.js';
 import { neighbours, type Atom, type Molecule } from '../../molecular/molecule.js';
 
@@ -40,7 +41,7 @@ vec3 lit(vec3 n, vec3 to, vec3 c, float state, float deep) {
   // The window of a room, small, as glass and lacquer show it.
   vec3 m = reflect(-to, n);
   float pane = smoothstep(0.55, 0.75, m.y) * smoothstep(0.98, 0.7, m.y) * 0.13;
-  vec3 out_ = c * (0.2 + 0.88 * front) + c * vec3(0.55, 0.12, 0.17) * under * 0.55 + vec3(1.0) * (shine * 0.75 + pane * front) + mix(vec3(0.75, 0.8, 0.95), c, 0.35) * edge * 0.42;
+  vec3 out_ = c * (0.3 + 0.74 * front) + c * under * 0.16 + vec3(1.0) * (shine * 0.75 + pane * front) + mix(vec3(0.85), c, 0.7) * edge * 0.3;
   // What it is all in, which is to be seen past.
   if (state > 2.5) out_ = mix(out_, vec3(dot(out_, vec3(0.33))), 0.3) * (state > 3.5 ? 0.4 : 0.7);
   else if (state > 1.5) out_ = mix(out_, vec3(dot(out_, vec3(0.33))), 0.6) * 0.42;
@@ -105,9 +106,9 @@ const BONDS_INK = `${COMMON}${LIGHT}
 in vec3 p, n, a, b; in float along; flat in float s;
 out vec4 ink;
 void main() {
-  // A line as thin as a wire has little to catch the light with, so it is made paler.
-  vec3 c = mix(a, b, smoothstep(0.5 - fwidth(along), 0.5 + fwidth(along), along)) + 0.3 * (1.0 - smoothstep(0.03, 0.08, build.z));
-  ink = vec4(lit(normalize(n), normalize(-p), c, s, -p.z), 1.0); gl_FragDepth = depthOf(p.z);
+  vec3 c = mix(a, b, smoothstep(0.5 - fwidth(along), 0.5 + fwidth(along), along));
+  // A line as thin as a wire has little to catch the light with, so it is its own colour and nothing else.
+  ink = vec4(mix(lit(normalize(n), normalize(-p), c, s, -p.z), c * (s > 1.5 ? 0.45 : 1.0), 1.0 - smoothstep(0.03, 0.08, build.z)), 1.0); gl_FragDepth = depthOf(p.z);
 }`;
 /** Electrons, as tinted glass: clear where it is looked straight through, and dense at the edge. */
 const SKIN = `${COMMON}
@@ -160,7 +161,8 @@ function program(gl: Gl, vertex: string, fragment: string) {
 }
 const colour = (symbol: string): number[] => {
   const hex = colourOfElement(symbol);
-  return [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 1.15);
+  // Just as the table has it. The light falls on it, and does not tint it.
+  return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 };
 
 /** Square to the bond, and in the plane of what is next to it, so a double bond lies flat as it is drawn. */

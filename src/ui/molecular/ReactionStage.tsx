@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Reaction } from '../../molecular/reactions.js';
 import { between, type Scene } from '../../molecular/scene.js';
+import { labelsFor, namesFrom, partsIn, type LabelMode } from '../../molecular/labels.js';
 import { MoleculeView, type MoleculeViewHandle } from './MoleculeView.js';
 import type { Style } from './painter.js';
 import { Equation } from './panels.js';
@@ -9,7 +10,7 @@ const NONE: readonly number[] = [];
 const TAKES_MS = 2_800;
 
 /** The same atoms, before and after, and moved from one to the other by hand or by itself. */
-export function ReactionStage({ reaction, scene, style, names, still, onFail, view }: { reaction: Reaction; scene: Scene | null; style: Style; names: boolean; still: boolean; onFail: (why: string) => void; view: React.RefObject<MoleculeViewHandle | null> }) {
+export function ReactionStage({ reaction, scene, style, labels, still, onFail, view }: { reaction: Reaction; scene: Scene | null; style: Style; labels: LabelMode; still: boolean; onFail: (why: string) => void; view: React.RefObject<MoleculeViewHandle | null> }) {
   const [at, setAt] = useState(0);
   const [playing, setPlaying] = useState(false);
   const from = useRef(0);
@@ -33,9 +34,12 @@ export function ReactionStage({ reaction, scene, style, names, still, onFail, vi
     return () => cancelAnimationFrame(request);
   }, [playing]);
   const frame = useMemo(() => (scene === null ? null : between(scene, at)), [scene, at]);
+  const names = useMemo(() => [namesFrom(reaction.reactants), namesFrom(reaction.products)] as const, [reaction]);
+  // By what is joined to what in this very frame. Between the two nothing is, and each is an atom.
+  const written = useMemo(() => (frame === null ? [] : labelsFor(frame, labels, { parts: partsIn(frame, at < 0.5 ? names[0] : names[1]) })), [frame, labels, names, at]);
   return (
     <>
-      {scene === null || frame === null ? null : <MoleculeView ref={view} molecule={scene.before} frame={frame} also={scene.after.atoms} level style={style} atoms={NONE} bond={null} part={null} names={names} measures={false} spinning={false} still={still} inset={360} onPick={() => undefined} onFail={onFail} />}
+      {scene === null || frame === null ? null : <MoleculeView ref={view} molecule={scene.before} frame={frame} also={scene.after.atoms} level style={style} atoms={NONE} bond={null} part={null} labels={written} measures={false} spinning={false} still={still} inset={360} onPick={() => undefined} onFail={onFail} />}
       <div className="hx-mol__equation">
         {reaction.products.length > 0 ? <p><Equation of={reaction} /></p> : <p>{reaction.reactants.map(({ of }) => of.name).join(' + ')}</p>}
         {scene === null ? null : (

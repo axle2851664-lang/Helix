@@ -1,4 +1,4 @@
-import { bySymbol, colourOfElement, findElement, type Element } from './elements.js';
+import { bySymbol, findElement, type Element } from './elements.js';
 import { centreOf, pointGroup, polarity, shapeAt } from './geometry.js';
 import { groupsIn } from './groups.js';
 import { countAtoms, formulaOf, massOf, neighbours, type Atom, type Molecule, type Source } from './molecule.js';
@@ -155,5 +155,4 @@ export function whichAtom(molecule: Molecule, symbol: string): number | null {
   const all = molecule.atoms.flatMap((one, i) => (one.symbol === symbol ? [i] : []));
   return all.sort((a, b) => (near[a]?.length ?? 0) - (near[b]?.length ?? 0))[0] ?? null;
 }
-export const colourOf = colourOfElement;
 export const centreOfMolecule = centreOf;

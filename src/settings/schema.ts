@@ -150,6 +150,24 @@ export const SETTINGS_SCHEMA = {
     },
     default: 'local',
   },
+  moleculeLabels: {
+    kind: 'enum',
+    section: 'appearance',
+    label: 'Labels on molecules',
+    description: 'What is written on the atoms on the Molecular screen, however they are drawn.',
+    options: ['none', 'symbols', 'elements', 'molecules', 'bonds', 'all'],
+    optionLabels: { none: 'Hide all labels', symbols: 'Atom symbols', elements: 'Element names', molecules: 'Molecule names', bonds: 'Bond information', all: 'Everything' },
+    default: 'none',
+  },
+  elementColours: {
+    kind: 'enum',
+    section: 'appearance',
+    label: 'Colours of the elements',
+    description: 'For the periodic table and every atom at once, so the two always match. Victor\u2019s are by family, with a shade for each element. Classic is what chemistry models have used since the 1950s: red oxygen, white hydrogen, black carbon.',
+    options: ['table', 'classic'],
+    optionLabels: { table: 'Victor\u2019s periodic table', classic: 'Classic chemistry' },
+    default: 'table',
+  },
   /** The four levels of the Molecular brief. As it was before there were levels, until it is changed. */
   chemistryLevel: {
     kind: 'enum',

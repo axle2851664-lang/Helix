@@ -1,5 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { angle, bondLength } from '../../molecular/geometry.js';
+import { LabelPlacer, type Label } from '../../molecular/labels.js';
+import { elementRegistry, readable } from '../../molecular/registry.js';
 import type { Skin } from '../../molecular/quantum/cloud.js';
 import type { Atom, Molecule } from '../../molecular/molecule.js';
 import { BUILDS, FOCAL, Painter, radiusOf, type Build, type Eye, type Style } from './painter.js';
@@ -39,7 +41,10 @@ export interface MoleculeViewProps {
   readonly bond: number | null;
   /** A part of it to bring out, or null. */
   readonly part: ReadonlySet<number> | null;
-  readonly names: boolean;
+  /** What to write on it. Where is worked out here, each time it is painted. */
+  readonly labels?: readonly Label[];
+  /** How many there was no room for, and how many are behind something. */
+  readonly onLabels?: (left: number, behind: number) => void;
   readonly measures: boolean;
   readonly spinning: boolean;
   /** The person would rather nothing moved by itself. */
@@ -49,6 +54,7 @@ export interface MoleculeViewProps {
   readonly onPick: (hit: Hit, also: boolean) => void;
   readonly onFail: (why: string) => void;
 }
+const NO_LABELS: readonly Label[] = [];
 const FONT = 'Inter, system-ui, sans-serif';
 
 /**
@@ -70,6 +76,9 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
   const drag = useRef<{ x: number; y: number; how: 'turn' | 'roll' | 'slide'; moved: boolean } | null>(null);
   const changed = useRef({ molecule: true, marks: true });
   const skinned = useRef<{ now: Skin | null; since: number }>({ now: null, since: 0 });
+  const placer = useRef(new LabelPlacer());
+  const counted = useRef({ left: 0, behind: 0 });
+  const liveAt = useRef<Float32Array | null>(null);
   const lively = useRef(0);
   const wake = () => { lively.current = performance.now(); };
 
@@ -99,16 +108,19 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
   useEffect(() => {
     extent.current = roomFor(props);
     changed.current = { molecule: true, marks: true };
+    liveAt.current = null;
     hover.current = null;
     fit(true);
     // Come upon from a little further off, so it is seen to arrive.
     if (!latest.current.still) eye.current = { ...goal.current, away: goal.current.away * 1.7, turn: trued(times(spin(1, -0.8), goal.current.turn)) };
   }, [props.molecule]);
   useEffect(() => { changed.current.molecule = true; wake(); }, [props.frame]);
+  // A colour changed in the table is changed here in the next painting.
+  useEffect(() => elementRegistry.subscribe(() => { changed.current.molecule = true; wake(); }), []);
   const wrapped = props.skin != null;
   useEffect(() => { const reach = extent.current.reach; extent.current = roomFor(props); if (Math.abs(extent.current.reach - reach) > 0.05) fit(false); }, [wrapped]);
   useEffect(() => { changed.current.marks = true; wake(); }, [props.atoms, props.bond, props.part, props.glow, props.moving]);
-  useEffect(wake, [props.skin, props.style, props.names, props.measures, props.spinning]);
+  useEffect(wake, [props.skin, props.labels, props.style, props.measures, props.spinning]);
 
   useEffect(() => {
     const [card, ink] = [cardRef.current, inkRef.current];
@@ -142,7 +154,7 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
 
     const paint = (now: number) => {
       request = requestAnimationFrame(paint);
-      const { atoms, bond, part, style, names, measures, spinning, still, inset } = latest.current;
+      const { atoms, bond, part, style, measures, spinning, still, inset } = latest.current;
       const molecule = latest.current.frame ?? latest.current.molecule;
       const { width, height } = size.current;
       if (width === 0) return;
@@ -170,7 +182,8 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
       eye.current = { turn: towards(is.turn, go.turn, by), away: is.away * (go.away / is.away) ** by, target: [mix(is.target[0], go.target[0]), mix(is.target[1], go.target[1]), mix(is.target[2], go.target[2])] };
       build.current = build.current.map((one, i) => mix(one, wants[i] ?? 0)) as unknown as Build;
       if (changed.current.molecule) painter.load(molecule);
-      if (places !== null) painter.move(places);
+      if (changed.current.molecule && living !== undefined && places === null && liveAt.current !== null && liveAt.current.length === molecule.atoms.length * 3) painter.move(liveAt.current);
+      if (places !== null) { painter.move(places); liveAt.current = places; }
       if (changed.current.marks || changed.current.molecule) {
         const chosen = new Set(atoms);
         const shade = (i: number) => part !== null && !part.has(i);
@@ -210,12 +223,35 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
         for (let i = 0; i < 8; i += 1) for (const step of [1, 2, 4]) { const [p, q] = [corners[i], corners[i | step]]; if ((i & step) === 0 && p != null && q != null) { on.moveTo(mx + p.x, my + p.y); on.lineTo(mx + q.x, my + q.y); } }
         on.stroke();
       }
-      if (living === undefined && names && molecule.atoms.length <= 400) molecule.atoms.forEach((atom, i) => {
-        const at = spot(i);
-        if (at === null || at.r < 4) return;
-        const charge = atom.charge === 0 ? '' : `${Math.abs(atom.charge) > 1 ? Math.abs(atom.charge) : ''}${atom.charge > 0 ? '+' : '\u2212'}`;
-        write(`${atom.symbol}${charge}`, at.x, at.y, `600 ${Math.max(10, Math.min(18, at.r * 0.75)).toFixed(0)}px ${FONT}`, '#fff');
-      });
+      const { labels = NO_LABELS } = latest.current;
+      if (labels.length > 0) {
+        const chosen = new Set(atoms);
+        // From the same positions as the atoms were drawn from, in the same painting.
+        const now = liveAt.current;
+        const spots = molecule.atoms.map((atom, i) => {
+          const at = seenAt(living !== undefined && now !== null ? { x: now[i * 3] ?? 0, y: now[i * 3 + 1] ?? 0, z: now[i * 3 + 2] ?? 0 } : atom, eye.current, height);
+          return at === null ? null : { x: mx + at.x, y: my + at.y, r: (radiusOf(atom) * build.current[0] + build.current[1]) * at.scale, deep: at.deep, scale: at.scale };
+        });
+        const { placed, left, behind } = placer.current.place(labels, spots, { left: inset + 8, top: 74, right: width - 8, bottom: height - 74 }, (text, size, weight) => { on.font = `${weight} ${size}px ${FONT}`; return on.measureText(text).width; }, chosen);
+        for (const one of placed) {
+          const { label } = one;
+          const look = label.symbol === undefined ? null : elementRegistry.look(label.symbol);
+          if (one.inside && look !== null) {
+            // On its own atom: whichever of black and white the table says can be read there.
+            on.font = `${one.weight} ${one.size}px ${FONT}`;
+            on.textAlign = 'center';
+            on.textBaseline = 'middle';
+            on.lineWidth = 2.5;
+            on.strokeStyle = look.colour;
+            on.strokeText(one.text, one.x, one.y);
+            on.fillStyle = look.text;
+            on.fillText(one.text, one.x, one.y);
+          } else write(one.text, one.x, one.y, `${one.weight} ${one.size}px ${FONT}`, label.kind === 'molecule' ? '#ffffff' : label.kind === 'group' || label.kind === 'region' ? '#ff9fae' : label.kind === 'bond' ? '#cfc6ca' : look === null ? '#ffffff' : readable(look.colour));
+        }
+        // For whoever wants to know where they came to be, which is the checks.
+        (ink as HTMLCanvasElement & { labels?: unknown }).labels = placed.map((one) => ({ key: one.label.key, text: one.text, x: one.x, y: one.y, wide: one.wide, size: one.size, inside: one.inside, atoms: one.label.atoms, spots: one.label.atoms.slice(0, 2).map((i) => spots[i]) }));
+        if (left !== counted.current.left || behind !== counted.current.behind) { counted.current = { left, behind }; latest.current.onLabels?.(left, behind); }
+      } else if (counted.current.left !== 0 || counted.current.behind !== 0 || (ink as HTMLCanvasElement & { labels?: unknown[] }).labels?.length !== 0) { (ink as HTMLCanvasElement & { labels?: unknown }).labels = []; counted.current = { left: 0, behind: 0 }; latest.current.onLabels?.(0, 0); }
       const real = molecule.flat !== true;
       const arc = (a: number, middle: number, b: number, strong: boolean) => {
         const [p, q, r] = [spot(a), spot(middle), spot(b)];

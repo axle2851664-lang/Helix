@@ -1,8 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
+import { elementRegistry, FAMILIES } from '../../molecular/registry.js';
 import { ELEMENTS, findElement, placeOf, type Element } from '../../molecular/elements.js';
 
-const KINDS = ['Nonmetal', 'Halogen', 'Noble gas', 'Metalloid', 'Post-transition metal', 'Alkali metal', 'Alkaline earth metal', 'Transition metal', 'Lanthanide', 'Actinide'] as const;
-const slug = (kind: string) => kind.toLowerCase().replace(/[^a-z]+/g, '-');
+const KINDS = Object.keys(FAMILIES);
+/** Its colour, from the one place that anything gets one. */
+const painted = (one: Element) => { const look = elementRegistry.look(one.symbol); return { '--tile': look?.colour, '--family': look?.family, color: look?.text } as React.CSSProperties; };
 /** The two long rows go underneath, as they are usually drawn. */
 const cell = (one: Element) => {
   const { period, group } = placeOf(one);
@@ -10,6 +12,7 @@ const cell = (one: Element) => {
 };
 
 export function PeriodicTable({ chosen, onChoose, onCombine, onClose }: { chosen: string | null; onChoose: (one: Element) => void; onCombine: (one: Element, two: Element) => void; onClose: () => void }) {
+  useSyncExternalStore(elementRegistry.subscribe, () => elementRegistry.version);
   const [words, setWords] = useState('');
   const [pairing, setPairing] = useState(false);
   const [first, setFirst] = useState<Element | null>(null);
@@ -41,7 +44,7 @@ export function PeriodicTable({ chosen, onChoose, onCombine, onClose }: { chosen
       {!pairing ? null : <p className="hx-table__says" role="status">{first === null ? 'Pick the first element.' : `${first.name} and\u2026 pick the second.`}</p>}
       <div className="hx-table__grid" onKeyDown={(event) => { if (event.key === 'Escape') onClose(); }}>
         {ELEMENTS.map((one) => (
-          <button key={one.z} type="button" className={`hx-table__cell hx-table__cell--${slug(one.kind)}`} style={cell(one)} data-out={fits.has(one.z) ? undefined : ''} aria-pressed={chosen === one.symbol || first?.symbol === one.symbol} aria-label={`${one.name}, ${one.symbol}, number ${one.z}`} title={`${one.name}: ${one.kind}`} onClick={() => pick(one)}>
+          <button key={one.z} type="button" className="hx-table__cell" data-symbol={one.symbol} style={{ ...cell(one), ...painted(one) }} data-out={fits.has(one.z) ? undefined : ''} aria-pressed={chosen === one.symbol || first?.symbol === one.symbol} aria-label={`${one.name}, ${one.symbol}, number ${one.z}`} title={`${one.name}: ${one.kind}`} onClick={() => pick(one)}>
             <small>{one.z}</small>
             <b>{one.symbol}</b>
             <span>{one.name}</span>
@@ -52,7 +55,7 @@ export function PeriodicTable({ chosen, onChoose, onCombine, onClose }: { chosen
       </div>
       <div className="hx-table__kinds" role="group" aria-label="Kinds of element">
         {KINDS.map((one) => (
-          <button key={one} type="button" className={`hx-table__kind hx-table__cell--${slug(one)}`} aria-pressed={kind === one} onClick={() => setKind(kind === one ? null : one)}>{one}</button>
+          <button key={one} type="button" className="hx-table__kind" style={{ '--family': FAMILIES[one] } as React.CSSProperties} aria-pressed={kind === one} onClick={() => setKind(kind === one ? null : one)}>{one}</button>
         ))}
       </div>
     </section>

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { Comparison } from '../../molecular/compare.js';
+import { labelsFor, type Label, type LabelMode } from '../../molecular/labels.js';
 import { MoleculeView, type MoleculeViewHandle, type Together } from './MoleculeView.js';
 import type { Style } from './painter.js';
 import { extentOf } from './turning.js';
@@ -8,7 +9,8 @@ import { Formula, From, titleFormula } from './panels.js';
 const NONE: readonly number[] = [];
 const MANY = 250;
 /** Each by the others, facing the same way and at the same scale, with what differs lit up and the figures under them. */
-export function ComparisonStage({ it, style, names, spinning, still, handles, onOpen, onFail }: { it: Comparison; style: Style | null; names: boolean; spinning: boolean; still: boolean; handles: React.RefObject<Array<MoleculeViewHandle | null>>; onOpen: (name: string) => void; onFail: (why: string) => void }) {
+const NO_LABELS: readonly Label[] = [];
+export function ComparisonStage({ it, style, labels, spinning, still, handles, onOpen, onFail }: { it: Comparison; style: Style | null; labels: LabelMode; spinning: boolean; still: boolean; handles: React.RefObject<Array<MoleculeViewHandle | null>>; onOpen: (name: string) => void; onFail: (why: string) => void }) {
   const [lit, setLit] = useState(true);
   const [all, setAll] = useState(true);
   const [picked, setPicked] = useState<{ of: number; atoms: readonly number[]; bond: number | null }>({ of: -1, atoms: NONE, bond: null });
@@ -18,6 +20,7 @@ export function ComparisonStage({ it, style, names, spinning, still, handles, on
     const same = Math.max(...reaches) / Math.min(...reaches) < 2.4;
     return { together: { turn: null, reach: same ? Math.max(...reaches) : 0 } satisfies Together as Together, alike: same };
   }, [it.molecules]);
+  const written = useMemo(() => it.molecules.map((one, i) => (one === null ? [] : labelsFor(one, labels, { title: it.subjects[i]?.title ?? one.name, formula: null }))), [it.molecules, it.subjects, labels]);
   const rows = all ? it.rows : it.rows.filter((row) => row.differs);
   const columns = { gridTemplateColumns: `repeat(${it.subjects.length}, minmax(0, 1fr))` };
   const differs = it.only.some((one) => one.size > 0);
@@ -31,7 +34,7 @@ export function ComparisonStage({ it, style, names, spinning, still, handles, on
             <div key={i} className="hx-versus__cell">
               {molecule === null ? <p className="hx-mol__note">{subject.trouble ?? 'There is no model of this.'}</p> : (
                 <MoleculeView
-                  ref={(one) => { handles.current[i] = one; }} molecule={molecule} together={together} style={style ?? (molecule.atoms.length > MANY ? 'stick' : 'ball')} atoms={picked.of === i ? picked.atoms : NONE} bond={picked.of === i ? picked.bond : null} part={null} names={names} measures={false} spinning={spinning} still={still} inset={0} onFail={onFail}
+                  ref={(one) => { handles.current[i] = one; }} molecule={molecule} together={together} style={style ?? (molecule.atoms.length > MANY ? 'stick' : 'ball')} atoms={picked.of === i ? picked.atoms : NONE} bond={picked.of === i ? picked.bond : null} part={null} labels={written[i] ?? NO_LABELS} measures={false} spinning={spinning} still={still} inset={0} onFail={onFail}
                   {...(lit && it.only[i] !== undefined ? { glow: it.only[i] } : {})}
                   onPick={(hit, also) => setPicked((had) => (hit === null ? { of: -1, atoms: NONE, bond: null } : 'bond' in hit ? { of: i, atoms: NONE, bond: hit.bond } : { of: i, bond: null, atoms: also && had.of === i ? [...had.atoms.filter((one) => one !== hit.atom), hit.atom].slice(-3) : [hit.atom] }))}
                 />

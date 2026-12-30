@@ -127,6 +127,7 @@ import { libraryActions } from '../actions/library.js';
 import { chemistryActions } from '../actions/chemistry.js';
 import { ChemistryDesk } from '../molecular/ask.js';
 import { Lab } from '../molecular/Lab.js';
+import { elementRegistry } from '../molecular/registry.js';
 import { Galaxy } from '../galaxy/Galaxy.js';
 import type { ChromeLibrary } from '../galaxy/universe.js';
 import { workspaceActions } from '../actions/workspace.js';
@@ -1027,6 +1028,8 @@ export class VictorKernel {
       });
     }
     actions.registerAll(webActions({ transport: webTransport, research }));
+    elementRegistry.use(settings.get('elementColours'));
+    settings.subscribe(() => elementRegistry.use(settings.get('elementColours')));
     const lab = new Lab(webTransport, {
       level: { get: () => settings.get('chemistryLevel'), set: (level) => { void settings.set('chemistryLevel', level); } },
       research,

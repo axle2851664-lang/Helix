@@ -1,5 +1,7 @@
 import { midway } from '../../molecular/md/plan.js';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { bySymbol } from '../../molecular/elements.js';
+import { labelsFor, type LabelMode } from '../../molecular/labels.js';
 import type { Molecule } from '../../molecular/molecule.js';
 import type { Simulation } from '../../molecular/md/Simulation.js';
 import { From, Rows } from './panels.js';
@@ -11,7 +13,7 @@ const useRun = (run: Simulation) => useSyncExternalStore(run.subscribe, () => `$
 const things = (n: number) => (n >= 10 ? Math.round(n).toString() : n.toFixed(1));
 
 /** The box, alive. It eases from one frame to the next, since they come slower than the screen is painted. */
-export function SimulationStage({ run, style, spinning, still, view, onFail }: { run: Simulation; style: Style; spinning: boolean; still: boolean; view: React.RefObject<MoleculeViewHandle | null>; onFail: (why: string) => void }) {
+export function SimulationStage({ run, style, labels, onLabels, spinning, still, view, onFail }: { run: Simulation; style: Style; labels: LabelMode; onLabels: (left: number, behind: number) => void; spinning: boolean; still: boolean; view: React.RefObject<MoleculeViewHandle | null>; onFail: (why: string) => void }) {
   useRun(run);
   const { world, guest, medium } = run.plan;
   const [around, setAround] = useState(true);
@@ -53,10 +55,20 @@ export function SimulationStage({ run, style, spinning, still, view, onFail }: {
       return most < 0.004 ? null : had.now;
     },
   }), [front, count, still, world, medium]);
+  const written = useMemo(() => {
+    const groups = around ? world.groups : world.groups.slice(0, world.guests);
+    const parts = groups.map(([from, to], g) => {
+      const atoms = Array.from({ length: to - from }, (_, i) => from + i);
+      const only = atoms.length === 1 ? world.atoms[from] : undefined;
+      return { atoms, name: only !== undefined && only.charge !== 0 ? `${bySymbol(only.symbol)?.name ?? only.symbol} ion` : g < world.guests ? guest.name : medium.name };
+    });
+    // The letters of a crowd of water would hide what it is a crowd round.
+    return labelsFor(molecule, labels, { parts, only: (i) => i < front });
+  }, [molecule, labels, around, world, guest, medium, front]);
   const last = Math.max(0, run.frames.length - 1);
   return (
     <>
-      <MoleculeView ref={view} molecule={molecule} moving={moving} style={style} atoms={NONE} bond={null} part={null} names={false} measures={false} spinning={spinning} still={still} inset={360} onPick={() => undefined} onFail={onFail} />
+      <MoleculeView ref={view} molecule={molecule} moving={moving} style={style} atoms={NONE} bond={null} part={null} labels={written} onLabels={onLabels} measures={false} spinning={spinning} still={still} inset={360} onPick={() => undefined} onFail={onFail} />
       <div className="hx-mol__equation">
         <p>{guest.name} in {midway(medium.name)}</p>
         <div className="hx-mol__play">

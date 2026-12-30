@@ -1,7 +1,8 @@
 import { useMemo, type ReactNode } from 'react';
 import type { Change } from '../../molecular/change.js';
 import type { Candidate, Combination } from '../../molecular/combine.js';
-import { bySymbol, colourOfElement, configurationOf, electrons, neutrons, placeOf, shells, valence, type Element } from '../../molecular/elements.js';
+import { colourOfElement } from '../../molecular/registry.js';
+import { bySymbol, configurationOf, electrons, neutrons, placeOf, shells, valence, type Element } from '../../molecular/elements.js';
 import { angle, bondLength, centreOf, kindOfBond, pointGroup, polarity, shapeAt } from '../../molecular/geometry.js';
 import { groupsIn, type Group } from '../../molecular/groups.js';
 import type { Subject } from '../../molecular/Lab.js';
