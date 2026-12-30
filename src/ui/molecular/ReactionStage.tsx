@@ -9,7 +9,7 @@ import { Equation } from './panels.js';
 const NONE: readonly number[] = [];
 
 /** The same atoms, before and after, and moved from one to the other by hand or by itself. */
-export function ReactionStage({ play, style, labels, still, onFail, view }: { play: ReactionPlay; style: Style; labels: LabelMode; still: boolean; onFail: (why: string) => void; view: React.RefObject<MoleculeViewHandle | null> }) {
+export function ReactionStage({ play, insetRight, style, labels, still, onFail, view }: { play: ReactionPlay; insetRight: number; style: Style; labels: LabelMode; still: boolean; onFail: (why: string) => void; view: React.RefObject<MoleculeViewHandle | null> }) {
   useSyncExternalStore(play.subscribe, () => play.version);
   const { reaction, scene, at, playing } = play;
   // Shown as it starts for a moment, and then it goes.
@@ -24,7 +24,7 @@ export function ReactionStage({ play, style, labels, still, onFail, view }: { pl
   const written = useMemo(() => (frame === null ? [] : labelsFor(frame, labels, { parts: partsIn(frame, at < 0.5 ? names[0] : names[1]) })), [frame, labels, names, at]);
   return (
     <>
-      {scene === null || frame === null ? null : <MoleculeView ref={view} molecule={scene.before} frame={frame} also={scene.after.atoms} level style={style} atoms={NONE} bond={null} part={null} labels={written} measures={false} spinning={false} still={still} inset={360} onPick={() => undefined} onFail={onFail} />}
+      {scene === null || frame === null ? null : <MoleculeView ref={view} molecule={scene.before} frame={frame} also={scene.after.atoms} level style={style} atoms={NONE} bond={null} part={null} labels={written} measures={false} spinning={false} still={still} inset={360} insetRight={insetRight} onPick={() => undefined} onFail={onFail} />}
       <div className="hx-mol__equation">
         {reaction.products.length > 0 ? <p><Equation of={reaction} /></p> : <p>{reaction.reactants.map(({ of }) => of.name).join(' + ')}</p>}
         {scene === null ? null : (

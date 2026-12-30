@@ -33,6 +33,7 @@ function ReactionMoment({ play, depth }: { play: ReactionPlay; depth: number }) 
   useSyncExternalStore(play.subscribe, () => `${play.stage}${play.playing}${play.playing ? '' : play.at}`);
   return <MomentPanel moment={momentOfReaction(play)} depth={depth} onSeek={(at) => play.seek(at)} />;
 }
+const ROOM = 350;
 const STYLES: ReadonlyArray<readonly [Style, string]> = [['ball', 'Ball and stick'], ['space', 'Space-filling'], ['stick', 'Sticks'], ['wire', 'Wireframe']];
 /** Past this many atoms balls are a crowd, and sticks can be read. */
 const MANY = 250;
@@ -49,6 +50,8 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
   const [words, setWords] = useState('');
   const [table, setTable] = useState(false);
   const [chosenStyle, setStyle] = useState<Style | null>(null);
+  /** An answer is up at the right, and the molecule moves over for it. */
+  const [answered, setAnswered] = useState(false);
   const [unread, setUnread] = useState({ left: 0, behind: 0 });
   const counted = useCallback((left: number, behind: number) => setUnread({ left, behind }), []);
   const [measures, setMeasures] = useState(false);
@@ -97,7 +100,7 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
     <div className="hx-mol">
       {molecule === null || cannot !== null ? null : (
         <MoleculeView
-          ref={view} molecule={molecule} style={style} atoms={atoms} bond={bond} part={lit} {...(change?.to == null ? {} : { glow: change.lit })} skin={electrons?.skin ?? null} labels={written} onLabels={counted} measures={measures} spinning={spinning} still={reduceMotion} inset={360} onFail={setCannot}
+          ref={view} molecule={molecule} style={style} atoms={atoms} bond={bond} part={lit} {...(change?.to == null ? {} : { glow: change.lit })} skin={electrons?.skin ?? null} labels={written} onLabels={counted} measures={measures} spinning={spinning} still={reduceMotion} inset={360} insetRight={answered ? ROOM : 0} onFail={setCannot}
           onPick={(hit, also) => {
             if (hit === null) { setAtoms([]); setBond(null); return; }
             if ('bond' in hit) { setAtoms([]); setBond(hit.bond); return; }
@@ -107,8 +110,8 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
           }}
         />
       )}
-      {reaction === null || cannot !== null ? null : <ReactionStage play={reaction.play} style={style} labels={moleculeLabels} still={reduceMotion} onFail={setCannot} view={view} />}
-      {simulation === null || cannot !== null ? null : <SimulationStage key={simulation.run.plan.world.at.length + simulation.run.plan.guest.name + simulation.run.plan.medium.name} run={simulation.run} style={style} labels={moleculeLabels} onLabels={counted} spinning={spinning} still={reduceMotion} view={view} onFail={setCannot} />}
+      {reaction === null || cannot !== null ? null : <ReactionStage insetRight={answered ? ROOM : 0} play={reaction.play} style={style} labels={moleculeLabels} still={reduceMotion} onFail={setCannot} view={view} />}
+      {simulation === null || cannot !== null ? null : <SimulationStage key={simulation.run.plan.world.at.length + simulation.run.plan.guest.name + simulation.run.plan.medium.name} insetRight={answered ? ROOM : 0} run={simulation.run} style={style} labels={moleculeLabels} onLabels={counted} spinning={spinning} still={reduceMotion} view={view} onFail={setCannot} />}
       {comparison === null || cannot !== null ? null : <ComparisonStage it={comparison} style={chosenStyle} labels={moleculeLabels} spinning={spinning} still={reduceMotion} handles={views} onOpen={open} onFail={setCannot} />}
       {cannot === null ? null : <p className="hx-mol__empty" role="alert">{cannot} What is known about it is still here.</p>}
       {subject !== null && molecule === null ? <p className="hx-mol__empty">{subject.trouble}</p> : null}
@@ -160,7 +163,7 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
         )}
       </div>
 
-      <AskBox turn={turn} conversationId={conversationId} />
+      <AskBox turn={turn} conversationId={conversationId} onOpen={setAnswered} />
 
       {table ? <PeriodicTable chosen={subject?.element?.symbol ?? null} onChoose={(one) => open(one.name)} onCombine={(one, two) => { setTable(false); lab.combineElements(one, two); }} onClose={() => setTable(false)} /> : null}
 

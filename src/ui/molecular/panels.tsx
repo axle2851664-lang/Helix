@@ -127,7 +127,7 @@ export function MoleculePanel({ subject, depth, part, onPart }: { subject: Subje
     const centre = centreOf(molecule);
     return { group: pointGroup(molecule), polar: polarity(molecule), groups: groupsIn(molecule), counts: countAtoms(molecule.atoms.map((atom) => atom.symbol)), shape: centre !== null && molecule.atoms.length <= 12 ? shapeAt(molecule, centre) : null, centre };
   }, [molecule]);
-  const measured = (facts ?? []).filter((one) => !['Description', 'Hazard', 'Signal word', 'Used for', 'In water', 'From the web'].includes(one.what));
+  const measured = (facts ?? []).filter((one) => !['Description', 'Hazard', 'Signal word', 'Used for', 'In water', 'From the web', 'Being studied for', 'In the environment'].includes(one.what));
   return (
     <>
       {chebi === undefined || depth < 2 ? null : (

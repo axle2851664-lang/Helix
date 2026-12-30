@@ -61,7 +61,7 @@ export function readPage(body: string, headings: readonly string[], most: number
       const seen = new Set<string>();
       for (const one of list(section['Information'])) {
         const value = words(one['Value'] as Json | undefined)?.replace(/\s+/g, ' ').trim();
-        if (value === undefined || value === '' || value.length > 400 || seen.size >= most || seen.has(value)) continue;
+        if (value === undefined || value === '' || value.length > (heading.startsWith('Environmental') ? 2_500 : 400) || seen.size >= most || seen.has(value)) continue;
         seen.add(value);
         const by = from.get(one['ReferenceNumber']);
         const cited = list(one['Reference']).length > 0 ? String((one['Reference'] as unknown[])[0]) : undefined;
@@ -199,7 +199,12 @@ export class PubChem {
   /** What it is used for, as the records say. */
   async uses(cid: number): Promise<Fact[]> {
     const body = await this.get(`pug_view/data/compound/${cid}/JSON?heading=Uses`);
-    return body === null ? [] : readPage(body, ['Uses', 'Drug Indication', 'Therapeutic Uses', 'Industry Uses', 'Consumer Uses'], 2, cid).map((fact) => ({ ...fact, what: 'Used for' }));
+    return body === null ? [] : readPage(body, ['Uses', 'Drug Indication', 'Therapeutic Uses', 'Industry Uses', 'Consumer Uses'], 6, cid).map((fact) => ({ ...fact, what: 'Used for', source: /Drug|Therap/.test(fact.what) ? { ...fact.source, note: `${fact.what}. ${fact.source.note ?? ''}`.trim() } : fact.source }));
+  }
+  /** What becomes of it once it is let out, as the records say. */
+  async outside(cid: number): Promise<Fact[]> {
+    const body = await this.get(`pug_view/data/compound/${cid}/JSON?heading=${encodeURIComponent('Environmental Fate/Exposure Summary')}`);
+    return body === null ? [] : readPage(body, ['Environmental Fate/Exposure Summary'], 1, cid).map((fact) => ({ ...fact, what: 'In the environment' }));
   }
   async measured(cid: number): Promise<Fact[]> {
     const body = await this.get(`pug_view/data/compound/${cid}/JSON?heading=Experimental+Properties`);

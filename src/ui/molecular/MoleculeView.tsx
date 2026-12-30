@@ -51,6 +51,8 @@ export interface MoleculeViewProps {
   readonly still: boolean;
   /** How much of the left is under a panel. */
   readonly inset: number;
+  /** And of the right. */
+  readonly insetRight?: number;
   readonly onPick: (hit: Hit, also: boolean) => void;
   readonly onFail: (why: string) => void;
 }
@@ -85,10 +87,10 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
   const fit = (fresh: boolean) => {
     const { width, height } = size.current;
     if (width === 0) return;
-    const { molecule, inset } = latest.current;
+    const { molecule, inset, insetRight = 0 } = latest.current;
     const level = latest.current.level === true;
     const [x, y, z] = extent.current.middle;
-    const away = farEnough(extent.current, width - inset, height);
+    const away = farEnough(extent.current, width - inset - insetRight, height);
     const { together } = latest.current;
     // The first of them to be ready says which way they all face.
     if (together !== undefined && fresh) together.turn ??= facing(molecule, extent.current);
@@ -117,6 +119,7 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
   useEffect(() => { changed.current.molecule = true; wake(); }, [props.frame]);
   // A colour changed in the table is changed here in the next painting.
   useEffect(() => elementRegistry.subscribe(() => { changed.current.molecule = true; wake(); }), []);
+  useEffect(() => { fit(false); }, [props.insetRight]);
   const wrapped = props.skin != null;
   useEffect(() => { const reach = extent.current.reach; extent.current = roomFor(props); if (Math.abs(extent.current.reach - reach) > 0.05) fit(false); }, [wrapped]);
   useEffect(() => { changed.current.marks = true; wake(); }, [props.atoms, props.bond, props.part, props.glow, props.moving]);
@@ -154,7 +157,7 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
 
     const paint = (now: number) => {
       request = requestAnimationFrame(paint);
-      const { atoms, bond, part, style, measures, spinning, still, inset } = latest.current;
+      const { atoms, bond, part, style, measures, spinning, still, inset, insetRight = 0 } = latest.current;
       const molecule = latest.current.frame ?? latest.current.molecule;
       const { width, height } = size.current;
       if (width === 0) return;
@@ -190,7 +193,7 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
         painter.mark((i) => (living !== undefined && i >= living.front ? (living.crowd ? 4 : 3) : chosen.has(i) || glow?.has(i) === true ? 1 : shade(i) ? 2 : 0), (i) => (living !== undefined && (molecule.bonds[i]?.a ?? 0) >= living.front ? (living.crowd ? 4 : 3) : i === bond ? 1 : shade(molecule.bonds[i]?.a ?? -1) || shade(molecule.bonds[i]?.b ?? -1) ? 2 : 0));
       }
       changed.current = { molecule: false, marks: false };
-      const shift = inset / 2;
+      const shift = (inset - insetRight) / 2;
       painter.paint({ eye: eye.current, build: build.current, width, height, shift, reach: extent.current.reach, shown });
 
       /* ---- words and measures ---- */
@@ -232,7 +235,7 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
           const at = seenAt(living !== undefined && now !== null ? { x: now[i * 3] ?? 0, y: now[i * 3 + 1] ?? 0, z: now[i * 3 + 2] ?? 0 } : atom, eye.current, height);
           return at === null ? null : { x: mx + at.x, y: my + at.y, r: (radiusOf(atom) * build.current[0] + build.current[1]) * at.scale, deep: at.deep, scale: at.scale };
         });
-        const { placed, left, behind } = placer.current.place(labels, spots, { left: inset + 8, top: 74, right: width - 8, bottom: height - 74 }, (text, size, weight) => { on.font = `${weight} ${size}px ${FONT}`; return on.measureText(text).width; }, chosen);
+        const { placed, left, behind } = placer.current.place(labels, spots, { left: inset + 8, top: 74, right: width - insetRight - 8, bottom: height - 74 }, (text, size, weight) => { on.font = `${weight} ${size}px ${FONT}`; return on.measureText(text).width; }, chosen);
         for (const one of placed) {
           const { label } = one;
           const look = label.symbol === undefined ? null : elementRegistry.look(label.symbol);
@@ -323,7 +326,7 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
     const { width, height } = size.current;
     // They will not hold still to be clicked.
     if (latest.current.moving !== undefined) return null;
-    return hitAt(latest.current.frame ?? latest.current.molecule, eye.current, build.current, height, event.clientX - box.left - width / 2 - latest.current.inset / 2, event.clientY - box.top - height / 2);
+    return hitAt(latest.current.frame ?? latest.current.molecule, eye.current, build.current, height, event.clientX - box.left - width / 2 - (latest.current.inset - (latest.current.insetRight ?? 0)) / 2, event.clientY - box.top - height / 2);
   };
   return (
     <>

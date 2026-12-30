@@ -263,10 +263,21 @@ export function explain(subject: Subject, level: Level, electrons: Answer | null
     ...(uses.length > 0 ? uses.slice(0, 2).map((one) => ({ head: 'Used for', from: 1, source: one.source, lines: [dot(one.value)] })) : common === null ? [] : [{ head: 'Used for', from: 1, source: GENERAL, lines: [dot(common.uses)] }]),
     ...(common === null ? [] : [{ head: 'In living things', from: 1, source: GENERAL, lines: [dot(common.living)] }]),
     ...own.filter((one) => !OPENING.includes(one.head)),
+    ...facts.filter((one) => /^NIST/.test(one.source.name)).slice(0, 1).map((one) => ({ head: 'Measured by others', from: 4, source: one.source, list: true, lines: facts.filter((each) => /^NIST/.test(each.source.name)).map((each) => `${each.what}: ${each.value}.`) })),
+    ...said('Being studied for').slice(0, 1).map((one) => ({ head: 'Being studied for', from: 4, source: { origin: 'database' as const, name: 'Europe PMC', url: one.source.url ?? 'https://europepmc.org' }, list: true, lines: said('Being studied for').map((each) => dot(each.value)) })),
+    ...said('In the environment').map((one) => ({ head: 'In the environment', from: 3, source: one.source, lines: [one.value.length > 700 ? `${one.value.slice(0, one.value.lastIndexOf('. ', 700) + 1)}` : one.value] })),
+    ...(own.length > 0 && !piece && molecule !== null && molecule.lattice === undefined && element === null && molecule.protein !== true && subject.concern === null ? [{ head: 'Worth knowing', from: 4, source: WORKED, lines: [grams(subject, molecule)] }] : []),
     ...(subject.concern === null ? [] : [{ head: 'Kept general', from: 1, source: null, lines: [`This is ${subject.concern}. I will say what it is and how people are kept safe from it, and not go into its chemistry or how it is made.`] }]),
     ...(hazards.length > 0 ? [{ head: 'Safety', from: 1, source: hazards[0]?.source ?? null, list: true, lines: hazards.slice(0, depth === 1 ? 2 : 6).map((one) => dot(one.value)) }] : common === null || common.care === 'Low' ? [] : [{ head: 'Safety', from: 1, source: GENERAL, lines: [safety(common.care)] }]),
   ];
   return parts.filter((one) => one.from <= depth && depth <= (one.to ?? 4) && one.lines.length > 0).map(({ to: _to, ...one }) => one).sort((a, b) => Number(LAST.includes(a.head)) - Number(LAST.includes(b.head)));
+}
+/** Avogadro's number is only a number until it is held against something. */
+function grams(subject: Subject, molecule: Molecule): string {
+  const mass = subject.compound?.mass ?? massOf(countAtoms(molecule.atoms.map((atom) => atom.symbol)));
+  const many = 6.02214076e23 / mass;
+  const power = Math.floor(Math.log10(many));
+  return `One gram of it holds about ${(many / 10 ** power).toFixed(1)} \u00d7 10${String(power).replace(/\d/g, (one) => '\u2070\u00b9\u00b2\u00b3\u2074\u2075\u2076\u2077\u2078\u2079'[Number(one)] as string)} molecules. Shared out, everybody alive could have ${(many / 8.2e9 / 1e9).toFixed(0)} billion of them.`;
 }
 const OPENING = ['In short', 'What it is'];
 const LAST = ['What is assumed', 'References'];

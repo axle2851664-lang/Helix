@@ -9,7 +9,7 @@ import { useVictor } from '../VictorProvider.js';
  * conversation as the chat, so he knows what was said there, and it is there
  * afterwards.
  */
-export function AskBox({ turn, conversationId }: { turn: Turn; conversationId: string | null }) {
+export function AskBox({ turn, conversationId, onOpen }: { turn: Turn; conversationId: string | null; onOpen: (open: boolean) => void }) {
   const { conversations } = useVictor();
   const [text, setText] = useState('');
   const [reply, setReply] = useState<ConversationMessage | null>(null);
@@ -24,6 +24,8 @@ export function AskBox({ turn, conversationId }: { turn: Turn; conversationId: s
   }, [conversations, conversationId, since]);
   useEffect(() => { void read(); return conversations.subscribe(() => void read()); }, [conversations, read]);
   useEffect(() => { box.current?.scrollTo({ top: 0 }); }, [reply?.id]);
+  const open = turn.busy || (reply !== null && !shut);
+  useEffect(() => { onOpen(open); }, [open, onOpen]);
   return (
     <div className="hx-mol__ask">
       <form onSubmit={(event) => { event.preventDefault(); const said = text.trim(); if (said === '' || turn.busy) return; setText(''); void turn.send(said); }}>

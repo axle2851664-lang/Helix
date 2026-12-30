@@ -15,7 +15,7 @@ const useRun = (run: Simulation) => useSyncExternalStore(run.subscribe, () => ru
 const things = (n: number) => (n >= 10 ? Math.round(n).toString() : n.toFixed(1));
 
 /** The box, alive. It eases from one frame to the next, since they come slower than the screen is painted. */
-export function SimulationStage({ run, style, labels, onLabels, spinning, still, view, onFail }: { run: Simulation; style: Style; labels: LabelMode; onLabels: (left: number, behind: number) => void; spinning: boolean; still: boolean; view: React.RefObject<MoleculeViewHandle | null>; onFail: (why: string) => void }) {
+export function SimulationStage({ run, insetRight, style, labels, onLabels, spinning, still, view, onFail }: { run: Simulation; insetRight: number; style: Style; labels: LabelMode; onLabels: (left: number, behind: number) => void; spinning: boolean; still: boolean; view: React.RefObject<MoleculeViewHandle | null>; onFail: (why: string) => void }) {
   useRun(run);
   const { world, guest, medium } = run.plan;
   const [around, setAround] = useState(true);
@@ -62,7 +62,7 @@ export function SimulationStage({ run, style, labels, onLabels, spinning, still,
   const last = Math.max(0, run.frames.length - 1);
   return (
     <>
-      <MoleculeView ref={view} molecule={molecule} moving={moving} style={style} atoms={NONE} bond={null} part={null} labels={written} onLabels={onLabels} measures={false} spinning={spinning} still={still} inset={360} onPick={() => undefined} onFail={onFail} />
+      <MoleculeView ref={view} molecule={molecule} moving={moving} style={style} atoms={NONE} bond={null} part={null} labels={written} onLabels={onLabels} measures={false} spinning={spinning} still={still} inset={360} insetRight={insetRight} onPick={() => undefined} onFail={onFail} />
       <div className="hx-mol__equation">
         <p>{guest.name} in {midway(medium.name)}</p>
         <div className="hx-mol__play">

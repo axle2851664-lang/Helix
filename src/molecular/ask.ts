@@ -8,6 +8,8 @@ import { changeInWords, combinationInWords, inWords, reactionInWords, type Lab, 
 import { react, readsAsReaction, sidesOf, writeReaction, type Reaction } from './reactions.js';
 import { RULE } from './safety.js';
 import { answerMoment, askedOfMoment, momentInWords } from './aware/moment.js';
+import { cited, dossier, JUDGE, kept, reference, sayOverview, sayUse, sayWhy, STANDINGS, verdictOf, WRITER, type Assessment } from './uses/applications.js';
+import { askedUse, followsUse, type UseAsked } from './uses/asking.js';
 import { mended } from './spelling.js';
 import { sayExplained } from './explain.js';
 import { deeper, levelIn, levelRule, LEVEL_NAMES, type Level } from './levels.js';
@@ -292,6 +294,9 @@ export function sayCloud(title: string, run: Electrons, aloud = false): string {
 /** As much as somebody will wait for before he says that it is on its way. */
 const PATIENCE_MS = 2_000;
 const LINGERS_MS = 3 * 60_000;
+const WRITES_MS = 15_000;
+const JUDGES_MS = 8_000;
+const soonOr = async (it: Promise<string>, most: number): Promise<string> => { let timer: ReturnType<typeof setTimeout> | undefined; return Promise.race([it, new Promise<never>((_, fail) => { timer = setTimeout(() => fail(new Error('too slow')), most); })]).finally(() => clearTimeout(timer)); };
 export class ChemistryDesk {
   readonly #lab: Lab;
   readonly #bus: EventBus;
@@ -299,7 +304,10 @@ export class ChemistryDesk {
   #open = false;
   /** Gone from it to the chat, which is where most people go to ask about what they were just looking at. */
   #leftAt = -Infinity;
-  constructor(lab: Lab, bus: EventBus) {
+  /** A model to put an answer better, held to what was found. Without one, what was found is said as it is. */
+  readonly #think: ((system: string, words: string) => Promise<string>) | undefined;
+  constructor(lab: Lab, bus: EventBus, options: { think?: (system: string, words: string) => Promise<string> } = {}) {
+    this.#think = options.think;
     this.#lab = lab;
     this.#bus = bus;
     bus.on('WORKSPACE_CHANGED', ({ workspace, previous }) => { this.#open = workspace === 'molecular'; this.#leftAt = workspace === 'home' && previous === 'molecular' ? Date.now() : -Infinity; });
@@ -386,16 +394,17 @@ export class ChemistryDesk {
   async #explained({ name, level, plainly }: Explaining, aloud: boolean): Promise<string | null> {
     const right = name === null ? null : this.#lab.here(name) === null ? mended(name) ?? name : name;
     let made: Awaited<ReturnType<Lab['explain']>>;
-    try { made = await this.#lab.explain(right, level); } catch (error) { return plainly && error instanceof Error ? error.message : null; }
+    try { made = await this.#lab.explain(right, level, level === 'technical'); } catch (error) { return plainly && error instanceof Error ? error.message : null; }
     if (made === null || made.sections.length === 0) return null;
     this.#bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
     this.#last = sayExplained(made.title, made.sections, aloud);
+    this.#told = null;
+    if (this.#lab.state.subject !== null) this.#topic = { subject: this.#lab.state.subject, screen: this.#screen };
     return this.#last;
   }
   /** Whether what he said last was the explanation, and not something about the weather since. */
   async #still(said?: () => Promise<string | null>): Promise<boolean> {
-    const letters = (words: string) => words.toLowerCase().replace(/[^a-z]/g, '');
-    return this.#last !== null && letters((await said?.()) ?? '').includes(letters(this.#last).slice(0, 60));
+    return this.#follows(this.#last, said);
   }
   /** Something with a course to it: a simulation, or the picture of a reaction. */
   get #course(): boolean {
@@ -441,7 +450,91 @@ export class ChemistryDesk {
     const moment = this.#lab.moment();
     return moment === null ? '' : `${it.do === 'pause' ? 'Paused. ' : ''}${answerMoment('now', moment, this.#lab.level, aloud)}`;
   }
+  /** What is being talked about: the last thing asked about or opened, whichever came later. */
+  #topic: { readonly subject: Subject; readonly screen: string | null } | null = null;
+  /** The last use that was looked into, for "why?". */
+  #use: Assessment | null = null;
+  /** What he said last about uses, to know whether "what about in medicine?" follows from it. */
+  #told: string | null = null;
+  /** By name and not by the object, which is made anew when its facts come in. */
+  get #screen(): string | null {
+    const { subject, reaction, simulation, change } = this.#lab.state;
+    return simulation !== null ? `simulation ${simulation.run.plan.guest.name} ${simulation.run.plan.medium.name}` : reaction !== null ? `reaction ${reaction.of.asked}` : change?.to != null ? `change ${change.to.name}` : subject?.title ?? null;
+  }
+  #products(): string[] {
+    return this.#lab.state.reaction?.of.products.map(({ of }) => of.name) ?? [];
+  }
+  /** The use that is asked about, when it is of something that is or could be a substance. */
+  #asksUse(text: string): (UseAsked & { readonly follows?: true }) | null {
+    const it = askedUse(text);
+    if (it !== null) {
+      if (it.name === 'result') return this.#products().length > 0 ? it : null;
+      if (it.name === null) return this.#topic !== null && (this.#told !== null || this.#looking) || this.#looking && (this.#screen !== null || this.#lab.state.looking !== null) ? it : null;
+      if (this.#knows(it.name)) return TWO_MEANINGS.test(it.name) && it.field !== null && !/^(?:salt|soap|rubber|gold|silver|iron|copper|tin|mercury|lead)$/i.test(it.name) ? null : it;
+      // Not known here. Its name is only sent out to be looked up when this is plainly about chemistry.
+      return (CHEMISTRY.test(text) || this.#looking) && it.name.split(' ').length <= 3 ? it : null;
+    }
+    if (this.#told === null || this.#topic === null) return null;
+    const next = followsUse(text);
+    return next === null ? null : next === 'why' ? { name: null, field: 'why', follows: true } : { name: null, field: next.field, follows: true };
+  }
+  async #subjects(name: UseAsked['name']): Promise<Subject[]> {
+    if (name === 'result') return Promise.all(this.#products().slice(0, 2).map((one) => this.#lab.look(one)));
+    if (name !== null) return [await this.#lab.look(this.#lab.here(name) === null ? mended(name) ?? name : name)];
+    // Asked while it was still being found: it is that which is meant, so it is waited for.
+    if (this.#lab.state.looking !== null) await this.#lab.found(12_000);
+    // Something else has been put on the screen since, and it is that which is "this".
+    if (this.#topic !== null && (this.#screen === this.#topic.screen || !this.#looking)) return [this.#topic.subject];
+    const { subject, simulation, reaction } = this.#lab.state;
+    if (simulation !== null) return [await this.#lab.look(simulation.run.plan.guest.name)];
+    if (reaction !== null) return this.#subjects('result');
+    return subject === null ? [] : [subject];
+  }
+  async #applied(it: UseAsked & { readonly follows?: true }, text: string, aloud: boolean, said?: () => Promise<string | null>): Promise<string | null> {
+    if (it.follows === true && !(await this.#follows(this.#told, said))) return null;
+    const { level } = this.#lab;
+    if (it.field === 'why') {
+      if (this.#use === null) return null;
+      return this.#tell(sayWhy(this.#use, level, aloud));
+    }
+    let subjects: Subject[];
+    try { subjects = await this.#subjects(it.name); } catch { return null; }
+    if (subjects.length === 0) return null;
+    this.#topic = { subject: subjects[0] as Subject, screen: this.#screen };
+    if (it.field === null) {
+      this.#use = null;
+      return this.#tell((await Promise.all(subjects.map((one) => this.#lab.uses(one)))).map((one) => sayOverview(one, level, aloud)).join('\n\n'));
+    }
+    const found = await Promise.all(subjects.map((one) => this.#lab.assess(one, it.field as string, this.#think === undefined ? undefined : (words) => soonOr(this.#think!(JUDGE, words), JUDGES_MS))));
+    this.#use = found[0] as Assessment;
+    return this.#tell((await Promise.all(found.map((one) => this.#written(one, text, aloud)))).join('\n\n'));
+  }
+  #tell(text: string): string {
+    this.#told = text;
+    this.#last = null;
+    return text;
+  }
+  /** Better put by a model, where there is one, and only if it kept to what was found. */
+  async #written(it: Assessment, question: string, aloud: boolean): Promise<string> {
+    const plain = sayUse(it, this.#lab.level, aloud);
+    if (this.#think === undefined) return plain;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((done) => { timer = setTimeout(() => done(null), WRITES_MS); });
+    const got = await Promise.race([this.#think(`${WRITER}\n\n${levelRule(this.#lab.level)}\n\n${RULE}`, dossier(it, question)).catch(() => null), late]).finally(() => clearTimeout(timer));
+    const better = got === null ? null : kept(got, it);
+    if (better === null) return plain;
+    // The standing and the references are never left to it.
+    if (aloud) return `${verdictOf(it)} ${better.replace(/ ?\[\d+(?:\s*,\s*\d+)*\]/g, '')}`;
+    const refs = cited(it);
+    return [`**${STANDINGS[it.standing]}.** ${verdictOf(it)}`, better, ...(it.uses.length === 0 ? [] : [`**On record.** ${it.uses.slice(0, 3).map((one) => `${one.text} (${one.source.name})`).join('; ')}.`]), ...(it.field.id === 'medicine' || it.field.id === 'cancer' ? ['_Being studied is not being shown to work, and nothing here is a reason to take it. That is a question for a doctor._'] : []), ...(refs.length === 0 ? [] : [`**References**\n${refs.map((one, i) => reference(one, i + 1)).join('\n')}`])].join('\n\n');
+  }
+  async #follows(what: string | null, said?: () => Promise<string | null>): Promise<boolean> {
+    // He is told to say sir or boss, and it is put in after this has been written.
+    const letters = (words: string) => words.toLowerCase().replace(/\b(?:sir|boss)\b/g, '').replace(/[^a-z]/g, '');
+    return what !== null && letters((await said?.()) ?? '').includes(letters(what).slice(0, 60));
+  }
   matches(text: string): boolean {
+    if (this.#asksUse(text) !== null) return true;
     if (this.#ofMoment(text) !== null || this.#playback(text) !== null) return true;
     if (levelSet(text) !== null || this.#explains(text) !== null || (this.#last !== null && another(text, this.#lab.level) !== null)) return true;
     if (this.#cloud(text) !== null) return true;
@@ -462,6 +555,8 @@ export class ChemistryDesk {
       this.#lab.setLevel(set);
       return `From now on I\u2019ll explain chemistry at the ${LEVEL_NAMES[set].toLowerCase()} level.`;
     }
+    const use = this.#asksUse(text);
+    if (use !== null) { const answered = await this.#applied(use, text, aloud, said); if (answered !== null || use.follows !== true) return answered; }
     const playback = this.#playback(text);
     if (playback !== null) return this.#played(playback, aloud);
     const question = this.#ofMoment(text);
@@ -528,7 +623,9 @@ export class ChemistryDesk {
     if (seen !== null) return [momentInWords(seen), given, RULE, levelRule(level ?? this.#lab.level, level !== null)].filter((one) => one !== null).join('\n\n');
     if (given === null && !asks) return level !== null && EXPLAIN.test(text.trim()) ? levelRule(level, true) : null;
     // The picture is not opened for these. It was a question, and not a wish to see.
-    const known = given !== null ? [] : named(text, this.#lab);
+    const names = given !== null ? [] : named(text, this.#lab);
+    // "Is it soluble?" is about the one that was being talked about.
+    const known = names.length === 0 && given === null && this.#topic !== null && /\b(?:it|its|this|that|they|the (?:compound|molecule|substance|chemical))\b/i.test(text) ? [this.#topic.subject] : names;
     return [given, ...known.map(inWords), known.length === 0 ? null : RULE, levelRule(level ?? this.#lab.level, level !== null)].filter((one) => one !== null).join('\n\n');
   }
   #facts(text: string): string | null {

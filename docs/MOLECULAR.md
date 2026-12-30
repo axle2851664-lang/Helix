@@ -150,6 +150,31 @@ start", "go on".
   reaction's picture is an illustration of chemistry known from rules. Each says so.
 - Anything else that is asked goes to the model with the state at that moment.
 
+## What it is used for
+
+`molecular/uses/`. "What can this molecule be used for?", then "what about in
+medicine?", "could it be useful in electronics?", "why?" The compound is
+remembered until another is asked about or opened, and "the resulting compound"
+is what the reaction on the screen makes.
+
+- **The standing is decided by what was found**, and is one of: established,
+  experimental, early, theoretical only, unsupported, or not checked when the
+  papers could not be reached. Used means that PubChem, ChEBI or the reference
+  kept here says so. Papers alone never make it established.
+- **Papers** are from Europe PMC, free and with no key. They are not counted but
+  read, as far as the abstract: one sentence has to say that the one is for the
+  other. Papers on removing, detecting or being harmed by a thing are kept apart,
+  and where they are most of them, that is the answer. So are things only made
+  from it.
+- **Why** is from the structure (`fields.ts`, `traits.ts`), for and against.
+- **The model** may throw a paper out and may put the answer into better words. It
+  cannot add a paper, raise the standing, or give a reference: what it writes is
+  checked, and dropped if it does (`kept`).
+- **Everything about it** adds NIST's measurements, what it is being studied for,
+  and what becomes of it outdoors, where there is any of that.
+- Only a name that is known here is looked for in an ordinary sentence, so that
+  "can my savings account be used for..." is not sent to anybody.
+
 ## How deep it explains
 
 Simple, Educational, Advanced or Technical, on the screen, in the chat, on a
@@ -237,6 +262,6 @@ atom, symmetry. **Put it back** undoes it.
 
 ## Not built yet
 
-NIST asked directly, comparisons that follow the level, and the larger tools
+Comparisons that follow the level, and the larger tools
 (RDKit, Psi4, ASE), which would have to be installed. Only what is under **Where
 the electrons are** is a quantum calculation. The models themselves are not.

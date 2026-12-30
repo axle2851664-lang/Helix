@@ -9,6 +9,9 @@ import { CannotSimulate, planFor } from './md/plan.js';
 import { Simulation } from './md/Simulation.js';
 import { chainNamed } from './polymers.js';
 import { find } from './substances.js';
+import { assess, overview, namesOf, type Assessment, type Judge, type Overview } from './uses/applications.js';
+import { EuropePmc } from './uses/literature.js';
+import { nist } from './uses/nist.js';
 import { explain, explainReaction, type Section } from './explain.js';
 import type { Level } from './levels.js';
 import { mended } from './spelling.js';
@@ -69,6 +72,7 @@ export interface LabState {
 }
 
 const PUBCHEM_3D = { origin: 'computed', name: 'PubChem 3D conformer', note: 'Worked out by a force field (MMFF94), and not measured. One likely shape of the molecule on its own.' } as const;
+const AGAIN_MS = 60_000;
 /** As much as the shell will bring back of a page. */
 const WHOLE = 2 * 1024 * 1024 - 8;
 
@@ -86,6 +90,7 @@ export class Lab {
   readonly #chebi: Chebi;
   readonly #builder: Builder;
   readonly #research: WebResearch | undefined;
+  readonly #papers: EuropePmc;
   readonly #usual: { get: () => Level; set: (level: Level) => void };
   readonly #solve: (molecule: Molecule) => Electrons;
   readonly #standIn: ((name: string) => Promise<string | null>) | undefined;
@@ -97,6 +102,7 @@ export class Lab {
     this.#standIn = options.standIn;
     this.#simulate = options.simulate ?? ((plan) => new Simulation(plan));
     this.#transport = transport;
+    this.#papers = new EuropePmc(transport);
     this.#pubchem = options.pubchem ?? new PubChem(transport);
     this.#chebi = options.chebi ?? new Chebi(transport);
     this.#builder = options.builder ?? new Builder();
@@ -137,6 +143,43 @@ export class Lab {
     const molecule = change?.to ?? subject?.molecule ?? null;
     return molecule === null ? null : momentOfStill(change?.to?.name ?? subject?.title ?? molecule.name, molecule);
   }
+  /** When whatever is being looked up has been, or has failed to be. */
+  found(most: number): Promise<void> {
+    if (this.#state.looking === null) return Promise.resolve();
+    return new Promise((done) => {
+      const stop = () => { clearTimeout(timer); off(); done(); };
+      const timer = setTimeout(stop, most);
+      const off = this.subscribe(() => { if (this.#state.looking === null) stop(); });
+    });
+  }
+  /** One particular use looked into, of something that need not be on the screen. */
+  async assess(subject: Subject, words: string, judge?: Judge): Promise<Assessment> {
+    const cloud = this.#state.electrons;
+    const answer = cloud !== null && cloud.molecule === subject.molecule ? cloud.answer : null;
+    const [top, next] = answer === null ? [undefined, undefined] : [answer.levels[answer.filled - 1], answer.levels[answer.filled]];
+    return assess(await this.soon(subject, 2_500), words, this.#papers, top === undefined || next === undefined ? null : next.energy - top.energy, judge);
+  }
+  /** Everything it is used for. */
+  async uses(subject: Subject): Promise<Overview> {
+    return overview(await this.soon(subject, 2_500), this.#papers);
+  }
+  /**
+   * What the usual look at a compound leaves out: measurements from NIST, what it
+   * is being studied for, and what becomes of it outdoors. Only for when everything
+   * is asked for, since it is several more questions to other people's computers.
+   */
+  async profile(subject: Subject): Promise<Subject> {
+    const full = await this.soon(subject, 3_000);
+    if (this.#transport.unavailableReason() !== null || full.facts === null) return full;
+    const none = (): Fact[] => [];
+    const [measured, papers, outside] = await Promise.all([
+      full.element !== null || chainNamed(full.title) !== null ? none() : nist(this.#transport, { inchikey: full.compound?.inchikey ?? null, name: namesOf(full)[0] ?? full.title }).catch(none),
+      this.#papers.reviews(namesOf(full)).then((all) => all.papers.filter((one) => one.part !== 'about it as a problem').slice(0, 3).map((one): Fact => ({ what: 'Being studied for', value: `${one.says} (${one.by} ${one.where}, ${one.year})`, source: { origin: 'database', name: one.title.length > 70 ? `${one.title.slice(0, 69)}\u2026` : one.title, url: one.url } }))).catch(none),
+      full.compound === null ? none() : this.#pubchem.outside(full.compound.cid).catch(none),
+    ]);
+    const has = new Set(full.facts.map((one) => `${one.what}|${one.source.name}`));
+    return { ...full, facts: [...full.facts, ...[...measured, ...papers, ...outside].filter((one) => one.what === 'Being studied for' || !has.has(`${one.what}|${one.source.name}`))] };
+  }
   /** As deep as things are being explained now. */
   get level(): Level {
     return this.#state.level ?? this.#usual.get();
@@ -147,8 +190,9 @@ export class Lab {
     this.#set({ level: null });
   }
   /** What is on the bench explained, or what is named. Null where there is nothing there. */
-  async explain(name: string | null, level: Level | null): Promise<{ title: string; sections: Section[]; level: Level } | null> {
+  async explain(name: string | null, level: Level | null, everything = false): Promise<{ title: string; sections: Section[]; level: Level } | null> {
     if (name !== null) await this.soon(await this.open(name)).then((full) => { if (this.#state.subject?.title === full.title && this.#state.subject.facts === null && full.facts !== null) this.#set({ subject: full }); });
+    if (everything && this.#state.subject !== null) { const was = this.#state.subject; const full = await this.profile(was); if (this.#state.subject?.molecule === was.molecule && this.#state.subject.title === was.title) this.#set({ subject: full }); }
     if (level !== null) this.#set({ level: level === this.#usual.get() ? null : level });
     const { subject, reaction, change } = this.#state;
     if (reaction !== null) return { title: 'That reaction', sections: explainReaction(reaction.of, this.level), level: this.level };
@@ -490,9 +534,19 @@ export class Lab {
     return Promise.race([this.facts(subject), late]).finally(() => clearTimeout(timer));
   }
 
+  /** Asked once for each. What did not come through is asked again, but not at every question. */
+  readonly #asked = new Map<string, { readonly at: number; readonly full: Promise<Subject> }>();
+  facts(subject: Subject): Promise<Subject> {
+    if (subject.facts !== null) return Promise.resolve(subject);
+    const key = `${subject.title}|${subject.compound?.cid ?? ''}`;
+    const had = this.#asked.get(key);
+    const made = had !== undefined && Date.now() - had.at < AGAIN_MS ? had.full : this.#fetched(subject);
+    if (made !== had?.full) { this.#asked.set(key, { at: Date.now(), full: made }); void made.then((full) => { if (full.trouble === undefined) this.#asked.set(key, { at: Infinity, full: made }); }, () => this.#asked.delete(key)); }
+    // The molecule on the screen stays the very one that is there.
+    return made.then((full) => ({ ...full, molecule: subject.molecule }));
+  }
   /** Each on its own, so one that fails does not lose the others. */
-  async facts(subject: Subject): Promise<Subject> {
-    if (subject.facts !== null) return subject;
+  async #fetched(subject: Subject): Promise<Subject> {
     const compound = subject.compound ?? (subject.ask === undefined ? null : await this.#pubchem.find(subject.ask).catch(() => null));
     if (compound === null) return { ...subject, facts: [], trouble: 'PubChem could not be reached, so this is only what I keep here.' };
     const { cid } = compound;
@@ -553,7 +607,7 @@ export function inWords({ title, molecule, element, compound, facts, uses, chebi
       say('worked out from electronegativity', `Bonds: ${[...kinds.values()].slice(0, 12).join('; ')}.`);
     }
   }
-  for (const fact of uses ?? []) say(`database: ${fact.source.name}`, `Used for: ${fact.value.slice(0, 400)}`);
+  for (const fact of (uses ?? []).slice(0, 4)) say(`database: ${fact.source.name}`, `Used for: ${fact.value.slice(0, 400)}`);
   for (const fact of facts ?? []) say(`database: ${fact.source.name}`, `${fact.what}: ${fact.value.slice(0, 700)}`);
   if (trouble !== undefined) lines.push(trouble);
   return lines.join('\n');

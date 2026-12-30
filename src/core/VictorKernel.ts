@@ -1158,7 +1158,7 @@ export class VictorKernel {
       research,
       running,
       stage,
-      chemistry: new ChemistryDesk(lab, bus),
+      chemistry: new ChemistryDesk(lab, bus, { think: async (system, words) => (await ai.generate([{ role: 'system', content: system }, { role: 'user', content: words }], classify('explain why'))).text }),
       settings,
       conversations,
       activity,

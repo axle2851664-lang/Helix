@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { messageParts } from './messageParts.js';
+import { messageParts, prosePieces } from './messageParts.js';
 
 describe('messageParts', () => {
   it('leaves a plain reply as one piece of prose', () => {
@@ -54,4 +54,16 @@ describe('messageParts', () => {
     const parts = messageParts('```py\ndef f():\n    return 1\n```');
     expect((parts[0] as { text: string }).text).toBe('def f():\n    return 1');
   });
+});
+
+describe('the marks in a reply', () => {
+  const kinds = (text: string) => prosePieces(text).filter((one) => one.kind !== 'text').map((one) => `${one.kind}:${one.text}`);
+  it('are drawn and not shown', () => {
+    expect(kinds('**Established.** Yes. *Why:* it _is_. https://doi.org/10.1/x_y(2)')).toEqual(['bold:Established.', 'italic:Why:', 'italic:is', 'link:https://doi.org/10.1/x_y(2']);
+    expect(prosePieces('- one\n- **two**').map((one) => one.text).join('')).toBe('\u2022 one\n\u2022 two');
+  });
+  it('are left alone where they are only characters', () => {
+    for (const text of ['2 * 3 * 4 = 24', 'my_file_name.txt', 'a ** b', 'C:\\a_b\\c_d', '5*x*y', 'http://plain.example', 'javascript:alert(1)', '<b>no</b>']) expect(kinds(text), text).toEqual([]);
+  });
+  it('loses nothing', () => { const text = 'Before **b** and *i* then https://a.example/q?x=1. After'; expect(prosePieces(text).map((one) => one.text).join('')).toBe('Before b and i then https://a.example/q?x=1. After'); });
 });

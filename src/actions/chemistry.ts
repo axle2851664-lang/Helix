@@ -1,5 +1,6 @@
 import type { EventBus } from '../core/EventBus.js';
 import { comparisonInWords } from '../molecular/compare.js';
+import { sayOverview, sayUse } from '../molecular/uses/applications.js';
 import { sayExplained } from '../molecular/explain.js';
 import { levelRule, LEVELS } from '../molecular/levels.js';
 import { sayCloud, saySimulation } from '../molecular/ask.js';
@@ -46,6 +47,17 @@ export function chemistryActions({ lab, bus }: { lab: Lab; bus: EventBus }): Act
         const made = await lab.explain(readString(params, 'name'), level);
         bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
         return answer(`${made === null ? 'Nothing is known of it.' : sayExplained(made.title, made.sections, false)}`, 'It is on the screen, explained at that level.');
+      },
+    },
+    {
+      ...base, id: 'chemistry.uses', label: 'What a substance is used for', group: 'knowledge',
+      summary: 'What a compound, element or material is used for; or, with a field, whether it is or could be used for exactly that ("batteries", "water treatment", "cancer research", "3D printing"). Looks in PubChem, ChEBI and peer-reviewed papers, and says whether it is established, experimental, early, only theoretical or unsupported, why its structure suits or not, and the references. Use it for every question about applications, and keep to the standing it gives.',
+      parameters: { name, field: { type: 'string', required: false, maxLength: 80, description: 'The one use that is asked about, in their words. Leave it out for all of its uses.' } },
+      describe: (params) => `Look into what ${readString(params, 'name')} is used for.`,
+      run: async (params) => {
+        const subject = await lab.look(readString(params, 'name'));
+        const field = optionalString(params, 'field');
+        return answer(field === undefined ? sayOverview(await lab.uses(subject), lab.level) : sayUse(await lab.assess(subject, field), lab.level), 'Looked into. The standing is decided from evidence: do not raise it.');
       },
     },
     {

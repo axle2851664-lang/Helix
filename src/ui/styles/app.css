@@ -1852,6 +1852,11 @@ a.hx-mol__from:hover {
   right: calc(40px + min(330px, 26vw));
 }
 
+.hx-msg__prose a {
+  color: #ff9fae;
+  overflow-wrap: anywhere;
+}
+
 .hx-mol__track {
   position: relative;
   display: inline-flex;

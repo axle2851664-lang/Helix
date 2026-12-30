@@ -9,8 +9,9 @@
  * DELIBERATELY NOT A MARKDOWN RENDERER. Victor has no markdown dependency and
  * adding one to put code in a box would be a large dependency for a small
  * feature, against a brief that asks for none. This understands triple-backtick
- * fences and nothing else: no bold, no links, no headings. Prose is rendered as
- * text, which means a stray asterisk shows as an asterisk - correct, if plain.
+ * fences here, and `prosePieces` below understands the four marks that Victor's
+ * own answers use: bold, italics, bullets and a web address. Anything else, a
+ * stray asterisk included, is shown as it was written, and nothing is ever HTML.
  */
 
 export type MessagePart =
@@ -67,4 +68,27 @@ export function messageParts(text: string): MessagePart[] {
   // A message with nothing in it is still a message: returning no parts would
   // render an empty bubble with no indication anything was there.
   return parts.length > 0 ? parts : [{ kind: 'prose', text }];
+}
+
+export type ProsePiece = { kind: 'text' | 'bold' | 'italic' | 'link'; text: string };
+
+/*
+  Marks count only against a word on their inside, so "2 * 3 * 4" and a
+  file_name_like_this are left alone. An address is shown as itself and never
+  behind other words, since a reply may have been written from a stranger's page.
+*/
+const MARKS = /\*\*(?=\S)([^\n]+?)(?<=\S)\*\*|(?<![\w*])\*(?=[^\s*])([^*\n]+?)(?<=[^\s*])\*(?![\w*])|(?<!\w)_(?=[^\s_])([^\n]+?)(?<=[^\s_])_(?!\w)|(https:\/\/[^\s<>"'`]+[^\s<>"'`.,;:!?)\]*_])/g;
+
+export function prosePieces(prose: string): ProsePiece[] {
+  const text = prose.replace(/^(\s*)[-*] (?=\S)/gm, '$1\u2022 ');
+  const pieces: ProsePiece[] = [];
+  let cursor = 0;
+  for (const match of text.matchAll(MARKS)) {
+    if (match.index > cursor) pieces.push({ kind: 'text', text: text.slice(cursor, match.index) });
+    const [whole, bold, star, line, link] = match;
+    pieces.push(bold !== undefined ? { kind: 'bold', text: bold } : link !== undefined ? { kind: 'link', text: link } : { kind: 'italic', text: star ?? line ?? '' });
+    cursor = match.index + whole.length;
+  }
+  if (cursor < text.length) pieces.push({ kind: 'text', text: text.slice(cursor) });
+  return pieces;
 }

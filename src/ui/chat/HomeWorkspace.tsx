@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Composer } from './Composer.js';
 import { ToolCardView } from './ToolCardView.js';
 import { useVictor } from '../VictorProvider.js';
-import { messageParts } from './messageParts.js';
+import { messageParts, prosePieces } from './messageParts.js';
 import type { Conversation, ConversationMessage } from '../../conversations/ConversationStore.js';
 import type { Turn } from './useTurn.js';
 
@@ -182,6 +182,14 @@ function CodeBlock({ text, language }: { text: string; language: string | null }
   );
 }
 
+function Prose({ text }: { text: string }) {
+  return (
+    <span className="hx-msg__prose">
+      {prosePieces(text).map((one, i) => (one.kind === 'bold' ? <strong key={i}>{one.text}</strong> : one.kind === 'italic' ? <em key={i}>{one.text}</em> : one.kind === 'link' ? <a key={i} href={one.text} target="_blank" rel="noreferrer">{one.text}</a> : one.text))}
+    </span>
+  );
+}
+
 export function MessageBubble({ message }: { message: ConversationMessage }) {
   const failed = message.failure !== undefined;
   // Split once per render rather than per part, and only for Victor's own
@@ -198,7 +206,7 @@ export function MessageBubble({ message }: { message: ConversationMessage }) {
               part.kind === 'code' ? (
                 <CodeBlock key={index} text={part.text} language={part.language} />
               ) : (
-                <span key={index} className="hx-msg__prose">{part.text}</span>
+                <Prose key={index} text={part.text} />
               ),
             )}
         {failed && (
