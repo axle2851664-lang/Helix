@@ -150,6 +150,16 @@ export const SETTINGS_SCHEMA = {
     },
     default: 'local',
   },
+  /** The four levels of the Molecular brief. As it was before there were levels, until it is changed. */
+  chemistryLevel: {
+    kind: 'enum',
+    section: 'providers',
+    label: 'How deep to explain chemistry',
+    description: 'Simple is everyday words. Educational is a good textbook. Advanced reasons from atoms and electrons. Technical adds the maths, what is assumed and references. Ask for another any time, such as "explain water simply".',
+    options: ['simple', 'educational', 'advanced', 'technical'],
+    optionLabels: { simple: 'Simple', educational: 'Educational', advanced: 'Advanced', technical: 'Technical' },
+    default: 'educational',
+  },
   /**
    * George sounds like a person and takes about five seconds a sentence on four
    * cores. A Windows voice sounds like a machine and begins at once, which is

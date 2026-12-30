@@ -4,10 +4,13 @@ import { askedToChange, swap, whichAtom, type Change } from './change.js';
 import { bySymbol, type Element } from './elements.js';
 import { combine, elementsOf, type Combination } from './combine.js';
 import { compare, comparisonInWords, sayComparison } from './compare.js';
-import { changeInWords, combinationInWords, reactionInWords, type Lab, type Subject } from './Lab.js';
+import { changeInWords, combinationInWords, inWords, reactionInWords, type Lab, type Subject } from './Lab.js';
 import { react, readsAsReaction, sidesOf, writeReaction, type Reaction } from './reactions.js';
 import { RULE } from './safety.js';
 import { mended } from './spelling.js';
+import { sayExplained } from './explain.js';
+import { deeper, levelIn, levelRule, LEVEL_NAMES, type Level } from './levels.js';
+import { chainNamed } from './polymers.js';
 import { readSpecies, type Species } from './species.js';
 import type { Simulation } from './md/Simulation.js';
 import { cannotSolve, sayElectrons } from './quantum/describe.js';
@@ -205,6 +208,60 @@ export function saySimulation(run: Simulation, aloud = false): string {
   return aloud ? text.replace(/kJ\/mol/g, 'kilojoules') : `**${plan.guest.name} in ${midway(plan.medium.name)}, simulated.** ${text}\n\n_${Math.round(finding.figures.ps)} trillionths of a second of ${plan.world.topology.symbols.length} atoms moving, by a force field. It shows how they mix and stick. It cannot show bonds breaking._`;
 }
 
+/** "Explain caffeine simply", "explain everything about this molecule". Null name is whatever is open. */
+const EXPLAIN = /^(?:(?:please )?(?:explain|describe|teach me about|teach me|break down|tell me about|tell me|give me an? (?:\w+ )?(?:explanation|breakdown|overview) of|walk me through)(?: to me)?) (?:(all|everything)(?: there is(?: to know)?)?(?: about)? )?(.+)$/i;
+const THIS = /^(?:it|this|that|this one|(?:this|that|the) (?:molecule|compound|chemical|element|reaction|crystal|substance|thing))$/i;
+const CALLED = /^(?:the |an? )?(?:(?:molecule|compound|chemical|element|substance|atom) (?:called |named |of )?(.+)|(.+?) (?:molecule|compound|atom|element))$/i;
+/** A planet, a verb, and what a dog is on. */
+const TWO_MEANINGS = /^(?:mercury|lead|tin|gold|silver|iron|in|as|i|no|he|be|at|am|salt|soap|rubber|copper)$/i;
+export interface Explaining { readonly name: string | null; readonly level: Level | null; /** Said in words that leave no doubt it is chemistry. */ readonly plainly: boolean }
+export function explaining(text: string): Explaining | null {
+  const { level, rest } = levelIn(text.trim().replace(/[?.!]+$/, '').replace(/^(?:hey |ok(?:ay)? )?victor[, ]+/i, '').replace(/^(?:please |can you |could you |will you )+/i, '').replace(/,? please$/i, ''));
+  const [, all, words = ''] = EXPLAIN.exec(rest) ?? [];
+  if (words === '') return null;
+  const deep = level ?? (all === undefined ? null : 'technical');
+  const said = words.replace(/^about /i, '').trim();
+  if (THIS.test(said)) return { name: null, level: deep, plainly: /molecul|compound|chemical|element|reaction|crystal/i.test(said) };
+  const called = CALLED.exec(said);
+  const name = (called?.[1] ?? called?.[2] ?? said).replace(/^(?:the|an?) /i, '').trim();
+  if (name === '' || name.split(' ').length > 4 || /^(?:why|how|what|when|where|who|if|my|your|our|me)\b/i.test(name)) return null;
+  return { name, level: deep, plainly: called !== null };
+}
+/** "Simpler", "go deeper", about what was only just explained. */
+const DOWN = /^(?:(?:can you |could you |please )*(?:make|say|explain|put|do|give me)?(?: (?:it|that|this))? ?(?:again )?(?:even |a bit |much )?(?:simpler|more simply|easier|(?:in )?simpler (?:terms|words)|less technical(?:ly)?)|dumb (?:it|that) down|i don'?t (?:get|understand) (?:it|that)|too (?:complicated|technical|hard))$/i;
+const UP = /^(?:(?:can you |could you |please )*(?:go|make it|make that|explain it|explain that|give me|tell me|be)? ?(?:even |a bit |much )?(?:deeper|more technical|more advanced|(?:into |in )?more (?:detail|depth|detailed)|more in[- ]depth)|(?:tell me )?more about (?:it|that|this))$/i;
+const AGAIN = /^(?:(?:explain|say|do|give me) )?(?:it|that|this)?(?: again)?$/i;
+export function another(text: string, now: Level): Level | null {
+  const said = text.trim().replace(/[?.!]+$/, '').replace(/^(?:hey |ok(?:ay)? )?victor[, ]+/i, '').replace(/\u2019/g, "'");
+  if (DOWN.test(said)) return deeper(now, -1);
+  if (UP.test(said)) return deeper(now, 1);
+  const { level, rest } = levelIn(said);
+  return level !== null && AGAIN.test(rest) ? level : null;
+}
+/** "Always explain chemistry simply", "set chemistry to technical". */
+export function levelSet(text: string): Level | null {
+  const said = text.trim().replace(/[?.!]+$/, '');
+  if (!/\b(?:chemistry|chemicals|molecul\w+|explanations?|explanation level)\b/i.test(said) || !/^(?:(?:hey )?victor[, ]+)?(?:please )?(?:always|from now on|set|change|switch|use|make|keep)\b/i.test(said)) return null;
+  return levelIn(said).level ?? ((/\b(simple|educational|advanced|technical)\b/i.exec(said)?.[1]?.toLowerCase() as Level | undefined) ?? null);
+}
+/** Words that make a question one about chemistry, whoever is to answer it. */
+const CHEMISTRY = /\b(?:molecul\w*|atoms?|atomic|ions?|ionic|chemical\w*|chemistry|covalent|electrons?|protons?|neutrons?|isotopes?|acids?|polar\w*|periodic table|catalysts?|oxidation|proteins?|enzymes?|polymers?|hydrogen bonds?|boiling point|melting point|dissolv\w+|soluble|reacts?|reaction)\b/i;
+/** The substances named in a question that are known here. At most two. */
+function named(text: string, lab: Lab): Subject[] {
+  const all = text.replace(/[?.!,]/g, ' ').split(/\s+/).filter((one) => one !== '');
+  const found: Subject[] = [];
+  for (let i = 0; i < all.length && found.length < 2; i += 1) for (const long of [3, 2, 1]) {
+    const name = all.slice(i, i + long).join(' ');
+    if (i + long > all.length || name.length < 3 || /^(?:molecule|atom|acid|ion|the|and|why|how|what)$/i.test(name)) continue;
+    const subject = lab.here(name);
+    if (subject === null) continue;
+    if (!found.some((one) => one.title === subject.title)) found.push(subject);
+    i += long - 1;
+    break;
+  }
+  return found;
+}
+
 export function sayCloud(title: string, run: Electrons, aloud = false): string {
   if (run.answer === null) return `I could not work out its electrons. ${run.why ?? 'It was stopped.'}`;
   const said = sayElectrons(run.molecule, run.answer).join(' ');
@@ -286,7 +343,34 @@ export class ChemistryDesk {
     void run.settled().then((answer) => { if (answer !== null || run.why !== null) later?.(sayCloud(title, run)); });
     return `I\u2019m solving for ${title.toLowerCase()}\u2019s electrons now. ${aloud ? 'Watch the screen.' : 'They will be on the Molecular screen in a moment, and I\u2019ll write what they show here.'}`;
   }
+  /** What was explained last, as it was said, to know whether "simpler" is about that. */
+  #last: string | null = null;
+  #explains(text: string): Explaining | null {
+    const it = explaining(text);
+    if (it === null) return null;
+    if (it.name === null) { const { subject, reaction } = this.#lab.state; return subject === null && reaction === null || !it.plainly && it.level === null ? null : it; }
+    if (it.plainly) return this.#knows(it.name) || !/ /.test(it.name) ? it : null;
+    return TWO_MEANINGS.test(it.name) && it.level !== 'technical' && it.level !== 'advanced' ? null : this.#knows(it.name) ? it : null;
+  }
+  #knows(name: string): boolean {
+    return this.#lab.here(name) !== null || chainNamed(name) !== null || this.#lab.here(mended(name) ?? name) !== null;
+  }
+  async #explained({ name, level, plainly }: Explaining, aloud: boolean): Promise<string | null> {
+    const right = name === null ? null : this.#lab.here(name) === null ? mended(name) ?? name : name;
+    let made: Awaited<ReturnType<Lab['explain']>>;
+    try { made = await this.#lab.explain(right, level); } catch (error) { return plainly && error instanceof Error ? error.message : null; }
+    if (made === null || made.sections.length === 0) return null;
+    this.#bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
+    this.#last = sayExplained(made.title, made.sections, aloud);
+    return this.#last;
+  }
+  /** Whether what he said last was the explanation, and not something about the weather since. */
+  async #still(said?: () => Promise<string | null>): Promise<boolean> {
+    const letters = (words: string) => words.toLowerCase().replace(/[^a-z]/g, '');
+    return this.#last !== null && letters((await said?.()) ?? '').includes(letters(this.#last).slice(0, 60));
+  }
   matches(text: string): boolean {
+    if (levelSet(text) !== null || this.#explains(text) !== null || (this.#last !== null && another(text, this.#lab.level) !== null)) return true;
     if (this.#cloud(text) !== null) return true;
     const mix = toSimulate(text);
     if (combining(text) !== null) return !WHY.test(text);
@@ -299,7 +383,20 @@ export class ChemistryDesk {
     const it = asked(text);
     return it !== null && !('deep' in it && it.deep);
   }
-  async answer(text: string, aloud: boolean, later?: (text: string) => void): Promise<string | null> {
+  async answer(text: string, aloud: boolean, later?: (text: string) => void, said?: () => Promise<string | null>): Promise<string | null> {
+    const set = levelSet(text);
+    if (set !== null) {
+      this.#lab.setLevel(set);
+      return `From now on I\u2019ll explain chemistry at the ${LEVEL_NAMES[set].toLowerCase()} level.`;
+    }
+    const next = this.#last === null ? null : another(text, this.#lab.level);
+    if (next !== null) {
+      if (!(await this.#still(said))) return null;
+      if (next === this.#lab.level) return next === 'simple' ? 'That is the simplest I have it. Tell me which part is unclear, and I\u2019ll put it another way.' : next === 'technical' ? 'That is everything I have on it.' : this.#explained({ name: null, level: next, plainly: true }, aloud);
+      return this.#explained({ name: null, level: next, plainly: true }, aloud);
+    }
+    const it2 = this.#explains(text);
+    if (it2 !== null) return this.#explained(it2, aloud);
     const cloud = this.#cloud(text);
     if (cloud !== null) return this.#electrons(cloud, aloud, later);
     const mix = combining(text) === null && this.#show(text) === null ? toSimulate(text) : null;
@@ -345,6 +442,15 @@ export class ChemistryDesk {
   }
   /** For a model that is to explain it: the facts, and the picture while it writes. */
   facts(text: string): string | null {
+    const { level } = levelIn(text);
+    const given = this.#facts(text);
+    const asks = CHEMISTRY.test(text);
+    if (given === null && !asks) return level !== null && EXPLAIN.test(text.trim()) ? levelRule(level, true) : null;
+    // The picture is not opened for these. It was a question, and not a wish to see.
+    const known = given !== null ? [] : named(text, this.#lab);
+    return [given, ...known.map(inWords), known.length === 0 ? null : RULE, levelRule(level ?? this.#lab.level, level !== null)].filter((one) => one !== null).join('\n\n');
+  }
+  #facts(text: string): string | null {
     const pair = combining(text);
     if (pair !== null) {
       this.#bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });

@@ -1028,6 +1028,7 @@ export class VictorKernel {
     }
     actions.registerAll(webActions({ transport: webTransport, research }));
     const lab = new Lab(webTransport, {
+      level: { get: () => settings.get('chemistryLevel'), set: (level) => { void settings.set('chemistryLevel', level); } },
       research,
       /*
         For a mixture, the name of what it is mostly made of. Only a name is

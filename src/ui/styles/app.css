@@ -1808,6 +1808,32 @@ a.hx-mol__from:hover {
   border-top: 3px solid #ff5a70;
 }
 
+.hx-mol__levels {
+  display: flex;
+  gap: 4px;
+}
+
+/* What follows the explanation is another matter. */
+.hx-mol__said + .hx-mol__verdict {
+  margin-top: 16px;
+}
+
+.hx-mol__levels .hx-btn {
+  flex: 1 1 auto;
+  justify-content: center;
+  text-align: center;
+  padding: 5px 4px;
+  font-size: 12px;
+}
+
+.hx-mol__said + .hx-mol__said {
+  margin-top: 4px;
+}
+
+.hx-mol__said a {
+  color: inherit;
+}
+
 .hx-mol__verdict {
   display: flex;
   flex-wrap: wrap;

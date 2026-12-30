@@ -55,7 +55,7 @@ export function degrees(text: string | null | undefined): number | null {
 }
 
 /** Of the substance itself, and not of another made of as many of the same atoms. */
-function commonOf(subject: Subject): WellKnown | null {
+export function commonOf(subject: Subject): WellKnown | null {
   const { molecule, compound, element } = subject;
   if (element !== null || molecule === null) return null;
   if (molecule.lattice !== undefined) return wellKnown(formulaOf(molecule));

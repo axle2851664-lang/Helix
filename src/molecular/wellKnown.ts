@@ -8,13 +8,13 @@ import { hill, readFormula, type Source } from './molecule.js';
  * formula | melts | boils | in water | used for | in living things | take care
  */
 const TABLE = `
-H2O|0|100|is water|Drinking, cooling, dissolving things|Most of every living thing|Safe
+H2O|0|100|is water|Drinking, cooling, dissolving things|Most of every living thing|Safe to drink
 CH4|-182.5|-161.5|hardly at all|Natural gas, making hydrogen|Made by microbes in wetlands and cattle|Extremely flammable
 CO2||-78.5 (straight from solid to gas)|a little|Fizzy drinks, fire extinguishers, dry ice|Breathed out by animals, taken in by plants|Displaces air in closed spaces
 NH3|-77.7|-33.3|very well|Fertiliser, refrigeration, cleaning|Made as protein is broken down|Toxic and corrosive gas
 C6H6|5.5|80.1|hardly at all|Making plastics and other chemicals|No use in the body|Causes cancer; flammable
 C2H5OH|-114.1|78.2|in any amount|Drinks, disinfectant, fuel|Made by yeast; affects the brain|Flammable; harmful in quantity
-C8H10N4O2|236|178 (goes straight to gas)|a little|Coffee, tea, some medicines|Keeps you awake by blocking adenosine|Harmful in large doses
+C8H10N4O2|236|178 (goes straight to gas)|a little|Coffee, tea, some medicines|Keeps you awake by blocking adenosine, the signal that makes you sleepy|Harmful in large doses
 C6H12O6|146|breaks down first|very well|Food, medical drips|The main fuel of cells|Safe as food
 CH3COOH|16.6|117.9|in any amount|Vinegar, making plastics|Cells use it as acetyl groups|Corrosive when strong
 H2O2|-0.4|150.2|in any amount|Bleaching, disinfecting|Made in cells and quickly broken down|Strong oxidiser; burns skin when strong

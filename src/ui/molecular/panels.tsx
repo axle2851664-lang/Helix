@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from 'react';
 import type { Change } from '../../molecular/change.js';
 import type { Candidate, Combination } from '../../molecular/combine.js';
-import { bySymbol, colourOfElement, configurationOf, electrons, neutrons, notesOn, placeOf, shells, valence, whyItBehaves, type Element } from '../../molecular/elements.js';
+import { bySymbol, colourOfElement, configurationOf, electrons, neutrons, placeOf, shells, valence, type Element } from '../../molecular/elements.js';
 import { angle, bondLength, centreOf, kindOfBond, pointGroup, polarity, shapeAt } from '../../molecular/geometry.js';
 import { groupsIn, type Group } from '../../molecular/groups.js';
 import type { Subject } from '../../molecular/Lab.js';
@@ -19,7 +19,6 @@ export const Formula = ({ text }: { text: string }) => <>{text.split(/(\d+)/).ma
 export function Rows({ of }: { of: ReadonlyArray<readonly [string, ReactNode] | null> }) {
   return <dl className="hx-mol__rows">{of.filter((one) => one !== null).map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>;
 }
-const PLAIN: Source = { origin: 'theory', name: 'worked out from its electrons' };
 const TABLE: Source = { origin: 'database', name: 'PubChem periodic table', url: 'https://pubchem.ncbi.nlm.nih.gov/periodic-table/' };
 const not = (value: number | null, unit = '') => (value === null ? 'Not measured' : `${value}${unit}`);
 const signed = (one: number) => (one === 0 ? '0' : `${one > 0 ? '+' : '\u2212'}${Math.abs(one)}`);
@@ -47,16 +46,13 @@ function Shells({ element }: { element: Element }) {
   );
 }
 
-export function ElementPanel({ element }: { element: Element }) {
-  const notes = notesOn(element);
+export function ElementPanel({ element, depth }: { element: Element; depth: number }) {
   const { period, group } = placeOf(element);
   const ion = element.oxidation[0];
   return (
     <>
       <Shells element={element} />
-      <p className="hx-mol__text">{whyItBehaves(element)}</p>
-      <From source={PLAIN} />
-      <Rows of={[
+      {depth < 2 ? null : <><Rows of={[
         ['Atomic number', `${element.z} protons`], ['Atomic mass', element.mass], ['Kind', element.kind], ['Place', `Period ${period}${group === null ? '' : `, group ${group}`}`], ['At room temperature', element.state],
         ['Electrons', `${element.config}`], ['Valence electrons', valence(element) ?? 'Varies, as in all such metals'], ['Oxidation states', element.oxidation.map(signed).join(', ') || 'Not known'],
         ion === undefined || ion === 0 || ion > electrons(element) ? null : [`As ${element.symbol} ${signed(ion)}`, `${electrons(element, ion)} electrons: ${configurationOf(element, ion) || 'none'}`],
@@ -64,9 +60,7 @@ export function ElementPanel({ element }: { element: Element }) {
         ['Ionisation energy', not(element.ionization, ' eV')], ['Electron affinity', not(element.affinity, ' eV')], ['Melts', degrees(element.melt)], ['Boils', degrees(element.boil)], ['Density', not(element.density, ' g/cm\u00b3')], ['Known since', element.year],
         ['Found in nature', element.isotopes.length === 0 ? 'No stable isotopes with a measured share' : element.isotopes.map(([mass, , share]) => `${element.symbol}-${mass}: ${(share * 100).toPrecision(3)}%, ${neutrons(element, mass)} neutrons`).join('; ')],
       ]} />
-      <From source={TABLE} />
-      <Rows of={[['How it behaves', notes.behaviour], ['Compounds', notes.compounds], ['Used for', notes.uses], ['Take care', notes.hazards]]} />
-      <From source={{ origin: 'theory', name: 'general reference, written for Victor' }} />
+      <From source={TABLE} /></>}
     </>
   );
 }
@@ -124,28 +118,24 @@ export function MeasurePanel({ molecule, atoms }: { molecule: Molecule; atoms: r
   return <><h3 className="hx-mol__chosen">In this structure</h3><Rows of={[[`${name(a)} to ${name(b)}`, `${bondLength(molecule, { a, b, order: 1 }).toFixed(3)} \u00c5`], c === undefined ? null : [`${name(b)} to ${name(c)}`, `${bondLength(molecule, { a: b, b: c, order: 1 }).toFixed(3)} \u00c5`], c === undefined ? null : [`Angle at ${name(b)}`, `${angle(molecule, a, b, c).toFixed(1)}\u00b0`]]} /></>;
 }
 
-export function MoleculePanel({ subject, part, onPart }: { subject: Subject; part: Group | null; onPart: (one: Group | null) => void }) {
+/** What the explanation leaves out: things to press, names, and what has been measured. More of it the deeper it goes. */
+export function MoleculePanel({ subject, depth, part, onPart }: { subject: Subject; depth: number; part: Group | null; onPart: (one: Group | null) => void }) {
   const { molecule, compound, facts, chebi } = subject;
   const known = useMemo(() => {
     if (molecule === null) return null;
     const centre = centreOf(molecule);
     return { group: pointGroup(molecule), polar: polarity(molecule), groups: groupsIn(molecule), counts: countAtoms(molecule.atoms.map((atom) => atom.symbol)), shape: centre !== null && molecule.atoms.length <= 12 ? shapeAt(molecule, centre) : null, centre };
   }, [molecule]);
-  const said = (what: string) => (facts ?? []).filter((one) => one.what === what);
-  const measured = (facts ?? []).filter((one) => !['Description', 'Hazard', 'Signal word', 'Used for'].includes(one.what));
-  const hazards = said('Hazard');
+  const measured = (facts ?? []).filter((one) => !['Description', 'Hazard', 'Signal word', 'Used for', 'In water', 'From the web'].includes(one.what));
   return (
     <>
-      {subject.concern === null ? null : <p className="hx-mol__warn">This is {subject.concern}. Victor will explain what it is and how people are kept safe from it, but not how it is made.</p>}
-      {(subject.uses ?? []).slice(0, 2).map((one) => <div key={one.value} className="hx-mol__use"><h3 className="hx-mol__head">Used for</h3><p className="hx-mol__text">{one.value}</p><From source={one.source} /></div>)}
-      {said('Description').slice(0, 1).map((one) => <div key={one.value}><p className="hx-mol__text">{one.value}</p><From source={one.source} /></div>)}
-      {chebi === undefined ? null : (
+      {chebi === undefined || depth < 2 ? null : (
         <>
           <Rows of={[['Known as', chebi.accession], chebi.formula === null ? null : ['Formula', <Formula key="f" text={chebi.formula} />], chebi.mass === null ? null : ['Molar mass', `${chebi.mass} g/mol`], chebi.also.length === 0 ? null : ['Also called', chebi.also.join(', ')]]} />
           <From source={{ origin: 'database', name: 'ChEBI', url: chebi.url }} />
         </>
       )}
-      {compound === null ? null : (
+      {compound === null || depth < 3 ? null : (
         <>
           <Rows of={[['Molar mass', `${compound.mass} g/mol`], compound.iupac === null ? null : ['IUPAC name', compound.iupac], compound.charge === 0 ? null : ['Charge', signed(compound.charge)], compound.smiles === null ? null : ['SMILES', <code key="s">{compound.smiles}</code>], compound.inchi === null ? null : ['InChI', <code key="i">{compound.inchi}</code>]]} />
           <From source={{ origin: 'database', name: `PubChem ${compound.cid}`, url: compound.url }} />
@@ -155,11 +145,11 @@ export function MoleculePanel({ subject, part, onPart }: { subject: Subject; par
         <>
           <h3 className="hx-mol__head">Structure</h3>
           <ul className="hx-mol__atoms">{[...known.counts].map(([symbol, count]) => <li key={symbol}><i style={{ background: colourOfElement(symbol) }} />{bySymbol(symbol)?.name} <b>{count}</b></li>)}</ul>
-          <Rows of={[
+          {depth < 2 ? null : <Rows of={[
             molecule.lattice === undefined ? null : ['Crystal', molecule.lattice], known.shape === null || known.centre === null ? null : [`Around ${molecule.atoms[known.centre]?.symbol ?? ''}`, known.shape.shape],
-            known.group === null ? null : ['Symmetry', known.group], known.polar === null ? null : ['Polar', `${known.polar.polar ? 'Yes' : 'No'}. ${known.polar.why}`],
-          ]} />
-          {molecule.shape.note === undefined ? null : <p className="hx-mol__note">{molecule.shape.note}</p>}
+            known.group === null ? null : ['Symmetry', known.group], known.polar === null ? null : ['Polar', known.polar.polar ? 'Yes' : 'No'],
+          ]} />}
+          {molecule.shape.note === undefined || depth < 2 ? null : <p className="hx-mol__note">{molecule.shape.note}</p>}
           <From source={molecule.shape} />
           {known.groups.length === 0 ? null : (
             <>
@@ -171,20 +161,13 @@ export function MoleculePanel({ subject, part, onPart }: { subject: Subject; par
         </>
       )}
       {facts === null ? <p className="hx-mol__note" role="status">Fetching what has been measured{'\u2026'}</p> : null}
-      {hazards.length === 0 ? null : (
-        <>
-          <h3 className="hx-mol__head">Hazards{said('Signal word')[0] === undefined ? '' : `: ${said('Signal word')[0]?.value}`}</h3>
-          <ul className="hx-mol__list">{hazards.map((one) => <li key={one.value}>{one.value}</li>)}</ul>
-          {hazards[0] === undefined ? null : <From source={hazards[0].source} />}
-        </>
-      )}
-      {measured.length === 0 ? null : (
+      {measured.length === 0 || depth < 2 ? null : (
         <>
           <h3 className="hx-mol__head">Properties, as reported</h3>
           {measured.map((one, i) => <div key={i} className="hx-mol__fact"><b>{one.what}</b> {one.value} <From source={one.source} /></div>)}
         </>
       )}
-      {compound === null || compound.xlogp === null ? null : (
+      {compound === null || compound.xlogp === null || depth < 3 ? null : (
         <>
           <h3 className="hx-mol__head">Computed</h3>
           <Rows of={[['Oil over water', `${compound.xlogp} (XLogP)`], ['Polar surface', `${compound.tpsa ?? '?'} \u00c5\u00b2`], ['Hydrogen bonds', `gives ${compound.donors ?? '?'}, takes ${compound.acceptors ?? '?'}`]]} />
@@ -215,7 +198,7 @@ function Energy({ heat }: { heat: number }) {
     </svg>
   );
 }
-export function ReactionPanel({ it, scene, onOpen }: { it: Reaction; scene: Scene | null; onOpen: (name: string) => void }) {
+export function ReactionPanel({ it, depth, scene, onOpen }: { it: Reaction; depth: number; scene: Scene | null; onOpen: (name: string) => void }) {
   const [left, right] = [atomsOfSide(it.reactants), atomsOfSide(it.products)];
   const done = it.products.length > 0 && (it.verdict === 'established' || it.verdict === 'given');
   const bonds = (all: Scene['made']) => all.map(([bond, n]) => `${n} ${bond}`).join(', ');
@@ -223,26 +206,25 @@ export function ReactionPanel({ it, scene, onOpen }: { it: Reaction; scene: Scen
   return (
     <>
       <p className="hx-mol__verdict" data-verdict={it.verdict}>{VERDICTS[it.verdict]}<span>{it.verdict === 'none' && it.kind === 'dissolving' ? 'dissolves, but does not react' : it.kind}</span></p>
-      <p className="hx-mol__text">{it.why}</p>
-      {it.notes.map((note) => <p key={note} className="hx-mol__note">{note}</p>)}
-      {it.sources[0] === undefined ? null : <From source={it.sources[0]} />}
       {it.reactants.length === 0 ? null : <><h3 className="hx-mol__head">Starting with</h3>{things(it.reactants)}</>}
       {!done ? null : (
         <>
           <h3 className="hx-mol__head">Making</h3>{things(it.products)}
-          <h3 className="hx-mol__head">Energy</h3>
+          {depth < 2 ? null : <><h3 className="hx-mol__head">Energy</h3>
           {it.heat === null ? <p className="hx-mol__note">I have no measured value for one of these, so I will not give a figure.</p> : <><Energy heat={it.heat} /><p className="hx-mol__text"><b>{Math.abs(it.heat)} kJ</b> {it.heat < 0 ? 'given out' : 'taken in'} for the amounts as balanced, in moles, at 25 °C. How much of a push it needs first is not shown.</p>{it.sources[1] === undefined ? null : <From source={it.sources[1]} />}</>}
-          <h3 className="hx-mol__head">Bonds</h3>
+          </>}
+          {depth < 3 ? null : <><h3 className="hx-mol__head">Bonds</h3>
           {scene === null ? <p className="hx-mol__note">I have no shape for one of these, so there is no picture, and the bonds are not counted.</p> : <Rows of={[['Broken', bonds(scene.broken) || 'No shared pairs'], ['Made', bonds(scene.made) || 'No shared pairs. Ions come together.']]} />}
-          <h3 className="hx-mol__head">Electrons</h3>
+          </>}
+          {depth < 3 ? null : <><h3 className="hx-mol__head">Electrons</h3>
           {it.electrons.length === 0 ? <p className="hx-mol__text">{it.electronsWhole ? 'None change hands, so it is not an oxidation or reduction.' : 'I could not work this out for everything in it.'}</p> : <Rows of={it.electrons.map(({ symbol, from, to }) => { const [up, down] = [Math.max(...to) > Math.max(...from), Math.min(...to) < Math.min(...from)]; return [bySymbol(symbol)?.name ?? symbol, `${from.map(signedNumber).join(' and ')} to ${to.map(signedNumber).join(' and ')}: ${up && down ? 'some oxidised and some reduced' : up ? 'loses electrons, oxidised' : 'gains electrons, reduced'}`] as const; })} />}
           {it.electronsWhole || it.electrons.length === 0 ? null : <p className="hx-mol__note">Not all of them could be worked out, so this may leave something out.</p>}
-          {it.net === null ? null : <><h3 className="hx-mol__head">What really changes</h3><p className="hx-mol__net"><Equation of={it.net} /></p><p className="hx-mol__note">In water the ions are apart. {it.net.watching.map((one) => one.replace('^', ' ')).join(' and ')} only watch{it.net.watching.length === 1 ? 'es' : ''}.</p></>}
+          </>}
+          {it.net === null || depth < 2 ? null : <><h3 className="hx-mol__head">What really changes</h3><p className="hx-mol__net"><Equation of={it.net} /></p><p className="hx-mol__note">In water the ions are apart. {it.net.watching.map((one) => one.replace('^', ' ')).join(' and ')} only watch{it.net.watching.length === 1 ? 'es' : ''}.</p></>}
           <h3 className="hx-mol__head">Nothing is lost</h3>
           <Rows of={[...[...left].map(([symbol, n]) => [bySymbol(symbol)?.name ?? symbol, `${n} before, ${right.get(symbol) ?? 0} after`] as const), ['Mass', `${massOfSide(it.reactants).toFixed(2)} before, ${massOfSide(it.products).toFixed(2)} after, in grams per mole of it as balanced`]]} />
         </>
       )}
-      {it.conditions === '' ? null : <><h3 className="hx-mol__head">What affects it</h3><p className="hx-mol__text">{it.conditions}</p></>}
       {it.reversible ? <p className="hx-mol__text">It goes both ways at once, until each is as fast as the other. That balance is called equilibrium.</p> : null}
     </>
   );

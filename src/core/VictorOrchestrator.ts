@@ -4011,7 +4011,7 @@ ${lines}${more}`,
       execute: async (request) => {
         // A simulation is answered twice: that it has begun, and what it came to.
         const later = (said: string) => { void this.#conversations.appendMessage(request.conversationId, { role: 'victor', text: said }).catch(() => undefined); };
-        const text = await this.#chemistry?.answer(request.text, request.spoken === true, later) ?? null;
+        const text = await this.#chemistry?.answer(request.text, request.spoken === true, later, async () => (await this.#conversations.get(request.conversationId))?.messages.filter((one) => one.role === 'victor').at(-1)?.text ?? null) ?? null;
         return text === null ? null : { text, handled: true };
       },
     };

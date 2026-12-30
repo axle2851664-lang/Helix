@@ -80,7 +80,7 @@ export function SimulationStage({ run, style, spinning, still, view, onFail }: {
   );
 }
 
-export function SimulationPanel({ run, spelt, rule, onOpen }: { run: Simulation; spelt: readonly string[]; rule: string | null; onOpen: (name: string) => void }) {
+export function SimulationPanel({ run, depth, spelt, rule, onOpen }: { run: Simulation; depth: number; spelt: readonly string[]; rule: string | null; onOpen: (name: string) => void }) {
   useRun(run);
   const { guest, medium, copies, notes, world } = run.plan;
   const seen = run.last?.seen;
@@ -92,16 +92,17 @@ export function SimulationPanel({ run, spelt, rule, onOpen }: { run: Simulation;
       {finding === null ? <p className="hx-mol__text" role="status">{run.phase === 'settling' ? 'Putting them in a box and letting them find their places\u2026' : 'Every atom is being moved by the forces on it, about two femtoseconds at a time. What it comes to is written here at the end.'}</p> : (
         <>
           <p className="hx-mol__verdict" data-verdict={finding.how === 'takes no notice' ? 'none' : 'established'}>{finding.headline}</p>
-          {finding.reasons.map((one) => <p key={one} className="hx-mol__text">{one}</p>)}
+          {finding.reasons.filter((one) => depth > 1 || !/kJ\/mol/.test(one)).map((one) => <p key={one} className="hx-mol__text">{one}</p>)}
           <From source={{ origin: 'computed', name: 'counted from this simulation', note: 'Averages over the later part of it.' }} />
         </>
       )}
       {rule === null ? null : <><h3 className="hx-mol__head">By the rules of chemistry</h3><p className="hx-mol__text">{rule}</p></>}
-      <h3 className="hx-mol__head">{finding === null ? 'At this moment' : 'At the end'}</h3>
+      {depth < 2 ? null : <><h3 className="hx-mol__head">{finding === null ? 'At this moment' : 'At the end'}</h3>
       <Rows of={seen === undefined ? [] : [
         ['Time', `${seen.ps.toFixed(1)} picoseconds`], ['Temperature', 'Kept at 25 \u00b0C'], ['Pull between them', `${Math.round(-seen.pull)} kJ/mol`], ['Hydrogen bonds', seen.links], [`${medium.name} touching`, `${seen.touching} of ${copies.medium}`],
         seen.together === null ? null : [guest.pieces.length > 1 ? 'Ions touching each ion' : 'Of its own touching each', things(seen.together)],
       ]} />
+      </>}
       <h3 className="hx-mol__head">In the box</h3>
       <Rows of={[[guest.name, `${copies.guest}${guest.pieces.length > 1 ? ` units, as ${world.guests} ions` : ''}`], [medium.name, copies.medium], ['Atoms', world.atoms.length], ['Box', `${(world.final / 10).toFixed(1)} nanometres across`]]} />
       <div className="hx-mol__groups">{[guest, medium].map((one) => <button key={one.name} type="button" className="hx-btn hx-btn--quiet" onClick={() => onOpen(one.name)}>{one.name}</button>)}</div>

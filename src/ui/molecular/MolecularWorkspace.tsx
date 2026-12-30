@@ -8,10 +8,13 @@ import { readsAsReaction } from '../../molecular/reactions.js';
 import { asked } from '../../molecular/ask.js';
 import { cannotSolve } from '../../molecular/quantum/describe.js';
 import { ElectronPanel, useElectrons } from './ElectronPanel.js';
+import { Explained, LevelPicker } from './ExplainPanel.js';
+import { depthOf } from '../../molecular/levels.js';
+import { explain, explainReaction, newestFirst } from '../../molecular/explain.js';
 import { ReactionStage } from './ReactionStage.js';
 import { SimulationPanel, SimulationStage } from './SimulationStage.js';
 import { ComparisonStage } from './ComparisonStage.js';
-import { comparing, electronsOf, toSimulate } from '../../molecular/ask.js';
+import { comparing, electronsOf, explaining, toSimulate } from '../../molecular/ask.js';
 import { swapsFor } from '../../molecular/change.js';
 import { AtomPanel, BondPanel, ChangePanel, CombinationPanel, ElementPanel, Formula, From, MeasurePanel, MoleculePanel, ReactionPanel, titleFormula } from './panels.js';
 import { PeriodicTable } from './PeriodicTable.js';
@@ -26,7 +29,7 @@ const MANY = 250;
  */
 export function MolecularWorkspace() {
   const { lab } = useVictor();
-  const { reduceMotion } = useSettings(['reduceMotion']);
+  const { reduceMotion } = useSettings(['reduceMotion', 'chemistryLevel']);
   const { subject, reaction, comparison, change, combination, simulation, electrons, looking, error } = useSyncExternalStore(lab.subscribe, () => lab.state);
   const [words, setWords] = useState('');
   const [table, setTable] = useState(false);
@@ -41,7 +44,10 @@ export function MolecularWorkspace() {
   const view = useRef<MoleculeViewHandle>(null);
   // What is shown is what it was changed into, where it has been.
   const molecule = change?.to ?? subject?.molecule ?? null;
-  useElectrons(electrons);
+  const seen = useElectrons(electrons);
+  const { level } = lab;
+  const depth = depthOf(level);
+  const said = useMemo(() => (reaction !== null ? newestFirst(explainReaction(reaction.of, level), level) : subject === null || change?.to != null ? [] : newestFirst(explain(subject, level, electrons?.answer ?? null), level)), [reaction, subject, change, level, electrons, seen]);
   const noElectrons = useMemo(() => (molecule === null ? 'Open a molecule first.' : cannotSolve(molecule)), [molecule]);
 
   // Something to look at when it is first opened, and not an empty room.
@@ -52,6 +58,8 @@ export function MolecularWorkspace() {
     setWords('');
     const cloud = electronsOf(name);
     if (cloud !== null) { void lab.electrons(cloud.name, cloud.which).catch(() => undefined); return; }
+    const told = explaining(name);
+    if (told !== null) { void lab.explain(told.name, told.level).catch(() => undefined); return; }
     const it = asked(name);
     const several = comparing(name);
     const box = several === null ? toSimulate(name) : null;
@@ -92,6 +100,7 @@ export function MolecularWorkspace() {
         </form>
         {looking === null ? null : <p className="hx-mol__status" role="status">Looking up {looking}{'\u2026'}</p>}
         {error === null ? null : <p className="hx-mol__status hx-mol__status--bad" role="alert">{error}</p>}
+        {subject === null && reaction === null && simulation === null ? null : <LevelPicker level={level} onLevel={(one) => lab.setLevel(one)} />}
         {combination === null ? null : (
           <section className="hx-mol__panel" aria-label="What they can make">
             <h2>{combination.elements[0].name} and {combination.elements[1].name}</h2>
@@ -108,20 +117,22 @@ export function MolecularWorkspace() {
             {comparison.subjects.map((one) => (one.trouble === undefined ? null : <p key={one.title} className="hx-mol__note">{one.title}: {one.trouble}</p>))}
           </section>
         )}
-        {simulation === null ? null : <section className="hx-mol__panel" aria-label="About the simulation"><h2>{simulation.run.plan.guest.name} in {midway(simulation.run.plan.medium.name)}</h2><SimulationPanel run={simulation.run} spelt={simulation.spelt} rule={simulation.rule} onOpen={open} /></section>}
-        {reaction === null ? null : <section className="hx-mol__panel" aria-label="About the reaction"><h2>{reaction.of.reactants.map(({ of }) => of.name).join(' + ') || 'Reaction'}</h2><ReactionPanel it={reaction.of} scene={reaction.scene} onOpen={open} /></section>}
+        {simulation === null ? null : <section className="hx-mol__panel" aria-label="About the simulation"><h2>{simulation.run.plan.guest.name} in {midway(simulation.run.plan.medium.name)}</h2><SimulationPanel depth={depth} run={simulation.run} spelt={simulation.spelt} rule={simulation.rule} onOpen={open} /></section>}
+        {reaction === null ? null : <section className="hx-mol__panel" aria-label="About the reaction"><h2>{reaction.of.reactants.map(({ of }) => of.name).join(' + ') || 'Reaction'}</h2><Explained sections={said} /><ReactionPanel it={reaction.of} depth={depth} scene={reaction.scene} onOpen={open} /></section>}
         {subject === null ? null : (
           <section className="hx-mol__panel" aria-label="About it">
             <h2>{subject.title}{formula === null ? null : <small><Formula text={formula} /></small>}</h2>
-            {electrons === null ? null : <ElectronPanel run={electrons} onClose={() => lab.hideElectrons()} />}
+            {electrons === null ? null : <ElectronPanel depth={depth} run={electrons} onClose={() => lab.hideElectrons()} />}
             {change === null ? null : <ChangePanel it={change} onBack={() => { lab.putBack(); setAtoms([]); }} />}
             {molecule !== null && atoms.length === 1 ? <div className="hx-mol__pick"><AtomPanel molecule={molecule} at={atoms[0] ?? 0} swaps={swapsFor(molecule.atoms[atoms[0] ?? 0]?.symbol ?? '')} onSwap={(symbol) => { lab.change(atoms[0] ?? 0, symbol); setAtoms([]); }} /></div> : null}
             {molecule !== null && atoms.length > 1 ? <div className="hx-mol__pick"><MeasurePanel molecule={molecule} atoms={atoms} /></div> : null}
             {molecule !== null && bond !== null ? <div className="hx-mol__pick"><BondPanel molecule={molecule} at={bond} /></div> : null}
-            {change?.to != null || subject.element !== null ? null : <MoleculePanel subject={subject} part={part} onPart={setPart} />}
+            {subject.element !== null || change?.to != null ? null : <Explained sections={said} />}
+            {change?.to != null || subject.element !== null ? null : <MoleculePanel subject={subject} depth={depth} part={part} onPart={setPart} />}
             {subject.element === null ? null : (
               <>
-                <ElementPanel element={subject.element} />
+                <Explained sections={said} />
+                <ElementPanel element={subject.element} depth={depth} />
                 {molecule === null ? <p className="hx-mol__note">{subject.trouble}</p> : <><h3 className="hx-mol__head">What is shown</h3><p className="hx-mol__note">{molecule.name}{molecule.lattice === undefined ? '' : `: ${molecule.lattice}`}. {molecule.shape.note}</p><From source={molecule.shape} /></>}
               </>
             )}

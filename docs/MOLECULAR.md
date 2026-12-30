@@ -129,6 +129,25 @@ instant, benzene about a second, caffeine several.
   anything with an unpaired electron (oxygen gas too), and more than 110
   orbitals, which is a little larger than caffeine.
 
+## How deep it explains
+
+Simple, Educational, Advanced or Technical, on the screen, in the chat, on a
+call, and for the model. `molecular/levels.ts`, `molecular/explain.ts`.
+
+- **Asking.** "Explain caffeine simply", "explain this molecule in extreme
+  detail", "tell me everything about ethanol", and after one, "simpler" or "go
+  deeper". That is for the one thing. The buttons, the setting, and "always
+  explain chemistry simply" are for good. It starts at Educational.
+- **What changes.** Simple is written separately, in everyday words, and a test
+  keeps a chemist's words out of it. Educational brings the terms. Advanced
+  reasons from atoms and electrons. Technical adds the maths, what is assumed and
+  the references. "Everything" is always Technical.
+- **Where it comes from.** Written here from the structure and the databases, with
+  no model asked, so it is quick and nothing in it is made up. A question of why
+  goes to the model, with the facts and the level to answer at.
+- **Kept general.** For something made to do harm it stops at Educational.
+- Side-by-side comparisons do not follow the level yet.
+
 ## Comparing
 
 "Compare methane and carbon dioxide", or type `caffeine vs theobromine`. Two to
@@ -181,6 +200,6 @@ atom, symmetry. **Put it back** undoes it.
 
 ## Not built yet
 
-Changing an atom, the
-four explanation levels, ChEBI and NIST directly, electron density, and
-computation (RDKit, Psi4, ASE). A picture here is never a quantum calculation.
+NIST asked directly, comparisons that follow the level, and the larger tools
+(RDKit, Psi4, ASE), which would have to be installed. Only what is under **Where
+the electrons are** is a quantum calculation. The models themselves are not.

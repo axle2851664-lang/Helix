@@ -7,7 +7,7 @@ import { From, Rows } from './panels.js';
 export const useElectrons = (run: Electrons | null) => useSyncExternalStore(run?.subscribe ?? (() => () => undefined), () => run?.version ?? 0);
 
 /** What the electrons came to, which of them is being shown, and the ladder of their energies to pick from. */
-export function ElectronPanel({ run, onClose }: { run: Electrons; onClose: () => void }) {
+export function ElectronPanel({ run, depth, onClose }: { run: Electrons; depth: number; onClose: () => void }) {
   useElectrons(run);
   const { answer, phase, showing } = run;
   const said = useMemo(() => (answer === null ? [] : sayElectrons(run.molecule, answer)), [answer, run]);
@@ -37,7 +37,7 @@ export function ElectronPanel({ run, onClose }: { run: Electrons; onClose: () =>
           ) : (
             <p className="hx-mol__text">{level?.filled === true ? 'Two electrons share this one' : 'This one is empty. It is where a new electron could go'}, {level?.where}, at {level?.energy.toFixed(1)} eV. The two colours are the two signs of its wave, not charges.</p>
           )}
-          <h3 className="hx-mol__head">Energy of each orbital</h3>
+          {depth < 2 ? null : <><h3 className="hx-mol__head">Energy of each orbital</h3>
           <div className="hx-mol__ladder">
             {[...near].reverse().map((one) => (
               <button key={one.i} type="button" aria-pressed={showing === one.i} data-filled={one.filled} onClick={() => run.show(one.i)} aria-label={`Orbital ${one.i + 1}, ${one.filled ? 'filled' : 'empty'}, ${one.energy.toFixed(1)} electronvolts, ${one.where}`}>
@@ -45,7 +45,7 @@ export function ElectronPanel({ run, onClose }: { run: Electrons; onClose: () =>
               </button>
             ))}
           </div>
-          <Rows of={[['Electrons', answer.electrons], ['Dipole', `${answer.dipole.toFixed(2)} debye`], ['Total energy', `${answer.energy.toFixed(4)} hartree`], ['Took', `${answer.seconds.toFixed(1)} seconds here`]]} />
+          <Rows of={[['Electrons', answer.electrons], ['Dipole', `${answer.dipole.toFixed(2)} debye`], ['Total energy', `${answer.energy.toFixed(4)} hartree`], ['Took', `${answer.seconds.toFixed(1)} seconds here`]]} /></>}
           <p className="hx-mol__note">A real quantum calculation (Hartree{'\u2013'}Fock, STO-3G), on this computer. It is the simplest kind that means anything: shapes and which end is which can be trusted, and energies are rough, those of empty orbitals most of all.</p>
           {heavier === undefined ? null : <p className="hx-mol__note">Take this one with more salt. It has {bySymbol(heavier.symbol)?.name.toLowerCase()} in it, whose electrons this simple kind describes less well.</p>}
           <From source={{ origin: 'computed', name: 'quantum calculation', note: 'Restricted Hartree\u2013Fock in the STO-3G basis, for the molecule by itself in the shape shown.' }} />

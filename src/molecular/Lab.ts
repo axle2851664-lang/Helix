@@ -9,6 +9,8 @@ import { CannotSimulate, planFor } from './md/plan.js';
 import { Simulation } from './md/Simulation.js';
 import { chainNamed } from './polymers.js';
 import { find } from './substances.js';
+import { explain, explainReaction, type Section } from './explain.js';
+import type { Level } from './levels.js';
 import { mended } from './spelling.js';
 import { cannotSolve } from './quantum/describe.js';
 import { Electrons } from './quantum/Electrons.js';
@@ -56,6 +58,8 @@ export interface LabState {
   readonly combination: Combination | null;
   /** Two things in a box, moving. */
   readonly simulation: { readonly run: Simulation; readonly spelt: readonly string[]; readonly rule: string | null } | null;
+  /** Asked for just this once. Null is as deep as they usually like it. */
+  readonly level: Level | null;
   /** Round the molecule that is on the bench. */
   readonly electrons: Electrons | null;
   readonly looking: string | null;
@@ -73,17 +77,20 @@ const WHOLE = 2 * 1024 * 1024 - 8;
 export class Lab {
   readonly #pubchem: PubChem;
   readonly #transport: WebTransport;
-  #state: LabState = { subject: null, reaction: null, comparison: null, change: null, combination: null, simulation: null, electrons: null, looking: null, error: null };
+  #state: LabState = { subject: null, reaction: null, comparison: null, change: null, combination: null, simulation: null, electrons: null, level: null, looking: null, error: null };
   readonly #heard = new Set<() => void>();
   #turn = 0;
 
   readonly #chebi: Chebi;
   readonly #builder: Builder;
   readonly #research: WebResearch | undefined;
+  readonly #usual: { get: () => Level; set: (level: Level) => void };
   readonly #solve: (molecule: Molecule) => Electrons;
   readonly #standIn: ((name: string) => Promise<string | null>) | undefined;
   readonly #simulate: (plan: ReturnType<typeof planFor>) => Simulation;
-  constructor(transport: WebTransport, options: { pubchem?: PubChem; chebi?: Chebi; builder?: Builder; research?: WebResearch; standIn?: (name: string) => Promise<string | null>; simulate?: (plan: ReturnType<typeof planFor>) => Simulation; solve?: (molecule: Molecule) => Electrons } = {}) {
+  constructor(transport: WebTransport, options: { pubchem?: PubChem; chebi?: Chebi; builder?: Builder; research?: WebResearch; standIn?: (name: string) => Promise<string | null>; simulate?: (plan: ReturnType<typeof planFor>) => Simulation; solve?: (molecule: Molecule) => Electrons; level?: { get: () => Level; set: (level: Level) => void } } = {}) {
+    let mine: Level = 'educational';
+    this.#usual = options.level ?? { get: () => mine, set: (level) => { mine = level; } };
     this.#solve = options.solve ?? ((molecule) => new Electrons(molecule));
     this.#standIn = options.standIn;
     this.#simulate = options.simulate ?? ((plan) => new Simulation(plan));
@@ -104,6 +111,8 @@ export class Lab {
     // It would go on computing with nobody looking.
     const old = this.#state.simulation;
     if (old !== null && ('subject' in next || 'simulation' in next) && next.simulation?.run !== old.run) { old.run.end(); next = { simulation: null, ...next }; }
+    // One thing asked for at another depth is not a wish about the next.
+    if ('looking' in next && next.looking !== null && !('level' in next)) next = { level: null, ...next };
     const cloud = this.#state.electrons;
     this.#state = { ...this.#state, ...next };
     // They are the electrons of one molecule in one shape. Of another they would be a lie.
@@ -112,6 +121,27 @@ export class Lab {
       if (this.#state.electrons === cloud) this.#state = { ...this.#state, electrons: null };
     }
     for (const hear of this.#heard) hear();
+  }
+
+  /** As deep as things are being explained now. */
+  get level(): Level {
+    return this.#state.level ?? this.#usual.get();
+  }
+  /** From now on, for everything. */
+  setLevel(level: Level): void {
+    this.#usual.set(level);
+    this.#set({ level: null });
+  }
+  /** What is on the bench explained, or what is named. Null where there is nothing there. */
+  async explain(name: string | null, level: Level | null): Promise<{ title: string; sections: Section[]; level: Level } | null> {
+    if (name !== null) await this.soon(await this.open(name)).then((full) => { if (this.#state.subject?.title === full.title && this.#state.subject.facts === null && full.facts !== null) this.#set({ subject: full }); });
+    if (level !== null) this.#set({ level: level === this.#usual.get() ? null : level });
+    const { subject, reaction, change } = this.#state;
+    if (reaction !== null) return { title: 'That reaction', sections: explainReaction(reaction.of, this.level), level: this.level };
+    if (subject === null) return null;
+    // One with an atom exchanged is no longer the thing that the facts are about.
+    if (change?.to != null) return { title: change.to.name, level: this.level, sections: explain({ title: change.to.name, molecule: change.to, element: null, compound: null, facts: [], concern: subject.concern }, this.level, this.#state.electrons?.answer ?? null) };
+    return { title: subject.title, sections: explain(subject, this.level, this.#state.electrons?.answer ?? null), level: this.level };
   }
 
   #shown(): Molecule | null {
