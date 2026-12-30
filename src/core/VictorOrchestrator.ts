@@ -723,6 +723,15 @@ export class VictorOrchestrator {
     const { recent } = state;
     let text = request.text;
 
+    /*
+      "Show it in real life", with a glass of salt water on the screen. What "it"
+      is has been settled already, so nothing else is offered it, and no model is
+      asked to put it in full, which took a second and could come back changed.
+    */
+    if (!recent.waiting && this.#chemistry?.knowsIt(text) === true) {
+      const answer = await this.#tools.find((tool) => tool.name === 'chemistry')?.execute(request);
+      if (answer != null) { recent.acted(false); return [answer, 'chemistry']; }
+    }
     // An answer to something he asked is taken as it is.
     if (!recent.waiting) {
       const more = /^(?:oh )?(?:and|also|plus)(?: also)? (.+)$/i.exec(text.trim())?.[1];

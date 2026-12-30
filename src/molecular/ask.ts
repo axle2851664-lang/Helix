@@ -10,6 +10,9 @@ import { RULE } from './safety.js';
 import { answerMoment, askedOfMoment, momentInWords } from './aware/moment.js';
 import { cited, dossier, JUDGE, kept, reference, sayOverview, sayUse, sayWhy, STANDINGS, verdictOf, WRITER, type Assessment } from './uses/applications.js';
 import { askedUse, followsUse, type UseAsked } from './uses/asking.js';
+import { askedReal, type RealAsked } from './real/asking.js';
+import { lasting } from './real/conditions.js';
+import { sayReal } from './real/estimate.js';
 import { mended } from './spelling.js';
 import { sayExplained } from './explain.js';
 import { deeper, levelIn, levelRule, LEVEL_NAMES, type Level } from './levels.js';
@@ -352,7 +355,7 @@ export class ChemistryDesk {
     }
     this.#bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
     const { run, spelt } = started;
-    void run.finished().then((finding) => { if (finding !== null || run.why !== null) later?.(saySimulation(run)); });
+    void run.finished().then((finding) => { if (finding !== null || run.why !== null) later?.(`${saySimulation(run)}${this.#lab.state.simulation?.run === run ? this.#life(false) : ''}`); });
     const { guest, medium, copies } = run.plan;
     const what = `I\u2019m simulating ${midway(guest.name)} in ${midway(medium.name)} now, atom by atom.`;
     return [spelt.length === 0 ? '' : `I took that as ${list(spelt)}.`, rule === null ? '' : `${rule.kind === 'dissolving' || rule.verdict === 'none' ? 'No reaction by the usual rules.' : 'The usual rules do not say what these do.'} ${rule.verdict === 'none' ? rule.why : ''}`.trim(), what, aloud ? 'Watch the screen. It takes about a minute.' : `It is moving on the Molecular screen, ${copies.medium} of the one round ${copies.guest === 1 ? 'a piece' : copies.guest} of the other, and I\u2019ll write what it came to here in about a minute.`].filter((one) => one !== '').join(' ');
@@ -408,7 +411,7 @@ export class ChemistryDesk {
   }
   /** Something with a course to it: a simulation, or the picture of a reaction. */
   get #course(): boolean {
-    return this.#lab.state.simulation !== null || this.#lab.state.reaction !== null;
+    return this.#lab.state.simulation !== null || this.#lab.state.reaction !== null || this.#lab.state.real !== null;
   }
   get #looking(): boolean {
     return this.#open || Date.now() - this.#leftAt < LINGERS_MS;
@@ -426,8 +429,14 @@ export class ChemistryDesk {
   }
   /** Does it, and says where that has got to, from where it really is. */
   #played(it: Playback, aloud: boolean): string {
-    const { simulation, reaction } = this.#lab.state;
-    if (simulation !== null) {
+    const { simulation, reaction, real, scale } = this.#lab.state;
+    if (real !== null && scale === 'life') {
+      if (it.do === 'pause') real.pause();
+      else if (it.do === 'resume' || it.do === 'replay') { if (it.do === 'replay') real.seek(0); real.play(); return 'Playing it.'; }
+      else if (it.do === 'start') real.seek(0);
+      else if (it.do === 'end') real.seek(real.it.ends);
+      else real.seekPlace(real.place + (it.do === 'back' ? -0.2 : 0.2));
+    } else if (simulation !== null) {
       const { run } = simulation;
       if (run.shown === null) return run.why ?? 'It has not started yet. I am still letting them settle.';
       const now = run.shown.seen.ps;
@@ -533,7 +542,71 @@ export class ChemistryDesk {
     const letters = (words: string) => words.toLowerCase().replace(/\b(?:sir|boss)\b/g, '').replace(/[^a-z]/g, '');
     return what !== null && letters((await said?.()) ?? '').includes(letters(what).slice(0, 60));
   }
+  /** Of real life, when it is of two things that are known, or of what is on the screen. */
+  #asksReal(text: string): RealAsked | null {
+    const it = askedReal(text);
+    if (it === null) return null;
+    if (it.what === 'pair') return it;
+    // "How can I improve it?" is about the essay, unless this is what is being looked at.
+    return this.#course && (this.#looking || it.plainly) ? it : null;
+  }
+  async #lived(it: RealAsked, aloud: boolean): Promise<string | null> {
+    const show = () => { this.#bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' }); };
+    if (it.what === 'pair') {
+      const play = this.#lab.live(it.put, it.into, it.given);
+      if (play === null) return null;
+      show();
+      if (it.at !== null) { play.seek(it.at); return this.#atThatTime(aloud); }
+      play.play();
+      return sayReal(play.it, aloud);
+    }
+    const { real } = this.#lab.state;
+    if (it.does === 'atoms') { await this.#lab.lookAt('atoms'); return this.#lab.state.scale === 'atoms' ? 'Here are the atoms.' : this.#lab.state.error ?? 'I can\u2019t show the atoms of this one.'; }
+    if (real === null) return 'I have no honest figures for how this one goes in real life. I have solubilities, sinking and usual times for everyday things, and this is not one that they cover.';
+    if (it.does === 'timed') {
+      const was = real.it.takes?.likely ?? 0;
+      const said = real.timed(it.at ?? 0);
+      if (said === null) return 'There is no time in this one to set right.';
+      if (!said.believable) return `I had about ${lasting(was)}, and ${lasting(it.at ?? 0)} is too far off to be the same thing done the same way. Was it stirred, and how much was there? Tell me and I will work it out for that.`;
+      return `Thank you. I had about ${lasting(was)}, so I was ${said.off > 1.25 ? `${said.off.toFixed(1)} times too fast` : said.off < 0.8 ? `${(1 / said.off).toFixed(1)} times too slow` : 'close'}. Until I am closed I\u2019ll go by yours for ${real.it.put} in ${real.it.into} done this way, and what I say of other temperatures and amounts goes by it too.`;
+    }
+    await this.#lab.lookAt('life');
+    show();
+    if (it.does === 'at') { real.change(it.given); real.seek(it.at ?? 0); return this.#atThatTime(aloud); }
+    if (it.does === 'change') {
+      const was = real.it.takes?.likely ?? null;
+      real.change(it.given);
+      const now = real.it.takes?.likely ?? null;
+      real.seek(0);
+      real.play();
+      if (!real.it.usesConditions) return 'That makes no difference that I can put a figure on for this one.';
+      return `${was === null || now === null ? '' : now < was * 0.9 ? `That makes it quicker: from about ${lasting(was)} to about ${lasting(now)}. ` : now > was * 1.1 ? `That makes it slower: from about ${lasting(was)} to about ${lasting(now)}. ` : 'That makes hardly any difference. '}${real.it.headline}`;
+    }
+    if (it.does === 'improve') {
+      const { tips, noTips, takes } = real.it;
+      if (tips.length === 0) return [noTips ?? 'There is nothing I know of that would better it.', ...real.it.safety].join(' ');
+      if (aloud) return `${tips.slice(0, 2).map((one) => `${one.what}${one.then === null || takes === null ? '' : `, which brings ${lasting(takes.likely)} down to ${lasting(one.then)}`}`).join('. ')}.`.replace(/\u00b0C/g, 'degrees');
+      return `**What you could do to improve it**\n${tips.slice(0, 7).map((one) => `- **${one.what}${one.then === null || takes === null ? '' : `: ${lasting(takes.likely)} becomes ${lasting(one.then)}`}.** ${one.why}`).join('\n')}\n\n${real.it.usesConditions ? 'Say one, such as \u201cwhat if I use hot water\u201d, and I will run it that way. To make my figures better, tell me how much you use, or time it and tell me.' : ''}`.trim();
+    }
+    real.seek(0);
+    real.play();
+    return sayReal(real.it, aloud, it.does !== 'long');
+  }
+  #atThatTime(aloud: boolean): string {
+    const moment = this.#lab.moment();
+    return moment === null ? '' : answerMoment('now', moment, this.#lab.level, aloud);
+  }
+  /** The same in ordinary time, to go with what the atoms did. */
+  #life(aloud: boolean): string {
+    const { real } = this.#lab.state;
+    return real === null || real.it.kind === 'nothing' && aloud ? '' : aloud ? ` In real life: ${sayReal(real.it, true, false)}` : `\n\n**In real life:** ${real.it.headline}${real.it.safety[0] === undefined ? '' : ` ${real.it.safety[0]}`} Ask \u201cshow it in real life\u201d to watch it${real.it.tips.length > 0 ? ', or \u201chow can I improve it\u201d' : ''}.`;
+  }
+  /** "It" is something here already, so nobody has to be asked what it stands for. */
+  knowsIt(text: string): boolean {
+    return this.#asksReal(text)?.what === 'this' || this.#ofMoment(text) !== null || this.#playback(text) !== null || this.#asksUse(text)?.name === null;
+  }
   matches(text: string): boolean {
+    if (this.#asksReal(text) !== null) return true;
     if (this.#asksUse(text) !== null) return true;
     if (this.#ofMoment(text) !== null || this.#playback(text) !== null) return true;
     if (levelSet(text) !== null || this.#explains(text) !== null || (this.#last !== null && another(text, this.#lab.level) !== null)) return true;
@@ -555,6 +628,8 @@ export class ChemistryDesk {
       this.#lab.setLevel(set);
       return `From now on I\u2019ll explain chemistry at the ${LEVEL_NAMES[set].toLowerCase()} level.`;
     }
+    const life = this.#asksReal(text);
+    if (life !== null) { const lived = await this.#lived(life, aloud); if (lived !== null) return lived; if (life.what === 'pair') return null; }
     const use = this.#asksUse(text);
     if (use !== null) { const answered = await this.#applied(use, text, aloud, said); if (answered !== null || use.follows !== true) return answered; }
     const playback = this.#playback(text);
@@ -579,7 +654,7 @@ export class ChemistryDesk {
     const names = really === null ? [] : [mended(really.put), mended(really.into)];
     if (names.length === 2 && names.every((one) => one !== null && readSpecies(one) !== null)) {
       this.#bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
-      return sayReaction(await this.#lab.react(names.join(' + ')), aloud);
+      return `${sayReaction(await this.#lab.react(names.join(' + ')), aloud)}${this.#life(aloud)}`;
     }
     const pair = combining(text);
     if (pair !== null) {
@@ -603,7 +678,7 @@ export class ChemistryDesk {
     const it = asked(text);
     if (it === null) return null;
     this.#bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
-    if ('react' in it) return sayReaction(await this.#lab.react(it.react), aloud);
+    if ('react' in it) return `${sayReaction(await this.#lab.react(it.react), aloud)}${this.#life(aloud)}`;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<null>((done) => { timer = setTimeout(() => done(null), PATIENCE_MS); });
     const got = await Promise.race([this.#lab.open(it.show).then((subject) => ({ subject }), (error: unknown) => ({ error })), late]).finally(() => clearTimeout(timer));
@@ -619,6 +694,8 @@ export class ChemistryDesk {
     const given = this.#facts(text);
     const asks = CHEMISTRY.test(text);
     // Anything else that is asked while one is on the screen is asked by somebody looking at it.
+    const life = askedReal(text);
+    if (life?.what === 'pair') return [given, `THEY ASK ABOUT REAL LIFE\nVictor has no worked figures for this pair. Say what would be seen and roughly how long it takes, in seconds, minutes, hours or years, from general knowledge, and say that it is a rough estimate and what it depends on. If it is dangerous, lead with that, and give no way to make it go faster or further.`, RULE, levelRule(level ?? this.#lab.level, level !== null)].filter((one) => one !== null).join('\n\n');
     const seen = this.#course && (this.#looking && (asks || /\b(?:this|that|these|those|it|they|them|here|now)\b/i.test(text)) || /\bsimulation\b/i.test(text)) ? this.#lab.moment() : null;
     if (seen !== null) return [momentInWords(seen), given, RULE, levelRule(level ?? this.#lab.level, level !== null)].filter((one) => one !== null).join('\n\n');
     if (given === null && !asks) return level !== null && EXPLAIN.test(text.trim()) ? levelRule(level, true) : null;

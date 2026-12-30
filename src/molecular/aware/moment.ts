@@ -5,6 +5,7 @@ import { depthOf } from '../levels.js';
 import type { Simulation } from '../md/Simulation.js';
 import { midway } from '../md/plan.js';
 import { countAtoms, formulaOf, type Molecule } from '../molecule.js';
+import { lasting } from '../real/conditions.js';
 import type { ChangeKind, SimEvent } from './events.js';
 import { motionOf } from './motion.js';
 import type { BondChange, ReactionPlay } from './ReactionPlay.js';
@@ -17,9 +18,9 @@ import type { BondChange, ReactionPlay } from './ReactionPlay.js';
  * Everything Victor says of a simulation is said from this. Nothing in it is
  * guessed from how it looks, and nothing that has not happened yet is in it.
  */
-export type EvidenceKind = 'computational prediction' | 'simplified illustration of established chemistry' | 'simplified illustration' | 'retrieved structure' | 'measured structure';
+export type EvidenceKind = 'computational prediction' | 'known from experience' | 'simplified illustration of established chemistry' | 'simplified illustration' | 'retrieved structure' | 'measured structure';
 export interface Moment {
-  readonly kind: 'dynamics' | 'reaction' | 'still';
+  readonly kind: 'dynamics' | 'reaction' | 'still' | 'glass';
   readonly title: string;
   /** What it is there to show. */
   readonly purpose: string;
@@ -40,6 +41,8 @@ export interface Moment {
   readonly now: ReadonlyArray<readonly [number, string]>;
   /** Why, where anything is known of why. */
   readonly why: string;
+  /** Where it has its own answer to one of the questions. */
+  readonly says?: Partial<Record<MomentQuestion, string>>;
 }
 const list = (all: readonly string[]) => (all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`);
 const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -217,21 +220,23 @@ export function askedOfMoment(text: string): { readonly what: MomentQuestion; /*
   for (const [what, form] of FORMS) if (form.test(said)) return { what, plainly };
   return null;
 }
-const SHORT: Readonly<Record<EvidenceKind, string>> = { 'computational prediction': 'This is a computed prediction, and not a measurement.', 'simplified illustration of established chemistry': 'The reaction is established. The moving picture of it is only an illustration.', 'simplified illustration': 'This is an illustration, and does not show that it happens.', 'retrieved structure': 'This is a structure from a database.', 'measured structure': 'This is a measured structure.' };
+const SHORT: Readonly<Record<EvidenceKind, string>> = { 'known from experience': 'The times are what is usual, and not measured here.', 'computational prediction': 'This is a computed prediction, and not a measurement.', 'simplified illustration of established chemistry': 'The reaction is established. The moving picture of it is only an illustration.', 'simplified illustration': 'This is an illustration, and does not show that it happens.', 'retrieved structure': 'This is a structure from a database.', 'measured structure': 'This is a measured structure.' };
 /** An answer about this moment and no other. */
 export function answerMoment(what: MomentQuestion, it: Moment, level: Level, aloud = false): string {
   const depth = depthOf(level);
   const at = it.kind === 'still' ? '' : aloud || it.where.state === 'running' ? '' : `${it.where.says} `;
   const chemical = it.changes.find((one) => one.kind === 'chemical transformation');
   const parts: string[] = [];
-  if (what === 'now') parts.push(at, ...it.now.filter(([deep]) => deep <= Math.max(depth, 1)).map(([, text]) => text), it.kind === 'still' ? '' : SHORT[it.evidence.kind]);
+  const own = it.says?.[what];
+  if (own !== undefined) parts.push(own);
+  else if (what === 'now') parts.push(at, ...it.now.filter(([deep]) => deep <= Math.max(depth, 1)).map(([, text]) => text), it.kind === 'still' ? '' : SHORT[it.evidence.kind]);
   else if (what === 'reaction') parts.push(it.kind === 'dynamics' ? `It is movement, and not a chemical reaction. ${it.changes.filter((one) => one.kind !== 'visual effect').map((one) => one.says).join(' ')} Every one of the ${it.bonds.total} chemical bonds is as it was. This kind of simulation cannot break or make one, so it could not show a reaction if there were one.` : it.kind === 'still' ? 'Neither. It is one molecule held still, and only the view turns.' : chemical === undefined ? `It stands for a chemical reaction, but at this point in it no bond has changed yet, so what you see is only them coming together.` : `It stands for a real chemical change, because bonds change: ${it.bonds.gone.length === 0 ? '' : `${tally(it.bonds.gone)} gone`}${it.bonds.gone.length > 0 && it.bonds.made.length > 0 ? ', and ' : ''}${it.bonds.made.length === 0 ? (it.bonds.gone.length === 0 ? 'electrons go from one to the other and ions form' : '') : `${tally(it.bonds.made)} made`}. The gliding about is only how it is drawn.`, it.kind === 'reaction' ? SHORT[it.evidence.kind] : '');
   else if (what === 'why') parts.push(it.kind === 'dynamics' ? `No chemical bond has changed. ${it.why}` : it.kind === 'reaction' && chemical === undefined ? `At this point none has changed yet. When they do, this is why: ${it.why}` : it.why);
   else if (what === 'atoms') parts.push(it.involved);
   else if (what === 'result') parts.push(it.result?.says ?? (it.kind === 'still' ? `Nothing has been made. This is ${it.title.toLowerCase()} as it is.` : 'No product is known for these, so there is none to name.'));
   else if (what === 'different') parts.push(it.kind === 'reaction' ? (chemical === undefined ? 'It is not different yet. Every bond it started with is still there.' : `${chemical.says} ${it.involved}`) : it.kind === 'still' ? it.now[0]![1] : `${it.changes.some((one) => one.kind === 'computed structural change') ? it.changes.find((one) => one.kind === 'computed structural change')!.says : 'Its shape is nearly the one it began with.'} It is the same substance, with the same bonds.`);
   else if (what === 'real') parts.push(it.evidence.says);
-  else parts.push(it.events.length === 0 ? 'Nothing has happened in it yet.' : aloud ? it.events.slice(-3).map((one) => one.what).join(' ') : `Up to ${it.kind === 'dynamics' ? it.where.says.split(',')[0]!.replace(/\.$/, '') : 'this point'}:\n${it.events.map((one) => `- **${it.kind === 'dynamics' ? `${one.at.toFixed(1)} ps` : `${Math.round(one.at * 100)}%`}** ${one.what}`).join('\n')}`);
+  else parts.push(it.events.length === 0 ? 'Nothing has happened in it yet.' : aloud ? it.events.slice(-3).map((one) => one.what).join(' ') : `Up to ${it.kind === 'dynamics' || it.kind === 'glass' ? it.where.says.split(',')[0]!.replace(/\.$/, '') : 'this point'}:\n${it.events.map((one) => `- **${it.kind === 'glass' ? lasting(one.at) : it.kind === 'dynamics' ? `${one.at.toFixed(1)} ps` : `${Math.round(one.at * 100)}%`}** ${one.what}`).join('\n')}`);
   const text = parts.filter((one) => one !== '').join(' ').replace(/ {2,}/g, ' ').trim();
   return aloud ? text.replace(/\*\*/g, '').replace(/\bps\b/g, 'picoseconds').replace(/\u00c5/g, 'angstroms').replace(/kJ\/mol/g, 'kilojoules per mole').replace(/([A-Z][a-z]?)[\u2013=\u2261]([A-Z][a-z]?)/g, '$1 to $2') : text;
 }
@@ -250,7 +255,7 @@ export function momentInWords(it: Moment): string {
     ...it.measures.map(([name, value]) => `- ${name}: ${value}`),
     `- Atoms with a part in it: ${it.involved}`,
     ...(it.result === null ? [] : [`- Result: ${it.result.says}`]),
-    ...(it.events.length === 0 ? [] : [`- So far: ${it.events.map((one) => `[${it.kind === 'dynamics' ? `${one.at.toFixed(1)} ps` : `${Math.round(one.at * 100)}%`}] ${one.what}`).join(' ')}`]),
+    ...(it.events.length === 0 ? [] : [`- So far: ${it.events.map((one) => `[${it.kind === 'glass' ? lasting(one.at) : it.kind === 'dynamics' ? `${one.at.toFixed(1)} ps` : `${Math.round(one.at * 100)}%`}] ${one.what}`).join(' ')}`]),
     `- Known reason: ${it.why}`,
     'Never call moving, turning or bending a chemical reaction. Never say that a picture proves a reaction happens. Never describe anything after this moment as though it had happened.',
   ].join('\n');

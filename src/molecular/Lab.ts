@@ -9,6 +9,9 @@ import { CannotSimulate, planFor } from './md/plan.js';
 import { Simulation } from './md/Simulation.js';
 import { chainNamed } from './polymers.js';
 import { find } from './substances.js';
+import type { Conditions } from './real/conditions.js';
+import { momentOfReal } from './real/moment.js';
+import { RealPlay } from './real/RealPlay.js';
 import { assess, overview, namesOf, type Assessment, type Judge, type Overview } from './uses/applications.js';
 import { EuropePmc } from './uses/literature.js';
 import { nist } from './uses/nist.js';
@@ -63,6 +66,10 @@ export interface LabState {
   readonly combination: Combination | null;
   /** Two things in a box, moving. */
   readonly simulation: { readonly run: Simulation; readonly spelt: readonly string[]; readonly rule: string | null } | null;
+  /** The same thing in a glass on a table, in seconds and minutes. Beside the atoms, or by itself. */
+  readonly real: RealPlay | null;
+  /** Which of the two is looked at. */
+  readonly scale: 'atoms' | 'life';
   /** Asked for just this once. Null is as deep as they usually like it. */
   readonly level: Level | null;
   /** Round the molecule that is on the bench. */
@@ -83,7 +90,7 @@ const WHOLE = 2 * 1024 * 1024 - 8;
 export class Lab {
   readonly #pubchem: PubChem;
   readonly #transport: WebTransport;
-  #state: LabState = { subject: null, reaction: null, comparison: null, change: null, combination: null, simulation: null, electrons: null, level: null, looking: null, error: null };
+  #state: LabState = { subject: null, reaction: null, comparison: null, change: null, combination: null, simulation: null, electrons: null, real: null, scale: 'atoms', level: null, looking: null, error: null };
   readonly #heard = new Set<() => void>();
   #turn = 0;
 
@@ -121,6 +128,9 @@ export class Lab {
     if (old !== null && ('subject' in next || 'simulation' in next) && next.simulation?.run !== old.run) { old.run.end(); next = { simulation: null, ...next }; }
     // One thing asked for at another depth is not a wish about the next.
     if ('looking' in next && next.looking !== null && !('level' in next)) next = { level: null, ...next };
+    // It is of those two things, and of nothing that is opened after.
+    if (('subject' in next || 'reaction' in next || 'simulation' in next) && !('real' in next)) next = { real: null, scale: 'atoms', ...next };
+    if ('real' in next && next.real !== this.#state.real) this.#state.real?.end();
     const cloud = this.#state.electrons;
     if ('reaction' in next && next.reaction?.play !== this.#state.reaction?.play) this.#state.reaction?.play.end();
     this.#state = { ...this.#state, ...next };
@@ -137,7 +147,8 @@ export class Lab {
    * object that is drawn from, so it is wherever it was paused or gone back to.
    */
   moment(): Moment | null {
-    const { simulation, reaction, subject, change } = this.#state;
+    const { simulation, reaction, subject, change, real, scale } = this.#state;
+    if (real !== null && scale === 'life') return momentOfReal(real);
     if (simulation !== null) return momentOfSimulation(simulation.run);
     if (reaction !== null) return momentOfReaction(reaction.play);
     const molecule = change?.to ?? subject?.molecule ?? null;
@@ -151,6 +162,34 @@ export class Lab {
       const timer = setTimeout(stop, most);
       const off = this.subscribe(() => { if (this.#state.looking === null) stop(); });
     });
+  }
+  /**
+   * The same in real life: minutes and not picoseconds. Null when there is nothing
+   * honest to go by, and then the screen is left as it was.
+   */
+  live(put: string, into: string, given: Partial<Conditions> = {}): RealPlay | null {
+    const play = RealPlay.of(put, into, given);
+    if (play === null) return null;
+    this.#turn += 1;
+    this.#set({ subject: null, reaction: null, comparison: null, change: null, combination: null, simulation: null, looking: null, error: null, real: play, scale: 'life' });
+    return play;
+  }
+  /** From the one to the other. The atoms are only set going once somebody wants to see them. */
+  async lookAt(scale: 'atoms' | 'life'): Promise<void> {
+    const { real, simulation, reaction } = this.#state;
+    if (scale === 'life') { if (real !== null) { if (simulation?.run.phase === 'running') simulation.run.pause(); reaction?.play.pause(); this.#set({ scale }); } return; }
+    real?.pause();
+    if (simulation !== null || reaction !== null || real === null) return this.#set({ scale });
+    const { put, into } = real.it;
+    const [a, b] = [readSpecies(put), readSpecies(into)];
+    const rule = a === null || b === null ? null : react(`${put} + ${into}`, [a, b], []);
+    try {
+      if (rule?.verdict === 'established') await this.react(`${put} + ${into}`, true, real);
+      else await this.simulate(put, into, rule?.why ?? null, real);
+    } catch {
+      // It says why it cannot, and the glass is still there to be looked at.
+      if (this.#state.real === real) this.#set({ scale: 'life' });
+    }
   }
   /** One particular use looked into, of something that need not be on the screen. */
   async assess(subject: Subject, words: string, judge?: Judge): Promise<Assessment> {
@@ -255,7 +294,7 @@ export class Lab {
    * Two things put in a box and left to move. Finding them can take a while;
    * after that it is on the screen, and goes on by itself.
    */
-  async simulate(put: string, into: string, rule: string | null = null): Promise<{ run: Simulation; spelt: readonly string[] }> {
+  async simulate(put: string, into: string, rule: string | null = null, keep: RealPlay | null = null): Promise<{ run: Simulation; spelt: readonly string[] }> {
     const turn = (this.#turn += 1);
     this.#set({ looking: `${put} and ${into}, to simulate them`, error: null });
     try {
@@ -266,7 +305,7 @@ export class Lab {
       const run = this.#simulate(planFor(a.substance, b.substance));
       if (turn !== this.#turn) run.end();
       else {
-        this.#set({ subject: null, reaction: null, comparison: null, change: null, combination: null, simulation: { run, spelt, rule }, looking: null });
+        this.#set({ subject: null, reaction: null, comparison: null, change: null, combination: null, simulation: { run, spelt, rule }, looking: null, real: keep ?? RealPlay.of(mended(put) ?? put, mended(into) ?? into), scale: 'atoms' });
       }
       return { run, spelt };
     } catch (error) {
@@ -349,7 +388,7 @@ export class Lab {
    * What becomes of them. All of it is worked out here, so there is an answer at
    * once; only a name that is not known here has to be looked up first.
    */
-  async react(words: string, show = true): Promise<Reaction> {
+  async react(words: string, show = true, keep: RealPlay | null = null): Promise<Reaction> {
     const turn = show ? (this.#turn += 1) : -1;
     if (show) this.#set({ looking: words, error: null });
     try {
@@ -358,7 +397,7 @@ export class Lab {
       if (left.length === 0) throw new VictorError('VALIDATION_FAILED', 'Which substances? Write them with a plus between, such as "sodium + water".', { technical: 'no reactants' });
       const reaction = react(words, left, right);
       const scene = turn === this.#turn ? sceneOf(reaction) : null;
-      if (turn === this.#turn) this.#set({ subject: null, comparison: null, change: null, combination: null, reaction: { of: reaction, scene, play: new ReactionPlay(reaction, scene) }, looking: null });
+      if (turn === this.#turn) this.#set({ subject: null, comparison: null, change: null, combination: null, reaction: { of: reaction, scene, play: new ReactionPlay(reaction, scene) }, looking: null, real: keep ?? (left.length === 2 && right.length === 0 ? RealPlay.of(...(sidesOf(words)[0].map((one) => mended(one) ?? one) as [string, string])) : null), scale: 'atoms' });
       return reaction;
     } catch (error) {
       if (turn === this.#turn) this.#set({ looking: null, error: error instanceof Error ? error.message : String(error) });

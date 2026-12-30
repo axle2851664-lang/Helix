@@ -19,6 +19,8 @@ import { explain, explainReaction, newestFirst } from '../../molecular/explain.j
 import { momentOfReaction } from '../../molecular/aware/moment.js';
 import type { ReactionPlay } from '../../molecular/aware/ReactionPlay.js';
 import { MomentPanel } from './MomentPanel.js';
+import { RealPanel, RealStage, ScaleSwitch } from './RealStage.js';
+import { askedReal } from '../../molecular/real/asking.js';
 import { ReactionStage } from './ReactionStage.js';
 import { SimulationPanel, SimulationStage } from './SimulationStage.js';
 import { ComparisonStage } from './ComparisonStage.js';
@@ -46,7 +48,7 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
   const { lab, settings } = useVictor();
   const { reduceMotion, moleculeLabels } = useSettings(['reduceMotion', 'chemistryLevel', 'moleculeLabels']);
   useSyncExternalStore(elementRegistry.subscribe, () => elementRegistry.version);
-  const { subject, reaction, comparison, change, combination, simulation, electrons, looking, error } = useSyncExternalStore(lab.subscribe, () => lab.state);
+  const { subject, reaction, comparison, change, combination, simulation, electrons, real, scale, looking, error } = useSyncExternalStore(lab.subscribe, () => lab.state);
   const [words, setWords] = useState('');
   const [table, setTable] = useState(false);
   const [chosenStyle, setStyle] = useState<Style | null>(null);
@@ -63,6 +65,7 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
   const view = useRef<MoleculeViewHandle>(null);
   // What is shown is what it was changed into, where it has been.
   const molecule = change?.to ?? subject?.molecule ?? null;
+  const life = real !== null && scale === 'life';
   const seen = useElectrons(electrons);
   const { level } = lab;
   const depth = depthOf(level);
@@ -70,13 +73,13 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
   const noElectrons = useMemo(() => (molecule === null ? 'Open a molecule first.' : cannotSolve(molecule)), [molecule]);
 
   // Something to look at when it is first opened, and not an empty room.
-  useEffect(() => { if (lab.state.subject === null && lab.state.reaction === null && lab.state.comparison === null && lab.state.combination === null && lab.state.simulation === null && lab.state.looking === null) void lab.open('caffeine').catch(() => undefined); }, [lab]);
+  useEffect(() => { if (lab.state.subject === null && lab.state.reaction === null && lab.state.comparison === null && lab.state.combination === null && lab.state.simulation === null && lab.state.real === null && lab.state.looking === null) void lab.open('caffeine').catch(() => undefined); }, [lab]);
   useEffect(() => { setAtoms([]); setBond(null); setPart(null); setStyle(null); }, [subject?.molecule]);
   const open = (name: string) => {
     setTable(false);
     setWords('');
     // A question typed in the box for names is still a question.
-    if (askedOfMoment(name) !== null || playbackAsked(name) !== null) { void turn.send(name); return; }
+    if (askedOfMoment(name) !== null || playbackAsked(name) !== null || askedReal(name) !== null) { void turn.send(name); return; }
     const cloud = electronsOf(name);
     if (cloud !== null) { void lab.electrons(cloud.name, cloud.which).catch(() => undefined); return; }
     const told = explaining(name);
@@ -111,8 +114,9 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
           }}
         />
       )}
-      {reaction === null || cannot !== null ? null : <ReactionStage insetRight={answered ? ROOM : 0} play={reaction.play} style={style} labels={moleculeLabels} still={reduceMotion} onFail={setCannot} view={view} />}
-      {simulation === null || cannot !== null ? null : <SimulationStage key={simulation.run.plan.world.at.length + simulation.run.plan.guest.name + simulation.run.plan.medium.name} insetRight={answered ? ROOM : 0} run={simulation.run} style={style} labels={moleculeLabels} onLabels={counted} spinning={spinning} still={reduceMotion} view={view} onFail={setCannot} />}
+      {real === null || !life ? null : <RealStage play={real} inset={360} insetRight={answered ? ROOM : 0} still={reduceMotion} />}
+      {reaction === null || life || cannot !== null ? null : <ReactionStage insetRight={answered ? ROOM : 0} play={reaction.play} style={style} labels={moleculeLabels} still={reduceMotion} onFail={setCannot} view={view} />}
+      {simulation === null || life || cannot !== null ? null : <SimulationStage key={simulation.run.plan.world.at.length + simulation.run.plan.guest.name + simulation.run.plan.medium.name} insetRight={answered ? ROOM : 0} run={simulation.run} style={style} labels={moleculeLabels} onLabels={counted} spinning={spinning} still={reduceMotion} view={view} onFail={setCannot} />}
       {comparison === null || cannot !== null ? null : <ComparisonStage it={comparison} style={chosenStyle} labels={moleculeLabels} spinning={spinning} still={reduceMotion} handles={views} onOpen={open} onFail={setCannot} />}
       {cannot === null ? null : <p className="hx-mol__empty" role="alert">{cannot} What is known about it is still here. <button type="button" className="hx-btn" onClick={() => setCannot(null)}>Try again</button></p>}
       {subject !== null && molecule === null ? <p className="hx-mol__empty">{subject.trouble}</p> : null}
@@ -124,7 +128,8 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
         </form>
         {looking === null ? null : <p className="hx-mol__status" role="status">Looking up {looking}{'\u2026'}</p>}
         {error === null ? null : <p className="hx-mol__status hx-mol__status--bad" role="alert">{error}</p>}
-        {subject === null && reaction === null && simulation === null ? null : <LevelPicker level={level} onLevel={(one) => lab.setLevel(one)} />}
+        {real === null || (real.it.stages.length === 0 && simulation === null && reaction === null) ? null : <ScaleSwitch scale={scale} onScale={(one) => void lab.lookAt(one)} />}
+        {subject === null && reaction === null && simulation === null && real === null ? null : <LevelPicker level={level} onLevel={(one) => lab.setLevel(one)} />}
         {combination === null ? null : (
           <section className="hx-mol__panel" aria-label="What they can make">
             <h2>{combination.elements[0].name} and {combination.elements[1].name}</h2>
@@ -141,8 +146,9 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
             {comparison.subjects.map((one) => (one.trouble === undefined ? null : <p key={one.title} className="hx-mol__note">{one.title}: {one.trouble}</p>))}
           </section>
         )}
-        {simulation === null ? null : <section className="hx-mol__panel" aria-label="About the simulation"><h2>{simulation.run.plan.guest.name} in {midway(simulation.run.plan.medium.name)}</h2><SimulationPanel depth={depth} run={simulation.run} spelt={simulation.spelt} rule={simulation.rule} onOpen={open} /></section>}
-        {reaction === null ? null : <section className="hx-mol__panel" aria-label="About the reaction"><h2>{reaction.of.reactants.map(({ of }) => of.name).join(' + ') || 'Reaction'}</h2><Explained sections={said} />{reaction.scene === null ? null : <ReactionMoment play={reaction.play} depth={depth} />}<ReactionPanel it={reaction.of} depth={depth} scene={reaction.scene} onOpen={open} /></section>}
+        {real === null || !life ? null : <section className="hx-mol__panel" aria-label="In real life"><h2>{real.it.put} in {real.it.into}</h2><RealPanel play={real} depth={depth} onAtoms={() => void lab.lookAt('atoms')} /></section>}
+        {simulation === null || life ? null : <section className="hx-mol__panel" aria-label="About the simulation"><h2>{simulation.run.plan.guest.name} in {midway(simulation.run.plan.medium.name)}</h2><SimulationPanel depth={depth} run={simulation.run} spelt={simulation.spelt} rule={simulation.rule} onOpen={open} /></section>}
+        {reaction === null || life ? null : <section className="hx-mol__panel" aria-label="About the reaction"><h2>{reaction.of.reactants.map(({ of }) => of.name).join(' + ') || 'Reaction'}</h2><Explained sections={said} />{reaction.scene === null ? null : <ReactionMoment play={reaction.play} depth={depth} />}<ReactionPanel it={reaction.of} depth={depth} scene={reaction.scene} onOpen={open} /></section>}
         {subject === null ? null : (
           <section className="hx-mol__panel" aria-label="About it">
             <h2>{subject.title}{formula === null ? null : <small><Formula text={formula} /></small>}</h2>
@@ -170,6 +176,7 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
 
       <div className="hx-spatial__bar hx-mol__bar">
         <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={table} onClick={() => setTable(!table)}>Elements</button>
+        {life ? null : <>
         <span className="hx-mol__rule" />
         {STYLES.map(([id, label]) => <button key={id} type="button" className="hx-btn hx-btn--quiet" aria-pressed={(comparison !== null ? chosenStyle ?? 'ball' : style) === id} onClick={() => setStyle(id)}>{label}</button>)}
         <span className="hx-mol__rule" />
@@ -178,6 +185,7 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
         <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={measures} disabled={molecule === null || molecule.flat === true || molecule.atoms.length > 40} title={(molecule?.atoms.length ?? 0) > 40 ? 'There are too many to read. Click a bond instead.' : 'The length of every bond'} onClick={() => setMeasures(!measures)}>Lengths</button>
         <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={spinning} disabled={reduceMotion} onClick={() => setSpinning(!spinning)}>Spin</button>
         <button type="button" className="hx-btn hx-btn--quiet" onClick={() => { view.current?.fit(); if (comparison !== null) for (const one of views.current) one?.fit(); }}>Reset</button>
+        </>}
       </div>
       {unread.left > 4 ? <p className="hx-mol__hint" role="status">{unread.left} more labels have no room. Come closer to read them.</p> : molecule === null ? null : <p className="hx-mol__hint">Drag to turn, scroll to come closer, right-drag to slide, Shift-drag to roll. Click an atom or a bond; Shift-click two or three atoms to measure.</p>}
     </div>

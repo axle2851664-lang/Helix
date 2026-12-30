@@ -1857,6 +1857,79 @@ a.hx-mol__from:hover {
   overflow-wrap: anywhere;
 }
 
+.hx-mol__clock {
+  display: block;
+  margin: 2px 0 8px;
+  font-size: clamp(26px, 3.2vw, 44px);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.hx-mol__equation .hx-mol__now {
+  margin-top: 6px;
+  font-size: 14px;
+  color: #f3c9d0;
+}
+
+.hx-mol__set {
+  display: grid;
+  grid-template-columns: 1fr 92px 62px;
+  gap: 8px;
+  align-items: center;
+  margin: 6px 0;
+  font-size: 12.5px;
+}
+
+.hx-mol__set input {
+  width: 100%;
+  accent-color: #e0243c;
+}
+
+.hx-mol__set b {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.hx-mol__set + .hx-mol__groups,
+.hx-mol__groups + .hx-mol__groups {
+  margin-top: 6px;
+}
+
+.hx-mol__tips {
+  margin: 6px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hx-mol__tips li {
+  margin: 0 0 10px;
+  padding-left: 9px;
+  border-left: 2px solid #6fd6a4;
+}
+
+.hx-mol__tips b,
+.hx-mol__tips em,
+.hx-mol__tips span {
+  display: block;
+}
+
+.hx-mol__tips em {
+  font-style: normal;
+  color: #a5e6c6;
+}
+
+.hx-mol__tips span {
+  font-size: 12.5px;
+  color: var(--hx-text-dim);
+}
+
+.hx-mol__tips .hx-btn {
+  margin-top: 4px;
+  padding: 3px 10px;
+  font-size: 12px;
+}
+
 .hx-mol__track {
   position: relative;
   display: inline-flex;

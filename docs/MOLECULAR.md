@@ -175,6 +175,25 @@ is what the reaction on the screen makes.
 - Only a name that is known here is looked for in an ordinary sentence, so that
   "can my savings account be used for..." is not sent to anybody.
 
+## In real life, in seconds and minutes
+
+`molecular/real/`. "How long does salt take to dissolve in water?", "what happens
+when... in real life", "what if I use hot water?", "what can I do to improve it?",
+"it took 25 seconds", or **Real life** beside **Atoms**.
+
+- **It is not the atoms sped up.** They can be followed for trillionths of a second
+  and a minute is a trillion times longer than that. This is worked out from how
+  grains sink, wear away and spread, with measured solubilities (`physics.ts`), or
+  goes by usual times where there is no good law. Where there is neither there is
+  no figure, and the model is asked for a rough one and to say that it is.
+- **How sure** is said every time, as a range, and why.
+- **How it is done** counts: how much, how warm, stirred or not, how fine.
+- **Improving it** is the sum done again that way, so each says what it saves. Only
+  for everyday things. For anything dangerous it says how it goes and how to stay
+  safe, and not how to push it. Pairs that must never meet, such as bleach and
+  vinegar, are said to be so before anything else.
+- **Timed by you**, it goes by that until Victor is closed.
+
 ## How deep it explains
 
 Simple, Educational, Advanced or Technical, on the screen, in the chat, on a

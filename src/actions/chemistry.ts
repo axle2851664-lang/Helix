@@ -1,6 +1,8 @@
 import type { EventBus } from '../core/EventBus.js';
 import { comparisonInWords } from '../molecular/compare.js';
 import { sayOverview, sayUse } from '../molecular/uses/applications.js';
+import { conditionsIn } from '../molecular/real/conditions.js';
+import { sayReal } from '../molecular/real/estimate.js';
 import { sayExplained } from '../molecular/explain.js';
 import { levelRule, LEVELS } from '../molecular/levels.js';
 import { sayCloud, saySimulation } from '../molecular/ask.js';
@@ -71,6 +73,19 @@ export function chemistryActions({ lab, bus }: { lab: Lab; bus: EventBus }): Act
         bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
         await run.settled();
         return answer(sayCloud(title, run), 'It is on the screen. Hartree-Fock with a minimal basis: shapes and polarity can be trusted, energies are rough.');
+      },
+    },
+    {
+      ...base, id: 'chemistry.reallife', label: 'How two things go in real life', group: 'workspace',
+      summary: 'What two substances do together in ordinary life, in seconds, minutes, hours or years: dissolving, thickening, separating, fizzing, rusting, reacting. Shown in a glass on the Molecular screen, with how sure it is and, for everyday things, what would make it go better and by how much. Use it for "how long does it take", "in real life" and "how can I make it dissolve faster".',
+      parameters: { put: { type: 'string', required: true, maxLength: 80, description: 'What is put in, such as "salt".' }, into: { type: 'string', required: true, maxLength: 80, description: 'What it is put into, such as "water".' }, how: { type: 'string', required: false, maxLength: 120, description: 'How it is done, in words, if they said: "10 grams, 200 ml, hot, stirred, powdered".' } },
+      describe: (params) => `Work out how ${readString(params, 'put')} in ${readString(params, 'into')} goes in real life.`,
+      run: async (params) => {
+        const play = lab.live(readString(params, 'put'), readString(params, 'into'), conditionsIn(optionalString(params, 'how') ?? '').given);
+        if (play === null) return answer('There are no worked figures for this pair. Give a rough estimate from general knowledge, say that it is one and what it depends on, lead with any danger, and give no way to make a dangerous one go faster or further.', 'I have nothing measured or worked out for these two.');
+        bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
+        play.play();
+        return answer(sayReal(play.it), 'It is on the screen. Keep to these times and to how sure they are. Where it offers no way to improve it, offer none.');
       },
     },
     {
