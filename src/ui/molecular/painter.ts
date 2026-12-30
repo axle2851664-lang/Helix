@@ -1,5 +1,6 @@
 import { bySymbol } from '../../molecular/elements.js';
 import { colourOfElement } from '../../molecular/registry.js';
+import { giveBack } from '../graphics/keepDrawing.js';
 import type { Skin } from '../../molecular/quantum/cloud.js';
 import { neighbours, type Atom, type Molecule } from '../../molecular/molecule.js';
 
@@ -200,8 +201,8 @@ export class Painter {
   #bondData = new Float32Array(0);
   #ends: number[] = [];
 
-  constructor(canvas: HTMLCanvasElement) {
-    const gl = canvas.getContext('webgl2', { alpha: false, antialias: true, powerPreference: 'high-performance' });
+  constructor(canvas: HTMLCanvasElement, light = false) {
+    const gl = canvas.getContext('webgl2', { alpha: false, antialias: !light, powerPreference: light ? 'default' : 'high-performance' });
     if (gl === null) throw new Error('This computer\u2019s graphics cannot draw in 3D here.');
     this.#gl = gl;
     this.#atoms = program(gl, ATOMS, ATOMS_INK);
@@ -218,6 +219,9 @@ export class Painter {
     this.#point(this.#square, 0, 2, 0, 0, 0);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
+  }
+  dispose(): void {
+    giveBack(this.#gl);
   }
   #fill(data: Float32Array<ArrayBuffer>): WebGLBuffer {
     const gl = this.#gl;

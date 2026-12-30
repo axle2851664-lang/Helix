@@ -3,6 +3,7 @@ import { frame, HALF, lens, seen, type Body, type Camera, type Space } from '../
 import { Deep } from './deep.js';
 import type { GalaxyCanvasProps, GalaxyView } from './GalaxyCanvas.js';
 import { placeLabels, truncateLabel, type LabelCandidate } from './labels.js';
+import { keepDrawing } from '../graphics/keepDrawing.js';
 import { rgba } from './sky.js';
 
 export interface SpaceCanvasProps extends Omit<GalaxyCanvasProps, 'arrangement'> {
@@ -26,7 +27,6 @@ const TURN = 0.022;
  * second, since a card cannot write.
  */
 export const SpaceCanvas = forwardRef<GalaxyView, SpaceCanvasProps>(function SpaceCanvas(props, ref) {
-  const skyRef = useRef<HTMLCanvasElement>(null);
   const inkRef = useRef<HTMLCanvasElement>(null);
   const latest = useRef(props);
   latest.current = props;
@@ -96,20 +96,10 @@ export const SpaceCanvas = forwardRef<GalaxyView, SpaceCanvasProps>(function Spa
   }, [props.lit, props.selected, props.still]);
 
   useEffect(() => {
-    const [sky, ink] = [skyRef.current, inkRef.current];
+    const ink = inkRef.current;
     const on = ink?.getContext('2d');
-    if (!sky || !ink || !on) return;
-    try {
-      deep.current = new Deep(sky);
-    } catch (error) {
-      latest.current.onFail(error instanceof Error ? error.message : String(error));
-      return;
-    }
-    const lost = (event: Event) => {
-      event.preventDefault();
-      latest.current.onFail('The graphics card was taken away.');
-    };
-    sky.addEventListener('webglcontextlost', lost);
+    if (!ink || !on) return;
+    let sky: HTMLCanvasElement | null = null;
 
     let request = 0;
     let before = 0;
@@ -119,10 +109,12 @@ export const SpaceCanvas = forwardRef<GalaxyView, SpaceCanvasProps>(function Spa
     let slow = 0;
     const dots = () => [Math.min(2, window.devicePixelRatio || 1), 1, 0.8, 0.65][ease] ?? 0.65;
     const measure = () => {
-      size.current = { width: sky.clientWidth, height: sky.clientHeight };
+      size.current = { width: ink.clientWidth, height: ink.clientHeight };
       const { width, height } = size.current;
-      sky.width = Math.round(width * dots());
-      sky.height = Math.round(height * dots());
+      if (sky !== null) {
+        sky.width = Math.round(width * dots());
+        sky.height = Math.round(height * dots());
+      }
       const sharp = Math.min(2, window.devicePixelRatio || 1);
       ink.width = Math.round(width * sharp);
       ink.height = Math.round(height * sharp);
@@ -136,8 +128,22 @@ export const SpaceCanvas = forwardRef<GalaxyView, SpaceCanvasProps>(function Spa
       wake();
     };
     const observer = new ResizeObserver(measure);
-    observer.observe(sky);
+    observer.observe(ink);
     measure();
+    const stop = keepDrawing<Deep>({
+      canvas: () => { const made = document.createElement('canvas'); made.className = 'hx-galaxy__canvas'; made.setAttribute('aria-hidden', 'true'); ink.before(made); return made; },
+      make: (canvas, light) => new Deep(canvas, light),
+      ready: (made, canvas, light) => {
+        deep.current = made;
+        sky = canvas;
+        if (light) ease = Math.max(ease, 2);
+        changed.current = { space: true, dark: true };
+        measure();
+        wake();
+      },
+      gone: () => { deep.current = null; sky = null; },
+      failed: (why) => latest.current.onFail(why),
+    });
 
     const paint = (now: number) => {
       request = requestAnimationFrame(paint);
@@ -297,7 +303,7 @@ export const SpaceCanvas = forwardRef<GalaxyView, SpaceCanvasProps>(function Spa
       cancelAnimationFrame(request);
       observer.disconnect();
       ink.removeEventListener('wheel', wheel);
-      sky.removeEventListener('webglcontextlost', lost);
+      stop();
       deep.current = null;
     };
   }, []);
@@ -326,7 +332,6 @@ export const SpaceCanvas = forwardRef<GalaxyView, SpaceCanvasProps>(function Spa
 
   return (
     <>
-      <canvas ref={skyRef} className="hx-galaxy__canvas" aria-hidden="true" />
       <canvas
         ref={inkRef}
         className="hx-galaxy__canvas"

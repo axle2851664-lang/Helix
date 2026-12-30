@@ -70,6 +70,8 @@ export class BrowserPlatform implements PlatformAdapter {
           reason: 'WebGL2 is unavailable. The 3D viewer, Spatial Mode and Victor Earth cannot render.',
         };
       }
+      // Only looked at, and given straight back: a browser has just so many.
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
       return { available: true };
     } catch {
       return { available: false, reason: 'WebGL2 context creation threw.' };
@@ -113,10 +115,12 @@ export class BrowserPlatform implements PlatformAdapter {
       if (!gl) return { renderer: null, vendor: null };
       const info = gl.getExtension('WEBGL_debug_renderer_info');
       if (!info) return { renderer: null, vendor: null };
-      return {
+      const found = {
         renderer: gl.getParameter(info.UNMASKED_RENDERER_WEBGL) as string,
         vendor: gl.getParameter(info.UNMASKED_VENDOR_WEBGL) as string,
       };
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      return found;
     } catch {
       return { renderer: null, vendor: null };
     }

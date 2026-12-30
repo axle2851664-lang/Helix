@@ -366,7 +366,7 @@ export function GalaxyWorkspace({ choose }: { choose: ReactNode }) {
           </button>
         ))}
         <span className="hx-spatial__gap" aria-hidden="true" />
-        {cannot === null && <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={!flat} title="Drag to turn it, wheel to come closer, right button to slide it" onClick={() => setFlat((is) => !is)}>3D</button>}
+        <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={!isFlat} title={cannot === null ? 'Drag to turn it, wheel to come closer, right button to slide it' : 'Try to draw it in 3D again'} onClick={() => { if (cannot !== null) { setCannot(null); setFlat(false); } else setFlat((is) => !is); }}>3D</button>
         <button type="button" className="hx-btn hx-btn--quiet" aria-label="Closer" onClick={() => view.current?.zoom(1.6)}><Icon name="plus" size={15} /></button>
         <button type="button" className="hx-btn hx-btn--quiet" aria-label="Further away" onClick={() => view.current?.zoom(1 / 1.6)}>&minus;</button>
         <button type="button" className="hx-btn hx-btn--quiet" onClick={() => go(SUN)}>See it all</button>

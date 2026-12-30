@@ -201,8 +201,8 @@ export class Deep {
   #sun: List | null = null;
   #reach = 1;
 
-  constructor(canvas: HTMLCanvasElement) {
-    const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' });
+  constructor(canvas: HTMLCanvasElement, light = false) {
+    const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: light ? 'default' : 'high-performance' });
     if (gl === null) throw new Error('There is no WebGL 2 here.');
     this.#gl = gl;
     this.#stars = program(gl, STARS, STARS_INK);

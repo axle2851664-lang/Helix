@@ -4,6 +4,7 @@ import { LabelPlacer, type Label } from '../../molecular/labels.js';
 import { elementRegistry, readable } from '../../molecular/registry.js';
 import type { Skin } from '../../molecular/quantum/cloud.js';
 import type { Atom, Molecule } from '../../molecular/molecule.js';
+import { keepDrawing } from '../graphics/keepDrawing.js';
 import { BUILDS, FOCAL, Painter, radiusOf, type Build, type Eye, type Style } from './painter.js';
 import { extentOf, facing, farEnough, hitAt, seenAt, spin, STILL, times, towards, trued, type Extent, type Hit } from './turning.js';
 
@@ -64,7 +65,6 @@ const FONT = 'Inter, system-ui, sans-serif';
  * right button slides it, the wheel comes closer, and a click chooses.
  */
 export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(function MoleculeView(props, ref) {
-  const cardRef = useRef<HTMLCanvasElement>(null);
   const inkRef = useRef<HTMLCanvasElement>(null);
   const latest = useRef(props);
   latest.current = props;
@@ -126,25 +126,19 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
   useEffect(wake, [props.skin, props.labels, props.style, props.measures, props.spinning]);
 
   useEffect(() => {
-    const [card, ink] = [cardRef.current, inkRef.current];
+    const ink = inkRef.current;
     const on = ink?.getContext('2d');
-    if (!card || !ink || !on) return;
-    let painter: Painter;
-    try {
-      painter = new Painter(card);
-    } catch (error) {
-      latest.current.onFail(error instanceof Error ? error.message : String(error));
-      return;
-    }
-    const lost = (event: Event) => { event.preventDefault(); latest.current.onFail('The graphics card was taken away.'); };
-    card.addEventListener('webglcontextlost', lost);
+    if (!ink || !on) return;
+    let card: HTMLCanvasElement | null = null;
+    let painter: Painter | null = null;
+    let light = false;
     let request = 0;
     let before = 0;
     let first = true;
     const measure = () => {
-      size.current = { width: card.clientWidth, height: card.clientHeight };
+      size.current = { width: ink.clientWidth, height: ink.clientHeight };
       const sharp = Math.min(2, window.devicePixelRatio || 1);
-      for (const one of [card, ink]) { one.width = Math.round(size.current.width * sharp); one.height = Math.round(size.current.height * sharp); }
+      for (const [one, by] of [[card, light ? 1 : sharp], [ink, sharp]] as const) if (one !== null) { one.width = Math.round(size.current.width * by); one.height = Math.round(size.current.height * by); }
       if (first && size.current.width > 0) {
         first = false;
         fit(true);
@@ -152,15 +146,29 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
       } else fit(false);
     };
     const observer = new ResizeObserver(measure);
-    observer.observe(card);
+    observer.observe(ink);
     measure();
+    const stop = keepDrawing<Painter>({
+      canvas: () => { const made = document.createElement('canvas'); made.className = 'hx-galaxy__canvas'; made.setAttribute('aria-hidden', 'true'); ink.before(made); return made; },
+      make: (canvas, less) => new Painter(canvas, less),
+      ready: (made, canvas, less) => {
+        [painter, card, light] = [made, canvas, less];
+        // It is empty, whatever was in the last one.
+        changed.current = { molecule: true, marks: true };
+        skinned.current = { now: null, since: 0 };
+        measure();
+        wake();
+      },
+      gone: () => { painter = null; card = null; },
+      failed: (why) => latest.current.onFail(why),
+    });
 
     const paint = (now: number) => {
       request = requestAnimationFrame(paint);
       const { atoms, bond, part, style, measures, spinning, still, inset, insetRight = 0 } = latest.current;
       const molecule = latest.current.frame ?? latest.current.molecule;
       const { width, height } = size.current;
-      if (width === 0) return;
+      if (width === 0 || painter === null) return;
       const { together, glow, moving: living } = latest.current;
       const skin = latest.current.skin ?? null;
       const places = living?.next(now) ?? null;
@@ -316,7 +324,7 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
       cancelAnimationFrame(request);
       observer.disconnect();
       ink.removeEventListener('wheel', wheel);
-      card.removeEventListener('webglcontextlost', lost);
+      stop();
     };
   }, []);
 
@@ -330,7 +338,6 @@ export const MoleculeView = forwardRef<MoleculeViewHandle, MoleculeViewProps>(fu
   };
   return (
     <>
-      <canvas ref={cardRef} className="hx-galaxy__canvas" aria-hidden="true" />
       <canvas
         ref={inkRef}
         className="hx-galaxy__canvas hx-mol__ink"

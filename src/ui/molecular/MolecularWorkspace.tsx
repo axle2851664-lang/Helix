@@ -90,7 +90,8 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
   };
   const style = chosenStyle ?? ((molecule?.atoms.length ?? 0) > MANY ? 'stick' : 'ball');
   const lit = useMemo(() => (part === null ? null : new Set(part.atoms)), [part]);
-  useEffect(() => { setCannot(null); }, [reaction, comparison, simulation]);
+  // Something else has been opened, which may well be drawn where the last was not.
+  useEffect(() => { setCannot(null); }, [reaction, comparison, simulation, molecule]);
   const views = useRef<Array<MoleculeViewHandle | null>>([]);
   const formula = subject === null ? null : titleFormula(subject);
   const title = change?.to?.name ?? subject?.title;
@@ -113,7 +114,7 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
       {reaction === null || cannot !== null ? null : <ReactionStage insetRight={answered ? ROOM : 0} play={reaction.play} style={style} labels={moleculeLabels} still={reduceMotion} onFail={setCannot} view={view} />}
       {simulation === null || cannot !== null ? null : <SimulationStage key={simulation.run.plan.world.at.length + simulation.run.plan.guest.name + simulation.run.plan.medium.name} insetRight={answered ? ROOM : 0} run={simulation.run} style={style} labels={moleculeLabels} onLabels={counted} spinning={spinning} still={reduceMotion} view={view} onFail={setCannot} />}
       {comparison === null || cannot !== null ? null : <ComparisonStage it={comparison} style={chosenStyle} labels={moleculeLabels} spinning={spinning} still={reduceMotion} handles={views} onOpen={open} onFail={setCannot} />}
-      {cannot === null ? null : <p className="hx-mol__empty" role="alert">{cannot} What is known about it is still here.</p>}
+      {cannot === null ? null : <p className="hx-mol__empty" role="alert">{cannot} What is known about it is still here. <button type="button" className="hx-btn" onClick={() => setCannot(null)}>Try again</button></p>}
       {subject !== null && molecule === null ? <p className="hx-mol__empty">{subject.trouble}</p> : null}
 
       <div className="hx-mol__side">

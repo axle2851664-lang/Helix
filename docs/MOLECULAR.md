@@ -260,6 +260,14 @@ model is given. What follows is only what the structure settles: formula, mass,
 pull on electrons, hydrogen bonding, polarity, functional groups, shape at that
 atom, symmetry. **Put it back** undoes it.
 
+## When the graphics card drops the picture
+
+It can at any time: Windows resets a driver that is slow to answer, the computer
+sleeps, or too many pictures are open. `ui/graphics/keepDrawing.ts`, for this and
+the galaxy, makes a new canvas and draws all of it again, with less asked of the
+card from the second time. After five in two minutes it says so, with **Try
+again**. Every view gives the card back when it is put away.
+
 ## Not built yet
 
 Comparisons that follow the level, and the larger tools
