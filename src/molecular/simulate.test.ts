@@ -22,7 +22,7 @@ function lab(options: { standIn?: (name: string) => Promise<string | null> } = {
   return { machines, it: new Lab(off, { ...options, simulate: (plan) => { const one = machine(); machines.push(one); return new Simulation(plan, () => one); } }) };
 }
 const planned = async (put: string, into: string, options: Parameters<typeof lab>[0] = {}): Promise<Plan> => (await lab(options).it.simulate(put, into)).run.plan;
-const m = (over: Partial<Measure> = {}): Measure => ({ ps: 10, kelvin: 298, pull: -10, links: 0, touching: 3, together: null, ...over });
+const m = (over: Partial<Measure> = {}): Measure => ({ ps: 10, kelvin: 298, pull: -10, links: 0, touching: 3, together: null, lone: null, bend: 0, ...over });
 
 describe('what somebody meant', () => {
   it.each([['Xanthum Gum', 'xanthan gum'], ['Hydrogyn', 'hydrogen'], ['gelatine', 'gelatine'], ['sodum chloride', null], ['caffiene', 'caffeine'], ['ethane', 'ethane'], ['phone', null], ['files', null], ['calendar', null]])('%s', (typed, meant) => expect(mended(typed)?.toLowerCase() ?? null).toBe(meant));

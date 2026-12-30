@@ -105,7 +105,7 @@ export function WorkspaceView({
     case 'graph':
       return <GraphWorkspace />;
     case 'molecular':
-      return <MolecularWorkspace />;
+      return <MolecularWorkspace turn={turn} conversationId={conversationId} />;
     case 'status':
       return <StatusWorkspace />;
     default: {

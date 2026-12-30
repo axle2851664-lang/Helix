@@ -171,6 +171,9 @@ export function sceneOf({ reactants, products }: Pick<Reaction, 'reactants' | 'p
   };
 }
 
+/** Until here the old bonds are drawn, and from here the new. Between them, none. */
+export const OLD_BONDS = 0.28;
+export const NEW_BONDS = 0.72;
 /** Part of the way. Old bonds go in the first part, new ones come in the last, and between there are none. */
 export function between({ before, after }: Scene, at: number): Molecule {
   if (at <= 0) return before;
@@ -179,7 +182,7 @@ export function between({ before, after }: Scene, at: number): Molecule {
   // Drawn in to meet in the middle, or they would pass one another by.
   const close = 1 - 0.3 * Math.sin(Math.PI * by);
   return {
-    name: 'Between', shape: PICTURE, bonds: at < 0.28 ? before.bonds : at > 0.72 ? after.bonds : [],
+    name: 'Between', shape: PICTURE, bonds: at < OLD_BONDS ? before.bonds : at > NEW_BONDS ? after.bonds : [],
     atoms: before.atoms.map((one, i) => {
       const end = after.atoms[i] as Atom;
       const mix = (a: number, b: number) => (a + (b - a) * by) * close;

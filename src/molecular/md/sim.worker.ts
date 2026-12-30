@@ -4,10 +4,11 @@ import { prepared, type World } from './world.js';
 import type { Engine } from './engine.js';
 
 /** All of the computing. Half a minute of it on the window's own thread would be half a minute of frozen window. */
-export type ToSim = { readonly do: 'begin'; readonly world: World; readonly seconds: number } | { readonly do: 'more'; readonly seconds: number } | { readonly do: 'stop' };
+export type ToSim = { readonly do: 'begin'; readonly world: World; readonly seconds: number } | { readonly do: 'more'; readonly seconds: number } | { readonly do: 'stop' } | { readonly do: 'pause' } | { readonly do: 'resume' };
 export type FromSim =
   | { readonly is: 'settling'; readonly part: number }
   | { readonly is: 'frame'; readonly at: Float32Array<ArrayBuffer>; readonly box: number; readonly seen: Measure; readonly part: number }
+  | { readonly is: 'paused' }
   | { readonly is: 'done'; readonly seconds: number }
   | { readonly is: 'broken'; readonly why: string };
 
@@ -22,6 +23,8 @@ let watcher: Watcher | null = null;
 let until = 0;
 let began = 0;
 let running = false;
+/** When it was held, so that the wait is not counted as work. */
+let held: number | null = null;
 
 function step(): void {
   if (engine === null || world === null || watcher === null || !running) return;
@@ -40,7 +43,9 @@ function step(): void {
   setTimeout(step, 0);
 }
 self.onmessage = ({ data }: MessageEvent<ToSim>) => {
-  if (data.do === 'stop') { if (running) { running = false; tell({ is: 'done', seconds: (performance.now() - began) / 1000 }); } return; }
+  if (data.do === 'pause') { if (running) { running = false; held = performance.now(); tell({ is: 'paused' }); } return; }
+  if (data.do === 'resume') { if (held !== null) { const away = performance.now() - held; until += away; began += away; held = null; running = true; step(); } return; }
+  if (data.do === 'stop') { if (running || held !== null) { held = null; running = false; tell({ is: 'done', seconds: (performance.now() - began) / 1000 }); } return; }
   if (data.do === 'more') { until = performance.now() + data.seconds * 1000; began = performance.now(); running = true; step(); return; }
   try {
     world = data.world;

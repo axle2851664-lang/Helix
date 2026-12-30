@@ -25,6 +25,8 @@ import type { WebResearch } from '../web/WebResearch.js';
 import { react, sidesOf, signed, writeReaction, writeSide, writeSpecies, type Reaction } from './reactions.js';
 import { concern } from './safety.js';
 import { MORE, SAMPLES } from './samples.js';
+import { ReactionPlay } from './aware/ReactionPlay.js';
+import { momentOfReaction, momentOfSimulation, momentOfStill, type Moment } from './aware/moment.js';
 import { sceneOf, type Scene } from './scene.js';
 import { readSpecies, type Species } from './species.js';
 
@@ -49,7 +51,7 @@ export interface Subject {
 export interface LabState {
   readonly subject: Subject | null;
   /** Instead of a subject. */
-  readonly reaction: { readonly of: Reaction; readonly scene: Scene | null } | null;
+  readonly reaction: { readonly of: Reaction; readonly scene: Scene | null; /** How far the picture has got. */ readonly play: ReactionPlay } | null;
   /** Instead of either. */
   readonly comparison: Comparison | null;
   /** An atom of what is on the bench, exchanged. */
@@ -114,6 +116,7 @@ export class Lab {
     // One thing asked for at another depth is not a wish about the next.
     if ('looking' in next && next.looking !== null && !('level' in next)) next = { level: null, ...next };
     const cloud = this.#state.electrons;
+    if ('reaction' in next && next.reaction?.play !== this.#state.reaction?.play) this.#state.reaction?.play.end();
     this.#state = { ...this.#state, ...next };
     // They are the electrons of one molecule in one shape. Of another they would be a lie.
     if (cloud !== null && (this.#state.electrons !== cloud || this.#shown() !== cloud.molecule)) {
@@ -123,6 +126,17 @@ export class Lab {
     for (const hear of this.#heard) hear();
   }
 
+  /**
+   * What is on the screen at this moment, for explaining it. Taken from the very
+   * object that is drawn from, so it is wherever it was paused or gone back to.
+   */
+  moment(): Moment | null {
+    const { simulation, reaction, subject, change } = this.#state;
+    if (simulation !== null) return momentOfSimulation(simulation.run);
+    if (reaction !== null) return momentOfReaction(reaction.play);
+    const molecule = change?.to ?? subject?.molecule ?? null;
+    return molecule === null ? null : momentOfStill(change?.to?.name ?? subject?.title ?? molecule.name, molecule);
+  }
   /** As deep as things are being explained now. */
   get level(): Level {
     return this.#state.level ?? this.#usual.get();
@@ -299,7 +313,8 @@ export class Lab {
       const [left = [], right = []] = found;
       if (left.length === 0) throw new VictorError('VALIDATION_FAILED', 'Which substances? Write them with a plus between, such as "sodium + water".', { technical: 'no reactants' });
       const reaction = react(words, left, right);
-      if (turn === this.#turn) this.#set({ subject: null, comparison: null, change: null, combination: null, reaction: { of: reaction, scene: sceneOf(reaction) }, looking: null });
+      const scene = turn === this.#turn ? sceneOf(reaction) : null;
+      if (turn === this.#turn) this.#set({ subject: null, comparison: null, change: null, combination: null, reaction: { of: reaction, scene, play: new ReactionPlay(reaction, scene) }, looking: null });
       return reaction;
     } catch (error) {
       if (turn === this.#turn) this.#set({ looking: null, error: error instanceof Error ? error.message : String(error) });

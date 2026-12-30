@@ -7,6 +7,7 @@ import { compare, comparisonInWords, sayComparison } from './compare.js';
 import { changeInWords, combinationInWords, inWords, reactionInWords, type Lab, type Subject } from './Lab.js';
 import { react, readsAsReaction, sidesOf, writeReaction, type Reaction } from './reactions.js';
 import { RULE } from './safety.js';
+import { answerMoment, askedOfMoment, momentInWords } from './aware/moment.js';
 import { mended } from './spelling.js';
 import { sayExplained } from './explain.js';
 import { deeper, levelIn, levelRule, LEVEL_NAMES, type Level } from './levels.js';
@@ -262,6 +263,26 @@ function named(text: string, lab: Lab): Subject[] {
   return found;
 }
 
+/** Pause, go on, go back. Null when it is none of them. */
+export type Playback = { readonly do: 'pause' | 'resume' | 'replay' | 'start' | 'end' } | { readonly do: 'back' | 'forward'; readonly ps: number | null } | { readonly do: 'to'; readonly ps: number };
+export function playbackAsked(text: string): (Playback & { readonly plainly: boolean }) | null {
+  const said = text.trim().toLowerCase().replace(/[?.!]+$/, '').replace(/^(?:hey |ok(?:ay)? )?victor[, ]+/, '').replace(/^(?:please |can you |could you |now )+/, '').replace(/,? please$/, '');
+  const plainly = /\b(?:simulation|reaction|animation|picoseconds?|ps)\b/.test(said);
+  const it = ' ?(?:it|this|that|there|(?:the |this |that )?(?:simulation|reaction|animation))?';
+  const ps = (words: string | undefined) => (words === undefined ? null : Number(words));
+  if (new RegExp(`^(?:pause|freeze|hold)${it}$`).test(said)) return { do: 'pause', plainly };
+  if (new RegExp(`^(?:resume|unpause|continue|carry on|keep going|go on)(?: with)?${it}$`).test(said)) return { do: 'resume', plainly };
+  if (new RegExp(`^(?:replay|play)${it}(?: again| back| from the (?:start|beginning))?$`).test(said) || /^(?:watch|show me) (?:it|that) again$/.test(said)) return { do: 'replay', plainly };
+  if (new RegExp(`^(?:rewind|go back|take me back|back)${it}(?: to)?(?: the)?(?: very)? (?:start|beginning)$`).test(said)) return { do: 'start', plainly };
+  if (/^(?:skip|go|jump|fast forward)(?: it)? to the end$/.test(said)) return { do: 'end', plainly };
+  const to = /^(?:go|rewind|jump|skip|take me)(?: it)?(?: back)? to (\d+(?:\.\d+)?) ?(?:picoseconds?|ps)$/.exec(said);
+  if (to !== null) return { do: 'to', ps: Number(to[1]), plainly };
+  const back = new RegExp(`^(?:rewind|go back|back up)${it}(?: a (?:bit|little|moment))?(?: (?:by )?(\\d+(?:\\.\\d+)?) ?(?:picoseconds?|ps))?$`).exec(said);
+  if (back !== null) return { do: 'back', ps: ps(back[1]), plainly };
+  const on = /^(?:fast forward|go forward|skip (?:ahead|forward))(?: a (?:bit|little))?(?: (?:by )?(\d+(?:\.\d+)?) ?(?:picoseconds?|ps))?$/.exec(said);
+  return on === null ? null : { do: 'forward', ps: ps(on[1]), plainly };
+}
+
 export function sayCloud(title: string, run: Electrons, aloud = false): string {
   if (run.answer === null) return `I could not work out its electrons. ${run.why ?? 'It was stopped.'}`;
   const said = sayElectrons(run.molecule, run.answer).join(' ');
@@ -270,12 +291,19 @@ export function sayCloud(title: string, run: Electrons, aloud = false): string {
 
 /** As much as somebody will wait for before he says that it is on its way. */
 const PATIENCE_MS = 2_000;
+const LINGERS_MS = 3 * 60_000;
 export class ChemistryDesk {
   readonly #lab: Lab;
   readonly #bus: EventBus;
+  /** Whether it is what is being looked at. "What's happening?" is about the screen, whichever that is. */
+  #open = false;
+  /** Gone from it to the chat, which is where most people go to ask about what they were just looking at. */
+  #leftAt = -Infinity;
   constructor(lab: Lab, bus: EventBus) {
     this.#lab = lab;
     this.#bus = bus;
+    bus.on('WORKSPACE_CHANGED', ({ workspace, previous }) => { this.#open = workspace === 'molecular'; this.#leftAt = workspace === 'home' && previous === 'molecular' ? Date.now() : -Infinity; });
+    bus.on('WORKSPACE_REQUESTED', ({ workspace }) => { this.#open = workspace === 'molecular'; });
   }
   /** "Show me benzene", where benzene is something Victor knows and not a file. */
   #show(text: string): string | null {
@@ -369,7 +397,52 @@ export class ChemistryDesk {
     const letters = (words: string) => words.toLowerCase().replace(/[^a-z]/g, '');
     return this.#last !== null && letters((await said?.()) ?? '').includes(letters(this.#last).slice(0, 60));
   }
+  /** Something with a course to it: a simulation, or the picture of a reaction. */
+  get #course(): boolean {
+    return this.#lab.state.simulation !== null || this.#lab.state.reaction !== null;
+  }
+  get #looking(): boolean {
+    return this.#open || Date.now() - this.#leftAt < LINGERS_MS;
+  }
+  #ofMoment(text: string): NonNullable<ReturnType<typeof askedOfMoment>>['what'] | null {
+    const it = askedOfMoment(text);
+    if (it === null) return null;
+    if (this.#course) return this.#looking || it.plainly ? it.what : null;
+    // Of one that is only being looked at, no more than whether it is doing anything.
+    return this.#open && this.#lab.moment() !== null && (it.what === 'now' && /happening|going on|doing/i.test(text) || it.what === 'reaction' || it.what === 'real') ? it.what : null;
+  }
+  #playback(text: string): Playback | null {
+    const it = playbackAsked(text);
+    return it !== null && this.#course && (this.#looking || it.plainly) ? it : null;
+  }
+  /** Does it, and says where that has got to, from where it really is. */
+  #played(it: Playback, aloud: boolean): string {
+    const { simulation, reaction } = this.#lab.state;
+    if (simulation !== null) {
+      const { run } = simulation;
+      if (run.shown === null) return run.why ?? 'It has not started yet. I am still letting them settle.';
+      const now = run.shown.seen.ps;
+      if (it.do === 'pause') run.pause();
+      else if (it.do === 'resume') { if (run.phase === 'done') { run.replay(); return 'It has finished, so I am playing it again from here.'; } run.resume(); return 'Going on.'; }
+      else if (it.do === 'replay') { run.replay(); return 'Playing it back.'; }
+      else if (it.do === 'start') run.seek(0);
+      else if (it.do === 'end') run.seek(run.frames.length - 1);
+      else if (it.do === 'back' || it.do === 'forward') run.seekTime(now + (it.do === 'back' ? -1 : 1) * (it.ps ?? Math.max(2, (run.last?.seen.ps ?? 0) * 0.15)));
+      else if (it.do === 'to') run.seekTime(it.ps);
+    } else if (reaction !== null) {
+      const { play } = reaction;
+      if (play.scene === null) return 'There is no picture of this one to move through.';
+      if (it.do === 'pause') play.pause();
+      else if (it.do === 'resume' || it.do === 'replay') { if (it.do === 'replay') play.seek(0); play.play(); return 'Playing it.'; }
+      else if (it.do === 'start') play.seek(0);
+      else if (it.do === 'end') play.seek(1);
+      else play.seek(play.at + (it.do === 'back' ? -0.3 : 0.3));
+    }
+    const moment = this.#lab.moment();
+    return moment === null ? '' : `${it.do === 'pause' ? 'Paused. ' : ''}${answerMoment('now', moment, this.#lab.level, aloud)}`;
+  }
   matches(text: string): boolean {
+    if (this.#ofMoment(text) !== null || this.#playback(text) !== null) return true;
     if (levelSet(text) !== null || this.#explains(text) !== null || (this.#last !== null && another(text, this.#lab.level) !== null)) return true;
     if (this.#cloud(text) !== null) return true;
     const mix = toSimulate(text);
@@ -389,6 +462,11 @@ export class ChemistryDesk {
       this.#lab.setLevel(set);
       return `From now on I\u2019ll explain chemistry at the ${LEVEL_NAMES[set].toLowerCase()} level.`;
     }
+    const playback = this.#playback(text);
+    if (playback !== null) return this.#played(playback, aloud);
+    const question = this.#ofMoment(text);
+    const moment = question === null ? null : this.#lab.moment();
+    if (question !== null && moment !== null) return answerMoment(question, moment, levelIn(text).level ?? this.#lab.level, aloud);
     const next = this.#last === null ? null : another(text, this.#lab.level);
     if (next !== null) {
       if (!(await this.#still(said))) return null;
@@ -445,6 +523,9 @@ export class ChemistryDesk {
     const { level } = levelIn(text);
     const given = this.#facts(text);
     const asks = CHEMISTRY.test(text);
+    // Anything else that is asked while one is on the screen is asked by somebody looking at it.
+    const seen = this.#course && (this.#looking && (asks || /\b(?:this|that|these|those|it|they|them|here|now)\b/i.test(text)) || /\bsimulation\b/i.test(text)) ? this.#lab.moment() : null;
+    if (seen !== null) return [momentInWords(seen), given, RULE, levelRule(level ?? this.#lab.level, level !== null)].filter((one) => one !== null).join('\n\n');
     if (given === null && !asks) return level !== null && EXPLAIN.test(text.trim()) ? levelRule(level, true) : null;
     // The picture is not opened for these. It was a question, and not a wish to see.
     const known = given !== null ? [] : named(text, this.#lab);

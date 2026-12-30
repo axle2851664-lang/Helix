@@ -129,6 +129,27 @@ instant, benzene about a second, caffeine several.
   anything with an unpaired electron (oxygen gas too), and more than 110
   orbitals, which is a little larger than caffeine.
 
+## Knowing what is going on
+
+`molecular/aware/`. Ask while one is on the screen, in the box there, in the chat
+or on a call: "what's happening right now?", "is this a reaction or just
+movement?", "which atoms are involved?", "what is the resulting molecule?",
+"what happened so far?" And "pause", "go back 3 picoseconds", "rewind to the
+start", "go on".
+
+- **One state.** Where it is paused or gone back to is kept by the simulation and
+  not by the screen (`Simulation.cursor`, `ReactionPlay.at`). The picture is drawn
+  from it and `Lab.moment()` is made from it, so an answer is always about what is
+  being looked at, and never about something that has not happened yet.
+- **Kinds of change** are told apart by measuring. A molecule is laid over its
+  earlier self: what that took is moving and turning, and what is left over is a
+  change of shape (`motion.ts`). A chemical change is only ever bonds that differ
+  between the two sides of a known reaction.
+- **Events** are numbers that crossed a line and stayed there (`events.ts`).
+- **Evidence.** A simulation is a computed prediction, and its bonds are fixed. A
+  reaction's picture is an illustration of chemistry known from rules. Each says so.
+- Anything else that is asked goes to the model with the state at that moment.
+
 ## How deep it explains
 
 Simple, Educational, Advanced or Technical, on the screen, in the chat, on a

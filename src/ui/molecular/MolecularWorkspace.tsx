@@ -9,19 +9,30 @@ import { asked } from '../../molecular/ask.js';
 import { cannotSolve } from '../../molecular/quantum/describe.js';
 import { ElectronPanel, useElectrons } from './ElectronPanel.js';
 import { Explained, LevelPicker } from './ExplainPanel.js';
+import type { Turn } from '../chat/useTurn.js';
+import { AskBox } from './AskBox.js';
 import { LabelMenu } from './LabelMenu.js';
 import { labelsFor } from '../../molecular/labels.js';
 import { elementRegistry } from '../../molecular/registry.js';
 import { depthOf } from '../../molecular/levels.js';
 import { explain, explainReaction, newestFirst } from '../../molecular/explain.js';
+import { momentOfReaction } from '../../molecular/aware/moment.js';
+import type { ReactionPlay } from '../../molecular/aware/ReactionPlay.js';
+import { MomentPanel } from './MomentPanel.js';
 import { ReactionStage } from './ReactionStage.js';
 import { SimulationPanel, SimulationStage } from './SimulationStage.js';
 import { ComparisonStage } from './ComparisonStage.js';
-import { comparing, electronsOf, explaining, toSimulate } from '../../molecular/ask.js';
+import { askedOfMoment } from '../../molecular/aware/moment.js';
+import { comparing, electronsOf, playbackAsked, explaining, toSimulate } from '../../molecular/ask.js';
 import { swapsFor } from '../../molecular/change.js';
 import { AtomPanel, BondPanel, ChangePanel, CombinationPanel, ElementPanel, Formula, From, MeasurePanel, MoleculePanel, ReactionPanel, titleFormula } from './panels.js';
 import { PeriodicTable } from './PeriodicTable.js';
 
+/** By itself, so that the picture moving on does not draw the whole screen again. */
+function ReactionMoment({ play, depth }: { play: ReactionPlay; depth: number }) {
+  useSyncExternalStore(play.subscribe, () => `${play.stage}${play.playing}${play.playing ? '' : play.at}`);
+  return <MomentPanel moment={momentOfReaction(play)} depth={depth} onSeek={(at) => play.seek(at)} />;
+}
 const STYLES: ReadonlyArray<readonly [Style, string]> = [['ball', 'Ball and stick'], ['space', 'Space-filling'], ['stick', 'Sticks'], ['wire', 'Wireframe']];
 /** Past this many atoms balls are a crowd, and sticks can be read. */
 const MANY = 250;
@@ -30,7 +41,7 @@ const MANY = 250;
  * Victor Molecular. A molecule fills the window, with what is known of it down
  * the side and where each thing is known from beside it.
  */
-export function MolecularWorkspace() {
+export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conversationId: string | null }) {
   const { lab, settings } = useVictor();
   const { reduceMotion, moleculeLabels } = useSettings(['reduceMotion', 'chemistryLevel', 'moleculeLabels']);
   useSyncExternalStore(elementRegistry.subscribe, () => elementRegistry.version);
@@ -61,6 +72,8 @@ export function MolecularWorkspace() {
   const open = (name: string) => {
     setTable(false);
     setWords('');
+    // A question typed in the box for names is still a question.
+    if (askedOfMoment(name) !== null || playbackAsked(name) !== null) { void turn.send(name); return; }
     const cloud = electronsOf(name);
     if (cloud !== null) { void lab.electrons(cloud.name, cloud.which).catch(() => undefined); return; }
     const told = explaining(name);
@@ -94,7 +107,7 @@ export function MolecularWorkspace() {
           }}
         />
       )}
-      {reaction === null || cannot !== null ? null : <ReactionStage reaction={reaction.of} scene={reaction.scene} style={style} labels={moleculeLabels} still={reduceMotion} onFail={setCannot} view={view} />}
+      {reaction === null || cannot !== null ? null : <ReactionStage play={reaction.play} style={style} labels={moleculeLabels} still={reduceMotion} onFail={setCannot} view={view} />}
       {simulation === null || cannot !== null ? null : <SimulationStage key={simulation.run.plan.world.at.length + simulation.run.plan.guest.name + simulation.run.plan.medium.name} run={simulation.run} style={style} labels={moleculeLabels} onLabels={counted} spinning={spinning} still={reduceMotion} view={view} onFail={setCannot} />}
       {comparison === null || cannot !== null ? null : <ComparisonStage it={comparison} style={chosenStyle} labels={moleculeLabels} spinning={spinning} still={reduceMotion} handles={views} onOpen={open} onFail={setCannot} />}
       {cannot === null ? null : <p className="hx-mol__empty" role="alert">{cannot} What is known about it is still here.</p>}
@@ -125,7 +138,7 @@ export function MolecularWorkspace() {
           </section>
         )}
         {simulation === null ? null : <section className="hx-mol__panel" aria-label="About the simulation"><h2>{simulation.run.plan.guest.name} in {midway(simulation.run.plan.medium.name)}</h2><SimulationPanel depth={depth} run={simulation.run} spelt={simulation.spelt} rule={simulation.rule} onOpen={open} /></section>}
-        {reaction === null ? null : <section className="hx-mol__panel" aria-label="About the reaction"><h2>{reaction.of.reactants.map(({ of }) => of.name).join(' + ') || 'Reaction'}</h2><Explained sections={said} /><ReactionPanel it={reaction.of} depth={depth} scene={reaction.scene} onOpen={open} /></section>}
+        {reaction === null ? null : <section className="hx-mol__panel" aria-label="About the reaction"><h2>{reaction.of.reactants.map(({ of }) => of.name).join(' + ') || 'Reaction'}</h2><Explained sections={said} />{reaction.scene === null ? null : <ReactionMoment play={reaction.play} depth={depth} />}<ReactionPanel it={reaction.of} depth={depth} scene={reaction.scene} onOpen={open} /></section>}
         {subject === null ? null : (
           <section className="hx-mol__panel" aria-label="About it">
             <h2>{subject.title}{formula === null ? null : <small><Formula text={formula} /></small>}</h2>
@@ -146,6 +159,8 @@ export function MolecularWorkspace() {
           </section>
         )}
       </div>
+
+      <AskBox turn={turn} conversationId={conversationId} />
 
       {table ? <PeriodicTable chosen={subject?.element?.symbol ?? null} onChoose={(one) => open(one.name)} onCombine={(one, two) => { setTable(false); lab.combineElements(one, two); }} onClose={() => setTable(false)} /> : null}
 

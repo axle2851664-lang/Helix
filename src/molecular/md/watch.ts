@@ -1,4 +1,5 @@
 import type { Engine } from './engine.js';
+import { motionOf } from '../aware/motion.js';
 import type { World } from './world.js';
 
 /** What can be counted while they move. Every figure in the answer comes from here. */
@@ -14,6 +15,10 @@ export interface Measure {
   readonly touching: number;
   /** Of what was put in, how many of each other they touch, on average. Null for one by itself. */
   readonly together: number | null;
+  /** Of what was put in, how many are touching none of the others. Null for one by itself. */
+  readonly lone: number | null;
+  /** How far its atoms are from the shape it began in, once turning and moving are taken away. Angstroms. */
+  readonly bend: number;
 }
 export class Watcher {
   readonly #world: World;
@@ -42,20 +47,35 @@ export class Watcher {
     const [start, end] = this.#world.groups[this.#world.guests] ?? [0, 0];
     return { guest: count(0, edge), medium: this.#donors.some(([, h]) => h >= start && h < end) ? count(start, end) : 0 };
   }
+  #gap(at: ArrayLike<number>, box: number, i: number, j: number): { d: number; out: number[] } {
+    let d = 0;
+    const out = [0, 0, 0];
+    for (let k = 0; k < 3; k += 1) { let v = (at[i * 3 + k] as number) - (at[j * 3 + k] as number); v -= box * Math.round(v / box); out[k] = v; d += v * v; }
+    return { d, out };
+  }
+  /** Each hydrogen bond between the one and the other: who gives, the hydrogen, and who takes. Of any frame, not only the newest. */
+  bonds(at: ArrayLike<number>, box: number): Array<readonly [number, number, number]> {
+    const { guests, groups } = this.#world;
+    const edge = groups[guests - 1]?.[1] ?? 0;
+    const all: Array<readonly [number, number, number]> = [];
+    for (const [d, h] of this.#donors) for (const t of this.#takers) {
+      if ((h < edge) === (t < edge)) continue;
+      const near = this.#gap(at, box, h, t);
+      if (near.d > 6.25) continue;
+      const back = this.#gap(at, box, h, d);
+      // Nearly in a line, or it is only passing by.
+      if ((near.out[0]! * back.out[0]! + near.out[1]! * back.out[1]! + near.out[2]! * back.out[2]!) / Math.sqrt(near.d * back.d) < -0.5) all.push([d, h, t]);
+    }
+    return all;
+  }
+  #first: Float64Array | null = null;
   look(engine: Engine): Measure {
     const { at, box } = engine;
     const { guests, groups } = this.#world;
     const edge = groups[guests - 1]?.[1] ?? 0;
-    const gap = (i: number, j: number) => { let d = 0; const out = [0, 0, 0]; for (let k = 0; k < 3; k += 1) { let v = (at[i * 3 + k] as number) - (at[j * 3 + k] as number); v -= box * Math.round(v / box); out[k] = v; d += v * v; } return { d, out }; };
-    let links = 0;
-    for (const [d, h] of this.#donors) for (const t of this.#takers) {
-      if ((h < edge) === (t < edge)) continue;
-      const near = gap(h, t);
-      if (near.d > 6.25) continue;
-      const back = gap(h, d);
-      // Nearly in a line, or it is only passing by.
-      if ((near.out[0]! * back.out[0]! + near.out[1]! * back.out[1]! + near.out[2]! * back.out[2]!) / Math.sqrt(near.d * back.d) < -0.5) links += 1;
-    }
+    const gap = (i: number, j: number) => this.#gap(at, box, i, j);
+    const links = this.bonds(at, box).length;
+    this.#first ??= Float64Array.from(at.subarray(0, edge * 3));
     const touching = new Set<number>();
     const pairs = new Set<number>();
     for (let i = 0; i < edge; i += 1) {
@@ -69,7 +89,11 @@ export class Watcher {
         else pairs.add((this.#group[i] as number) * 10_000 + g);
       }
     }
-    return { ps: engine.time / 1000, kelvin: engine.kelvin, pull: engine.between((i) => i < edge) * 4.184, links, touching: touching.size, together: guests > 1 ? (2 * pairs.size) / guests : null };
+    const held = new Set<number>();
+    for (const pair of pairs) { held.add(Math.floor(pair / 10_000)); held.add(pair % 10_000); }
+    const large = groups.slice(0, guests).filter(([from, to]) => to - from > 2);
+    const bend = large.length === 0 ? 0 : large.reduce((sum, [from, to]) => sum + motionOf(this.#first as Float64Array, at, from, to, box).bend, 0) / large.length;
+    return { ps: engine.time / 1000, kelvin: engine.kelvin, pull: engine.between((i) => i < edge) * 4.184, links, touching: touching.size, together: guests > 1 ? (2 * pairs.size) / guests : null, lone: guests > 1 ? guests - held.size : null, bend };
   }
 }
 /** Where everything is, each thing whole, and all of it round the middle of what was put in. */

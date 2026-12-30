@@ -4,12 +4,14 @@ import { bySymbol } from '../../molecular/elements.js';
 import { labelsFor, type LabelMode } from '../../molecular/labels.js';
 import type { Molecule } from '../../molecular/molecule.js';
 import type { Simulation } from '../../molecular/md/Simulation.js';
+import { momentOfSimulation } from '../../molecular/aware/moment.js';
+import { MomentPanel } from './MomentPanel.js';
 import { From, Rows } from './panels.js';
 import { MoleculeView, type MoleculeViewHandle, type Moving } from './MoleculeView.js';
 import type { Style } from './painter.js';
 
 const NONE: readonly number[] = [];
-const useRun = (run: Simulation) => useSyncExternalStore(run.subscribe, () => `${run.phase}${run.seen.length}${run.part}`);
+const useRun = (run: Simulation) => useSyncExternalStore(run.subscribe, () => run.version);
 const things = (n: number) => (n >= 10 ? Math.round(n).toString() : n.toFixed(1));
 
 /** The box, alive. It eases from one frame to the next, since they come slower than the screen is painted. */
@@ -17,21 +19,13 @@ export function SimulationStage({ run, style, labels, onLabels, spinning, still,
   useRun(run);
   const { world, guest, medium } = run.plan;
   const [around, setAround] = useState(true);
-  const [at, setAt] = useState<number | null>(null);
-  const [playing, setPlaying] = useState(false);
   const shown = useRef<{ now: Float32Array; box: number; was: number } | null>(null);
   const target = useRef<{ at: Float32Array; box: number } | null>(null);
   const front = world.groups[world.guests - 1]?.[1] ?? 0;
   const count = around ? world.atoms.length : front;
   const molecule = useMemo<Molecule>(() => ({ name: `${guest.name} in ${midway(medium.name)}`, shape: guest.source, atoms: world.atoms.slice(0, count).map((atom, i) => ({ ...atom, x: world.at[i * 3] ?? 0, y: world.at[i * 3 + 1] ?? 0, z: world.at[i * 3 + 2] ?? 0 })), bonds: world.bonds.filter((bond) => bond.a < count) }), [world, count, guest, medium]);
-  const replay = run.phase === 'done' && at !== null ? run.frames[Math.min(at, run.frames.length - 1)] : undefined;
-  target.current = replay ?? run.last;
+  target.current = run.shown;
   useEffect(() => { shown.current = null; }, [count]);
-  useEffect(() => {
-    if (!playing || run.phase !== 'done') return;
-    const timer = setInterval(() => setAt((had) => { const next = (had ?? 0) + 1; if (next >= run.frames.length) { setPlaying(false); return run.frames.length - 1; } return next; }), 50);
-    return () => clearInterval(timer);
-  }, [playing, run, run.phase]);
   const moving = useMemo<Moving>(() => ({
     front, crowd: medium.state === 'l',
     box: () => shown.current?.box ?? world.final,
@@ -72,19 +66,19 @@ export function SimulationStage({ run, style, labels, onLabels, spinning, still,
       <div className="hx-mol__equation">
         <p>{guest.name} in {midway(medium.name)}</p>
         <div className="hx-mol__play">
-          {run.phase === 'done' ? (
-            <>
-              <button type="button" className="hx-btn hx-btn--quiet" onClick={() => { if (!playing && (at === null || at >= last)) setAt(0); setPlaying(!playing); }}>{playing ? 'Pause' : 'Watch again'}</button>
-              <input type="range" min={0} max={last} step={1} value={at ?? last} aria-label="Through the simulation" onChange={(event) => { setPlaying(false); setAt(Number(event.target.value)); }} />
-              <button type="button" className="hx-btn hx-btn--quiet" onClick={() => { setPlaying(false); setAt(null); run.more(); }}>One more minute</button>
-            </>
-          ) : run.phase === 'failed' ? null : (
-            <>
-              <span role="status">{run.phase === 'settling' ? 'Letting them settle' : 'Computing, live'}</span>
-              <progress max={1} value={run.part} />
-              {run.phase === 'running' ? <button type="button" className="hx-btn hx-btn--quiet" onClick={() => run.stop()}>Stop here</button> : null}
-            </>
+          {run.phase === 'settling' ? <><span role="status">Letting them settle</span><progress max={1} value={run.part} /></> : null}
+          {run.phase === 'running' ? <button type="button" className="hx-btn hx-btn--quiet" onClick={() => run.pause()}>Pause</button> : null}
+          {run.phase === 'paused' ? <button type="button" className="hx-btn hx-btn--quiet" onClick={() => run.resume()}>Go on</button> : null}
+          {run.phase === 'done' || run.phase === 'paused' ? <button type="button" className="hx-btn hx-btn--quiet" onClick={() => (run.replaying ? run.pause() : run.replay())}>{run.replaying ? 'Hold' : 'Play back'}</button> : null}
+          {run.frames.length < 2 ? null : (
+            <span className="hx-mol__track">
+              <input type="range" min={0} max={last} step={1} value={run.cursor ?? last} aria-label="Through the simulation" aria-valuetext={`${(run.shown?.seen.ps ?? 0).toFixed(1)} picoseconds`} onChange={(event) => run.seek(Number(event.target.value))} />
+              {run.events.map((one, i) => { const most = run.last?.seen.ps ?? 1; return one.kind === null ? null : <i key={i} style={{ left: `${Math.min(100, (one.at / most) * 100)}%` }} title={`${one.at.toFixed(1)} ps: ${one.what}`} />; })}
+            </span>
           )}
+          {run.shown === null ? null : <span>{run.shown.seen.ps.toFixed(1)} ps{run.phase === 'running' ? ', live' : ''}</span>}
+          {run.phase === 'running' || run.phase === 'paused' ? <button type="button" className="hx-btn hx-btn--quiet" onClick={() => run.stop()}>Finish here</button> : null}
+          {run.phase === 'done' ? <button type="button" className="hx-btn hx-btn--quiet" onClick={() => run.more()}>One more minute</button> : null}
           <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={around} onClick={() => setAround(!around)}>Show the {midway(medium.name)}</button>
         </div>
       </div>
@@ -95,21 +89,25 @@ export function SimulationStage({ run, style, labels, onLabels, spinning, still,
 export function SimulationPanel({ run, depth, spelt, rule, onOpen }: { run: Simulation; depth: number; spelt: readonly string[]; rule: string | null; onOpen: (name: string) => void }) {
   useRun(run);
   const { guest, medium, copies, notes, world } = run.plan;
-  const seen = run.last?.seen;
+  const seen = run.shown?.seen;
   const finding = run.finding;
+  // Twice a second is as often as anybody can read, while it runs. Held still, it is always of this frame.
+  const tick = run.phase === 'running' ? Math.floor(run.seen.length / 6) : run.version;
+  const moment = useMemo(() => momentOfSimulation(run), [run, tick, run.cursor, run.phase]);
   return (
     <>
       {spelt.length === 0 ? null : <p className="hx-mol__note">I took that as {spelt.join(' and ')}.</p>}
       {run.why === null ? null : <p className="hx-mol__warn" role="alert">It broke off: {run.why}</p>}
-      {finding === null ? <p className="hx-mol__text" role="status">{run.phase === 'settling' ? 'Putting them in a box and letting them find their places\u2026' : 'Every atom is being moved by the forces on it, about two femtoseconds at a time. What it comes to is written here at the end.'}</p> : (
+      {finding === null ? <p className="hx-mol__text" role="status">{run.phase === 'settling' ? 'Putting them in a box and letting them find their places\u2026' : 'Every atom is being moved by the forces on it, about two femtoseconds at a time. What it all comes to is written here at the end.'}</p> : (
         <>
           <p className="hx-mol__verdict" data-verdict={finding.how === 'takes no notice' ? 'none' : 'established'}>{finding.headline}</p>
           {finding.reasons.filter((one) => depth > 1 || !/kJ\/mol/.test(one)).map((one) => <p key={one} className="hx-mol__text">{one}</p>)}
           <From source={{ origin: 'computed', name: 'counted from this simulation', note: 'Averages over the later part of it.' }} />
         </>
       )}
+      <MomentPanel moment={moment} depth={depth} onSeek={(ps) => run.seekTime(ps)} />
       {rule === null ? null : <><h3 className="hx-mol__head">By the rules of chemistry</h3><p className="hx-mol__text">{rule}</p></>}
-      {depth < 2 ? null : <><h3 className="hx-mol__head">{finding === null ? 'At this moment' : 'At the end'}</h3>
+      {depth < 2 ? null : <><h3 className="hx-mol__head">At this moment</h3>
       <Rows of={seen === undefined ? [] : [
         ['Time', `${seen.ps.toFixed(1)} picoseconds`], ['Temperature', 'Kept at 25 \u00b0C'], ['Pull between them', `${Math.round(-seen.pull)} kJ/mol`], ['Hydrogen bonds', seen.links], [`${medium.name} touching`, `${seen.touching} of ${copies.medium}`],
         seen.together === null ? null : [guest.pieces.length > 1 ? 'Ions touching each ion' : 'Of its own touching each', things(seen.together)],
