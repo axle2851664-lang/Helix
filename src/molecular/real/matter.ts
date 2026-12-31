@@ -29,9 +29,11 @@ export interface Matter {
 }
 const BY = new Map(SOLIDS.flatMap((one) => [one[0], ...one[1]].map((name) => [name, one] as const)));
 const GUMS = /^(?:Xanthan gum|Guar gum|Pectin|Gelatin|Starch|Soap|Lecithin)$/;
-/** Found out since Victor was opened, by the name that was asked for. */
+/** Found out in PubChem, by the name that was asked for. Kept with their experiments. */
 const LEARNT = new Map<string, Matter>();
 export const learn = (name: string, it: Matter): void => { LEARNT.set(plainly(name), it); };
+export const learnt = (): Array<[string, Matter]> => [...LEARNT];
+export const relearn = (all: ReadonlyArray<readonly [string, Matter]>): void => { for (const [name, it] of all) if (typeof name === 'string' && concern(name, it?.name) === null && typeof it?.kind === 'string') LEARNT.set(name, it); };
 export const forget = (): void => LEARNT.clear();
 const plainly = (name: string) => { const said = name.trim().toLowerCase().replace(/^(?:some |the |an? )/, '').replace(/\s+/g, ' '); return ALIASES[said] ?? said; };
 

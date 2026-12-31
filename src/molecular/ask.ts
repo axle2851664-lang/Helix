@@ -14,6 +14,8 @@ import { askedReal, type RealAsked } from './real/asking.js';
 import { lasting } from './real/conditions.js';
 import { sayReal } from './real/estimate.js';
 import { mended } from './spelling.js';
+import { askedSaved, type SavedAsked } from './saved/asking.js';
+import { KINDS, type Experiments } from './saved/Experiments.js';
 import { sayExplained } from './explain.js';
 import { deeper, levelIn, levelRule, LEVEL_NAMES, type Level } from './levels.js';
 import { chainNamed } from './polymers.js';
@@ -309,7 +311,9 @@ export class ChemistryDesk {
   #leftAt = -Infinity;
   /** A model to put an answer better, held to what was found. Without one, what was found is said as it is. */
   readonly #think: ((system: string, words: string) => Promise<string>) | undefined;
-  constructor(lab: Lab, bus: EventBus, options: { think?: (system: string, words: string) => Promise<string> } = {}) {
+  readonly #saved: Experiments | undefined;
+  constructor(lab: Lab, bus: EventBus, options: { think?: (system: string, words: string) => Promise<string>; experiments?: Experiments } = {}) {
+    this.#saved = options.experiments;
     this.#think = options.think;
     this.#lab = lab;
     this.#bus = bus;
@@ -576,7 +580,7 @@ export class ChemistryDesk {
       const said = real.timed(it.at ?? 0);
       if (said === null) return 'There is no time in this one to set right.';
       if (!said.believable) return `I had about ${lasting(was)}, and ${lasting(it.at ?? 0)} is too far off to be the same thing done the same way. Was it stirred, and how much was there? Tell me and I will work it out for that.`;
-      return `Thank you. I had about ${lasting(was)}, so I was ${said.off > 1.25 ? `${said.off.toFixed(1)} times too fast` : said.off < 0.8 ? `${(1 / said.off).toFixed(1)} times too slow` : 'close'}. Until I am closed I\u2019ll go by yours for ${real.it.put} in ${real.it.into} done this way, and what I say of other temperatures and amounts goes by it too.`;
+      return `Thank you. I had about ${lasting(was)}, so I was ${said.off > 1.25 ? `${said.off.toFixed(1)} times too fast` : said.off < 0.8 ? `${(1 / said.off).toFixed(1)} times too slow` : 'close'}. From now on I\u2019ll go by yours for ${real.it.put} in ${real.it.into} done this way, and what I say of other temperatures and amounts goes by it too.`;
     }
     await this.#lab.lookAt('life');
     show();
@@ -609,11 +613,31 @@ export class ChemistryDesk {
     const { real } = this.#lab.state;
     return real === null || real.it.kind === 'nothing' && aloud ? '' : aloud ? ` In real life: ${sayReal(real.it, true, false)}` : `\n\n**In real life:** ${real.it.headline}${real.it.safety[0] === undefined ? '' : ` ${real.it.safety[0]}`} Ask \u201cshow it in real life\u201d to watch it${real.it.tips.length > 0 ? ', or \u201chow can I improve it\u201d' : ''}.`;
   }
+  #asksSaved(text: string): SavedAsked | null { return this.#saved === undefined ? null : askedSaved(text, this.#looking); }
+  async #kept(it: SavedAsked, aloud: boolean): Promise<string | null> {
+    const saved = this.#saved;
+    if (saved === undefined) return null;
+    await saved.ready;
+    const { list, current } = saved.state;
+    const show = () => { this.#bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' }); };
+    if (it.do === 'new') { await saved.startNew(); show(); return `The bench is clear.${current === null ? '' : ' What you had is saved.'} What shall we try?`; }
+    if (it.do === 'delete') { if (list.length === 0) return 'There are no saved experiments to delete.'; show(); return 'Deleting is for good, so I leave that to your own hand. Press Saved at the top left of the Molecular screen, and Delete beside the one you mean.'; }
+    if (list.length === 0) return 'There are no saved experiments yet. Every one you do from here on is saved by itself.';
+    if (it.do === 'list') return `You have ${list.length} saved experiment${list.length === 1 ? '' : 's'}. ${aloud ? `The latest ${list.length === 1 ? 'is' : 'are'} ${list.slice(0, 3).map((one) => one.title).join(', ')}.` : `${list.length > 10 ? 'The latest ten:' : ''}\n${list.slice(0, 10).map((one) => `- **${one.title}**, ${KINDS[one.recipe.kind].toLowerCase()}, ${new Date(one.seen).toLocaleDateString('en', { day: 'numeric', month: 'long' })}`).join('\n')}\n\nSay \u201copen the ${list[0]!.title.toLowerCase()} experiment\u201d, or press Saved on the Molecular screen.`}`;
+    const wanted = it.do === 'open' ? saved.find(it.name)[0] : list.find((one) => one.id !== current) ?? list[0];
+    // It may be a file or a project of another kind that they mean.
+    if (wanted === undefined) return null;
+    // Before the screen is shown, or it would bring back the last one by itself.
+    const opened = await saved.open(wanted.id);
+    show();
+    return opened ? `Here is ${wanted.title} again, as you left it.${wanted.result === null || aloud ? '' : ` ${wanted.result}`}` : saved.state.trouble ?? `I could not open ${wanted.title}.`;
+  }
   /** "It" is something here already, so nobody has to be asked what it stands for. */
   knowsIt(text: string): boolean {
     return this.#asksReal(text)?.what === 'this' || this.#ofMoment(text) !== null || this.#playback(text) !== null || this.#asksUse(text)?.name === null;
   }
   matches(text: string): boolean {
+    if (this.#asksSaved(text) !== null) return true;
     if (this.#asksReal(text) !== null) return true;
     if (this.#asksUse(text) !== null) return true;
     if (this.#ofMoment(text) !== null || this.#playback(text) !== null) return true;
@@ -636,6 +660,8 @@ export class ChemistryDesk {
       this.#lab.setLevel(set);
       return `From now on I\u2019ll explain chemistry at the ${LEVEL_NAMES[set].toLowerCase()} level.`;
     }
+    const keep = this.#asksSaved(text);
+    if (keep !== null) return this.#kept(keep, aloud);
     const life = this.#asksReal(text);
     if (life !== null) { const lived = await this.#lived(life, aloud); if (lived !== null) return lived; if (life.what === 'pair') return null; }
     const use = this.#asksUse(text);

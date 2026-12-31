@@ -1,0 +1,389 @@
+import type { Logger } from '../../core/Logger.js';
+import type { KeyValueStore } from '../../storage/KeyValueStore.js';
+import type { Change } from '../change.js';
+import { bySymbol } from '../elements.js';
+import type { Lab, LabState, Subject } from '../Lab.js';
+import { midway, planFor, type Substance } from '../md/plan.js';
+import { Simulation, type Film } from '../md/Simulation.js';
+import { writeReaction } from '../reactions.js';
+import type { Conditions } from '../real/conditions.js';
+import { learnt, relearn, type Matter } from '../real/matter.js';
+import { RealPlay, timings, useTimings } from '../real/RealPlay.js';
+
+/**
+ * Every experiment, kept as it is made and without being asked.
+ *
+ * It listens to the bench. Whatever is put on it is written down, and whatever
+ * is done to it after is written into the same one. What is small, which is what
+ * it was and what came of it, is one record. What is large, the molecule as it was
+ * found or the recording of a simulation, is another beside it, so that a list of
+ * them all does not have to be carried about with every atom in it.
+ */
+export type Kind = 'molecule' | 'reaction' | 'simulation' | 'comparison' | 'elements' | 'life';
+interface Glass { readonly put: string; readonly into: string; readonly how: Conditions; readonly at: number; readonly scale: LabState['scale'] }
+type Recipe =
+  | { readonly kind: 'molecule'; readonly name: string; readonly changed: boolean; readonly electrons: 'charge' | number | null }
+  | { readonly kind: 'reaction'; readonly words: string; readonly real: Glass | null }
+  | { readonly kind: 'simulation'; readonly put: string; readonly into: string; readonly rule: string | null; readonly spelt: readonly string[]; readonly real: Glass | null }
+  | { readonly kind: 'comparison'; readonly names: readonly string[] }
+  | { readonly kind: 'elements'; readonly symbols: readonly [string, string] }
+  | { readonly kind: 'life'; readonly real: Glass };
+export interface Experiment {
+  readonly id: string;
+  readonly title: string;
+  readonly recipe: Recipe;
+  /** What came of it, in a line. */
+  readonly result: string | null;
+  readonly made: number;
+  /** Last worked on or opened. The latest is the one that is opened again. */
+  readonly seen: number;
+}
+/** What is large. Not carried in a backup, since all of it can be found or run again. */
+type Body = { readonly subject: Subject; readonly change: Change | null } | { readonly subjects: readonly Subject[] } | { readonly guest: Substance; readonly medium: Substance; readonly film: Film };
+interface Notes { readonly timings: ReadonlyArray<readonly [string, number]>; readonly learnt: ReadonlyArray<readonly [string, Matter]> }
+
+const SPACE = 'experiments';
+const BODIES = 'experiment-bodies';
+const NOTES = 'notes';
+const SOON_MS = 700;
+/** How often a simulation is kept while it is still running, in case the power goes. */
+const FILM_MS = 10_000;
+/** Recordings are about two megabytes each. The oldest past this many are run again instead of played. */
+const FILMS = 100;
+const WELCOME = 'caffeine';
+export const KINDS: Readonly<Record<Kind, string>> = { molecule: 'Molecule', reaction: 'Reaction', simulation: 'Simulation', comparison: 'Comparison', elements: 'Two elements', life: 'Real life' };
+
+export interface SavedState {
+  /** Newest first. */
+  readonly list: readonly Experiment[];
+  readonly current: string | null;
+  /** When it was last written down, and really was. Null until then. */
+  readonly savedAt: number | null;
+  readonly opening: string | null;
+  /** Why something could not be kept or brought back. */
+  readonly trouble: string | null;
+  /** The bench was cleared on purpose, and is left so. */
+  readonly cleared: boolean;
+}
+export interface ExperimentsOptions { readonly lab: Lab; readonly store: KeyValueStore; readonly logger: Logger; readonly now?: () => number; readonly simulate?: (guest: Substance, medium: Substance, film: Film) => Simulation | null }
+
+const up = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+const mainOf = (it: LabState): object | null => it.simulation?.run ?? it.reaction?.of ?? it.comparison ?? it.combination ?? it.subject ?? it.real;
+const isExperiment = (it: unknown): it is Experiment => typeof it === 'object' && it !== null && typeof (it as Experiment).id === 'string' && typeof (it as Experiment).seen === 'number' && typeof (it as Experiment).recipe?.kind === 'string';
+
+export class Experiments {
+  readonly #lab: Lab;
+  readonly #store: KeyValueStore;
+  readonly #logger: Logger;
+  readonly #now: () => number;
+  readonly #replay: NonNullable<ExperimentsOptions['simulate']>;
+  readonly #heard = new Set<() => void>();
+  /** Nothing is brought back or written before what is there has been read. */
+  readonly ready: Promise<void>;
+  #state: SavedState = { list: [], current: null, savedAt: null, opening: null, trouble: null, cleared: false };
+  #main: object | null = null;
+  #real: RealPlay | null = null;
+  /** The bench as it last was with this one on it. By the time it is written down the next may be there. */
+  #left: LabState | null = null;
+  /** The record that whatever comes onto the bench next belongs to. */
+  #awaited: Experiment | null = null;
+  /** Caffeine is put out when there is nothing else, and nobody asked for it. */
+  #welcome: 'coming' | 'out' | null = null;
+  #timer: ReturnType<typeof setTimeout> | null = null;
+  #deaf: Array<() => void> = [];
+  #written = '';
+  #notes = '';
+  #body: object | null = null;
+  #filmed = { at: -Infinity, frames: 0, phase: '' };
+  #line: Promise<void> = Promise.resolve();
+  #reopening: Promise<void> | null = null;
+
+  constructor({ lab, store, logger, now = Date.now, simulate }: ExperimentsOptions) {
+    this.#lab = lab;
+    this.#store = store;
+    this.#logger = logger;
+    this.#now = now;
+    this.#replay = simulate ?? ((guest, medium, film) => Simulation.fromFilm(planFor(guest, medium), film));
+    this.ready = this.#load();
+    lab.subscribe(() => this.#look());
+  }
+  get state(): SavedState { return this.#state; }
+  readonly subscribe = (hear: () => void): (() => void) => { this.#heard.add(hear); return () => { this.#heard.delete(hear); }; };
+  #set(next: Partial<SavedState>): void { this.#state = { ...this.#state, ...next }; for (const hear of this.#heard) hear(); }
+  /** False when Victor could not get at anywhere that lasts. */
+  get lasting(): boolean { return (this.#store as { durable?: boolean }).durable ?? false; }
+
+  async #load(): Promise<void> {
+    try {
+      const all = await this.#store.entries<unknown>(SPACE);
+      const notes = all.find(([key]) => key === NOTES)?.[1] as Partial<Notes> | undefined;
+      useTimings(Array.isArray(notes?.timings) ? notes.timings : []);
+      relearn(Array.isArray(notes?.learnt) ? notes.learnt : []);
+      this.#notes = JSON.stringify(this.#note());
+      const kept = all.flatMap(([key, one]) => (key !== NOTES && isExperiment(one) ? [one] : []));
+      // Something may have been begun while this was being read.
+      const here = new Set(this.#state.list.map((one) => one.id));
+      this.#set({ list: [...this.#state.list, ...kept.filter((one) => !here.has(one.id))].sort((a, b) => b.seen - a.seen) });
+    } catch (error) {
+      this.#logger.warn('Could not read the saved experiments.', { reason: String(error) });
+      this.#set({ trouble: 'I could not read your saved experiments. They have not been touched.' });
+    }
+  }
+  #note(): Notes { return { timings: timings(), learnt: learnt() }; }
+
+  /* ---------------- keeping ---------------- */
+
+  /** Something changed on the bench. */
+  #look(): void {
+    const state = this.#lab.state;
+    const main = mainOf(state);
+    if (this.#welcome === 'out' && state.looking !== null) this.#welcome = null;
+    if (main === null) { if (state.looking === null && this.#state.current !== null && this.#awaited === null) this.#let(); return; }
+    // Put out to fill the room, and nobody has touched it.
+    if (this.#welcome !== null && state.subject !== null && state.change === null && state.electrons === null) { this.#main = main; return; }
+    if (main === this.#main && this.#state.current !== null) { this.#left = state; this.#soon(); return; }
+    const recipe = this.#recipe(state);
+    if (recipe === null) return;
+    const had = this.#here;
+    const goes = had !== null && goesOn(had.recipe, recipe, state.real !== null && state.real === this.#real);
+    if (!goes) {
+      this.#keep(true);
+      const awaited = this.#awaited !== null && fits(this.#awaited.recipe, recipe) ? this.#awaited : null;
+      this.#awaited = null;
+      const now = this.#now();
+      const known = awaited ?? this.#state.list.find((one) => again(one.recipe, recipe));
+      const one: Experiment = { id: known?.id ?? `${now.toString(36)}${Math.random().toString(36).slice(2, 8)}`, title: titleOf(state), recipe, result: resultOf(state), made: known?.made ?? now, seen: now };
+      this.#written = '';
+      this.#body = null;
+      this.#filmed = { at: this.#now(), frames: 0, phase: '' };
+      this.#set({ current: one.id, cleared: false, trouble: null, savedAt: null, list: [one, ...this.#state.list.filter(({ id }) => id !== one.id)] });
+    }
+    this.#adopt(main, state);
+    this.#soon();
+  }
+  get #here(): Experiment | null { return this.#state.list.find(({ id }) => id === this.#state.current) ?? null; }
+  #adopt(main: object, state: LabState): void {
+    this.#main = main;
+    this.#left = state;
+    this.#welcome = null;
+    this.#real = state.real;
+    for (const off of this.#deaf.splice(0)) off();
+    if (state.real !== null) this.#deaf.push(state.real.subscribe(() => this.#soon()));
+    if (state.simulation !== null) this.#deaf.push(state.simulation.run.subscribe(() => this.#soon()));
+  }
+  #let(): void {
+    for (const off of this.#deaf.splice(0)) off();
+    this.#main = null;
+    this.#real = null;
+    this.#set({ current: null, savedAt: null });
+  }
+  #soon(): void {
+    if (this.#timer !== null || this.#state.current === null) return;
+    this.#timer = setTimeout(() => { this.#timer = null; this.#keep(); }, SOON_MS);
+    (this.#timer as unknown as { unref?: () => void }).unref?.();
+  }
+  /** Written down now, as it is now, in turn with whatever is being written already. */
+  #keep(closing = false): void {
+    if (this.#timer !== null) { clearTimeout(this.#timer); this.#timer = null; }
+    const [had, main] = [this.#here, this.#main];
+    const state = this.#left;
+    if (had === null || main === null || state === null) return;
+    const one: Experiment = { ...had, title: titleOf(state), recipe: this.#recipe(state) ?? had.recipe, result: resultOf(state) ?? had.result };
+    const body = this.#bodyFor(main, state, closing);
+    const notes = this.#note();
+    const [text, noted] = [JSON.stringify(one), JSON.stringify(notes)];
+    const [light, heavy, also] = [text !== this.#written, body !== null, noted !== this.#notes];
+    if (!light && !heavy && !also) return;
+    this.#written = text;
+    this.#notes = noted;
+    if (light) this.#set({ list: this.#state.list.map((each) => (each.id === one.id ? one : each)) });
+    this.#line = this.#line.then(async () => {
+      try {
+        await this.ready;
+        // Deleted while it waited. It is not brought back by being saved.
+        if (!this.#state.list.some(({ id }) => id === one.id)) return;
+        if (light) await this.#store.set(SPACE, one.id, one);
+        if (also) await this.#store.set(SPACE, NOTES, notes);
+        if (body !== null) { await this.#store.set(BODIES, one.id, body); if ('film' in body) await this.#thin(); }
+        if (this.#state.current === one.id) this.#set({ savedAt: this.#now(), trouble: null });
+      } catch (error) {
+        this.#written = '';
+        this.#body = null;
+        this.#logger.warn('An experiment was not saved.', { reason: String(error) });
+        this.#set({ trouble: `This experiment is not saved: ${error instanceof Error ? error.message : String(error)}`, savedAt: null });
+      }
+    });
+  }
+  #bodyFor(main: object, state: LabState, closing: boolean): Body | null {
+    if (main instanceof Simulation) {
+      const { frames, phase, plan, saved } = main;
+      const due = phase === 'done' || phase === 'paused' || closing || this.#now() - this.#filmed.at >= FILM_MS;
+      if (saved !== null || !due || frames.length < 2 || (frames.length === this.#filmed.frames && phase === this.#filmed.phase)) return null;
+      const film = main.film();
+      this.#filmed = { at: this.#now(), frames: frames.length, phase };
+      return film === null ? null : { guest: plan.guest, medium: plan.medium, film };
+    }
+    if (state.comparison !== null) { if (this.#body === state.comparison) return null; this.#body = state.comparison; return { subjects: state.comparison.subjects }; }
+    if (state.subject === null) return null;
+    const it = state.change ?? state.subject;
+    if (this.#body === it) return null;
+    this.#body = it;
+    return { subject: state.subject, change: state.change };
+  }
+  async #thin(): Promise<void> {
+    const old = this.#state.list.filter(({ recipe }) => recipe.kind === 'simulation').slice(FILMS);
+    if (old.length === 0) return;
+    const there = new Set(await this.#store.keys(BODIES));
+    for (const { id } of old) if (there.has(id)) await this.#store.delete(BODIES, id);
+  }
+  /** Everything there is to write has been, or has failed to be. */
+  async settled(): Promise<void> { this.#keep(true); await this.#line; }
+
+  #recipe(state: LabState): Recipe | null {
+    const glass: Glass | null = state.real === null ? null : { put: state.real.names[0], into: state.real.names[1], how: state.real.it.how, at: state.real.playing ? 0 : state.real.at, scale: state.scale };
+    if (state.simulation !== null) { const { run, rule, spelt } = state.simulation; return { kind: 'simulation', put: run.plan.guest.name, into: run.plan.medium.name, rule, spelt, real: glass }; }
+    if (state.reaction !== null) return { kind: 'reaction', words: state.reaction.of.asked, real: glass };
+    if (state.comparison !== null) return { kind: 'comparison', names: state.comparison.subjects.map((one) => one.title) };
+    if (state.combination !== null) return { kind: 'elements', symbols: [state.combination.elements[0].symbol, state.combination.elements[1].symbol] };
+    if (state.subject !== null) return { kind: 'molecule', name: state.subject.title, changed: state.change?.to != null, electrons: state.electrons?.showing ?? null };
+    return glass === null ? null : { kind: 'life', real: { ...glass, scale: 'life' } };
+  }
+
+  /* ---------------- bringing back ---------------- */
+
+  /** What was last worked on, unless there is something on the bench or it was cleared on purpose. */
+  reopen(): Promise<void> {
+    this.#reopening ??= (async () => {
+      await this.ready;
+      if (!this.#lab.empty || this.#state.cleared || this.#state.opening !== null) return;
+      const last = this.#state.list[0];
+      if (last !== undefined) return void await this.open(last.id);
+      // Something to look at the very first time, and not an empty room. It is nobody's experiment.
+      this.#welcome = 'coming';
+      await this.#lab.open(WELCOME).then(() => { if (this.#welcome !== null) this.#welcome = 'out'; }, () => { this.#welcome = null; });
+    })().finally(() => { this.#reopening = null; });
+    return this.#reopening;
+  }
+  /** Put back on the bench as it was. False when it could not be, and why is said. */
+  async open(id: string): Promise<boolean> {
+    await this.settled();
+    await this.ready;
+    const one = this.#state.list.find((each) => each.id === id);
+    if (one === undefined) return false;
+    if (one.id === this.#state.current && this.#main !== null) return true;
+    const before = this.#lab.turn;
+    this.#set({ opening: one.title, trouble: null });
+    try {
+      const body = await this.#store.get<Body>(BODIES, id).catch(() => undefined);
+      // They asked for something else while it was being fetched, and that is what is wanted.
+      if (this.#lab.turn !== before) return false;
+      this.#awaited = one;
+      await this.#put(one, body);
+      return this.#state.current === id;
+    } catch (error) {
+      this.#logger.warn('An experiment was not opened.', { reason: String(error) });
+      this.#set({ trouble: `I could not open ${one.title}: ${error instanceof Error ? error.message : String(error)} It is still saved.` });
+      return false;
+    } finally {
+      if (this.#awaited === one) this.#awaited = null;
+      this.#set({ opening: null });
+    }
+  }
+  async #put({ recipe }: Experiment, body: Body | undefined): Promise<void> {
+    const lab = this.#lab;
+    const glass = (it: Glass | null): RealPlay | null => { const play = it === null ? null : RealPlay.of(it.put, it.into, it.how); if (it !== null && play !== null) play.seek(it.at); return play; };
+    if (recipe.kind === 'molecule') {
+      if (body !== undefined && 'subject' in body) lab.restore({ subject: whole(body.subject), change: body.change }); else await lab.open(recipe.name);
+      const { electrons } = recipe;
+      if (electrons !== null) void lab.electrons().then(({ run }) => run.settled().then((answer) => { if (answer !== null && electrons !== 'charge') run.show(electrons); })).catch(() => undefined);
+    } else if (recipe.kind === 'simulation') {
+      const run = body !== undefined && 'film' in body ? this.#replay(body.guest, body.medium, body.film) : null;
+      const real = glass(recipe.real);
+      if (run !== null) lab.restore({ simulation: run, spelt: recipe.spelt, rule: recipe.rule, real, scale: recipe.real?.scale ?? 'atoms' }); else await lab.simulate(recipe.put, recipe.into, recipe.rule, real);
+    } else if (recipe.kind === 'reaction') {
+      const real = glass(recipe.real);
+      await lab.react(recipe.words, true, real);
+      if (recipe.real?.scale === 'life' && real !== null) await lab.lookAt('life');
+    } else if (recipe.kind === 'comparison') {
+      if (body !== undefined && 'subjects' in body) lab.restore({ subjects: body.subjects.map(whole) }); else await lab.compare(recipe.names);
+    } else if (recipe.kind === 'elements') {
+      const [a, b] = recipe.symbols.map((one) => bySymbol(one));
+      if (a !== undefined && b !== undefined) lab.combineElements(a, b);
+    } else {
+      const real = glass(recipe.real);
+      if (real !== null) lab.restore({ real });
+      else if ((await lab.liveSoon(recipe.real.put, recipe.real.into, recipe.real.how)) === null) throw new Error('I can no longer find what it was worked out from.');
+    }
+  }
+  /** A clear bench. What was on it stays saved. */
+  async startNew(): Promise<void> {
+    this.#keep(true);
+    this.#welcome = null;
+    this.#awaited = null;
+    this.#set({ cleared: true, trouble: null });
+    this.#lab.clear();
+    this.#main = null;
+    await this.#line;
+  }
+  /** For good. Only ever called once somebody has said yes. */
+  async remove(id: string): Promise<void> {
+    const current = this.#state.current === id;
+    if (current && this.#timer !== null) { clearTimeout(this.#timer); this.#timer = null; }
+    this.#set({ list: this.#state.list.filter((one) => one.id !== id), ...(current ? { cleared: true } : {}) });
+    if (current) { this.#let(); this.#lab.clear(); }
+    await this.#line;
+    await this.#store.delete(SPACE, id);
+    await this.#store.delete(BODIES, id);
+  }
+  /** Those that were meant by it, the latest first. */
+  find(words: string): readonly Experiment[] {
+    const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const wanted = plain(words).split(' ').filter((one) => !/^(?:the|my|and|in|with|of|on|a|an|experiment|project|one|from|about)$/.test(one) && one !== '');
+    return wanted.length === 0 ? [] : this.#state.list.filter((one) => { const has = plain(`${one.title} ${KINDS[one.recipe.kind]}`); return wanted.every((word) => has.includes(word)); });
+  }
+}
+/** An element is one of the table's own, and not a copy of it. */
+const whole = (it: Subject): Subject => (it.element === null ? it : { ...it, element: bySymbol(it.element.symbol) ?? it.element });
+function same(a: Recipe, b: Recipe): boolean {
+  if (a.kind === 'molecule' && b.kind === 'molecule') return a.name === b.name;
+  if (a.kind === 'reaction' && b.kind === 'reaction') return a.words.trim().toLowerCase() === b.words.trim().toLowerCase();
+  if (a.kind === 'comparison' && b.kind === 'comparison') return a.names.join('|') === b.names.join('|');
+  if (a.kind === 'elements' && b.kind === 'elements') return a.symbols.join() === b.symbols.join();
+  if (a.kind === 'life' && b.kind === 'life') return a.real.put.toLowerCase() === b.real.put.toLowerCase() && a.real.into.toLowerCase() === b.real.into.toLowerCase() && JSON.stringify(Object.entries(a.real.how).sort()) === JSON.stringify(Object.entries(b.real.how).sort());
+  return false;
+}
+/** Whether what is on the bench now is still the one that was, and not the next. */
+function goesOn(had: Recipe, now: Recipe, sameGlass: boolean): boolean {
+  // Its atoms are being shown, or it is back in its glass. Run again, it is another run.
+  if (sameGlass) return !(had.kind === 'simulation' && now.kind === 'simulation');
+  if (now.kind === 'simulation' || now.kind === 'life') return false;
+  // One that was changed, and is asked for by name again, is asked for as it was.
+  return same(had, now) && !(had.kind === 'molecule' && had.changed && now.kind === 'molecule' && !now.changed);
+}
+/** Whether this is the one that was sent for. */
+function fits(had: Recipe, now: Recipe): boolean {
+  if (had.kind === 'simulation' && now.kind === 'simulation') return had.put === now.put && had.into === now.into;
+  if (had.kind === 'life' && now.kind === 'life') return had.real.put === now.real.put && had.real.into === now.real.into;
+  return same(had, now);
+}
+/**
+ * The same thing looked at once more, and not another experiment. A simulation is
+ * always another, since no two go alike, and so is salt in hotter water. A molecule
+ * that was changed is left as it was changed.
+ */
+const again = (had: Recipe, now: Recipe): boolean => same(had, now) && !(had.kind === 'molecule' && had.changed);
+function titleOf({ simulation, reaction, comparison, combination, subject, change, real }: LabState): string {
+  if (simulation !== null) return `${simulation.run.plan.guest.name} in ${midway(simulation.run.plan.medium.name)}`;
+  if (reaction !== null) return up(reaction.of.reactants.map(({ of }) => of.name).join(' + ') || reaction.of.asked);
+  if (comparison !== null) return comparison.subjects.map((one) => one.title).join(' and ');
+  if (combination !== null) return `${combination.elements[0].name} and ${combination.elements[1].name}`;
+  if (subject !== null) return change?.to == null ? subject.title : `${subject.title}, changed`;
+  return real === null ? 'Experiment' : up(`${real.it.put} in ${real.it.into}`);
+}
+function resultOf({ simulation, reaction, combination, subject, change, real, scale }: LabState): string | null {
+  if (simulation !== null) return simulation.run.finding?.headline ?? null;
+  if (real !== null && (scale === 'life' || reaction === null)) return real.it.headline;
+  if (reaction !== null) return reaction.of.products.length === 0 ? reaction.of.why : writeReaction(reaction.of);
+  if (combination !== null) return null;
+  return change?.to?.name ?? subject?.compound?.formula ?? null;
+}

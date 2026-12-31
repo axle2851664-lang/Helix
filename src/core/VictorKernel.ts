@@ -125,6 +125,7 @@ import { cameraActions } from '../actions/camera.js';
 import { credentialActions } from '../actions/credentials.js';
 import { libraryActions } from '../actions/library.js';
 import { chemistryActions } from '../actions/chemistry.js';
+import { Experiments } from '../molecular/saved/Experiments.js';
 import { ChemistryDesk } from '../molecular/ask.js';
 import { Lab } from '../molecular/Lab.js';
 import { elementRegistry } from '../molecular/registry.js';
@@ -206,6 +207,7 @@ export interface KernelServices {
   readonly stage: Stage;
   /** The molecule or element that is on the bench. */
   readonly lab: Lab;
+  readonly experiments: Experiments;
   /** Chrome, and what was put out of sight, for the galaxy. */
   readonly galaxy: Galaxy;
   /** Everything Victor can do to its own application (spec 5). */
@@ -1046,7 +1048,10 @@ export class VictorKernel {
         return words === '' || /^none$/i.test(words) || words.length > 60 ? null : words;
       },
     });
-    actions.registerAll(chemistryActions({ lab, bus }));
+    const experiments = new Experiments({ lab, store, logger: logger.child('experiments') });
+    bus.on('victor:shutdown', () => void experiments.settled());
+    if (typeof window !== 'undefined') window.addEventListener('pagehide', () => void experiments.settled());
+    actions.registerAll(chemistryActions({ lab, bus, experiments }));
 
     const runner = new ActionRunner({
       registry: actions,
@@ -1158,7 +1163,7 @@ export class VictorKernel {
       research,
       running,
       stage,
-      chemistry: new ChemistryDesk(lab, bus, { think: async (system, words) => (await ai.generate([{ role: 'system', content: system }, { role: 'user', content: words }], classify('explain why'))).text }),
+      chemistry: new ChemistryDesk(lab, bus, { experiments, think: async (system, words) => (await ai.generate([{ role: 'system', content: system }, { role: 'user', content: words }], classify('explain why'))).text }),
       settings,
       conversations,
       activity,
@@ -1733,6 +1738,7 @@ export class VictorKernel {
       stage,
       galaxy,
       lab,
+      experiments,
       actions,
       runner,
       activity,

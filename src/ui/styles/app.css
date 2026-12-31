@@ -2045,6 +2045,88 @@ a.hx-mol__from:hover {
   background: rgba(224, 36, 60, 0.35);
 }
 
+/* Kept by itself. The list takes the place of what is said about the one that is open. */
+.hx-mol__savedbar {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.hx-mol__savedbar .hx-btn {
+  flex: 1 1 0;
+  justify-content: center;
+}
+
+.hx-mol__savedwhen {
+  margin: -4px 2px 0;
+  font-size: 11.5px;
+  color: var(--hx-text-dim);
+}
+
+.hx-mol__savedwhen[data-bad='true'] {
+  color: #ff9aa8;
+}
+
+.hx-mol__side[data-listing='true'] > .hx-mol__panel:not(.hx-mol__savedlist),
+.hx-mol__side[data-listing='true'] > .hx-mol__levels {
+  display: none;
+}
+
+.hx-mol__savedlist ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hx-mol__savedlist li {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  padding: 7px 0;
+  border-top: 1px solid var(--vg-rim-2);
+}
+
+.hx-mol__savedone {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hx-mol__savedone:hover,
+.hx-mol__savedone:focus-visible {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.hx-mol__savedone[aria-current='true'] b {
+  color: #ff8d9d;
+}
+
+.hx-mol__savedone b,
+.hx-mol__savedone small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hx-mol__savedone small {
+  color: var(--hx-text-dim);
+  font-size: 11.5px;
+}
+
+.hx-mol__savedlist li > .hx-btn {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  font-size: 11.5px;
+}
+
 .hx-mol__levels {
   display: flex;
   gap: 4px;

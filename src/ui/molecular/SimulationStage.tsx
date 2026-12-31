@@ -15,7 +15,7 @@ const useRun = (run: Simulation) => useSyncExternalStore(run.subscribe, () => ru
 const things = (n: number) => (n >= 10 ? Math.round(n).toString() : n.toFixed(1));
 
 /** The box, alive. It eases from one frame to the next, since they come slower than the screen is painted. */
-export function SimulationStage({ run, insetRight, style, labels, onLabels, spinning, still, view, onFail }: { run: Simulation; insetRight: number; style: Style; labels: LabelMode; onLabels: (left: number, behind: number) => void; spinning: boolean; still: boolean; view: React.RefObject<MoleculeViewHandle | null>; onFail: (why: string) => void }) {
+export function SimulationStage({ run, onAgain, insetRight, style, labels, onLabels, spinning, still, view, onFail }: { run: Simulation; onAgain: () => void; insetRight: number; style: Style; labels: LabelMode; onLabels: (left: number, behind: number) => void; spinning: boolean; still: boolean; view: React.RefObject<MoleculeViewHandle | null>; onFail: (why: string) => void }) {
   useRun(run);
   const { world, guest, medium } = run.plan;
   const [around, setAround] = useState(true);
@@ -78,7 +78,7 @@ export function SimulationStage({ run, insetRight, style, labels, onLabels, spin
           )}
           {run.shown === null ? null : <span>{run.shown.seen.ps.toFixed(1)} ps{run.phase === 'running' ? ', live' : ''}</span>}
           {run.phase === 'running' || run.phase === 'paused' ? <button type="button" className="hx-btn hx-btn--quiet" onClick={() => run.stop()}>Finish here</button> : null}
-          {run.phase === 'done' ? <button type="button" className="hx-btn hx-btn--quiet" onClick={() => run.more()}>One more minute</button> : null}
+          {run.phase !== 'done' ? null : run.saved === null ? <button type="button" className="hx-btn hx-btn--quiet" onClick={() => run.more()}>One more minute</button> : <button type="button" className="hx-btn hx-btn--quiet" title="From the beginning, as a new experiment" onClick={onAgain}>Run it again</button>}
           <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={around} onClick={() => setAround(!around)}>Show the {midway(medium.name)}</button>
         </div>
       </div>
@@ -98,7 +98,8 @@ export function SimulationPanel({ run, depth, spelt, rule, onOpen }: { run: Simu
     <>
       {spelt.length === 0 ? null : <p className="hx-mol__note">I took that as {spelt.join(' and ')}.</p>}
       {run.why === null ? null : <p className="hx-mol__warn" role="alert">It broke off: {run.why}</p>}
-      {finding === null ? <p className="hx-mol__text" role="status">{run.phase === 'settling' ? 'Putting them in a box and letting them find their places\u2026' : 'Every atom is being moved by the forces on it, about two femtoseconds at a time. What it all comes to is written here at the end.'}</p> : (
+      {run.saved !== 'part' ? null : <p className="hx-mol__note">This was closed before it had finished, {(run.last?.seen.ps ?? 0).toFixed(1)} picoseconds in. It is kept as far as it got.</p>}
+      {finding === null ? <p className="hx-mol__text" role="status">{run.saved !== null ? 'It had not come to anything yet. Run it again to see it to the end.' : run.phase === 'settling' ? 'Putting them in a box and letting them find their places\u2026' : 'Every atom is being moved by the forces on it, about two femtoseconds at a time. What it all comes to is written here at the end.'}</p> : (
         <>
           <p className="hx-mol__verdict" data-verdict={finding.how === 'takes no notice' ? 'none' : 'established'}>{finding.headline}</p>
           {finding.reasons.filter((one) => depth > 1 || !/kJ\/mol/.test(one)).map((one) => <p key={one} className="hx-mol__text">{one}</p>)}

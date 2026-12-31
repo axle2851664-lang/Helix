@@ -50,6 +50,7 @@ export const ARCHIVABLE = {
   memory: 'What you asked Victor to remember.',
   notepad: 'The notes you wrote in the Notepad.',
   conversations: 'Saved conversation history.',
+  experiments: 'Your Molecular experiments, and what you timed. Recordings of simulations are not carried, and are run again.',
   'project-assets': 'The record of each imported file: name, size, kind.',
   'asset-blobs': 'The contents of those files.',
   knowledge: 'Extracted text, so files stay searchable without re-indexing.',

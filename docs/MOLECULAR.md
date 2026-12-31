@@ -193,8 +193,8 @@ when... in real life", "what if I use hot water?", "what can I do to improve it?
   `pubchem.fixture.json`.
 - **What it does not know, it looks up** in PubChem (`learn.ts`), says that it did,
   and says what it had to take for granted. Nothing is taken from a record that
-  contradicts itself, or of something that water changes. It is kept until Victor
-  is closed.
+  contradicts itself, or of something that water changes. It is kept with your
+  experiments.
 - **A name that looks misspelt** is looked up as it was written first, since
   sucralose is not sucrose. If it was a slip, the answer says how it was read.
 - **How sure** is said every time, as a range, and why.
@@ -204,7 +204,31 @@ when... in real life", "what if I use hot water?", "what can I do to improve it?
   to food and carries no hazard. For anything dangerous it says how it goes and how to stay
   safe, and not how to push it. Pairs that must never meet, such as bleach and
   vinegar, are said to be so before anything else.
-- **Timed by you**, it goes by that until Victor is closed.
+- **Timed by you**, it goes by that from then on, and **Forget my timing** undoes it.
+
+## Every experiment is saved by itself
+
+`molecular/saved/`. Whatever is put on the bench is written down, and so is
+whatever is done to it after. **Molecular opens where it was left**, unless
+something else was asked for or **New experiment** was pressed.
+
+- **New experiment** and **Saved** are at the top left, above the box where a
+  chemical is typed. Or say "start a new experiment", "open my last experiment",
+  "open the salt experiment" or "show my experiments".
+- **After New**, the bench stays clear until Victor is closed. The next time he is
+  opened, the last experiment is there again.
+- **What comes back:** the molecule with any atom that was changed, the reaction,
+  the comparison, the glass with its sliders and its clock, and a simulation as a
+  recording to play, without running it again.
+- **One or two?** A glass and its atoms are one experiment, and so is moving its
+  sliders. Asked again in hotter water it is another, and so is every simulation.
+- **Recordings** are at most 120 frames, about two megabytes. The latest hundred
+  simulations keep theirs; an older one is still in the list and is run again.
+  One that was closed halfway is kept as far as it got.
+- **"Saved by itself"** is only shown once it has been written. If it could not be,
+  it says why.
+- **Deleting** is by hand, and asks. Victor does not do it for you.
+- A backup carries the experiments and your timings, and not the recordings.
 
 ## How deep it explains
 

@@ -81,6 +81,7 @@ export interface LabState {
 }
 
 const PUBCHEM_3D = { origin: 'computed', name: 'PubChem 3D conformer', note: 'Worked out by a force field (MMFF94), and not measured. One likely shape of the molecule on its own.' } as const;
+const NOTHING = { subject: null, reaction: null, comparison: null, change: null, combination: null, simulation: null, electrons: null, real: null, scale: 'atoms', looking: null, error: null } as const satisfies Partial<LabState>;
 const AGAIN_MS = 60_000;
 /** As much as the shell will bring back of a page. */
 const WHOLE = 2 * 1024 * 1024 - 8;
@@ -155,6 +156,39 @@ export class Lab {
     if (reaction !== null) return momentOfReaction(reaction.play);
     const molecule = change?.to ?? subject?.molecule ?? null;
     return molecule === null ? null : momentOfStill(change?.to?.name ?? subject?.title ?? molecule.name, molecule);
+  }
+  /** Goes up each time something else is asked for. What was found out more about the same is not something else. */
+  get turn(): number { return this.#turn; }
+  /** Nothing is on it, and nothing is on its way. */
+  get empty(): boolean {
+    const { subject, reaction, comparison, combination, simulation, real, looking } = this.#state;
+    return [subject, reaction, comparison, combination, simulation, real, looking].every((one) => one === null);
+  }
+  /** Put away. Whatever was still being looked up is no longer wanted. */
+  clear(): void {
+    this.#turn += 1;
+    this.#set({ ...NOTHING });
+  }
+  /** Something that was kept, put back as it was. */
+  restore(it: { readonly subject: Subject; readonly change: Change | null } | { readonly simulation: Simulation; readonly spelt: readonly string[]; readonly rule: string | null; readonly real: RealPlay | null; readonly scale: LabState['scale'] } | { readonly subjects: readonly Subject[] } | { readonly real: RealPlay }): void {
+    this.#turn += 1;
+    if ('subjects' in it) this.#set({ ...NOTHING, comparison: compare(it.subjects) });
+    else if ('simulation' in it) this.#set({ ...NOTHING, simulation: { run: it.simulation, spelt: it.spelt, rule: it.rule }, real: it.real, scale: it.real === null ? 'atoms' : it.scale });
+    else if ('real' in it) this.#set({ ...NOTHING, real: it.real, scale: 'life' });
+    else {
+      const { subject, change } = it;
+      this.#set({ ...NOTHING, subject, change });
+      if (subject.facts === null) void this.facts(subject).then((full) => { if (this.#state.subject === subject) this.#set({ subject: full }); }).catch(() => undefined);
+    }
+  }
+  /** The same two in the same box, from the beginning. */
+  again(): Simulation | null {
+    const { simulation, real } = this.#state;
+    if (simulation === null) return null;
+    this.#turn += 1;
+    const run = this.#simulate(simulation.run.plan);
+    this.#set({ simulation: { ...simulation, run }, real, scale: 'atoms', error: null });
+    return run;
   }
   /** When whatever is being looked up has been, or has failed to be. */
   found(most: number): Promise<void> {

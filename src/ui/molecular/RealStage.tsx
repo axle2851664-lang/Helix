@@ -135,6 +135,7 @@ export function RealPanel({ play, depth, onAtoms }: { play: RealPlay; depth: num
         </>
       )}
       <p className="hx-mol__evidence"><b>How sure: {it.trust}{takes === null ? '.' : `, ${TRUST[it.trust]}.`}</b> {it.because}{it.usesConditions && takes !== null ? ' Time it yourself and tell Victor, such as \u201cit took 20 seconds\u201d, and he will go by that.' : ''}</p>
+      {!play.tuned ? null : <div className="hx-mol__groups"><button type="button" className="hx-btn hx-btn--quiet" onClick={() => play.untime()}>Forget my timing</button></div>}
       {depth < 2 || it.stages.length === 0 ? null : <p className="hx-mol__note">This is not the atoms, sped up. They can only be followed for trillionths of a second. It is {it.source.origin === 'computed' ? 'worked out from how things sink, spread and wear away' : 'what is usual, from doing it'}{it.usesConditions ? `, for ${inWords(how, solid, it.into)}` : ''}.</p>}
       <From source={it.source} />
       {it.stages.length === 0 || !it.atoms ? null : <div className="hx-mol__groups"><button type="button" className="hx-btn hx-btn--quiet" onClick={onAtoms}>See the atoms do it</button></div>}

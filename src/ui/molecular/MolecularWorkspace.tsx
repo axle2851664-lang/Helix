@@ -21,6 +21,7 @@ import type { ReactionPlay } from '../../molecular/aware/ReactionPlay.js';
 import { MomentPanel } from './MomentPanel.js';
 import { RealPanel, RealStage, ScaleSwitch } from './RealStage.js';
 import { askedReal } from '../../molecular/real/asking.js';
+import { SavedBar, SavedList } from './SavedPanel.js';
 import { ReactionStage } from './ReactionStage.js';
 import { SimulationPanel, SimulationStage } from './SimulationStage.js';
 import { ComparisonStage } from './ComparisonStage.js';
@@ -45,10 +46,13 @@ const MANY = 250;
  * the side and where each thing is known from beside it.
  */
 export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conversationId: string | null }) {
-  const { lab, settings } = useVictor();
+  const { lab, settings, experiments } = useVictor();
   const { reduceMotion, moleculeLabels } = useSettings(['reduceMotion', 'chemistryLevel', 'moleculeLabels']);
   useSyncExternalStore(elementRegistry.subscribe, () => elementRegistry.version);
   const { subject, reaction, comparison, change, combination, simulation, electrons, real, scale, looking, error } = useSyncExternalStore(lab.subscribe, () => lab.state);
+  const kept = useSyncExternalStore(experiments.subscribe, () => experiments.state);
+  const [listing, setListing] = useState(false);
+  const find = useRef<HTMLInputElement>(null);
   const [words, setWords] = useState('');
   const [table, setTable] = useState(false);
   const [chosenStyle, setStyle] = useState<Style | null>(null);
@@ -72,10 +76,11 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
   const said = useMemo(() => (reaction !== null ? newestFirst(explainReaction(reaction.of, level), level) : subject === null || change?.to != null ? [] : newestFirst(explain(subject, level, electrons?.answer ?? null), level)), [reaction, subject, change, level, electrons, seen]);
   const noElectrons = useMemo(() => (molecule === null ? 'Open a molecule first.' : cannotSolve(molecule)), [molecule]);
 
-  // Something to look at when it is first opened, and not an empty room.
-  useEffect(() => { if (lab.state.subject === null && lab.state.reaction === null && lab.state.comparison === null && lab.state.combination === null && lab.state.simulation === null && lab.state.real === null && lab.state.looking === null) void lab.open('caffeine').catch(() => undefined); }, [lab]);
+  // Where it was left, and the very first time something to look at.
+  useEffect(() => { void experiments.reopen(); }, [experiments]);
   useEffect(() => { setAtoms([]); setBond(null); setPart(null); setStyle(null); }, [subject?.molecule]);
   const open = (name: string) => {
+    setListing(false);
     setTable(false);
     setWords('');
     // A question typed in the box for names is still a question.
@@ -116,14 +121,18 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
       )}
       {real === null || !life ? null : <RealStage play={real} inset={360} insetRight={answered ? ROOM : 0} still={reduceMotion} />}
       {reaction === null || life || cannot !== null ? null : <ReactionStage insetRight={answered ? ROOM : 0} play={reaction.play} style={style} labels={moleculeLabels} still={reduceMotion} onFail={setCannot} view={view} />}
-      {simulation === null || life || cannot !== null ? null : <SimulationStage key={simulation.run.plan.world.at.length + simulation.run.plan.guest.name + simulation.run.plan.medium.name} insetRight={answered ? ROOM : 0} run={simulation.run} style={style} labels={moleculeLabels} onLabels={counted} spinning={spinning} still={reduceMotion} view={view} onFail={setCannot} />}
+      {simulation === null || life || cannot !== null ? null : <SimulationStage key={simulation.run.plan.world.at.length + simulation.run.plan.guest.name + simulation.run.plan.medium.name} insetRight={answered ? ROOM : 0} onAgain={() => lab.again()} run={simulation.run} style={style} labels={moleculeLabels} onLabels={counted} spinning={spinning} still={reduceMotion} view={view} onFail={setCannot} />}
       {comparison === null || cannot !== null ? null : <ComparisonStage it={comparison} style={chosenStyle} labels={moleculeLabels} spinning={spinning} still={reduceMotion} handles={views} onOpen={open} onFail={setCannot} />}
       {cannot === null ? null : <p className="hx-mol__empty" role="alert">{cannot} What is known about it is still here. <button type="button" className="hx-btn" onClick={() => setCannot(null)}>Try again</button></p>}
       {subject !== null && molecule === null ? <p className="hx-mol__empty">{subject.trouble}</p> : null}
 
-      <div className="hx-mol__side">
+      {lab.empty && kept.opening === null && kept.cleared && !table ? <p className="hx-mol__empty">A clear bench. Type what you want to try at the top left, or ask me.</p> : null}
+
+      <div className="hx-mol__side" data-listing={listing}>
+        <SavedBar saved={experiments} listing={listing} onList={() => setListing(!listing)} onNew={() => { setListing(false); setTable(false); setCannot(null); void experiments.startNew(); find.current?.focus(); }} />
+        {listing ? <SavedList saved={experiments} onOpen={() => { setListing(false); setTable(false); }} /> : null}
         <form className="hx-galaxy__find" onSubmit={(event) => { event.preventDefault(); if (words.trim() !== '') open(words); }}>
-          <input className="hx-input" value={words} onChange={(event) => setWords(event.target.value)} placeholder="Any chemical, or two: salt in water" aria-label="Find a molecule, formula or element, a reaction, or two things to compare" autoComplete="off" />
+          <input ref={find} className="hx-input" value={words} onChange={(event) => setWords(event.target.value)} placeholder="Any chemical, or two: salt in water" aria-label="Find a molecule, formula or element, a reaction, or two things to compare" autoComplete="off" />
           <button type="submit" className="hx-btn">Show</button>
         </form>
         {looking === null ? null : <p className="hx-mol__status" role="status">Looking up {looking}{'\u2026'}</p>}

@@ -105,6 +105,13 @@ export function portableItems(sizes: Partial<Record<PortableItemId, number>> = {
       bytes: size('conversations'),
     },
     {
+      id: 'experiments',
+      label: 'Your experiments',
+      detail: ARCHIVABLE.experiments,
+      ifLost: 'Which chemicals you have looked at, and when.',
+      bytes: size('experiments'),
+    },
+    {
       id: 'project-assets',
       label: 'Your file list',
       detail: ARCHIVABLE['project-assets'],
@@ -242,7 +249,7 @@ export const PORTABLE_PRESETS: readonly PortablePreset[] = [
     label: 'Everything Victor has',
     detail:
       'The program and every piece of your data. Read the warning below before choosing this one: an unencrypted disk holds all of it in plain text.',
-    items: ['app', 'settings', 'notepad', 'memory', 'conversations', 'project-assets', 'asset-blobs', 'knowledge'],
+    items: ['app', 'settings', 'notepad', 'memory', 'conversations', 'experiments', 'project-assets', 'asset-blobs', 'knowledge'],
   },
 ];
 

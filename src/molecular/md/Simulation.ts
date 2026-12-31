@@ -11,6 +11,23 @@ const SECONDS = 55;
 const MORE = 60;
 /** Kept to be played again. Past this every other one goes, and then every other one again. */
 const KEPT = 420;
+/** What is kept of one that has been run, so that it can be looked at again without running it. */
+export interface Film {
+  /** Of every atom in turn, so that it is never laid over a box that was packed another way. */
+  readonly symbols: string;
+  /** One after another, in steps of `step` angstroms. */
+  readonly places: Int16Array<ArrayBuffer>;
+  readonly step: number;
+  readonly boxes: readonly number[];
+  readonly seen: readonly Measure[];
+  readonly events: readonly SimEvent[];
+  readonly finding: Finding | null;
+  readonly why: string | null;
+  /** It had come to its end. Otherwise it is as far as it got. */
+  readonly whole: boolean;
+}
+const FILMED = 120;
+const SILENT: () => Machine = () => ({ postMessage() { /* nothing is computed */ }, terminate() { /* nor to be stopped */ }, onmessage: null, onerror: null });
 interface Machine { postMessage(message: ToSim): void; terminate(): void; onmessage: ((event: { data: FromSim }) => void) | null; onerror: ((event: { message?: string }) => void) | null }
 
 /** One simulation, from the first jostle to what it came to. */
@@ -28,6 +45,9 @@ export class Simulation {
   cursor: number | null = null;
   /** Played back, not computed. */
   replaying = false;
+  /** Brought back from what was kept. There is no engine behind it, so it can be run again but not on. */
+  saved: 'whole' | 'part' | null = null;
+  #kept: readonly SimEvent[] | null = null;
   version = 0;
   /** Those bonds and contacts that can be asked for at any frame. */
   readonly watcher: Watcher;
@@ -47,6 +67,35 @@ export class Simulation {
     this.#machine.onerror = (event) => this.#broken(event.message ?? 'Its thread stopped.');
     this.#machine.onmessage = ({ data }) => this.#hear(data);
     this.#machine.postMessage({ do: 'begin', world: plan.world, seconds: SECONDS });
+  }
+  /** As much of it as is worth keeping. Null until there is something to see. */
+  film(): Film | null {
+    if (this.frames.length < 2) return null;
+    const many = Math.min(FILMED, this.frames.length);
+    const kept = Array.from({ length: many }, (_, i) => this.frames[Math.round((i * (this.frames.length - 1)) / (many - 1))]!);
+    let far = 1;
+    for (const { at } of kept) for (const one of at) if (Math.abs(one) > far) far = Math.abs(one);
+    const step = far / 32_000;
+    const long = kept[0]!.at.length;
+    const places = new Int16Array(long * many);
+    kept.forEach(({ at }, f) => { for (let i = 0; i < long; i += 1) places[f * long + i] = Math.round((at[i] ?? 0) / step); });
+    return { symbols: this.plan.world.topology.symbols.join(' '), places, step, boxes: kept.map((one) => one.box), seen: kept.map((one) => one.seen), events: [...this.events], finding: this.finding, why: this.why, whole: this.phase === 'done' && this.saved !== 'part' };
+  }
+  /** As it was left. Null when it was made by a version that packed the box otherwise. */
+  static fromFilm(plan: Plan, film: Film): Simulation | null {
+    const long = plan.world.topology.symbols.length * 3;
+    if (plan.world.topology.symbols.join(' ') !== film.symbols || film.places.length !== long * film.boxes.length || film.boxes.length < 2) return null;
+    const run = new Simulation(plan, SILENT);
+    film.boxes.forEach((box, f) => { run.frames.push({ at: Float32Array.from({ length: long }, (_, i) => (film.places[f * long + i] ?? 0) * film.step), box, seen: film.seen[f]! }); });
+    run.seen.push(...film.seen);
+    run.last = run.frames.at(-1)!;
+    run.phase = 'done';
+    run.part = 1;
+    run.finding = film.finding;
+    run.why = film.why;
+    run.saved = film.whole ? 'whole' : 'part';
+    run.#kept = film.events;
+    return run;
   }
   readonly subscribe = (hear: () => void): (() => void) => { this.#heard.add(hear); return () => { this.#heard.delete(hear); }; };
   #tell(): void { this.version += 1; for (const hear of this.#heard) hear(); }
@@ -94,7 +143,7 @@ export class Simulation {
   /** What is on the screen, and so what is being talked about. */
   get shown(): Shown | null { return this.cursor === null ? this.last : this.frames[Math.min(this.cursor, this.frames.length - 1)] ?? this.last; }
   /** Everything that has been noticed, or only as far as the moment shown. */
-  get events(): readonly SimEvent[] { return this.#noticer.events; }
+  get events(): readonly SimEvent[] { return this.#kept ?? this.#noticer.events; }
   get soFar(): readonly SimEvent[] { const ps = this.shown?.seen.ps ?? 0; return this.cursor === null ? this.events : this.events.filter((one) => one.at <= ps + 1e-6); }
   pause(): void {
     this.#hold();
@@ -119,6 +168,6 @@ export class Simulation {
   }
   #hold(): void { clearInterval(this.#timer); this.replaying = false; }
   stop(): void { if (this.phase === 'running' || this.phase === 'paused') this.#machine.postMessage({ do: 'stop' }); }
-  more(): void { if (this.phase !== 'done') return; this.#hold(); this.cursor = null; this.phase = 'running'; this.part = 0; this.#machine.postMessage({ do: 'more', seconds: MORE }); this.#tell(); }
+  more(): void { if (this.phase !== 'done' || this.saved !== null) return; this.#hold(); this.cursor = null; this.phase = 'running'; this.part = 0; this.#machine.postMessage({ do: 'more', seconds: MORE }); this.#tell(); }
   end(): void { this.#hold(); this.#machine.terminate(); for (const done of this.#finished.splice(0)) done(null); }
 }
