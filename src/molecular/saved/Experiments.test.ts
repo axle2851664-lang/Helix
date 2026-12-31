@@ -9,15 +9,15 @@ import type { FromSim } from '../md/sim.worker.js';
 import { Simulation } from '../md/Simulation.js';
 import { forget, learn, matterOf } from '../real/matter.js';
 import { forgetTimings } from '../real/RealPlay.js';
-import { askedSaved } from './asking.js';
-import { Experiments } from './Experiments.js';
+import { askedNote, askedSaved } from './asking.js';
+import { Experiments, type Pocket } from './Experiments.js';
 
 const off = { unavailableReason: () => 'no', fetch: () => Promise.reject(new Error('no')) };
 const quiet = new Logger('test', { level: 'ERROR', sinks: [] });
 type Engine = { hear: (data: FromSim) => void; frames: (n: number) => void };
 let clock = 1_000_000;
 /** Victor, opened. What was in his head the last time is gone, and only what is in the store is left. */
-function opened(store = new MemoryKeyValueStore()) {
+function opened(store = new MemoryKeyValueStore(), pocket?: Pocket) {
   forget();
   forgetTimings();
   const engines: Engine[] = [];
@@ -29,7 +29,7 @@ function opened(store = new MemoryKeyValueStore()) {
     engines.push({ hear, frames: (n) => { for (let i = 0; i < n; i += 1) { at += 1; hear({ is: 'frame', at: Float32Array.from({ length: plan.world.topology.symbols.length * 3 }, (_, k) => ((k * 7 + at) % 40) - 20 + at / 100), box: 28, part: at / 60, seen: { ps: at, kelvin: 298, pull: -40, links: 3, touching: 9, together: 2, lone: 1, bend: 0.1 } }); } } });
     return run;
   } });
-  const experiments = new Experiments({ lab, store, logger: quiet, now: () => (clock += 1_000) });
+  const experiments = new Experiments({ lab, store, logger: quiet, ...(pocket === undefined ? {} : { pocket }), now: () => (clock += 1_000) });
   return { lab, store, experiments, engines, desk: new ChemistryDesk(lab, new EventBus(), { experiments }) };
 }
 const titles = (it: Experiments) => it.state.list.map((one) => one.title);
@@ -313,6 +313,99 @@ describe('called what they like', () => {
     expect((await t.say('open the pasta test experiment')).text).toMatch(/^Here is Pasta Test again/);
     expect((await t.say('rename the pasta test experiment to Brine')).text).toMatch(/^Pasta Test is now called Brine/);
     expect(experiments.state.list.map((one) => one.name)).toEqual(['Brine']);
+    expect(sent).toEqual([]);
+  });
+});
+
+describe('what they wrote about it', () => {
+  it('is kept as it was typed, with the experiment it was typed for', async () => {
+    const first = opened();
+    first.lab.live('salt', 'water');
+    await first.experiments.settled();
+    const id = first.experiments.state.current!;
+    // A letter at a time, and gone to another before it was put away.
+    for (const text of ['I', 'It went  cloudy.', 'It went  cloudy.\nTry hot water ']) first.experiments.write(id, text);
+    expect(first.experiments.state.list[0]!.notes).toBe('It went  cloudy.\nTry hot water ');
+    await first.lab.open('gold');
+    await first.experiments.settled();
+    const next = opened(first.store);
+    await next.experiments.ready;
+    expect(next.experiments.state.list.map((one) => [one.title, one.notes])).toEqual([['Gold', undefined], ['Salt in water', 'It went  cloudy.\nTry hot water ']]);
+    // The same one again, and with another name, still has them.
+    next.lab.live('salt', 'water');
+    await next.experiments.settled();
+    await next.experiments.rename(id, 'Brine');
+    next.lab.state.real!.change({ celsius: 80 });
+    await next.experiments.settled();
+    expect(next.experiments.state.list[0]).toMatchObject({ id, name: 'Brine', notes: 'It went  cloudy.\nTry hot water ' });
+    next.experiments.write(id, '');
+    await next.experiments.settled();
+    expect(await next.store.get('experiments', id)).not.toHaveProperty('notes');
+  });
+  it('is there even when the store was too late, and what is put by never beats what is newer', async () => {
+    let held: string | null = null;
+    const pocket: Pocket = { read: () => held, write: (text) => { held = text; } };
+    const first = opened(undefined, pocket);
+    await first.lab.open('gold');
+    await first.experiments.settled();
+    const id = first.experiments.state.current!;
+    const set = first.store.set.bind(first.store);
+    first.store.set = () => new Promise(() => { /* the window has gone before it answers */ });
+    first.experiments.write(id, 'The last words');
+    first.experiments.closing();
+    first.store.set = set;
+    const next = opened(first.store, pocket);
+    await next.experiments.reopen();
+    expect(next.experiments.state.list.map((one) => one.notes)).toEqual(['The last words']);
+    expect(held).toBeNull();
+    // Told that it is going away, and then it does not.
+    next.experiments.closing();
+    await next.experiments.settled();
+    next.experiments.write(id, 'Newer');
+    await next.experiments.settled();
+    expect(held).toBeNull();
+    expect(await next.store.get('experiments', id)).toMatchObject({ notes: 'Newer' });
+    next.experiments.closing();
+    await next.experiments.remove(id);
+    expect(held).toBeNull();
+    held = '{ broken';
+    const last = opened(next.store, pocket);
+    await last.experiments.ready;
+    expect(last.experiments.state.list).toEqual([]);
+  });
+  it('is found by them, after those that are called that', async () => {
+    const { lab, experiments } = opened();
+    await lab.open('gold'); await experiments.settled(); experiments.write(experiments.state.current!, 'Compare with water');
+    await lab.open('water'); await experiments.settled();
+    await lab.open('salt'); await experiments.settled();
+    expect(experiments.find('water').map((one) => one.title)).toEqual(['Water', 'Gold']);
+  });
+  it('has room for so much, and does not cut a line that has none', async () => {
+    const { lab, experiments } = opened();
+    await lab.open('gold'); await experiments.settled();
+    const id = experiments.state.current!;
+    experiments.write(id, 'x'.repeat(19_990));
+    expect(await experiments.jot(id, 'more than ten letters')).toBe(false);
+    expect(experiments.state.list[0]!.notes).toHaveLength(19_990);
+  });
+  const jot = (line: string, which: string | null = null) => ({ do: 'jot', which, line });
+  it.each([['note that it went cloudy now', 'It went cloudy now'], ['add a note: try hot water next time, please', 'Try hot water next time, please'], ['Victor, write down that the salt didn\u2019t dissolve.', 'The salt didn\'t dissolve.'], ['add try hot water to my notes', 'Try hot water']])('%s, with one on the screen', (text, line) => { expect(askedNote(text, true)).toEqual(jot(line)); expect(askedNote(text, false)).toBeNull(); });
+  it.each([['add a note to this experiment: it went cloudy', jot('It went cloudy')], ['note on this experiment that it went cloudy', jot('It went cloudy')], ['add a note to the salt in water experiment: try sugar', jot('Try sugar', 'salt in water')], ['add a note to this experiment', jot('')], ['read my notes on this experiment', { do: 'notes', which: null }], ['what do my notes on the brine experiment say?', { do: 'notes', which: 'brine' }]])('%s, wherever they are', (text, is) => expect(askedNote(text, false)).toEqual(is));
+  it.each(['open my notes', 'read my notes', 'start a new note', 'take a note', 'note that in my notepad', 'add a note to the notepad: buy milk', 'delete my notes', 'what is a note', 'write an essay about salt', 'remind me to note that'])('%s is for the Notepad, even then', (text) => expect(askedNote(text, true)).toBeNull());
+  it('is done by saying so, without a model, and only there', async () => {
+    const bus = new EventBus();
+    const it_ = opened();
+    const desk = new ChemistryDesk(it_.lab, bus, { experiments: it_.experiments });
+    const sent: string[] = [];
+    const t = await conversation((messages) => { sent.push(JSON.stringify(messages)); return { text: 'From the model.' }; }, { chemistry: desk });
+    it_.lab.live('salt', 'water'); await it_.experiments.settled();
+    expect((await t.say('note that it is on the Notepad')).text).toMatch(/Noted/);
+    expect(it_.experiments.state.list[0]!.notes).toBeUndefined();
+    bus.emit('WORKSPACE_CHANGED', { workspace: 'molecular', previous: 'home' });
+    expect((await t.say('note that it went cloudy')).text).toMatch(/^Written in your notes on Salt in water: \u201cIt went cloudy\u201d/);
+    await t.say('note that it cleared after a minute');
+    expect(it_.experiments.state.list[0]!.notes).toBe('It went cloudy\nIt cleared after a minute');
+    expect((await t.say('what did I write about this?')).text).toMatch(/Your notes on Salt in water.*It went cloudy\nIt cleared after a minute/s);
     expect(sent).toEqual([]);
   });
 });

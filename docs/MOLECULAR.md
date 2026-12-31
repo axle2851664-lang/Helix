@@ -218,6 +218,13 @@ something else was asked for or **New experiment** was pressed.
 - **Names.** Each is called what it is of until you call it something else: press
   **Rename**, or say "rename this experiment to pasta test". What it is of is still
   shown under it, and it is found by either. An empty name gives the old one back.
+- **Notes.** Press **Add notes** and write; it is saved as it is typed. The first
+  lines are shown with the experiment and in the list, and it is found by them too.
+  Or say "note that it went cloudy": with an experiment on the screen it goes there,
+  and he says so. Anywhere else, or with the word "notepad", it goes to the Notepad.
+  "What did I write about this?" reads them back. They stay on this computer, and
+  are not given to a model unless you have them read out in the chat, which is part
+  of what a model is sent.
 - **After New**, the bench stays clear until Victor is closed. The next time he is
   opened, the last experiment is there again.
 - **What comes back:** the molecule with any atom that was changed, the reaction,

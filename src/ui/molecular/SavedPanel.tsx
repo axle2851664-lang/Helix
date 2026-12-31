@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { calledOf, KINDS, type Experiment, type Experiments } from '../../molecular/saved/Experiments.js';
+import { calledOf, KINDS, MOST_NOTES, type Experiment, type Experiments } from '../../molecular/saved/Experiments.js';
 
 const useSaved = (saved: Experiments) => useSyncExternalStore(saved.subscribe, () => saved.state);
 /** Past this many, looking is slower than typing. */
@@ -12,9 +12,10 @@ function whenOf(at: number): string {
 }
 
 /** Above the box where a chemical is typed, since that is where every experiment begins. */
-export function SavedBar({ saved, listing, onNew, onList, onRename }: { saved: Experiments; listing: boolean; onNew: () => void; onList: () => void; onRename: (id: string) => void }) {
+export function SavedBar({ saved, listing, onNew, onList, onRename, noting, onNotes }: { noting: boolean; onNotes: () => void; saved: Experiments; listing: boolean; onNew: () => void; onList: () => void; onRename: (id: string) => void }) {
   const { list, savedAt, opening, trouble, current } = useSaved(saved);
   const mine = list.find((one) => one.id === current);
+  const has = (mine?.notes ?? '').trim() !== '';
   return (
     <>
       <div className="hx-mol__savedbar">
@@ -25,11 +26,28 @@ export function SavedBar({ saved, listing, onNew, onList, onRename }: { saved: E
         : opening !== null ? <p className="hx-mol__savedwhen" role="status">Opening {opening}{'\u2026'}</p>
           : current === null ? null
             : !saved.lasting ? <p className="hx-mol__savedwhen" data-bad="true">Only until Victor is closed. He cannot reach his storage.</p>
-              : savedAt === null ? null : <p className="hx-mol__savedwhen">{mine?.name === undefined ? null : <b>{mine.name}</b>}<span>Saved by itself, {whenOf(savedAt)}</span>{listing ? null : <button type="button" onClick={() => onRename(current)}>Rename</button>}</p>}
+              : savedAt === null ? null : <p className="hx-mol__savedwhen">{mine?.name === undefined ? null : <b>{mine.name}</b>}<span>Saved by itself, {whenOf(savedAt)}</span>{listing ? null : <button type="button" onClick={() => onRename(current)}>Rename</button>}{listing || noting ? null : <button type="button" onClick={onNotes}>{has ? 'Notes' : 'Add notes'}</button>}</p>}
+      {!has || listing || noting ? null : <button type="button" className="hx-mol__notesline" title="Your notes" onClick={onNotes}>{mine?.notes}</button>}
     </>
   );
 }
 
+/** What they saw, or want to try next. Put away as it is typed, with the rest of the experiment. */
+export function Notes({ saved, onClose }: { saved: Experiments; onClose: () => void }) {
+  const { list, current } = useSaved(saved);
+  const one = list.find(({ id }) => id === current);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const id = one?.id;
+  useEffect(() => { const it = box.current; if (it === null) return; it.focus(); it.setSelectionRange(it.value.length, it.value.length); }, [id]);
+  if (one === undefined) return null;
+  const long = one.notes?.length ?? 0;
+  return (
+    <section className="hx-mol__notes" aria-label="Your notes">
+      <textarea ref={box} className="hx-input" value={one.notes ?? ''} maxLength={MOST_NOTES} rows={5} aria-label={`Your notes on ${calledOf(one)}`} placeholder="What you saw, or what to try next. Saved as you type." onChange={(event) => saved.write(one.id, event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }} />
+      <div><button type="button" className="hx-btn hx-btn--quiet" onClick={onClose}>Done</button>{long < MOST_NOTES * 0.9 ? null : <span>{(MOST_NOTES - long).toLocaleString()} letters left</span>}</div>
+    </section>
+  );
+}
 /** In the place of its name. Enter keeps it, Escape does not. */
 function Naming({ one, onDone }: { one: Experiment; onDone: (name: string | null) => void }) {
   const [name, setName] = useState(calledOf(one));
@@ -54,7 +72,7 @@ export function SavedList({ saved, naming, onNaming, onOpen }: { saved: Experime
   return (
     <section className="hx-mol__panel hx-mol__savedlist" aria-label="Saved experiments">
       <h2>Saved experiments</h2>
-      {list.length <= MANY ? null : <input className="hx-input" value={words} onChange={(event) => setWords(event.target.value)} placeholder="Find one" aria-label="Find a saved experiment" autoComplete="off" />}
+      {list.length <= MANY ? null : <input className="hx-input" value={words} onChange={(event) => setWords(event.target.value)} placeholder="Find one, by name or by your notes" aria-label="Find a saved experiment" autoComplete="off" />}
       {shown.length > 0 ? null : <p className="hx-mol__note">{list.length === 0 ? 'There are none yet. Every one you do is saved by itself.' : 'None of them goes by that.'}</p>}
       <ul>
         {shown.map((one) => (
@@ -64,6 +82,7 @@ export function SavedList({ saved, naming, onNaming, onOpen }: { saved: Experime
               <b>{calledOf(one)}</b>
               <small>{one.name === undefined ? '' : `${one.title}. `}{KINDS[one.recipe.kind]}, {whenOf(one.seen)}</small>
               {one.result === null ? null : <small>{one.result}</small>}
+              {one.notes === undefined ? null : <small className="hx-mol__savednote">{'\u201c'}{one.notes.trim().split('\n')[0]}{'\u201d'}</small>}
             </button>
             {sure === one.id ? (
               <>

@@ -108,7 +108,7 @@ export function portableItems(sizes: Partial<Record<PortableItemId, number>> = {
       id: 'experiments',
       label: 'Your experiments',
       detail: ARCHIVABLE.experiments,
-      ifLost: 'Which chemicals you have looked at, and when.',
+      ifLost: 'Which chemicals you have looked at, when, and what you wrote about them.',
       bytes: size('experiments'),
     },
     {

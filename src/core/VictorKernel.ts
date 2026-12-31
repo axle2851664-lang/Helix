@@ -1048,9 +1048,9 @@ export class VictorKernel {
         return words === '' || /^none$/i.test(words) || words.length > 60 ? null : words;
       },
     });
-    const experiments = new Experiments({ lab, store, logger: logger.child('experiments') });
+    const experiments = new Experiments({ lab, store, logger: logger.child('experiments'), ...(typeof localStorage === 'undefined' ? {} : { pocket: { read: () => localStorage.getItem('victor.experiment'), write: (text: string | null) => (text === null ? localStorage.removeItem('victor.experiment') : localStorage.setItem('victor.experiment', text)) } }) });
     bus.on('victor:shutdown', () => void experiments.settled());
-    if (typeof window !== 'undefined') window.addEventListener('pagehide', () => void experiments.settled());
+    if (typeof window !== 'undefined') window.addEventListener('pagehide', () => experiments.closing());
     actions.registerAll(chemistryActions({ lab, bus, experiments }));
 
     const runner = new ActionRunner({

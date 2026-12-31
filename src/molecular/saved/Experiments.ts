@@ -34,6 +34,8 @@ export interface Experiment {
   readonly title: string;
   /** What they call it. */
   readonly name?: string;
+  /** What they wrote about it, as they wrote it. */
+  readonly notes?: string;
   readonly recipe: Recipe;
   /** What came of it, in a line. */
   readonly result: string | null;
@@ -68,11 +70,15 @@ export interface SavedState {
   /** The bench was cleared on purpose, and is left so. */
   readonly cleared: boolean;
 }
-export interface ExperimentsOptions { readonly lab: Lab; readonly store: KeyValueStore; readonly logger: Logger; readonly now?: () => number; readonly simulate?: (guest: Substance, medium: Substance, film: Film) => Simulation | null }
+/** Somewhere that a few lines can be put at once, without waiting, while the window is going away. */
+export interface Pocket { read(): string | null; write(text: string | null): void }
+export interface ExperimentsOptions { readonly pocket?: Pocket; readonly lab: Lab; readonly store: KeyValueStore; readonly logger: Logger; readonly now?: () => number; readonly simulate?: (guest: Substance, medium: Substance, film: Film) => Simulation | null }
 
 /** As it is called: theirs, or else what it is of. */
 export const calledOf = (one: Experiment): string => one.name ?? one.title;
 const LONGEST = 80;
+/** Some ten pages. Past it, it is a document and not a note. */
+export const MOST_NOTES = 20_000;
 const up = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const mainOf = (it: LabState): object | null => it.simulation?.run ?? it.reaction?.of ?? it.comparison ?? it.combination ?? it.subject ?? it.real;
 const isExperiment = (it: unknown): it is Experiment => typeof it === 'object' && it !== null && typeof (it as Experiment).id === 'string' && typeof (it as Experiment).title === 'string' && typeof (it as Experiment).seen === 'number' && typeof (it as Experiment).recipe?.kind === 'string';
@@ -83,6 +89,8 @@ export class Experiments {
   readonly #logger: Logger;
   readonly #now: () => number;
   readonly #replay: NonNullable<ExperimentsOptions['simulate']>;
+  readonly #pocket: Pocket | undefined;
+  #pocketed = false;
   readonly #heard = new Set<() => void>();
   /** Nothing is brought back or written before what is there has been read. */
   readonly ready: Promise<void>;
@@ -104,8 +112,9 @@ export class Experiments {
   #line: Promise<void> = Promise.resolve();
   #reopening: Promise<void> | null = null;
 
-  constructor({ lab, store, logger, now = Date.now, simulate }: ExperimentsOptions) {
+  constructor({ lab, pocket, store, logger, now = Date.now, simulate }: ExperimentsOptions) {
     this.#lab = lab;
+    this.#pocket = pocket;
     this.#store = store;
     this.#logger = logger;
     this.#now = now;
@@ -126,7 +135,9 @@ export class Experiments {
       useTimings(Array.isArray(notes?.timings) ? notes.timings : []);
       relearn(Array.isArray(notes?.learnt) ? notes.learnt : []);
       this.#notes = JSON.stringify(this.#note());
-      const kept = all.flatMap(([key, one]) => (key !== NOTES && isExperiment(one) ? [one] : []));
+      const left = this.#unpocket();
+      const kept = [...all.flatMap(([key, one]) => (key !== NOTES && key !== left?.id && isExperiment(one) ? [one] : [])), ...(left === null ? [] : [left])];
+      if (left !== null) { await this.#store.set(SPACE, left.id, left); this.#pocket?.write(null); }
       // Something may have been begun while this was being read.
       const here = new Set(this.#state.list.map((one) => one.id));
       this.#set({ list: [...this.#state.list, ...kept.filter((one) => !here.has(one.id))].sort((a, b) => b.seen - a.seen) });
@@ -134,6 +145,17 @@ export class Experiments {
       this.#logger.warn('Could not read the saved experiments.', { reason: String(error) });
       this.#set({ trouble: 'I could not read your saved experiments. They have not been touched.' });
     }
+  }
+  /** What was in hand when the window went away, which the store may not have had the time to take. */
+  #unpocket(): Experiment | null {
+    try { const it: unknown = JSON.parse(this.#pocket?.read() ?? 'null'); return isExperiment(it) ? it : null; } catch { return null; }
+  }
+  /** The window is going away. The store is told, and in case it is not in time the one in hand is put by at once. */
+  closing(): void {
+    this.#keep(true);
+    const one = this.#here;
+    if (one === null || this.#pocket === undefined) return;
+    try { this.#pocket.write(JSON.stringify(one)); this.#pocketed = true; } catch { /* the store may still be in time */ }
   }
   #note(): Notes { return { timings: timings(), learnt: learnt() }; }
 
@@ -161,7 +183,7 @@ export class Experiments {
       this.#awaited = null;
       const now = this.#now();
       const known = awaited ?? this.#state.list.find((one) => again(one.recipe, recipe));
-      const one: Experiment = { id: known?.id ?? `${now.toString(36)}${Math.random().toString(36).slice(2, 8)}`, title: titleOf(state), recipe, result: resultOf(state), made: known?.made ?? now, seen: now, ...(known?.name === undefined ? {} : { name: known.name }) };
+      const one: Experiment = { id: known?.id ?? `${now.toString(36)}${Math.random().toString(36).slice(2, 8)}`, title: titleOf(state), recipe, result: resultOf(state), made: known?.made ?? now, seen: now, ...(known?.name === undefined ? {} : { name: known.name }), ...(known?.notes === undefined ? {} : { notes: known.notes }) };
       this.#written = '';
       this.#body = null;
       this.#filmed = { at: this.#now(), frames: 0, phase: '' };
@@ -206,12 +228,15 @@ export class Experiments {
     this.#written = text;
     this.#notes = noted;
     if (light) this.#set({ list: this.#state.list.map((each) => (each.id === one.id ? one : each)) });
+    const pocketed = this.#pocketed;
     this.#line = this.#line.then(async () => {
       try {
         await this.ready;
         // Deleted while it waited. It is not brought back by being saved.
         if (!this.#state.list.some(({ id }) => id === one.id)) return;
         if (light) await this.#store.set(SPACE, one.id, one);
+        // It did not go away after all, and what is put by is already old.
+        if (this.#pocketed && light && pocketed) { this.#pocketed = false; this.#pocket?.write(null); }
         if (also) await this.#store.set(SPACE, NOTES, notes);
         if (body !== null) { await this.#store.set(BODIES, one.id, body); if ('film' in body) await this.#thin(); }
         if (this.#state.current === one.id) this.#set({ savedAt: this.#now(), trouble: null });
@@ -346,18 +371,41 @@ export class Experiments {
     const { name: _, ...plain } = had;
     const one: Experiment = said === '' || said === had.title ? plain : { ...plain, name: said };
     this.#set({ list: this.#state.list.map((each) => (each.id === id ? one : each)) });
+    return this.#writeOne(id, 'The new name');
+  }
+  async #writeOne(id: string, what: string): Promise<boolean> {
     let kept = false;
     this.#line = this.#line.then(async () => {
-      // As it is by now, which may be further on than it was when the name was given.
+      // As it is by now, which may be further on than it was when this was asked for.
       const now = this.#state.list.find((each) => each.id === id);
       if (now === undefined) return;
       try { await this.#store.set(SPACE, id, now); kept = true; } catch (error) {
-        this.#logger.warn('A name was not saved.', { reason: String(error) });
-        this.#set({ trouble: `The new name is not saved: ${error instanceof Error ? error.message : String(error)}` });
+        this.#logger.warn('Something about an experiment was not saved.', { reason: String(error) });
+        this.#set({ trouble: `${what} is not saved: ${error instanceof Error ? error.message : String(error)}` });
       }
     });
     await this.#line;
     return kept;
+  }
+  /**
+   * What is written about it, all of it, as it is being typed. It is there at once,
+   * and is put away a moment after the typing stops.
+   */
+  write(id: string, notes: string): void {
+    const text = notes.slice(0, MOST_NOTES);
+    this.#set({ list: this.#state.list.map((one) => { if (one.id !== id) return one; const { notes: _, ...plain } = one; return text === '' ? plain : { ...plain, notes: text }; }) });
+    if (id === this.#state.current) this.#soon(); else void this.#writeOne(id, 'Your note');
+  }
+  /** One more line under what is there. False when there is no room for it, or it could not be put away. */
+  async jot(id: string, line: string): Promise<boolean> {
+    await this.ready;
+    const one = this.#state.list.find((each) => each.id === id);
+    if (one === undefined || line.trim() === '') return false;
+    const had = one.notes?.trimEnd() ?? '';
+    const all = `${had}${had === '' ? '' : '\n'}${line.trim()}`;
+    if (all.length > MOST_NOTES) return false;
+    this.write(id, all);
+    return this.#writeOne(id, 'Your note');
   }
   /** For good. Only ever called once somebody has said yes. */
   async remove(id: string): Promise<void> {
@@ -365,6 +413,7 @@ export class Experiments {
     if (current && this.#timer !== null) { clearTimeout(this.#timer); this.#timer = null; }
     this.#set({ list: this.#state.list.filter((one) => one.id !== id), ...(current ? { cleared: true } : {}) });
     if (current) { this.#let(); this.#lab.clear(); }
+    if (this.#pocketed) { this.#pocketed = false; this.#pocket?.write(null); }
     await this.#line;
     await this.#store.delete(SPACE, id);
     await this.#store.delete(BODIES, id);
@@ -373,10 +422,13 @@ export class Experiments {
   find(words: string): readonly Experiment[] {
     const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
     const wanted = plain(words).split(' ').filter((one) => !/^(?:the|my|and|in|with|of|on|a|an|experiment|project|one|from|about)$/.test(one) && one !== '');
-    // The very name of one is that one, whatever else has the same words in it.
+    // The very name of one comes first, whatever else has the same words in it.
     const exact = this.#state.list.filter((one) => plain(calledOf(one)) === plain(words));
-    if (exact.length > 0) return exact;
-    return wanted.length === 0 ? [] : this.#state.list.filter((one) => { const has = plain(`${one.name ?? ''} ${one.title} ${KINDS[one.recipe.kind]}`); return wanted.every((word) => has.includes(word)); });
+    if (wanted.length === 0) return exact;
+    const having = (of: (one: Experiment) => string) => this.#state.list.filter((one) => { const has = plain(of(one)); return wanted.every((word) => has.includes(word)); });
+    const called = having((one) => `${one.name ?? ''} ${one.title} ${KINDS[one.recipe.kind]}`);
+    // And then by what was written about them, which is often what is remembered.
+    return [...new Set([...exact, ...called, ...having((one) => `${one.name ?? ''} ${one.title} ${one.notes ?? ''}`)])];
   }
 }
 /** An element is one of the table's own, and not a copy of it. */

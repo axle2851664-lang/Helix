@@ -14,7 +14,7 @@ import { askedReal, type RealAsked } from './real/asking.js';
 import { lasting } from './real/conditions.js';
 import { sayReal } from './real/estimate.js';
 import { mended } from './spelling.js';
-import { askedSaved, type SavedAsked } from './saved/asking.js';
+import { askedNote, askedSaved, type SavedAsked } from './saved/asking.js';
 import { calledOf, KINDS, type Experiments } from './saved/Experiments.js';
 import { sayExplained } from './explain.js';
 import { deeper, levelIn, levelRule, LEVEL_NAMES, type Level } from './levels.js';
@@ -613,7 +613,7 @@ export class ChemistryDesk {
     const { real } = this.#lab.state;
     return real === null || real.it.kind === 'nothing' && aloud ? '' : aloud ? ` In real life: ${sayReal(real.it, true, false)}` : `\n\n**In real life:** ${real.it.headline}${real.it.safety[0] === undefined ? '' : ` ${real.it.safety[0]}`} Ask \u201cshow it in real life\u201d to watch it${real.it.tips.length > 0 ? ', or \u201chow can I improve it\u201d' : ''}.`;
   }
-  #asksSaved(text: string): SavedAsked | null { return this.#saved === undefined ? null : askedSaved(text, this.#looking); }
+  #asksSaved(text: string): SavedAsked | null { return this.#saved === undefined ? null : askedNote(text, this.#open && this.#saved.state.current !== null) ?? askedSaved(text, this.#looking); }
   async #kept(it: SavedAsked, aloud: boolean): Promise<string | null> {
     const saved = this.#saved;
     if (saved === undefined) return null;
@@ -623,6 +623,13 @@ export class ChemistryDesk {
     if (it.do === 'new') { await saved.startNew(); show(); return `The bench is clear.${current === null ? '' : ' What you had is saved.'} What shall we try?`; }
     if (it.do === 'delete') { if (list.length === 0) return 'There are no saved experiments to delete.'; show(); return 'Deleting is for good, so I leave that to your own hand. Press Saved at the top left of the Molecular screen, and Delete beside the one you mean.'; }
     if (list.length === 0) return 'There are no saved experiments yet. Every one you do from here on is saved by itself.';
+    if (it.do === 'jot' || it.do === 'notes') {
+      const one = it.which === null ? list.find(({ id }) => id === current) : saved.find(it.which)[0];
+      if (one === undefined) return it.which === null ? 'There is no experiment open. Open one first, or say which: \u201cadd a note to the salt experiment: \u2026\u201d.' : null;
+      if (it.do === 'notes') return one.notes === undefined || one.notes.trim() === '' ? `You have written nothing about ${calledOf(one)} yet.` : aloud ? `On ${calledOf(one)}, you wrote: ${one.notes}` : `**Your notes on ${calledOf(one)}**\n\n${one.notes}`;
+      if (it.line === '') return `What should I write about ${calledOf(one)}? Say \u201cnote that \u2026\u201d, or press Add notes at the top left.`;
+      return (await saved.jot(one.id, it.line)) ? `Written in your notes on ${calledOf(one)}: \u201c${it.line}\u201d` : saved.state.trouble ?? `There is no more room in the notes on ${calledOf(one)}.`;
+    }
     if (it.do === 'rename') {
       const one = it.which === null ? list.find(({ id }) => id === current) : saved.find(it.which)[0];
       if (one === undefined) return it.which === null ? 'There is no experiment open to rename. Open it first, or say which: \u201crename the salt experiment to \u2026\u201d.' : null;

@@ -1,5 +1,5 @@
 /** What was asked of the experiments that are saved. */
-export type SavedAsked = { readonly do: 'new' | 'last' | 'list' | 'delete' } | { readonly do: 'open'; readonly name: string } | { readonly do: 'rename'; /** Null for the one that is open. */ readonly which: string | null; readonly to: string };
+export type SavedAsked = { readonly do: 'new' | 'last' | 'list' | 'delete' } | { readonly do: 'open'; readonly name: string } | { readonly do: 'rename'; /** Null for the one that is open. */ readonly which: string | null; readonly to: string } | { readonly do: 'jot'; readonly which: string | null; /** Word for word. */ readonly line: string } | { readonly do: 'notes'; readonly which: string | null };
 const tidy = (text: string) => text.trim().replace(/\u2019/g, "'").replace(/[?.!]+$/, '').replace(/^(?:hey |ok(?:ay)? )?victor[, ]+/i, '').replace(/^(?:please |can you |could you |so |now |ok |okay |i want to |i'd like to |let's |let me )+/i, '').replace(/,? (?:please|now|for me)$/i, '').replace(/\s+/g, ' ').trim();
 /** "Project" is a word for other things too, so it is only taken here for one of these when they are what is looked at. */
 export function askedSaved(text: string, looking: boolean): SavedAsked | null {
@@ -20,3 +20,31 @@ export function askedSaved(text: string, looking: boolean): SavedAsked | null {
   const named = is(`(?:re-?open|open|show|bring back|bring up|load|go back to|continue|resume|pull up)(?: me)?(?: up)? (?:my |the |that |our )?(?:(?:last|saved|old) )?(.+?) ${THING}`)?.[1] ?? is(`(?:re-?open|open|show|bring back|bring up|load|go back to|continue|resume|pull up)(?: me)?(?: up)? (?:my |the |that |our )?(?:(?:last|saved|old) )?${THING} (?:with|on|about|of|where i (?:put|mixed|used)|called|named) (.+)`)?.[1];
   return named === undefined || /^(?:a|an|new|all|last)$/i.test(named) ? null : { do: 'open', name: named };
 }
+
+/**
+ * Something to be written about an experiment, or read back.
+ *
+ * "Note that it went cloudy" is for the Notepad, unless an experiment is on the
+ * screen and is what they are looking at. What is to be written is taken word for
+ * word, so no ending is tidied off it.
+ */
+export function askedNote(text: string, onScreen: boolean): Extract<SavedAsked, { do: 'jot' | 'notes' }> | null {
+  const said = text.trim().replace(/\u2019/g, "'").replace(/^(?:hey |ok(?:ay)? )?victor[, ]+/i, '').replace(/^(?:please |can you |could you |so |and |also |ok |okay )+/i, '').trim();
+  if (said.length > 4_000 || /\bnote ?pad\b|\bremind me\b/i.test(said)) return null;
+  const THING = `(?:(?:chemistry |molecular )?experiment${onScreen ? '|project' : ''})`;
+  const THIS = `(?:(?:this|that|the|my|the current|this current) (?:${THING}|one))`;
+  const TO = '(?:to|on|in|for|about|with)';
+  const ADD = '(?:add|make|write|take|put|leave|jot)(?: down)?(?: me)? (?:a |another |this |the )?(?:quick )?notes?';
+  const THEN = '(?:\\s*[:,-]\\s*|\\s+(?:that|saying|which says)\\s*:?\\s+)';
+  const is = (form: string) => new RegExp(`^${form}$`, 'i').exec(said);
+  const mine = is(`(?:${ADD}|note) ${TO} ${THIS}(?:${THEN}|\\s+)([\\s\\S]+)`) ?? is(`add ([\\s\\S]+) to (?:the |my )?notes ${TO.replace('to|', 'of|')} ${THIS}[.!]?`) ?? (onScreen ? is(`(?:${ADD}|note(?: down)?|write down|jot down)${THEN}([\\s\\S]+)`) ?? is('add ([\\s\\S]+) to (?:the|my) notes[.!]?') : null);
+  if (mine?.[1] !== undefined) return { do: 'jot', which: null, line: up(mine[1]) };
+  if (is(`(?:${ADD}|write) ${TO} ${THIS}[.!?]*`) !== null) return { do: 'jot', which: null, line: '' };
+  const other = is(`(?:${ADD}|note) ${TO} (?:my |the |that )?(.+?) ${THING}${THEN}([\\s\\S]+)`);
+  if (other?.[1] !== undefined && other[2] !== undefined) return { do: 'jot', which: other[1], line: up(other[2]) };
+  const READ = '(?:(?:read|show|open|see|tell)(?: me)?(?: back)?|what are|what do|what did i (?:write|note)(?: down)?)';
+  if (is(`${READ} (?:(?:my |the )?notes )?(?:on|of|for|about|in|from) ${THIS}(?: say)?[?.!]*`) !== null || (onScreen && is('(?:what did i (?:write|note)(?: down)?(?: (?:about|for|on) (?:this|it))?|what do my notes say)[?.!]*') !== null)) return { do: 'notes', which: null };
+  const named = is(`${READ} (?:my |the )?notes (?:on|of|for|about|in|from) (?:my |the |that )?(.+?) ${THING}(?: say)?[?.!]*`)?.[1];
+  return named === undefined ? null : { do: 'notes', which: named };
+}
+const up = (line: string) => { const it = line.trim().replace(/^["\u201c]+|["\u201d]+$/g, '').trim(); return it.charAt(0).toUpperCase() + it.slice(1); };
