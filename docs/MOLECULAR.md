@@ -225,6 +225,12 @@ something else was asked for or **New experiment** was pressed.
   "What did I write about this?" reads them back. They stay on this computer, and
   are not given to a model unless you have them read out in the chat, which is part
   of what a model is sent.
+- **Two side by side.** Press **Saved**, then **Compare two**, and pick them; or say
+  "compare my last two experiments". Both glasses go by one clock (`saved/pair.ts`).
+  It says which is quicker, by how much, whether that is sure, and what each thing
+  that was done otherwise does by itself, by working it out again that way. Where
+  either is dangerous it does not take that apart. Molecules are set side by side
+  as any two are. What you wrote is shown on the screen and left out of the chat.
 - **After New**, the bench stays clear until Victor is closed. The next time he is
   opened, the last experiment is there again.
 - **What comes back:** the molecule with any atom that was changed, the reaction,

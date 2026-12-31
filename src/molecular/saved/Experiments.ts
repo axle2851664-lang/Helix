@@ -9,6 +9,7 @@ import { writeReaction } from '../reactions.js';
 import type { Conditions } from '../real/conditions.js';
 import { learnt, relearn, type Matter } from '../real/matter.js';
 import { RealPlay, timings, useTimings } from '../real/RealPlay.js';
+import { Pair, type Half } from './pair.js';
 
 /**
  * Every experiment, kept as it is made and without being asked.
@@ -19,7 +20,7 @@ import { RealPlay, timings, useTimings } from '../real/RealPlay.js';
  * found or the recording of a simulation, is another beside it, so that a list of
  * them all does not have to be carried about with every atom in it.
  */
-export type Kind = 'molecule' | 'reaction' | 'simulation' | 'comparison' | 'elements' | 'life';
+export type Kind = 'molecule' | 'reaction' | 'simulation' | 'comparison' | 'elements' | 'life' | 'pair';
 interface Glass { readonly put: string; readonly into: string; readonly how: Conditions; readonly at: number; readonly scale: LabState['scale'] }
 type Recipe =
   | { readonly kind: 'molecule'; readonly name: string; readonly changed: boolean; readonly electrons: 'charge' | number | null }
@@ -27,7 +28,8 @@ type Recipe =
   | { readonly kind: 'simulation'; readonly put: string; readonly into: string; readonly rule: string | null; readonly spelt: readonly string[]; readonly real: Glass | null }
   | { readonly kind: 'comparison'; readonly names: readonly string[] }
   | { readonly kind: 'elements'; readonly symbols: readonly [string, string] }
-  | { readonly kind: 'life'; readonly real: Glass };
+  | { readonly kind: 'life'; readonly real: Glass }
+  | { readonly kind: 'pair'; readonly ids: readonly [string, string] };
 export interface Experiment {
   readonly id: string;
   /** What it is of. Kept up by itself, also under a name that was given. */
@@ -56,7 +58,14 @@ const FILM_MS = 10_000;
 /** Recordings are about two megabytes each. The oldest past this many are run again instead of played. */
 const FILMS = 100;
 const WELCOME = 'caffeine';
-export const KINDS: Readonly<Record<Kind, string>> = { molecule: 'Molecule', reaction: 'Reaction', simulation: 'Simulation', comparison: 'Comparison', elements: 'Two elements', life: 'Real life' };
+export const KINDS: Readonly<Record<Kind, string>> = { molecule: 'Molecule', reaction: 'Reaction', simulation: 'Simulation', comparison: 'Comparison', elements: 'Two elements', life: 'Real life', pair: 'Side by side' };
+/** Whether there is anything to be measured of the one against the other. */
+export function comparable(one: Experiment, two: Experiment): boolean {
+  const GOES: readonly Kind[] = ['life', 'simulation', 'reaction'];
+  const [a, b] = [one.recipe.kind, two.recipe.kind];
+  return one.id !== two.id && ((a === 'molecule' && b === 'molecule') || (GOES.includes(a) && GOES.includes(b)));
+}
+export const canBeCompared = (one: Experiment): boolean => ['molecule', 'life', 'simulation', 'reaction'].includes(one.recipe.kind);
 
 export interface SavedState {
   /** Newest first. */
@@ -80,7 +89,7 @@ const LONGEST = 80;
 /** Some ten pages. Past it, it is a document and not a note. */
 export const MOST_NOTES = 20_000;
 const up = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-const mainOf = (it: LabState): object | null => it.simulation?.run ?? it.reaction?.of ?? it.comparison ?? it.combination ?? it.subject ?? it.real;
+const mainOf = (it: LabState): object | null => it.pair ?? it.simulation?.run ?? it.reaction?.of ?? it.comparison ?? it.combination ?? it.subject ?? it.real;
 const isExperiment = (it: unknown): it is Experiment => typeof it === 'object' && it !== null && typeof (it as Experiment).id === 'string' && typeof (it as Experiment).title === 'string' && typeof (it as Experiment).seen === 'number' && typeof (it as Experiment).recipe?.kind === 'string';
 
 export class Experiments {
@@ -275,6 +284,7 @@ export class Experiments {
 
   #recipe(state: LabState): Recipe | null {
     const glass: Glass | null = state.real === null ? null : { put: state.real.names[0], into: state.real.names[1], how: state.real.it.how, at: state.real.playing ? 0 : state.real.at, scale: state.scale };
+    if (state.pair !== null) return { kind: 'pair', ids: [state.pair.left.id, state.pair.right.id] };
     if (state.simulation !== null) { const { run, rule, spelt } = state.simulation; return { kind: 'simulation', put: run.plan.guest.name, into: run.plan.medium.name, rule, spelt, real: glass }; }
     if (state.reaction !== null) return { kind: 'reaction', words: state.reaction.of.asked, real: glass };
     if (state.comparison !== null) return { kind: 'comparison', names: state.comparison.subjects.map((one) => one.title) };
@@ -340,6 +350,10 @@ export class Experiments {
       if (recipe.real?.scale === 'life' && real !== null) await lab.lookAt('life');
     } else if (recipe.kind === 'comparison') {
       if (body !== undefined && 'subjects' in body) lab.restore({ subjects: body.subjects.map(whole) }); else await lab.compare(recipe.names);
+    } else if (recipe.kind === 'pair') {
+      const two = recipe.ids.map((id) => this.#state.list.find((each) => each.id === id));
+      if (two[0] === undefined || two[1] === undefined) throw new Error('One of the two has been deleted.');
+      lab.restore({ pair: this.#pair(two[0], two[1], await Promise.all(recipe.ids.map((id) => this.#store.get<Body>(BODIES, id).catch(() => undefined)))) });
     } else if (recipe.kind === 'elements') {
       const [a, b] = recipe.symbols.map((one) => bySymbol(one));
       if (a !== undefined && b !== undefined) lab.combineElements(a, b);
@@ -348,6 +362,39 @@ export class Experiments {
       if (real !== null) lab.restore({ real });
       else if ((await lab.liveSoon(recipe.real.put, recipe.real.into, recipe.real.how)) === null) throw new Error('I can no longer find what it was worked out from.');
     }
+  }
+  /**
+   * Two of them beside each other. Molecules are set side by side as any two are;
+   * whatever takes time is put on one clock. False when it cannot be, and why is said.
+   */
+  async compare(first: string, second: string): Promise<boolean> {
+    await this.settled();
+    await this.ready;
+    const [one, two] = [first, second].map((id) => this.#state.list.find((each) => each.id === id));
+    if (one === undefined || two === undefined) return false;
+    if (!comparable(one, two)) { this.#set({ trouble: `${calledOf(one)} and ${calledOf(two)} are different kinds of thing, with nothing to measure the one against the other by.` }); return false; }
+    const before = this.#lab.turn;
+    try {
+      const bodies = await Promise.all([one, two].map(({ id }) => this.#store.get<Body>(BODIES, id).catch(() => undefined)));
+      if (this.#lab.turn !== before) return false;
+      if (one.recipe.kind === 'molecule') {
+        const subjects = bodies.map((body) => (body !== undefined && 'subject' in body ? asShown(body) : null));
+        if (subjects.every((it) => it !== null)) this.#lab.restore({ subjects }); else await this.#lab.compare([one.title, two.title]);
+      } else this.#lab.restore({ pair: this.#pair(one, two, bodies) });
+      this.#set({ trouble: null });
+      return true;
+    } catch (error) {
+      this.#set({ trouble: `I could not compare them: ${error instanceof Error ? error.message : String(error)}` });
+      return false;
+    }
+  }
+  #pair(one: Experiment, two: Experiment, bodies: ReadonlyArray<Body | undefined>): Pair {
+    const [a, b] = [one, two].map((it, i): Half => {
+      const glass = 'real' in it.recipe ? it.recipe.real : null;
+      const body = bodies[i];
+      return { id: it.id, title: it.title, name: it.name ?? null, made: it.made, kind: KINDS[it.recipe.kind], real: glass === null ? null : RealPlay.of(glass.put, glass.into, glass.how), finding: body !== undefined && 'film' in body ? body.film.finding : null, result: it.result };
+    });
+    return new Pair(a!, b!);
   }
   /** A clear bench. What was on it stays saved. */
   async startNew(): Promise<void> {
@@ -432,12 +479,15 @@ export class Experiments {
   }
 }
 /** An element is one of the table's own, and not a copy of it. */
+/** A molecule with an atom exchanged, as a thing of its own. What was known of the old one is not known of it. */
+const asShown = ({ subject, change }: { readonly subject: Subject; readonly change: Change | null }): Subject => (change?.to == null ? whole(subject) : { title: change.to.name, molecule: change.to, element: null, compound: null, facts: [], concern: subject.concern });
 const whole = (it: Subject): Subject => (it.element === null ? it : { ...it, element: bySymbol(it.element.symbol) ?? it.element });
 function same(a: Recipe, b: Recipe): boolean {
   if (a.kind === 'molecule' && b.kind === 'molecule') return a.name === b.name;
   if (a.kind === 'reaction' && b.kind === 'reaction') return a.words.trim().toLowerCase() === b.words.trim().toLowerCase();
   if (a.kind === 'comparison' && b.kind === 'comparison') return a.names.join('|') === b.names.join('|');
   if (a.kind === 'elements' && b.kind === 'elements') return a.symbols.join() === b.symbols.join();
+  if (a.kind === 'pair' && b.kind === 'pair') return [...a.ids].sort().join() === [...b.ids].sort().join();
   if (a.kind === 'life' && b.kind === 'life') return a.real.put.toLowerCase() === b.real.put.toLowerCase() && a.real.into.toLowerCase() === b.real.into.toLowerCase() && JSON.stringify(Object.entries(a.real.how).sort()) === JSON.stringify(Object.entries(b.real.how).sort());
   return false;
 }
@@ -461,7 +511,8 @@ function fits(had: Recipe, now: Recipe): boolean {
  * that was changed is left as it was changed.
  */
 const again = (had: Recipe, now: Recipe): boolean => same(had, now) && !(had.kind === 'molecule' && had.changed);
-function titleOf({ simulation, reaction, comparison, combination, subject, change, real }: LabState): string {
+function titleOf({ pair, simulation, reaction, comparison, combination, subject, change, real }: LabState): string {
+  if (pair !== null) return pair.title;
   if (simulation !== null) return `${simulation.run.plan.guest.name} in ${midway(simulation.run.plan.medium.name)}`;
   if (reaction !== null) return up(reaction.of.reactants.map(({ of }) => of.name).join(' + ') || reaction.of.asked);
   if (comparison !== null) return comparison.subjects.map((one) => one.title).join(' and ');
@@ -469,7 +520,8 @@ function titleOf({ simulation, reaction, comparison, combination, subject, chang
   if (subject !== null) return change?.to == null ? subject.title : `${subject.title}, changed`;
   return real === null ? 'Experiment' : up(`${real.it.put} in ${real.it.into}`);
 }
-function resultOf({ simulation, reaction, combination, subject, change, real, scale }: LabState): string | null {
+function resultOf({ pair, simulation, reaction, combination, subject, change, real, scale }: LabState): string | null {
+  if (pair !== null) return pair.says[0] ?? null;
   if (simulation !== null) return simulation.run.finding?.headline ?? null;
   if (real !== null && (scale === 'life' || reaction === null)) return real.it.headline;
   if (reaction !== null) return reaction.of.products.length === 0 ? reaction.of.why : writeReaction(reaction.of);

@@ -14,8 +14,9 @@ import { askedReal, type RealAsked } from './real/asking.js';
 import { lasting } from './real/conditions.js';
 import { sayReal } from './real/estimate.js';
 import { mended } from './spelling.js';
-import { askedNote, askedSaved, type SavedAsked } from './saved/asking.js';
-import { calledOf, KINDS, type Experiments } from './saved/Experiments.js';
+import { sayPair } from './saved/pair.js';
+import { askedNote, askedSaved, asksWhich, type SavedAsked } from './saved/asking.js';
+import { calledOf, canBeCompared, comparable, KINDS, type Experiments } from './saved/Experiments.js';
 import { sayExplained } from './explain.js';
 import { deeper, levelIn, levelRule, LEVEL_NAMES, type Level } from './levels.js';
 import { chainNamed } from './polymers.js';
@@ -415,7 +416,7 @@ export class ChemistryDesk {
   }
   /** Something with a course to it: a simulation, or the picture of a reaction. */
   get #course(): boolean {
-    return this.#lab.state.simulation !== null || this.#lab.state.reaction !== null || this.#lab.state.real !== null;
+    return this.#lab.state.simulation !== null || this.#lab.state.reaction !== null || this.#lab.state.real !== null || this.#lab.state.pair !== null;
   }
   get #looking(): boolean {
     return this.#open || Date.now() - this.#leftAt < LINGERS_MS;
@@ -433,8 +434,12 @@ export class ChemistryDesk {
   }
   /** Does it, and says where that has got to, from where it really is. */
   #played(it: Playback, aloud: boolean): string {
-    const { simulation, reaction, real, scale } = this.#lab.state;
-    if (real !== null && scale === 'life') {
+    const { simulation, reaction, real, scale, pair } = this.#lab.state;
+    if (pair !== null) {
+      if (pair.ends === 0) return 'There is nothing to play in these two.';
+      if (it.do === 'resume' || it.do === 'replay') { if (it.do === 'replay') pair.seek(0); pair.play(); return 'Playing both.'; }
+      if (it.do === 'pause') pair.pause(); else if (it.do === 'start') pair.seek(0); else if (it.do === 'end') pair.seek(pair.ends); else pair.seekPlace(pair.place + (it.do === 'back' ? -0.2 : 0.2));
+    } else if (real !== null && scale === 'life') {
       if (it.do === 'pause') real.pause();
       else if (it.do === 'resume' || it.do === 'replay') { if (it.do === 'replay') real.seek(0); real.play(); return 'Playing it.'; }
       else if (it.do === 'start') real.seek(0);
@@ -571,7 +576,8 @@ export class ChemistryDesk {
       play.play();
       return `${read}${sayReal(play.it, aloud)}`;
     }
-    const { real } = this.#lab.state;
+    const { real, pair } = this.#lab.state;
+    if (pair !== null) return it.does === 'long' || it.does === 'life' || it.does === 'improve' ? sayPair(pair, aloud) : 'There are two beside each other here. Open the one you mean first, and then I can change it.';
     if (it.does === 'atoms' && real !== null && !real.it.atoms && this.#lab.state.simulation === null) return `There is no one set of atoms to show: ${real.it.put} in ${real.it.into} is many substances at once. Name one of them, such as caffeine in water, and I will show you that.`;
     if (it.does === 'atoms') { await this.#lab.lookAt('atoms'); return this.#lab.state.scale === 'atoms' ? 'Here are the atoms.' : this.#lab.state.error ?? 'I can\u2019t show the atoms of this one.'; }
     if (real === null) return 'I have no honest figures for how this one goes in real life. I have solubilities, sinking and usual times for everyday things, and this is not one that they cover.';
@@ -613,8 +619,8 @@ export class ChemistryDesk {
     const { real } = this.#lab.state;
     return real === null || real.it.kind === 'nothing' && aloud ? '' : aloud ? ` In real life: ${sayReal(real.it, true, false)}` : `\n\n**In real life:** ${real.it.headline}${real.it.safety[0] === undefined ? '' : ` ${real.it.safety[0]}`} Ask \u201cshow it in real life\u201d to watch it${real.it.tips.length > 0 ? ', or \u201chow can I improve it\u201d' : ''}.`;
   }
-  #asksSaved(text: string): SavedAsked | null { return this.#saved === undefined ? null : askedNote(text, this.#open && this.#saved.state.current !== null) ?? askedSaved(text, this.#looking); }
-  async #kept(it: SavedAsked, aloud: boolean): Promise<string | null> {
+  #asksSaved(text: string): SavedAsked | { readonly do: 'which' } | null { return this.#saved === undefined ? null : this.#lab.state.pair !== null && this.#looking && asksWhich(text) ? { do: 'which' } : askedNote(text, this.#open && this.#saved.state.current !== null) ?? askedSaved(text, this.#looking); }
+  async #kept(it: SavedAsked | { readonly do: 'which' }, aloud: boolean): Promise<string | null> {
     const saved = this.#saved;
     if (saved === undefined) return null;
     await saved.ready;
@@ -623,6 +629,28 @@ export class ChemistryDesk {
     if (it.do === 'new') { await saved.startNew(); show(); return `The bench is clear.${current === null ? '' : ' What you had is saved.'} What shall we try?`; }
     if (it.do === 'delete') { if (list.length === 0) return 'There are no saved experiments to delete.'; show(); return 'Deleting is for good, so I leave that to your own hand. Press Saved at the top left of the Molecular screen, and Delete beside the one you mean.'; }
     if (list.length === 0) return 'There are no saved experiments yet. Every one you do from here on is saved by itself.';
+    if (it.do === 'which') return this.#lab.state.pair === null ? null : sayPair(this.#lab.state.pair, aloud);
+    if (it.do === 'compare') {
+      const open = list.find(({ id }) => id === current);
+      let [one, two] = [open, undefined as (typeof list)[number] | undefined];
+      if (it.both !== undefined) {
+        const those = it.both === '' ? list : saved.find(it.both);
+        // The latest, and the latest before it that there is anything to compare with. The older is put first.
+        two = those.find((each) => those.some((other) => comparable(each, other)));
+        one = those.find((each) => two !== undefined && comparable(each, two));
+      } else {
+        if (it.one !== null) one = saved.find(it.one).find(canBeCompared);
+        const from = it.two === null ? list : saved.find(it.two);
+        two = one === undefined ? undefined : from.find((each) => comparable(one!, each)) ?? from.find(({ id }) => id !== one!.id);
+      }
+      if (one === undefined || two === undefined) return it.one === null && it.both === undefined && open === undefined ? 'There is no experiment open to compare. Say both, such as \u201ccompare the salt experiment with the sugar experiment\u201d.' : 'I did not find two saved experiments for that. Press Saved and then Compare two on the Molecular screen, and pick them there.';
+      const done = await saved.compare(one.id, two.id);
+      show();
+      if (!done) return saved.state.trouble ?? 'I could not compare those two.';
+      const { pair, comparison } = this.#lab.state;
+      if (pair !== null) { pair.play(); return sayPair(pair, aloud); }
+      return comparison === null ? 'They are side by side.' : sayComparison(comparison, aloud);
+    }
     if (it.do === 'jot' || it.do === 'notes') {
       const one = it.which === null ? list.find(({ id }) => id === current) : saved.find(it.which)[0];
       if (one === undefined) return it.which === null ? 'There is no experiment open. Open one first, or say which: \u201cadd a note to the salt experiment: \u2026\u201d.' : null;

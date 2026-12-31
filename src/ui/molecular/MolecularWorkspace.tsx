@@ -22,6 +22,7 @@ import { MomentPanel } from './MomentPanel.js';
 import { RealPanel, RealStage, ScaleSwitch } from './RealStage.js';
 import { askedReal } from '../../molecular/real/asking.js';
 import { Notes, SavedBar, SavedList } from './SavedPanel.js';
+import { PairPanel, PairStage } from './PairStage.js';
 import { ReactionStage } from './ReactionStage.js';
 import { SimulationPanel, SimulationStage } from './SimulationStage.js';
 import { ComparisonStage } from './ComparisonStage.js';
@@ -49,7 +50,7 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
   const { lab, settings, experiments } = useVictor();
   const { reduceMotion, moleculeLabels } = useSettings(['reduceMotion', 'chemistryLevel', 'moleculeLabels']);
   useSyncExternalStore(elementRegistry.subscribe, () => elementRegistry.version);
-  const { subject, reaction, comparison, change, combination, simulation, electrons, real, scale, looking, error } = useSyncExternalStore(lab.subscribe, () => lab.state);
+  const { subject, reaction, comparison, change, combination, simulation, electrons, real, pair, scale, looking, error } = useSyncExternalStore(lab.subscribe, () => lab.state);
   const kept = useSyncExternalStore(experiments.subscribe, () => experiments.state);
   const [listing, setListing] = useState(false);
   /** The one whose notes are open, so that they close with it. */
@@ -123,6 +124,7 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
           }}
         />
       )}
+      {pair === null ? null : <PairStage pair={pair} inset={360} insetRight={answered ? ROOM : 0} still={reduceMotion} />}
       {real === null || !life ? null : <RealStage play={real} inset={360} insetRight={answered ? ROOM : 0} still={reduceMotion} />}
       {reaction === null || life || cannot !== null ? null : <ReactionStage insetRight={answered ? ROOM : 0} play={reaction.play} style={style} labels={moleculeLabels} still={reduceMotion} onFail={setCannot} view={view} />}
       {simulation === null || life || cannot !== null ? null : <SimulationStage key={simulation.run.plan.world.at.length + simulation.run.plan.guest.name + simulation.run.plan.medium.name} insetRight={answered ? ROOM : 0} onAgain={() => lab.again()} run={simulation.run} style={style} labels={moleculeLabels} onLabels={counted} spinning={spinning} still={reduceMotion} view={view} onFail={setCannot} />}
@@ -160,6 +162,7 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
             {comparison.subjects.map((one) => (one.trouble === undefined ? null : <p key={one.title} className="hx-mol__note">{one.title}: {one.trouble}</p>))}
           </section>
         )}
+        {pair === null ? null : <section className="hx-mol__panel" aria-label="The two of them"><h2>Side by side</h2><PairPanel pair={pair} saved={experiments} /></section>}
         {real === null || !life ? null : <section className="hx-mol__panel" aria-label="In real life"><h2>{real.it.put} in {real.it.into}</h2><RealPanel play={real} depth={depth} onAtoms={() => void lab.lookAt('atoms')} /></section>}
         {simulation === null || life ? null : <section className="hx-mol__panel" aria-label="About the simulation"><h2>{simulation.run.plan.guest.name} in {midway(simulation.run.plan.medium.name)}</h2><SimulationPanel depth={depth} run={simulation.run} spelt={simulation.spelt} rule={simulation.rule} onOpen={open} /></section>}
         {reaction === null || life ? null : <section className="hx-mol__panel" aria-label="About the reaction"><h2>{reaction.of.reactants.map(({ of }) => of.name).join(' + ') || 'Reaction'}</h2><Explained sections={said} />{reaction.scene === null ? null : <ReactionMoment play={reaction.play} depth={depth} />}<ReactionPanel it={reaction.of} depth={depth} scene={reaction.scene} onOpen={open} /></section>}
@@ -190,7 +193,7 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
 
       <div className="hx-spatial__bar hx-mol__bar">
         <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={table} onClick={() => setTable(!table)}>Elements</button>
-        {life ? null : <>
+        {life || pair !== null ? null : <>
         <span className="hx-mol__rule" />
         {STYLES.map(([id, label]) => <button key={id} type="button" className="hx-btn hx-btn--quiet" aria-pressed={(comparison !== null ? chosenStyle ?? 'ball' : style) === id} onClick={() => setStyle(id)}>{label}</button>)}
         <span className="hx-mol__rule" />

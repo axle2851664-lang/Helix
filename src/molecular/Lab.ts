@@ -12,6 +12,7 @@ import { find } from './substances.js';
 import type { Conditions } from './real/conditions.js';
 import { matterFrom } from './real/learn.js';
 import { learn, unknown } from './real/matter.js';
+import { momentOfPair, type Pair } from './saved/pair.js';
 import { momentOfReal } from './real/moment.js';
 import { RealPlay } from './real/RealPlay.js';
 import { assess, overview, namesOf, type Assessment, type Judge, type Overview } from './uses/applications.js';
@@ -72,6 +73,8 @@ export interface LabState {
   readonly real: RealPlay | null;
   /** Which of the two is looked at. */
   readonly scale: 'atoms' | 'life';
+  /** Two saved experiments beside each other. Instead of all of the others. */
+  readonly pair: Pair | null;
   /** Asked for just this once. Null is as deep as they usually like it. */
   readonly level: Level | null;
   /** Round the molecule that is on the bench. */
@@ -81,7 +84,7 @@ export interface LabState {
 }
 
 const PUBCHEM_3D = { origin: 'computed', name: 'PubChem 3D conformer', note: 'Worked out by a force field (MMFF94), and not measured. One likely shape of the molecule on its own.' } as const;
-const NOTHING = { subject: null, reaction: null, comparison: null, change: null, combination: null, simulation: null, electrons: null, real: null, scale: 'atoms', looking: null, error: null } as const satisfies Partial<LabState>;
+const NOTHING = { subject: null, reaction: null, comparison: null, change: null, combination: null, simulation: null, electrons: null, real: null, pair: null, scale: 'atoms', looking: null, error: null } as const satisfies Partial<LabState>;
 const AGAIN_MS = 60_000;
 /** As much as the shell will bring back of a page. */
 const WHOLE = 2 * 1024 * 1024 - 8;
@@ -93,7 +96,7 @@ const WHOLE = 2 * 1024 * 1024 - 8;
 export class Lab {
   readonly #pubchem: PubChem;
   readonly #transport: WebTransport;
-  #state: LabState = { subject: null, reaction: null, comparison: null, change: null, combination: null, simulation: null, electrons: null, real: null, scale: 'atoms', level: null, looking: null, error: null };
+  #state: LabState = { subject: null, reaction: null, comparison: null, change: null, combination: null, simulation: null, electrons: null, real: null, pair: null, scale: 'atoms', level: null, looking: null, error: null };
   readonly #heard = new Set<() => void>();
   #turn = 0;
 
@@ -133,6 +136,8 @@ export class Lab {
     if ('looking' in next && next.looking !== null && !('level' in next)) next = { level: null, ...next };
     // It is of those two things, and of nothing that is opened after.
     if (('subject' in next || 'reaction' in next || 'simulation' in next) && !('real' in next)) next = { real: null, scale: 'atoms', ...next };
+    if (!('pair' in next) && this.#state.pair !== null && ['subject', 'reaction', 'simulation', 'comparison', 'combination', 'real'].some((one) => one in next)) next = { pair: null, ...next };
+    if ('pair' in next && next.pair !== this.#state.pair) this.#state.pair?.end();
     if ('real' in next && next.real !== this.#state.real) this.#state.real?.end();
     const cloud = this.#state.electrons;
     if ('reaction' in next && next.reaction?.play !== this.#state.reaction?.play) this.#state.reaction?.play.end();
@@ -150,7 +155,8 @@ export class Lab {
    * object that is drawn from, so it is wherever it was paused or gone back to.
    */
   moment(): Moment | null {
-    const { simulation, reaction, subject, change, real, scale } = this.#state;
+    const { simulation, reaction, subject, change, real, scale, pair } = this.#state;
+    if (pair !== null) return momentOfPair(pair);
     if (real !== null && scale === 'life') return momentOfReal(real);
     if (simulation !== null) return momentOfSimulation(simulation.run);
     if (reaction !== null) return momentOfReaction(reaction.play);
@@ -161,8 +167,8 @@ export class Lab {
   get turn(): number { return this.#turn; }
   /** Nothing is on it, and nothing is on its way. */
   get empty(): boolean {
-    const { subject, reaction, comparison, combination, simulation, real, looking } = this.#state;
-    return [subject, reaction, comparison, combination, simulation, real, looking].every((one) => one === null);
+    const { subject, reaction, comparison, combination, simulation, real, pair, looking } = this.#state;
+    return [subject, reaction, comparison, combination, simulation, real, pair, looking].every((one) => one === null);
   }
   /** Put away. Whatever was still being looked up is no longer wanted. */
   clear(): void {
@@ -170,9 +176,10 @@ export class Lab {
     this.#set({ ...NOTHING });
   }
   /** Something that was kept, put back as it was. */
-  restore(it: { readonly subject: Subject; readonly change: Change | null } | { readonly simulation: Simulation; readonly spelt: readonly string[]; readonly rule: string | null; readonly real: RealPlay | null; readonly scale: LabState['scale'] } | { readonly subjects: readonly Subject[] } | { readonly real: RealPlay }): void {
+  restore(it: { readonly subject: Subject; readonly change: Change | null } | { readonly simulation: Simulation; readonly spelt: readonly string[]; readonly rule: string | null; readonly real: RealPlay | null; readonly scale: LabState['scale'] } | { readonly subjects: readonly Subject[] } | { readonly real: RealPlay } | { readonly pair: Pair }): void {
     this.#turn += 1;
-    if ('subjects' in it) this.#set({ ...NOTHING, comparison: compare(it.subjects) });
+    if ('pair' in it) this.#set({ ...NOTHING, pair: it.pair });
+    else if ('subjects' in it) this.#set({ ...NOTHING, comparison: compare(it.subjects) });
     else if ('simulation' in it) this.#set({ ...NOTHING, simulation: { run: it.simulation, spelt: it.spelt, rule: it.rule }, real: it.real, scale: it.real === null ? 'atoms' : it.scale });
     else if ('real' in it) this.#set({ ...NOTHING, real: it.real, scale: 'life' });
     else {

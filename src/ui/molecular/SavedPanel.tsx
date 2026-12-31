@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { calledOf, KINDS, MOST_NOTES, type Experiment, type Experiments } from '../../molecular/saved/Experiments.js';
+import { calledOf, canBeCompared, comparable, KINDS, MOST_NOTES, type Experiment, type Experiments } from '../../molecular/saved/Experiments.js';
 
 const useSaved = (saved: Experiments) => useSyncExternalStore(saved.subscribe, () => saved.state);
 /** Past this many, looking is slower than typing. */
@@ -65,6 +65,17 @@ export function SavedList({ saved, naming, onNaming, onOpen }: { saved: Experime
   const { list, current } = useSaved(saved);
   const [words, setWords] = useState('');
   const [sure, setSure] = useState<string | null>(null);
+  /** Null when none are being picked. */
+  const [picked, setPicked] = useState<readonly string[] | null>(null);
+  const first = picked === null ? undefined : list.find(({ id }) => id === picked[0]);
+  const many = list.filter(canBeCompared).length;
+  const pick = (id: string) => {
+    if (picked === null) return;
+    if (picked.includes(id)) { setPicked(picked.filter((one) => one !== id)); return; }
+    if (picked[0] === undefined) { setPicked([id]); return; }
+    onOpen();
+    void saved.compare(picked[0], id);
+  };
   const keep = useRef<HTMLButtonElement>(null);
   // The safe one has the keyboard, so that Enter twice does not lose anything.
   useEffect(() => { if (sure !== null) keep.current?.focus(); }, [sure]);
@@ -72,19 +83,22 @@ export function SavedList({ saved, naming, onNaming, onOpen }: { saved: Experime
   return (
     <section className="hx-mol__panel hx-mol__savedlist" aria-label="Saved experiments">
       <h2>Saved experiments</h2>
+      {many < 2 ? null : picked === null ? <button type="button" className="hx-btn hx-btn--quiet hx-mol__compare" onClick={() => { setSure(null); onNaming(null); const open = list.find(({ id }) => id === current); setPicked(open !== undefined && list.some((one) => comparable(open, one)) ? [open.id] : []); }}>Compare two</button> : (
+        <div className="hx-mol__compare" role="status"><span>{first === undefined ? 'Pick the first one.' : `Now pick what to put beside ${calledOf(first)}.`}</span><button type="button" className="hx-btn hx-btn--quiet" onClick={() => setPicked(null)}>Cancel</button></div>
+      )}
       {list.length <= MANY ? null : <input className="hx-input" value={words} onChange={(event) => setWords(event.target.value)} placeholder="Find one, by name or by your notes" aria-label="Find a saved experiment" autoComplete="off" />}
       {shown.length > 0 ? null : <p className="hx-mol__note">{list.length === 0 ? 'There are none yet. Every one you do is saved by itself.' : 'None of them goes by that.'}</p>}
       <ul>
         {shown.map((one) => (
           <li key={one.id}>
             {naming === one.id ? <Naming one={one} onDone={(name) => { onNaming(null); if (name !== null) void saved.rename(one.id, name); }} /> : <>
-            <button type="button" className="hx-mol__savedone" aria-current={one.id === current} title={one.result ?? undefined} onClick={() => { onOpen(); void saved.open(one.id); }}>
+            <button type="button" className="hx-mol__savedone" aria-current={picked === null && one.id === current} {...(picked === null ? {} : { 'aria-pressed': picked.includes(one.id), disabled: !picked.includes(one.id) && (first === undefined ? !canBeCompared(one) : !comparable(first, one)) })} title={picked !== null && first !== undefined && !picked.includes(one.id) && !comparable(first, one) ? 'Another kind of thing, with nothing to measure the two by' : one.result ?? undefined} onClick={() => { if (picked !== null) { pick(one.id); return; } onOpen(); void saved.open(one.id); }}>
               <b>{calledOf(one)}</b>
               <small>{one.name === undefined ? '' : `${one.title}. `}{KINDS[one.recipe.kind]}, {whenOf(one.seen)}</small>
               {one.result === null ? null : <small>{one.result}</small>}
               {one.notes === undefined ? null : <small className="hx-mol__savednote">{'\u201c'}{one.notes.trim().split('\n')[0]}{'\u201d'}</small>}
             </button>
-            {sure === one.id ? (
+            {picked !== null ? null : sure === one.id ? (
               <>
                 <button type="button" className="hx-btn" onClick={() => { setSure(null); void saved.remove(one.id); }}>Delete for good</button>
                 <button ref={keep} type="button" className="hx-btn hx-btn--quiet" onClick={() => setSure(null)}>Keep</button>

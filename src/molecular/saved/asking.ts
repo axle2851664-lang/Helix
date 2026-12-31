@@ -1,5 +1,5 @@
 /** What was asked of the experiments that are saved. */
-export type SavedAsked = { readonly do: 'new' | 'last' | 'list' | 'delete' } | { readonly do: 'open'; readonly name: string } | { readonly do: 'rename'; /** Null for the one that is open. */ readonly which: string | null; readonly to: string } | { readonly do: 'jot'; readonly which: string | null; /** Word for word. */ readonly line: string } | { readonly do: 'notes'; readonly which: string | null };
+export type SavedAsked = { readonly do: 'new' | 'last' | 'list' | 'delete' } | { readonly do: 'open'; readonly name: string } | { readonly do: 'rename'; /** Null for the one that is open. */ readonly which: string | null; readonly to: string } | { readonly do: 'jot'; readonly which: string | null; /** Word for word. */ readonly line: string } | { readonly do: 'notes'; readonly which: string | null } | { readonly do: 'compare'; /** Null for the one that is open. */ readonly one: string | null; /** Null for the last one that is not. */ readonly two: string | null; /** The latest two that go by one name, or the latest two of all. */ readonly both?: string };
 const tidy = (text: string) => text.trim().replace(/\u2019/g, "'").replace(/[?.!]+$/, '').replace(/^(?:hey |ok(?:ay)? )?victor[, ]+/i, '').replace(/^(?:please |can you |could you |so |now |ok |okay |i want to |i'd like to |let's |let me )+/i, '').replace(/,? (?:please|now|for me)$/i, '').replace(/\s+/g, ' ').trim();
 /** "Project" is a word for other things too, so it is only taken here for one of these when they are what is looked at. */
 export function askedSaved(text: string, looking: boolean): SavedAsked | null {
@@ -10,6 +10,8 @@ export function askedSaved(text: string, looking: boolean): SavedAsked | null {
   if (is(`(?:start|begin|make|create|open|give me|do|set up)(?: (?:a|an|another))?(?: (?:brand )?new| fresh| blank| empty| clean| another)+ ${THING}`) !== null || is(`(?:a )?new ${THING}`) !== null || is('(?:clear|clean|empty) (?:the |my )?(?:bench|lab table)') !== null || (looking && is('start (?:over|fresh|again from scratch|something new)') !== null)) return { do: 'new' };
   if (is(`(?:re-?open|open|show|bring back|load|go back to|continue|resume|pull up)(?: me)?(?: up)? (?:my |the )?(?:last|latest|previous|most recent) ${THING}`) !== null) return { do: 'last' };
   if (is(`(?:show|list|open|see|bring up|pull up)(?: me)?(?: all)?(?: of)? (?:my |the |our )?(?:(?:saved|old|past|previous) )?${THING}`) !== null || is(`what ${THING} (?:do i have|have i (?:done|saved|made|run)|are saved)`) !== null) return /\b(?:my |the |our )?(?:experiment|project)$/i.test(said) ? { do: 'last' } : { do: 'list' };
+  const compared = askedCompare(said, THING, looking);
+  if (compared !== null) return compared;
   if (is(`(?:delete|remove|erase|get rid of|throw away) .*${THING}.*`) !== null) return { do: 'delete' };
   const THIS = `(?:(?:this|that|the|my|the current|this current) (?:one|${THING})${looking ? '|this|it|that' : ''})`;
   const quoted = (name: string) => name.replace(/^["'\u201c\u2018]+|["'\u201d\u2019]+$/g, '').trim();
@@ -48,3 +50,23 @@ export function askedNote(text: string, onScreen: boolean): Extract<SavedAsked, 
   return named === undefined ? null : { do: 'notes', which: named };
 }
 const up = (line: string) => { const it = line.trim().replace(/^["\u201c]+|["\u201d]+$/g, '').trim(); return it.charAt(0).toUpperCase() + it.slice(1); };
+
+/** "Compare salt and sugar" is of two substances. It is of two experiments when it says so. */
+function askedCompare(said: string, THING: string, looking: boolean): Extract<SavedAsked, { do: 'compare' }> | null {
+  const rest = /^(?:compare|(?:put|show|set)(?: me)?|what(?:'s| is| are) (?:the )?differen(?:ce|ces|t) (?:between|in|about)|(?:show|tell) me the difference between) (.+?)(?: (?:side by side|next to each other|beside each other|together))?$/i.exec(said);
+  const words = rest?.[1];
+  if (words === undefined || (!/^compare|^what|difference/i.test(said) && !/(?:side by side|next to each other|beside each other)$/i.test(said))) return null;
+  if (!new RegExp(`\\b${THING}\\b`, 'i').test(words)) return null;
+  const is = (form: string) => new RegExp(`^${form}$`, 'i').exec(words);
+  if (is(`(?:my |the |these )?(?:(?:last|latest) )?(?:two )?(?:(?:last|latest) )?${THING}`) !== null) return { do: 'compare', one: null, two: null, both: '' };
+  const both = is(`(?:my |the |these |both )?(?:(?:last|latest) )?(?:two|both) (?:(?:last|latest) )?(.+?) ${THING}`)?.[1];
+  if (both !== undefined) return { do: 'compare', one: null, two: null, both };
+  const [, a, b] = is('(.+?),? (?:with|to|and|against|versus|vs\\.?) (.+)') ?? [];
+  if (a === undefined || b === undefined) return null;
+  const name = (part: string): string | null => { const it = part.replace(new RegExp(` ?\\b${THING}$`, 'i'), '').replace(/^(?:my|the|that|a) /i, '').trim(); return /^(?:this|it|this one|current|the current|one)?$/i.test(it) || (looking && /^this$/i.test(it)) ? null : it; };
+  const [one, two] = [name(a), name(b)];
+  const last = two === null || /^(?:last|previous|one before|last one)$/i.test(two);
+  return { do: 'compare', one, two: last ? null : two };
+}
+/** With two of them side by side. */
+export const asksWhich = (text: string): boolean => /^(?:so |and |ok(?:ay)? )?(?:which|what)(?: one| of (?:them|the two|these))? (?:is|was|goes|went|dissolves|dissolved|takes|took|finishes|finished|works|worked)(?: the)? ?(?:faster|quicker|slower|best|better|fastest|quickest|slowest|longer|longest|first|last|less time|more time)?[?.!]*$|^(?:what(?:'s| is) the difference|how (?:do|are) they (?:differ|different)|why is (?:one|it|the \w+ one) (?:faster|quicker|slower)|what changed|compare them)[?.!]*$/i.test(text.trim().replace(/\u2019/g, "'").replace(/^(?:hey )?victor[, ]+/i, ''));
