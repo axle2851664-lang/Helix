@@ -10,12 +10,15 @@ import type { ConversationState, FocusedObject } from './state.js';
 const ONLY_SHOWN: ReadonlySet<string> = new Set(['clock', 'window', 'sidebar', 'performance', 'weather']);
 
 const SAYS_NOTHING: ReadonlySet<string> = new Set(
-  "it that this the one a of rid now again please just can could would will you i i'd we me my want need like to up down away back out off then and so ok okay victor".split(' '),
+  "it that that's thats it's this the one a of rid now again please just can could would will you i i'd we me my want need like to up down away back out off then and so ok okay victor".split(' '),
 );
 
 /** Asks the web, whatever is open. "Search for the milk one" does not. */
 const ASKS_THE_WEB =
   /^(?:please )?(?:google|look up|research|search (?:the )?(?:web|internet|google|online)|search(?: for)?(?! (?:for )?(?:it|that|this)\b)(?!.*\b(?:ones?|notes?|files?|documents?|projects?|tasks?|emails?)\b))\b/;
+
+/** Longer than anybody would take to tell him what to do with the thing in front of them. */
+const isLong = (said: string): boolean => said.trim().split(/\s+/).length > 24;
 
 /**
  * What an order that names nothing means for whatever is open.
@@ -27,9 +30,13 @@ const ASKS_THE_WEB =
  */
 function carry(kind: string, said: string): Match | undefined {
   if (ASKS_THE_WEB.test(said)) return undefined;
-  const best = matchCapabilities(`${kind} ${said}`)[0];
+  // What takes this long to say is about itself, unless it is to be written down.
+  if (isLong(said) && !/^\W*(?:(?:and|also|then|please) )*(?:add|append|put|include|stick|write|note)\b/i.test(said)) return undefined;
+  const best = matchCapabilities(`${kind} ${said}`, { carried: true })[0];
   if (best === undefined || !ONLY_SHOWN.has(kind)) return best;
-  return said.split(/[^a-z']+/).filter((word) => word !== '' && !SAYS_NOTHING.has(word)).length <= 1 ? best : undefined;
+  // In small letters: a message in capitals had no words in it at all, and so
+  // was always about whatever was up.
+  return said.toLowerCase().split(/[^a-z']+/).filter((word) => word !== '' && !SAYS_NOTHING.has(word)).length <= 1 ? best : undefined;
 }
 
 /**
@@ -381,7 +388,7 @@ export function understandClause(text: string, state: ConversationState): Unders
    * question is the right answer, and on a destructive verb it is the only
    * safe one.
    */
-  if (!best && reference && !resolved && namesAnAction(normalised)) {
+  if (!best && reference && !resolved && !isLong(effective) && namesAnAction(normalised)) {
     return {
       outcome: 'clarify',
       question: `I'm not sure what "${reference.phrase}" refers to. Which one?`,
@@ -415,8 +422,11 @@ export function understandClause(text: string, state: ConversationState): Unders
    * silently produced a duplicate note instead of adding to the open one.
    */
   const inHand = resolved?.object ?? state.referent();
+  // "Add the call about the nylon" has "about" in it, which is a search word, and
+  // so it went looking for the nylon.
+  const leadsWithAdd = best.verb === 'search' && APPEND_WORDS.some((word) => normalised.tokens[0] === word) && !/\bnotes?\b/.test(normalised.text);
   if (
-    best.verb === 'create' &&
+    (best.verb === 'create' || leadsWithAdd) &&
     inHand !== null &&
     inHand !== undefined &&
     inHand.kind === best.capability.id &&

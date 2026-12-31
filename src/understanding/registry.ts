@@ -101,7 +101,34 @@ export interface Capability {
   verbs: readonly CapabilityVerb[];
   /** Which verb a bare mention means. "Notepad" alone means open it. */
   bare: Verb;
+  /**
+   * The whole of what may be said, for one whose name is a word that everybody
+   * uses for other things. "Time" is in every tenth sentence, and "give me
+   * something that saves time" was answered with a clock.
+   */
+  asks?: RegExp;
+  /**
+   * Its name counts only when nothing else is named. "Performance" by itself is
+   * this machine's. "The performance of spider silk" is not. These are the words
+   * that may stand beside it, besides its verbs and the small ones.
+   */
+  beside?: readonly string[];
 }
+
+/**
+ * Asking what time it is, or for the clock to be put up or away, and nothing
+ * more. "What time does the shop close" is not, and neither is "every time".
+ */
+const ASKS_THE_TIME = new RegExp(
+  `^(?:(?:and|so|ok|okay|hey|well|sorry|quick|quickly|just) )*(?:please )?(?:${[
+    "(?:(?:tell|show) me |do you know |any idea |i (?:want|need) to know |let me know |check )?what(?:'s|s| is)? (?:the )?(?:exact |current |right |correct |local )?time(?: (?:is it|it is))?",
+    '(?:the )?(?:exact |current |right |system )?(?:time|clock)',
+    '(?:tell|give|show|read|get|bring|open|display|put|pull|see|check|say|view|start|launch|load)(?: me| us)?(?: up| back)?(?: (?:the|a|my|your))?(?: (?:exact|current|right|correct|system|big|local))* (?:time|clock)(?: up| on| back)?',
+    '(?:do you have|have you got|you got|got|have) the (?:exact |right |correct )?time',
+    'time is it',
+    '(?:close|hide|dismiss|remove|stop|exit|collapse|minimi[sz]e|take|put away|get rid of|turn off|switch off)(?: (?:the|that|this|my))? (?:time|clock)(?: away| down| off| back)?',
+  ].join('|')})(?: (?:right now|now|please|again|today|here|then|exactly|victor|sir|on you))*$`,
+);
 
 const OPEN_WORDS = [
   'open', 'show', 'display', 'bring', 'pull', 'view', 'see', 'get', 'go',
@@ -439,6 +466,7 @@ export const CAPABILITIES: readonly Capability[] = [
      * set nothing, the most confusing outcome available.
      */
     aliases: ['clock', 'time'],
+    asks: ASKS_THE_TIME,
     implied: [
       // Questions, which the question guard would otherwise decline. Asking
       // what the time is *is* a request to be shown it.
@@ -471,7 +499,7 @@ export const CAPABILITIES: readonly Capability[] = [
       },
       {
         verb: 'close',
-        words: [...CLOSE_WORDS],
+        words: [...CLOSE_WORDS, 'take', 'down', 'off'],
         risk: 'safe',
         needsTarget: false,
         summary: 'close the clock',
@@ -599,6 +627,7 @@ export const CAPABILITIES: readonly Capability[] = [
     id: 'stopwatch',
     label: 'the stopwatch',
     aliases: ['stopwatch', 'stop watch', 'watch', 'lap'],
+    beside: ['stopwatch', 'new', 'another', 'elapsed', 'reading', 'first', 'next', 'second'],
     implied: [
       { phrase: 'time me', verb: 'create' },
       { phrase: 'start counting', verb: 'create' },
@@ -652,6 +681,7 @@ export const CAPABILITIES: readonly Capability[] = [
     id: 'performance',
     label: 'system performance',
     aliases: ['performance', 'cpu', 'resources', 'load', 'usage'],
+    beside: ['system', 'machine', 'computer', 'pc', 'laptop', 'memory', 'ram', 'gpu', 'disk', 'processor', 'panel', 'monitor', 'stats', 'hard', 'much', 'high', 'using', 'used', 'doing', 'running', 'working', 'free', 'victor'],
     implied: [
       { phrase: 'how is the machine', verb: 'open' },
       { phrase: 'how much memory is free', verb: 'open' },

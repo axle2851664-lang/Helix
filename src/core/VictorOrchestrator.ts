@@ -147,6 +147,11 @@ import { repair } from '../persona/register.js';
  */
 
 /** These take a sentence at its word, so it has to be a whole one. */
+/** "Don't give me sources." The list was put under the answer whatever they said. */
+export const wantsNoSources = (text: string): boolean =>
+  /\b(?:do ?n[o']?t|don\u2019t|do not|no|without|stop|skip|leave out|never)\b(?:\s+(?:give|giving|show|showing|send|list|listing|add|include|want|need|me|us|any|the|your|a|with|of|list))*\s+(?:sources?|links?|citations?|references?|websites?)\b/i.test(text);
+const withoutNumbers = (text: string): string => text.replace(/\s?\[\d+\](?:\[\d+\])*/g, '');
+
 const TAKES_WORDS: ReadonlySet<string> = new Set(['desktop', 'researchInBackground', 'researchWeb', 'searchFiles', 'imageSearch', 'navigate']);
 
 /** How long to wait for a follow-up to be said in full. */
@@ -1410,7 +1415,8 @@ export class VictorOrchestrator {
 
       // What it looked up is shown, the same as when he was told to.
       const looked = loop.reports.map((report) => (report.result.status === 'ok' ? report.result.data : undefined)).filter(isFinding).at(-1);
-      return { text: spoken.text + note, handled: true, ...(looked === undefined || looked.results.length === 0 ? {} : { card: researchCard(looked) }) };
+      const bare = wantsNoSources(request.text);
+      return { text: (bare ? withoutNumbers(spoken.text) : spoken.text) + note, handled: true, ...(bare || looked === undefined || looked.results.length === 0 ? {} : { card: researchCard(looked) }) };
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       this.#logger.info('Conversation could not be answered.', { reason });
@@ -4324,7 +4330,8 @@ ${lines}${more}`,
       allowAddress: allowAddressInReply(carriesAddress(result.text)),
     });
 
-    return { text: spoken.text, handled: true, card };
+    const bare = wantsNoSources(asked);
+    return bare ? { text: withoutNumbers(spoken.text), handled: true } : { text: spoken.text, handled: true, card };
   }
 
   /**

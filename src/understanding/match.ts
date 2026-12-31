@@ -144,8 +144,21 @@ function verbFor(capability: Capability, normalised: Normalised): {
   return best;
 }
 
+/** Words that say nothing about what a sentence is about. */
+const SMALL: ReadonlySet<string> = new Set(
+  "a an the my your this that it it's its is are was be am me us i i'd i'm we you he and or so ok okay hey well please now again just right then here today still can could would will should may do does did to of on in for at up out off back away down over with what what's whats how how's tell give show got have need want like let see say know get put turn take there some any all".split(' '),
+);
+/** Whether the sentence is about this and names nothing else. */
+function aloneIn(capability: Capability, normalised: Normalised): boolean {
+  if (capability.beside === undefined) return true;
+  const mine = new Set([...capability.beside, ...capability.aliases.flatMap((alias) => alias.split(' ')), ...capability.verbs.flatMap((entry) => entry.words.flatMap((word) => word.split(' ')))]);
+  return normalised.tokens.every((token) => SMALL.has(token) || mine.has(token) || /^\d+$/.test(token));
+}
+
 /** Score one capability against a sentence. Null when it is not mentioned. */
-function scoreCapability(capability: Capability, normalised: Normalised): Match | null {
+function scoreCapability(capability: Capability, normalised: Normalised, carried: boolean): Match | null {
+  // Put in front by what is open, and not said by anybody.
+  if (!carried && capability.asks !== undefined && !capability.asks.test(normalised.text)) return null;
   const because: string[] = [];
   let confidence = 0;
 
@@ -162,7 +175,7 @@ function scoreCapability(capability: Capability, normalised: Normalised): Match 
   }
 
   const alias = capability.aliases.find((word) => normalised.tokens.includes(word));
-  if (alias !== undefined) {
+  if (alias !== undefined && (carried || aloneIn(capability, normalised))) {
     confidence += 0.6;
     because.push(`"${alias}" names the ${capability.label}`);
 
@@ -218,13 +231,15 @@ function scoreCapability(capability: Capability, normalised: Normalised): Match 
 export interface MatchOptions {
   /** Pre-normalised text, when the caller has already done it. */
   normalised?: Normalised;
+  /** The name was put in front of what was said, because it is what is open. */
+  carried?: boolean;
 }
 
 /** Every capability the sentence could mean, best first. */
 export function matchCapabilities(text: string, options: MatchOptions = {}): Match[] {
   const normalised = options.normalised ?? normalise(text, vocabulary());
 
-  const matches = CAPABILITIES.map((entry) => scoreCapability(entry, normalised)).filter(
+  const matches = CAPABILITIES.map((entry) => scoreCapability(entry, normalised, options.carried === true)).filter(
     (match): match is Match => match !== null,
   );
 

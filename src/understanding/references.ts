@@ -26,19 +26,22 @@ const PRONOUNS = [
   'it', 'that', 'this', 'them', 'those', 'these', 'one',
 ] as const;
 
+/** "Last time" and "the first of May" are when, and not which. */
+const WHEN = '(?!\\s+(?:time|times|night|week|weekend|month|year|summer|winter|spring|autumn|fall|minute|second|of|half|place|thing|long)\\b)';
+
 /** Written and digit forms, since speech gives both. */
 const ORDINALS: ReadonlyArray<readonly [RegExp, number]> = [
   [/\b(?:the\s+)?(?:first|1st|one)\s+one\b/i, 0],
   [/\b(?:the\s+)?(?:second|2nd|two)\s+one\b/i, 1],
   [/\b(?:the\s+)?(?:third|3rd|three)\s+one\b/i, 2],
   [/\b(?:the\s+)?(?:fourth|4th|four)\s+one\b/i, 3],
-  [/\b(?:the\s+)?first\b/i, 0],
-  [/\b(?:the\s+)?second\b/i, 1],
-  [/\b(?:the\s+)?third\b/i, 2],
-  [/\b(?:the\s+)?fourth\b/i, 3],
+  [new RegExp(`\\b(?:the\\s+)?first\\b${WHEN}`, 'i'), 0],
+  [new RegExp(`\\b(?:the\\s+)?second\\b${WHEN}`, 'i'), 1],
+  [new RegExp(`\\b(?:the\\s+)?third\\b${WHEN}`, 'i'), 2],
+  [new RegExp(`\\b(?:the\\s+)?fourth\\b${WHEN}`, 'i'), 3],
 ];
 
-const LAST = /\b(?:the\s+)?last\s+one\b|\b(?:the\s+)?last\b/i;
+const LAST = new RegExp(`\\b(?:the\\s+)?last\\s+one\\b|\\b(?:the\\s+)?last\\b${WHEN}`, 'i');
 const OTHER = /\b(?:the\s+)?other\s+one\b|\b(?:the\s+)?other\b/i;
 const SAME = /\b(?:the\s+)?same\s+one\b|\bsame\s+thing\b|\bthat\s+same\b/i;
 

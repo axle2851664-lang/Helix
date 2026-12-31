@@ -85,6 +85,7 @@ export class ConversationState {
   #lastAction: LastAction | null = null;
   #pending: PendingQuestion | null = null;
   #topic: string | null = null;
+  #topicTurn = 0;
 
   get turn(): number {
     return this.#turn;
@@ -155,12 +156,14 @@ export class ConversationState {
     this.#pending = null;
   }
 
+  /** Null once enough has been said about other things. It used to be for good. */
   get topic(): string | null {
-    return this.#topic;
+    return this.#turn - this.#topicTurn <= FOCUS_LIFETIME ? this.#topic : null;
   }
 
   setTopic(topic: string | null): void {
     this.#topic = topic;
+    this.#topicTurn = this.#turn;
   }
 
   /** Everything, for diagnostics. Never shown to the user unaltered. */
