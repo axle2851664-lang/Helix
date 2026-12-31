@@ -1,4 +1,5 @@
 import type { WebTransport } from '../web/types.js';
+import type { Record_ } from './real/learn.js';
 import { VictorError } from '../core/VictorError.js';
 import type { Source } from './molecule.js';
 
@@ -205,6 +206,20 @@ export class PubChem {
   async outside(cid: number): Promise<Fact[]> {
     const body = await this.get(`pug_view/data/compound/${cid}/JSON?heading=${encodeURIComponent('Environmental Fate/Exposure Summary')}`);
     return body === null ? [] : readPage(body, ['Environmental Fate/Exposure Summary'], 1, cid).map((fact) => ({ ...fact, what: 'In the environment' }));
+  }
+  /**
+   * How it goes into water, for working out how long it takes. As many figures as
+   * there are, since they do not all agree. Null when there is no such compound.
+   */
+  async asSubstance(name: string): Promise<Record_ | null> {
+    const it = await this.find(name);
+    if (it === null) return null;
+    const [body, hazards, food] = await Promise.all([
+      this.get(`pug_view/data/compound/${it.cid}/JSON?heading=Experimental+Properties`, true),
+      this.hazards(it.cid).catch(() => null),
+      this.get(`pug_view/data/compound/${it.cid}/JSON?heading=${encodeURIComponent('FDA Substances Added to Food')}`, true).then((one) => one !== null).catch(() => false),
+    ]);
+    return { title: it.title, formula: it.formula, mass: it.mass, hazards, food, facts: body === null ? [] : readPage(body, ['Melting Point', 'Boiling Point', 'Density', 'Solubility'], 14, it.cid) };
   }
   async measured(cid: number): Promise<Fact[]> {
     const body = await this.get(`pug_view/data/compound/${cid}/JSON?heading=Experimental+Properties`);

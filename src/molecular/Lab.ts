@@ -10,6 +10,8 @@ import { Simulation } from './md/Simulation.js';
 import { chainNamed } from './polymers.js';
 import { find } from './substances.js';
 import type { Conditions } from './real/conditions.js';
+import { matterFrom } from './real/learn.js';
+import { learn, unknown } from './real/matter.js';
 import { momentOfReal } from './real/moment.js';
 import { RealPlay } from './real/RealPlay.js';
 import { assess, overview, namesOf, type Assessment, type Judge, type Overview } from './uses/applications.js';
@@ -173,6 +175,31 @@ export class Lab {
     this.#turn += 1;
     this.#set({ subject: null, reaction: null, comparison: null, change: null, combination: null, simulation: null, looking: null, error: null, real: play, scale: 'life' });
     return play;
+  }
+  /**
+   * The same, and what is not kept here is looked up first. Not waited for longer
+   * than anybody would: whatever comes after that is there for the next time.
+   */
+  async liveSoon(put: string, into: string, given: Partial<Conditions> = {}, most = 9_000): Promise<RealPlay | null> {
+    const now = this.live(put, into, given);
+    if (now !== null) return now;
+    const turn = this.#turn;
+    const missing = [put, into].filter((one) => unknown(one));
+    if (missing.length === 0 || this.#transport.unavailableReason() !== null) return null;
+    const asked = Promise.all(missing.map(async (one) => { const record = await this.#pubchem.asSubstance(one).catch(() => null); const it = record === null ? null : matterFrom(record, one); if (it !== null) learn(one, it); }));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([asked, new Promise((done) => { timer = setTimeout(done, most); })]).finally(() => clearTimeout(timer));
+    // Something else was opened meanwhile, and that is what they want to see.
+    return turn === this.#turn ? this.live(put, into, given) : null;
+  }
+  /**
+   * Whether something that looks like a slip of the pen is the name of something
+   * else. Sucralose is not sucrose spelt badly.
+   */
+  async isReal(name: string, most = 2_500): Promise<boolean> {
+    if (this.#transport.unavailableReason() !== null) return false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    return Promise.race([this.#pubchem.find(name).then((one) => one !== null).catch(() => false), new Promise<boolean>((done) => { timer = setTimeout(() => done(false), most); })]).finally(() => clearTimeout(timer));
   }
   /** From the one to the other. The atoms are only set going once somebody wants to see them. */
   async lookAt(scale: 'atoms' | 'life'): Promise<void> {

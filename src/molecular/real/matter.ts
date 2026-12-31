@@ -2,11 +2,12 @@ import { chainNamed } from '../polymers.js';
 import { concern } from '../safety.js';
 import { dissolves, readSpecies, type Species } from '../species.js';
 import type { Solid } from './physics.js';
+import { ALIASES, GUM_NAMES, LIQUIDS, SOLIDS, STUFF, WARNS } from './stuff.js';
 
 /** What there is to know of a thing as it comes in a jar, and not as a molecule. */
 export interface Matter {
   readonly name: string;
-  readonly kind: 'soluble' | 'insoluble' | 'gum' | 'plastic' | 'liquid' | 'gas' | 'metal' | 'other';
+  readonly kind: 'soluble' | 'insoluble' | 'gum' | 'plastic' | 'liquid' | 'gas' | 'metal' | 'stuff' | 'other';
   readonly species: Species | null;
   readonly solid?: Solid;
   /** Of a liquid, and whether it goes into water. */
@@ -14,42 +15,53 @@ export interface Matter {
   readonly mixes?: boolean;
   /** Everyday, and safe to be told how to do better. */
   readonly friendly: boolean;
+  /** Looked up, and by whom, when it is not one of those kept here. */
+  readonly from?: string;
+  /** What had to be taken for granted of one that was looked up. */
+  readonly taken?: string;
+  /** On one figure only, or on figures that disagree. */
+  readonly shaky?: boolean;
+  readonly floats?: boolean;
+  /** What anybody near it should know first. */
+  readonly warns?: readonly string[];
+  /** How much slower it is to stir in, being thick. */
+  readonly thick?: number;
 }
-/** Solubilities from the CRC Handbook. How fast each spreads in water at 25 degrees, from Cussler\u2019s Diffusion and the CRC. */
-const SOLIDS: ReadonlyArray<readonly [string, readonly string[], Solid, boolean]> = [
-  ['salt', ['sodium chloride', 'table salt', 'nacl'], { holds: [[0, 35.7], [20, 35.9], [60, 37.1], [100, 39.1]], density: 2.165, spread: 1.61e-9 }, true],
-  ['sugar', ['sucrose', 'table sugar', 'cane sugar'], { holds: [[0, 179], [20, 204], [60, 287], [100, 487]], density: 1.587, spread: 5.2e-10, syrup: 3 }, true],
-  ['glucose', ['dextrose', 'd-glucose'], { holds: [[0, 54], [20, 90], [30, 120], [50, 244]], density: 1.54, spread: 6.7e-10, syrup: 2.5 }, true],
-  ['baking soda', ['sodium bicarbonate', 'sodium hydrogencarbonate', 'nahco3', 'bicarbonate of soda'], { holds: [[0, 6.9], [20, 9.6], [60, 16.4], [100, 23.6]], density: 2.2, spread: 1.26e-9 }, true],
-  ['washing soda', ['sodium carbonate', 'na2co3', 'soda ash'], { holds: [[0, 7], [20, 21.5], [40, 49], [100, 45.5]], density: 2.54, spread: 1.16e-9 }, true],
-  ['potassium chloride', ['kcl', 'low-sodium salt'], { holds: [[0, 28], [20, 34.2], [60, 45.8], [100, 56.3]], density: 1.984, spread: 1.99e-9 }, true],
-  ['citric acid', [], { holds: [[10, 117.6], [20, 147.8], [60, 277], [100, 526]], density: 1.665, spread: 6.6e-10, syrup: 2.5 }, true],
-  ['vitamin c', ['ascorbic acid'], { holds: [[20, 33]], density: 1.65, spread: 8.4e-10 }, true],
-  ['epsom salt', ['magnesium sulfate', 'magnesium sulphate', 'mgso4', 'epsom salts'], { holds: [[0, 22], [20, 35.1], [60, 54.6], [100, 50.2]], density: 1.68, spread: 8.5e-10 }, true],
-  ['calcium chloride', ['cacl2'], { holds: [[0, 59.5], [20, 74.5], [60, 137], [100, 159]], density: 2.15, spread: 1.34e-9 }, false],
-  ['copper sulfate', ['copper(ii) sulfate', 'cuso4', 'copper sulphate'], { holds: [[0, 14.3], [20, 32], [60, 61.8], [100, 114]], density: 2.29, spread: 8.6e-10 }, false],
-  ['ammonium chloride', ['nh4cl'], { holds: [[0, 29.4], [20, 37.2], [60, 55.3], [100, 77.3]], density: 1.53, spread: 1.99e-9 }, false],
-  ['caffeine', [], { holds: [[16, 1.35], [25, 2.2], [80, 18], [100, 67]], density: 1.23, spread: 7.6e-10 }, false],
-  ['aspirin', ['acetylsalicylic acid'], { holds: [[10, 0.25], [25, 0.46], [37, 1]], density: 1.4, spread: 7.6e-10 }, false],
-];
 const BY = new Map(SOLIDS.flatMap((one) => [one[0], ...one[1]].map((name) => [name, one] as const)));
-const LIQUIDS: Readonly<Record<string, readonly [density: number, mixes: boolean, friendly: boolean]>> = {
-  water: [998, true, true], vinegar: [1_005, true, true], 'acetic acid': [1_005, true, true], ethanol: [789, true, false], alcohol: [789, true, false], glycerol: [1_261, true, true], glycerin: [1_261, true, true], honey: [1_420, true, true], milk: [1_030, true, true],
-  octane: [703, false, false], petrol: [740, false, false], benzene: [877, false, false], methanol: [792, true, false], acetone: [784, true, false], silicone: [965, false, true], 'vegetable oil': [915, false, true],
-};
 const GUMS = /^(?:Xanthan gum|Guar gum|Pectin|Gelatin|Starch|Soap|Lecithin)$/;
+/** Found out since Victor was opened, by the name that was asked for. */
+const LEARNT = new Map<string, Matter>();
+export const learn = (name: string, it: Matter): void => { LEARNT.set(plainly(name), it); };
+export const forget = (): void => LEARNT.clear();
+const plainly = (name: string) => { const said = name.trim().toLowerCase().replace(/^(?:some |the |an? )/, '').replace(/\s+/g, ' '); return ALIASES[said] ?? said; };
 
 export function matterOf(name: string): Matter | null {
-  const said = name.trim().toLowerCase().replace(/^(?:some |the |an? )/, '');
+  const it = known(name);
+  const warns = it === null || it.warns !== undefined ? undefined : WARNS[it.name] ?? WARNS[it.species?.formula ?? ''];
+  return warns === undefined || it === null ? it : { ...it, warns };
+}
+/** Nothing is kept of how it dissolves, and it could be looked up. */
+export const unknown = (name: string): boolean => {
+  const it = known(name);
+  return concern(name) === null && (it === null || (it.kind === 'soluble' && it.solid === undefined));
+};
+function known(name: string): Matter | null {
+  const said = plainly(name);
   const of = (kind: Matter['kind'], more: Partial<Matter> = {}): Matter => ({ name: said, kind, species: readSpecies(said), friendly: false, ...more });
   if (concern(said) !== null) return of('other');
+  const stuff = STUFF[said];
+  if (stuff !== undefined) return of('stuff', { name: stuff, species: null, friendly: true });
+  const gum = GUM_NAMES[said];
+  if (gum !== undefined) return of('gum', { name: gum, species: null, friendly: true });
   const solid = BY.get(said);
   if (solid !== undefined) return of('soluble', { name: solid[0], species: readSpecies(said) ?? readSpecies(solid[0]), solid: solid[2], friendly: solid[3] });
   const liquid = LIQUIDS[said];
-  if (liquid !== undefined) return of('liquid', { name: said === 'acetic acid' ? 'vinegar' : said, density: liquid[0], mixes: liquid[1], friendly: liquid[2] });
+  if (liquid !== undefined) return of('liquid', { name: said === 'acetic acid' ? 'vinegar' : said, density: liquid[0], mixes: liquid[1], friendly: liquid[2], ...(liquid[3] === undefined ? {} : { thick: liquid[3] }) });
   const chain = chainNamed(said);
   if (chain !== null) return chain.name === 'Vegetable oil' ? of('liquid', { name: 'vegetable oil', density: 915, mixes: false, friendly: true }) : chain.name === 'Silicone' ? of('liquid', { name: 'silicone oil', density: 965, mixes: false, friendly: true }) : of(GUMS.test(chain.name) ? 'gum' : 'plastic', { name: chain.name, friendly: true });
   const species = readSpecies(said);
+  const found = LEARNT.get(said);
+  if (found !== undefined && (species === null || species.ions === null || found.solid !== undefined)) return found;
   if (species === null) return null;
   if (species.ions !== null) return of(dissolves(species.ions.cation, species.ions.anion) === true ? 'soluble' : 'insoluble', { species, name: species.name });
   if (species.counts.size === 1 && species.state === 's' && !['C', 'S', 'P', 'I'].includes([...species.counts.keys()][0] ?? '')) return of('metal', { species, name: species.name, friendly: species.formula === 'Fe' || species.formula === 'Cu' });
@@ -57,7 +69,15 @@ export function matterOf(name: string): Matter | null {
 }
 /** Things that must not be put together at home, whatever they are for by themselves. */
 const NEVER: ReadonlyArray<readonly [RegExp, RegExp, string]> = [
-  [/bleach|hypochlorite/i, /ammonia|vinegar|acid|toilet cleaner|limescale|alcohol|ethanol|acetone|peroxide/i, 'Never put these together. Bleach with an acid, ammonia or alcohol gives off poisonous gas, in seconds, and people die of it at home. If it has happened: leave, let air in from outside, and do not go back to clean it up. If anybody is coughing or short of breath, call for help.'],
+  [/bleach|hypochlorite/i, /ammoni|vinegar|acid|lemon|lime juice|toilet cleaner|limescale remover|descaler|drain cleaner|alcohol|ethanol|vodka|acetone|peroxide|\burea\b|cream of tartar|alum\b/i, 'Never put these together. Bleach with an acid, ammonia or alcohol gives off poisonous gas, in seconds, and people die of it at home. If it has happened: leave, let air in from outside, and do not go back to clean it up. If anybody is coughing or short of breath, call for help.'],
+  [/drain cleaner|caustic soda|\blye\b/i, /drain cleaner|toilet cleaner|\bacid\b|bleach/i, 'Do not put these together. They can boil up and throw caustic liquid out, and one brand of drain cleaner on top of another, or on top of bleach, can give off poisonous gas. Use one, rinse it away with plenty of cold water, and do not follow it with another.'],
+  [/potassium permanganate|condy/i, /glycer|sugar|sucrose|glucose|ethanol|vodka|alcohol|acetone|petrol|\boil\b|sulfuric/i, 'Do not put these together. Potassium permanganate can set fire to things that burn, by itself and without a flame, after a wait. If they are together already, keep away and keep water at hand.'],
   [/peroxide/i, /vinegar|acetic acid/i, 'Do not keep these together in one container. They slowly make peracetic acid, which burns skin, eyes and lungs.'],
 ];
-export const neverTogether = (a: string, b: string): string | null => NEVER.find(([x, y]) => (x.test(a) && y.test(b)) || (x.test(b) && y.test(a)))?.[2] ?? null;
+export function neverTogether(a: string, b: string): string | null {
+  // By what they said, and by what it is: vodka is alcohol, and lye is lye.
+  const [one, two] = [a, b].map((name) => `${name} ${plainly(name)}`) as [string, string];
+  return NEVER.find(([x, y]) => (x.test(one) && y.test(two)) || (x.test(two) && y.test(one)))?.[2] ?? null;
+}
+/** Sold under a name and not as one substance, and still to be answered about. */
+export const isCleaner = (name: string): boolean => /\b(?:bleach|drain cleaner|toilet cleaner|limescale remover|descaler)\b/i.test(name);

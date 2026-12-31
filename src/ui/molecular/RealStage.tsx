@@ -56,7 +56,7 @@ export function RealStage({ play, inset, insetRight, still }: { play: RealPlay; 
       on.setTransform(sharp, 0, 0, sharp, 0, 0);
       on.clearRect(0, 0, it_.clientWidth, it_.clientHeight);
       const high = Math.max(160, Math.min(it_.clientHeight - TOP - 130, (it_.clientWidth - from - to) * 0.8, 560));
-      drawGlass(on, from + (it_.clientWidth - from - to) / 2, TOP, high, { look: mine.it.look(mine.at), kind: mine.it.kind, wall, stirred: { still: 0.12, stirred: 2.2, shaken: 5 }[mine.it.how.mixing], still: calm });
+      drawGlass(on, from + (it_.clientWidth - from - to) / 2, TOP, high, { look: mine.it.look(mine.at), kind: mine.it.kind, colour: mine.it.colour, grains: mine.it.grains, wall, stirred: { still: 0.12, stirred: 2.2, shaken: 5 }[mine.it.how.mixing], still: calm });
     };
     request = requestAnimationFrame(paint);
     return () => cancelAnimationFrame(request);
@@ -95,7 +95,7 @@ export function RealPanel({ play, depth, onAtoms }: { play: RealPlay; depth: num
   const { it } = play;
   const { how, takes } = it;
   const change = (given: Partial<Conditions>) => { play.change(given); play.seek(0); play.play(); };
-  const solid = it.kind === 'dissolving' || it.kind === 'fizzing' || it.kind === 'thickening';
+  const { solid } = it;
   const slide = (label: string, value: number, [least, most]: readonly [number, number], unit: string, set: (value: number) => void, curve = 1) => (
     <label className="hx-mol__set"><span>{label}</span><input type="range" min={0} max={1} step={0.005} value={((value - least) / (most - least)) ** (1 / curve)} aria-valuetext={`${value} ${unit}`} onChange={(event) => { const n = least + (most - least) * Number(event.target.value) ** curve; set(n >= 10 ? Math.round(n) : Math.round(n * 10) / 10); }} /><b>{value >= 10 ? Math.round(value) : Math.round(value * 10) / 10} {unit}</b></label>
   );
@@ -137,7 +137,7 @@ export function RealPanel({ play, depth, onAtoms }: { play: RealPlay; depth: num
       <p className="hx-mol__evidence"><b>How sure: {it.trust}{takes === null ? '.' : `, ${TRUST[it.trust]}.`}</b> {it.because}{it.usesConditions && takes !== null ? ' Time it yourself and tell Victor, such as \u201cit took 20 seconds\u201d, and he will go by that.' : ''}</p>
       {depth < 2 || it.stages.length === 0 ? null : <p className="hx-mol__note">This is not the atoms, sped up. They can only be followed for trillionths of a second. It is {it.source.origin === 'computed' ? 'worked out from how things sink, spread and wear away' : 'what is usual, from doing it'}{it.usesConditions ? `, for ${inWords(how, solid, it.into)}` : ''}.</p>}
       <From source={it.source} />
-      {it.stages.length === 0 ? null : <div className="hx-mol__groups"><button type="button" className="hx-btn hx-btn--quiet" onClick={onAtoms}>See the atoms do it</button></div>}
+      {it.stages.length === 0 || !it.atoms ? null : <div className="hx-mol__groups"><button type="button" className="hx-btn hx-btn--quiet" onClick={onAtoms}>See the atoms do it</button></div>}
     </>
   );
 }

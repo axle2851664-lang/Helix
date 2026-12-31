@@ -3,6 +3,8 @@ import { chainNamed } from '../polymers.js';
 import { react, type Reaction } from '../reactions.js';
 import { between, inWords, lasting, USUAL, within, type Conditions } from './conditions.js';
 import { matterOf, neverTogether, type Matter } from './matter.js';
+import { storyOf } from './stories.js';
+import { COLOURS, GRAINS, HEAT } from './stuff.js';
 import { blending, dissolving, fading, falling, glass, holdsAt, rising, thickness, type Course } from './physics.js';
 
 /**
@@ -13,10 +15,10 @@ import { blending, dissolving, fading, falling, glass, holdsAt, rising, thicknes
  * its own law here, or measured times where there is no good law, and says how far
  * off it could be. Where there is neither, there is no figure.
  */
-export type Kind = 'dissolving' | 'thickening' | 'separating' | 'mixing' | 'fizzing' | 'clouding' | 'taking up gas' | 'rusting' | 'plating' | 'breaking down' | 'reacting' | 'nothing';
+export type Kind = 'dissolving' | 'thickening' | 'separating' | 'mixing' | 'fizzing' | 'clouding' | 'taking up gas' | 'rusting' | 'plating' | 'breaking down' | 'reacting' | 'steeping' | 'melting' | 'waking' | 'losing gas' | 'setting' | 'curdling' | 'nothing';
 export type Trust = 'good' | 'fair' | 'rough';
 /** What it looks like, for drawing. All 0 to 1. */
-export interface Look { readonly solid: number; readonly grain: number; readonly spread: number; readonly haze: number; readonly bubbles: number; readonly drops: number; readonly layer: number; readonly thick: number; readonly crust: number; /** One piece of metal, skating on the top. */ readonly skates: number }
+export interface Look { readonly solid: number; readonly grain: number; readonly spread: number; readonly haze: number; readonly bubbles: number; readonly drops: number; readonly layer: number; readonly thick: number; readonly crust: number; /** One piece of metal, skating on the top. */ readonly skates: number; /** How much of its colour the water has. */ readonly stain: number; /** What is left of ice that floats. */ readonly ice: number; /** One egg, and how much of its shell there is. */ readonly egg: number }
 export interface Stage { readonly from: number; readonly says: string }
 export interface Tip {
   readonly what: string;
@@ -31,6 +33,13 @@ export interface Estimate {
   readonly into: string;
   readonly kind: Kind;
   readonly how: Conditions;
+  /** What is put in is a solid, so there is a weight of it, and a grain. */
+  readonly solid: boolean;
+  /** Red, green and blue, of what it gives the water. */
+  readonly colour: string | null;
+  readonly grains: string | null;
+  /** Each of them is something with atoms to show, and not hundreds of things at once, as tea is. */
+  readonly atoms: boolean;
   /** Whether how it is done makes any difference to it. */
   readonly usesConditions: boolean;
   /** Seconds until it is nearly over, and what it might be instead. Null where nobody could say. */
@@ -52,7 +61,7 @@ export interface Estimate {
 }
 const OFF: Readonly<Record<Trust, number>> = { good: 1.8, fair: 3, rough: 6 };
 export const TRUST: Readonly<Record<Trust, string>> = { good: 'within about a factor of two', fair: 'within about a factor of three', rough: 'only the right size of number, and could be several times off' };
-const BLANK: Look = { solid: 0, grain: 0.4, spread: 0, haze: 0, bubbles: 0, drops: 0, layer: 0, thick: 0, crust: 0, skates: 0 };
+const BLANK: Look = { solid: 0, grain: 0.4, spread: 0, haze: 0, bubbles: 0, drops: 0, layer: 0, thick: 0, crust: 0, skates: 0, stain: 0, ice: 0, egg: 0 };
 const low = (name: string) => (/^[A-Z]{2,}\b/.test(name) ? name : name.charAt(0).toLowerCase() + name.slice(1));
 const round = (n: number) => (n >= 10 ? Math.round(n).toString() : n.toFixed(1).replace(/\.0$/, ''));
 const LAW = (name: string): Source => ({ origin: 'computed', name });
@@ -75,6 +84,9 @@ function tipsFor(make: Maker, how: Conditions, tries: ReadonlyArray<readonly [st
   }).sort((a, b) => (a.then ?? 0) - (b.then ?? 0));
 }
 
+/** Those that are mostly water, so that what is known of water will do for them. */
+const WATERY = /^(?:water|milk|vinegar|lemon juice|orange juice|tea|coffee)$/;
+const watery = (one: Matter) => one.species?.formula === 'H2O' || WATERY.test(one.name);
 function dissolve(put: Matter, liquid: string): Maker {
   const solid = put.solid!;
   const cube = put.name === 'sugar';
@@ -88,17 +100,33 @@ function dissolve(put: Matter, liquid: string): Maker {
     const t95 = when(course, 0.95);
     const still = how.mixing === 'still';
     return {
-      kind: 'dissolving', course, trust: still ? 'rough' : 'good', source: LAW('worked out from how grains sink and wear away (Noyes and Whitney; Ranz and Marshall), with measured solubility'),
-      because: still ? 'Left still, it all hangs on the faint currents in the glass, from a warm hand or a cool window, and nobody can know those.' : 'Its solubility and how fast it spreads in water are measured. How hard you stir and how large the grains are is guessed.',
+      kind: 'dissolving', course, trust: still || put.shaky === true ? 'rough' : put.from === undefined && liquid === 'water' ? 'good' : 'fair', safety: put.warns ?? [], source: LAW(`worked out from how grains sink and wear away (Noyes and Whitney; Ranz and Marshall), with ${put.from === undefined ? 'measured solubility' : `solubility from ${put.from}`}`),
+      because: put.taken !== undefined ? `I looked it up. ${put.taken}` : still ? 'Left still, it all hangs on the faint currents in the glass, from a warm hand or a cool window, and nobody can know those.' : 'Its solubility and how fast it spreads in water are measured. How hard you stir and how large the grains are is guessed.',
       headline: worked.fills ? `It dissolves until the water is full, in ${between(t95 / 1.8, t95 * 1.8)}, and about ${round(left)} g of it never will.` : still ? `It sinks, and dissolves slowly from the bottom. All of it takes ${between(t95 / 6, t95 * 2)}.` : `It is gone in ${between(t95 / 1.8, t95 * 1.8)}.`,
-      facts: [`${Math.round(how.ml)} ml of ${liquid} at ${Math.round(how.celsius)} \u00b0C can hold about ${round((holds * how.ml) / 100)} g of ${low(put.name)}, and you are putting in ${round(how.grams)} g.`, ...(still ? ['What dissolves makes the water at the bottom heavier, so it stays there. It would taste strong at the bottom and of nothing at the top for days.'] : [])],
+      facts: [`${Math.round(how.ml)} ml of ${liquid} at ${Math.round(how.celsius)} \u00b0C can hold about ${round((holds * how.ml) / 100)} g of ${low(put.name)}, and you are putting in ${round(how.grams)} g.`, ...heat(put.name, Math.min(how.grams, worked.most), how.ml), ...(still ? ['What dissolves makes the water at the bottom heavier, so it stays there. It would taste strong at the bottom and of nothing at the top for days.'] : [])],
       stages: [{ from: 0, says: still ? 'It sinks to the bottom.' : 'It swirls through the water.' }, { from: when(course, 0.1), says: still ? 'A heavy, clear layer gathers under the rest.' : 'The smallest grains have gone.' }, { from: when(course, 0.5), says: 'Half of what will dissolve has.' }, { from: t95, says: worked.fills ? 'The water is full. What is left lies at the bottom, and will stay.' : 'Nothing can be seen of it any more. It is all still there, and drying the water gives it back.' }],
-      draw: (part) => ({ solid: (how.grams - part * worked.most) / how.grams * Math.min(1, 0.35 + how.grams / 40), grain: { fine: 0.12, grains: 0.4, lumps: 1 }[how.grain], spread: still ? 0 : 1, haze: still ? 0 : 0.06 * part, layer: still ? 0.25 * part : 0 }),
+      draw: (part) => ({ solid: (how.grams - part * worked.most) / how.grams * Math.min(1, 0.35 + how.grams / 40), grain: { fine: 0.12, grains: 0.4, lumps: 1 }[how.grain], spread: still ? 0 : 1, haze: still ? 0 : 0.06 * part, layer: still ? 0.25 * part : 0, stain: COLOURS[put.name] === undefined ? 0 : 0.55 * part * (still ? 0.4 : 1) }),
     };
   };
 }
+/** Whether a hand on the glass would feel it. */
+function heat(name: string, grams: number, ml: number): string[] {
+  const up = (grams * (HEAT[name] ?? 0)) / (4.18 * (ml + grams));
+  return Math.abs(up) < 1 ? [] : [`The water gets about ${Math.round(Math.min(75, Math.abs(up)))} \u00b0C ${up > 0 ? 'hotter' : 'colder'} as it dissolves.`];
+}
 /** Minutes, stirred at room temperature, for a dilute amount: until thick, and until it is as thick as it gets. */
-const GUMS: Readonly<Record<string, { readonly minutes: readonly [number, number]; readonly says: string; readonly needs?: number; readonly tips: ReadonlyArray<readonly [string, string]> }>> = {
+const GUMS: Readonly<Record<string, { readonly minutes: readonly [number, number]; readonly says: string; readonly needs?: number; readonly safety?: readonly string[]; /** Seeds and beads, that are not whisked or ground. */ readonly whole?: true; /** Not something to eat. */ readonly shed?: true; readonly tips: ReadonlyArray<readonly [string, string]> }>> = {
+  Agar: { minutes: [2, 5], needs: 85, says: 'It melts near boiling, and sets firm at about 35 to 40 \u00b0C, with no fridge needed. About 1 g sets 100 ml.', tips: [['Stir it into cold water first, then boil it for two minutes', 'Dropped into hot water it clumps, and short of boiling it does not all melt.'], ['Use more of it with sour fruit', 'Acid cuts its chains while it is hot.']] },
+  'Psyllium husk': { minutes: [1, 10], says: 'It drinks up to forty times its weight, and turns to gel.', safety: ['Taken by mouth it needs a full glass of water, straight away. Too little, and it can swell in the throat and block it.'], tips: [['Stir it fast, and drink or use it at once', 'It is a drink for a minute, and a gel after five.']] },
+  'Chia seeds': { whole: true, minutes: [5, 20], says: 'Each seed grows a coat of gel, about ten times its own weight.', tips: [['Stir it again after five minutes', 'The coats stick to each other while they grow, and make one lump.'], ['Leave it in the fridge overnight for a pudding', 'About 3 tablespoons to a cup.']] },
+  'Gum arabic': { minutes: [20, 180], says: 'It dissolves completely, and stays thin until there is a great deal of it.', tips: [['Leave it overnight and strain it', 'Lumps of the raw gum take hours, and carry bits of bark.']] },
+  'Locust bean gum': { minutes: [2, 10], needs: 80, says: 'It thickens once it has been heated. With xanthan gum it sets to a stretchy gel, which neither does alone.', tips: [['Mix it with sugar first', 'It keeps the grains apart.']] },
+  Carrageenan: { minutes: [2, 10], needs: 70, says: 'It dissolves hot, and gels as it cools, best with milk.', tips: [['Mix it with sugar first, and heat it to 80 \u00b0C', 'It clumps in cold water, and only melts when hot.']] },
+  'Cellulose gum': { minutes: [5, 60], says: 'It thickens to a clear, smooth liquid.', tips: [['Sprinkle it into a whirl of water', 'Each grain is wet before it touches another.']] },
+  Glucomannan: { minutes: [5, 60], says: 'It is among the thickest there are. It drinks fifty times its weight or more.', safety: ['Never take it dry. It can swell in the throat and block it.'], tips: [['Mix it with sugar first, and whisk', 'It clumps faster than almost any other.']] },
+  'Sodium alginate': { minutes: [10, 120], says: 'It thickens slowly. A drop of it in water with calcium in it gets a skin of gel at once.', tips: [['Use a stick blender, then leave it an hour', 'It is slow to wet, and the bubbles need time to leave.'], ['Use water without much calcium', 'Hard water sets it before it has dissolved.']] },
+  'Water beads': { whole: true, shed: true, minutes: [60, 480], says: 'They swell to a hundred times their size or more.', safety: ['Keep them away from small children and pets. Swallowed, they go on swelling inside and can block the gut, and children have died of it.'], tips: [['Use clean, soft water', 'Salts in the water keep them small.']] },
+  'Sodium polyacrylate': { shed: true, minutes: [0.1, 0.7], says: 'It drinks hundreds of times its weight in pure water, in seconds, and only about fifty times in salty water.', safety: ['Not in eyes, noses or drains. It swells where it lands.'], tips: [['Use distilled water', 'The salts in tap water hold it back.'], ['A spoon of salt undoes it', 'It lets go of the water again, which is how to clear it up.']] },
   'Xanthan gum': { minutes: [2, 30], says: 'It swells into a smooth, slippery thickness. A quarter of a gram in 100 ml is already like thin sauce, and one gram like a gel.', tips: [['Sprinkle it in slowly while whisking hard, or stir it into a little oil or sugar first', 'Dropped in all at once, the outside swells to a skin and the middle stays dry. That is what the lumps are.'], ['Use less of it', 'It is very strong. 0.2 to 0.5 g for 100 ml thickens a sauce, and much more turns it to slime.'], ['Put salt in after it has thickened, not before', 'Its chains uncurl more slowly in salty water.']] },
   'Guar gum': { minutes: [3, 60], says: 'It swells and thickens the water strongly.', tips: [['Mix it with the dry things first, or whisk it in slowly', 'It clumps as soon as it is wet, and keeping the grains apart is all it needs.']] },
   Pectin: { minutes: [5, 20], needs: 60, says: 'It dissolves, and sets to a gel as it cools if there is acid and a lot of sugar.', tips: [['Stir it into some of the sugar before it goes in', 'It keeps the grains apart, so they do not clump.'], ['Add lemon juice', 'Its chains only join to a gel when the water is sour.']] },
@@ -115,10 +143,10 @@ function thicken(put: Matter): Maker {
     const [first, last] = [gum.minutes[0] * 60 * by, gum.minutes[1] * 60 * by];
     const course: Course = { over: last * 1.2, part: (t) => (cold ? 0.15 : 1) * (1 - Math.exp((-t / last) * 3)) };
     return {
-      kind: 'thickening', course, share: cold ? 0.14 : 0.95, trust: 'fair', source: KNOWN, because: 'These are the usual times for food grades. Brands and grain sizes differ, and so do whisks.',
-      headline: cold ? `At ${Math.round(how.celsius)} \u00b0C it swells or clouds the water and goes no further. It needs about ${gum.needs} \u00b0C.` : how.mixing === 'still' ? `It clumps. The lumps take ${between(last / 3, last * 2)} to wet through, if they ever do.` : `It begins to thicken in ${between(first / 2, first * 2)}, and is as thick as it gets in ${between(last / 3, last * 1.5)}.`,
-      facts: [gum.says], takes: cold ? null : { likely: last, low: last / 3, high: last * 3 },
-      stages: [{ from: 0, says: how.mixing === 'still' ? 'It floats and clumps, and each lump gets a slippery skin.' : 'The grains spread out and begin to drink.' }, ...(cold ? [] : [{ from: first, says: 'It is noticeably thicker.' }, { from: last, says: 'Its chains have uncurled as far as they will. It is as thick as it gets.' }])],
+      kind: 'thickening', course, share: cold ? 0.14 : 0.95, trust: 'fair', source: KNOWN, because: gum.shed === true ? 'These are the usual times. Brands and sizes differ.' : 'These are the usual times for food grades. Brands and grain sizes differ, and so do whisks.',
+      headline: cold ? `At ${Math.round(how.celsius)} \u00b0C it swells or clouds the water and goes no further. It needs about ${gum.needs} \u00b0C.` : how.mixing === 'still' ? `It clumps. The lumps take ${between(last / 3, last * 2)} to wet through, if they ever do.` : `${gum.whole === true ? 'It shows a coat of gel' : 'It begins to thicken'} in ${between(first / 2, first * 2)}, and is as ${gum.whole === true ? 'large' : 'thick'} as it gets in ${between(last / 3, last * 1.5)}.`,
+      facts: [gum.says], safety: gum.safety ?? [], takes: cold ? null : { likely: last, low: last / 3, high: last * 3 },
+      stages: [{ from: 0, says: gum.whole === true ? 'They begin to drink.' : how.mixing === 'still' ? 'It floats and clumps, and each lump gets a slippery skin.' : 'The grains spread out and begin to drink.' }, ...(cold ? [] : [{ from: first, says: gum.whole === true ? 'Each has a coat of gel.' : 'It is noticeably thicker.' }, { from: last, says: gum.whole === true ? 'They have drunk as much as they will.' : 'Its chains have uncurled as far as they will. It is as thick as it gets.' }])],
       draw: (part) => ({ thick: cold ? 0.05 : part, haze: 0.18 * part, solid: how.mixing === 'still' ? 0.5 * (1 - part * 0.6) : 0.35 * (1 - part), grain: how.mixing === 'still' ? 1 : 0.35, spread: how.mixing === 'still' ? 0 : 1 }),
     };
   };
@@ -147,9 +175,12 @@ function fizz(base: string, mass: number, gas: number, acid: string, strength: n
   return { litres: used * gas * MOLES, all: n * needs <= h, enough, says: n * needs <= h ? `There is acid enough for all of the ${base}.` : `The ${acid} runs out first. About ${round((n - used) * mass)} g of the ${base} is left over, and ${enough} ml of ${acid} would use it all.` };
 }
 function fizzing(base: Matter, acid: Matter): Maker | null {
-  if (acid.species?.formula !== 'CH3COOH') return null;
+  // Moles of acid in a litre: vinegar at 5%, and what lemons and oranges have.
+  const strength = acid.species?.formula === 'CH3COOH' || acid.name === 'vinegar' ? 0.83 : acid.name === 'lemon juice' ? 0.9 : acid.name === 'orange juice' ? 0.15 : null;
+  if (strength === null) return null;
+  const [liquid, salt] = strength === 0.83 ? ['vinegar', 'acetate'] : [acid.name, 'citrate'];
   const of = base.species?.formula ?? '';
-  const FACTS: Readonly<Record<string, readonly [mass: number, needs: number]>> = { NaHCO3: [84, 1], Na2CO3: [106, 2], CaCO3: [100.1, 2] };
+  const FACTS: Readonly<Record<string, readonly [mass: number, needs: number]>> = { NaHCO3: [84, 1], Na2CO3: [106, 2], CaCO3: [100.1, 2], KHCO3: [100.1, 1] };
   const [mass, needs] = FACTS[of] ?? [];
   if (mass === undefined || needs === undefined) return null;
   const chalk = of === 'CaCO3';
@@ -158,12 +189,12 @@ function fizzing(base: Matter, acid: Matter): Maker | null {
     // Chalk and shells are eaten from the outside, at about a hundred-millionth of a metre a second.
     const tau = chalk ? ({ fine: 25e-6, grains: 2e-4, lumps: 1e-3 }[how.grain] / 1.2e-8 / 3) * (how.mixing === 'still' ? 1.6 : 1) / warm : (({ fine: 5, grains: 9, lumps: 60 }[how.grain]) * (how.mixing === 'still' ? 2.2 : how.mixing === 'shaken' ? 0.6 : 1)) / warm;
     const course = fading(tau);
-    const { litres, says, enough, all } = fizz(low(base.name), mass, 1, 'vinegar', 0.83, needs, how);
+    const { litres, says, enough, all } = fizz(low(base.name), mass, 1, liquid, strength, needs, how);
     const t95 = when(course, 0.94);
     return {
       kind: 'fizzing', course, share: 0.94, trust: chalk ? 'rough' : 'fair', source: LAW('amounts from the balanced equation, and times from how such fizzing usually goes'), because: chalk ? 'How fast it goes depends on how the piece was made, and that is not something I can know.' : 'How much gas comes is sure. How fast depends on the grains and how they were tipped in.',
       headline: `It fizzes at once, and is nearly over in ${between(t95 / (chalk ? 5 : 2.5), t95 * (chalk ? 4 : 2.5))}. That is about ${litres >= 1 ? `${round(litres)} litres` : `${Math.round(litres * 1_000)} ml`} of carbon dioxide.`,
-      facts: [says, `What is left is water with ${chalk ? 'calcium' : 'sodium'} acetate in it.${chalk ? '' : ' It gets a little colder and not warmer.'}`, `The vinegar is taken to be ordinary, at 5%.`],
+      facts: [says, `What is left is water with ${chalk ? 'calcium' : of === 'KHCO3' ? 'potassium' : 'sodium'} ${salt} in it.${chalk ? '' : ' It gets a little colder and not warmer.'}`, strength === 0.83 ? 'The vinegar is taken to be ordinary, at 5%.' : `The ${liquid} is taken to be ordinary. Fruit differs.`],
       stages: [{ from: 0, says: 'It foams up at once, as the gas leaves.' }, { from: tau, says: 'The worst of the foam is over. Two thirds of the gas is out.' }, { from: t95, says: all ? 'A few last bubbles, and it is done.' : 'The bubbles stop, with some of the solid left at the bottom.' }],
       draw: (part) => ({ bubbles: Math.exp(-3 * part) * (chalk ? 0.4 : 1), solid: 0.3 * (1 - part * (all ? 1 : 0.7)), haze: 0.15 * (1 - part), spread: how.mixing === 'still' ? 0 : 1, grain: { fine: 0.12, grains: 0.35, lumps: 1 }[how.grain] }),
       safety: ['Never do it in a closed bottle or jar. The gas has nowhere to go, and the bottle bursts.', `Leave room for the foam${enough > how.ml ? '' : ': several times the height of the liquid'}.`],
@@ -204,16 +235,26 @@ function timed(it: Pick<Reaction, 'kind' | 'products'>, a: Matter, b: Matter): T
   if (has('CaO') && wet) return { kind: 'reacting', takes: [5 * MIN, MIN, 20 * MIN], headline: (time) => `It hisses, swells and steams, and is done in ${time}.`, because: 'Fresh lime is fast, and old lime slow.', stages: [[0, 'It soaks up the water and is quiet.'], [0.2, 'It gets hot enough to boil the water, and crumbles.'], [1, 'A dry white powder, or a paste.']], look: (part) => ({ bubbles: Math.sin(Math.PI * part), solid: 0.8, haze: 0.6 * part }), safety: ['It gets hotter than boiling water, and blinds if it gets in the eyes.'] };
   return null;
 }
+const amount = (ml: number) => (ml < 1_000 ? `${Math.ceil(ml)} ml` : `${round(Math.ceil(ml / 100) / 10)} litres`);
 const seen = (a: Matter, b: Matter, kind: Matter['kind']) => (a.kind === kind ? [a, b] as const : b.kind === kind ? [b, a] as const : null);
 
 /** Grams of gas that a litre of water takes up at 25 degrees, under the gas by itself. */
 const GASES: Readonly<Record<string, number>> = { CO2: 1.45, O2: 0.04, N2: 0.017, H2: 0.0016, CH4: 0.022, C2H4: 0.13 };
 /** What happens in real life, and how long it takes. Null when there is nothing that I can honestly go by. */
 export function estimate(put: string, into: string, given: Partial<Conditions> = {}, tuned = 1): Estimate | null {
-  const how = within({ ...USUAL, ...(/caffeine|aspirin/i.test(put) ? { grams: 0.3 } : /gum|gelatin|pectin/i.test(put) ? { grams: 1 } : {}), ...given });
+  const [first, second] = [matterOf(put), matterOf(into)];
+  if (first !== null && second?.kind === 'soluble' && /^(?:tea|coffee|instant coffee)$/.test(first.name)) return estimate(into, put, given, tuned);
+  // Tea is leaves until something is put into it, and then it is a hot drink.
+  const cup = first !== null && second !== null && /^(?:tea|coffee|instant coffee)$/.test(second.name) && (first.kind === 'soluble' || first.kind === 'liquid') && first.species?.formula !== 'H2O' && first.name !== 'milk' ? { ...second, name: second.name === 'tea' ? 'tea' : 'coffee', kind: 'liquid' as const, density: 998, mixes: true } : null;
+  const [a, b] = [first, cup ?? second];
+  const story = a === null || b === null ? null : storyOf(a, b);
+  // As much as anybody would put in, unless they said.
+  const room = a?.solid === undefined ? null : (holdsAt(a.solid, 22) * (given.ml ?? USUAL.ml)) / 100;
+  const usual = story !== null ? story.usual : cup !== null ? { celsius: 70 } : /limescale|shell|marble|chalk/i.test(put) ? { grain: 'lumps' as const } : room !== null && room < 1 ? { grams: Math.max(0.1, Math.round(room * 5) / 10) } : [a, b].some((one) => one?.kind === 'gum') ? { grams: 1 } : /caffeine|aspirin|paracetamol|acetaminophen|vanillin|aspartame|permanganate|benzoic/i.test(`${put} ${a?.name ?? ''} ${b?.name ?? ''}`) ? { grams: 0.3 } : {};
+  const how = within({ ...USUAL, ...usual, ...given });
   const never = neverTogether(put, into);
   // Whichever way round it was said, it is the solid that goes into the liquid.
-  const turned = matterOf(put)?.kind === 'liquid' && !['liquid', 'gas', undefined].includes(matterOf(into)?.kind);
+  const turned = story !== null ? matterOf(put)?.name !== story.put : a?.kind === 'liquid' && !['liquid', 'gas', undefined].includes(b?.kind);
   const names = turned ? { put: low(into), into: low(put) } : { put: low(put), into: low(into) };
   const finish = (make: Maker, tries: Parameters<typeof tipsFor>[2], plain: ReadonlyArray<readonly [string, string]>, friendly: boolean, usesConditions = true): Estimate => {
     const slowed: Maker = (one) => { const made = make(one); const { course } = made; return course === undefined || tuned === 1 ? made : { ...made, course: { over: course.over * tuned, part: (t) => course.part(t / tuned) } }; };
@@ -227,13 +268,19 @@ export function estimate(put: string, into: string, given: Partial<Conditions> =
     const draw = made.draw ?? (() => ({}));
     const tips = friendly ? [...tipsFor(slowed, how, tries), ...plain.map(([what, why]): Tip => ({ what, change: null, then: null, why }))] : [];
     return {
-      ...names, kind: made.kind, how, usesConditions, takes, ends, part, look: (t) => ({ ...BLANK, ...draw(part(t), t) }),
+      ...names, kind: made.kind, how, usesConditions, solid: story?.solid ?? ['dissolving', 'fizzing', 'thickening'].includes(made.kind), colour: COLOURS[story?.put ?? ''] ?? COLOURS[a?.name ?? ''] ?? COLOURS[b?.name ?? ''] ?? null, grains: GRAINS[story?.put ?? ''] ?? GRAINS[a?.name ?? ''] ?? GRAINS[b?.name ?? ''] ?? null, atoms: a?.kind !== 'stuff' && b?.kind !== 'stuff' && cup === null, takes, ends, part, look: (t) => ({ ...BLANK, ...draw(part(t), t) }),
       stages: made.stages ?? [], headline: tuned === 1 || takes === null ? made.headline : `Going by what you timed, it takes about ${lasting(takes.likely)}.`, facts: made.facts ?? [], trust: made.trust, because: tuned === 1 ? made.because : `It has been set by your own timing. ${made.because}`, tips, noTips: friendly ? null : NOT_FOR_THIS, safety: made.safety ?? [], source: made.source ?? KNOWN,
     };
   };
   if (never !== null) return finish(() => ({ kind: 'reacting', headline: never, trust: 'good', because: 'It is known from accidents.', takes: null }), [], [], false, false);
-  const [a, b] = [matterOf(put), matterOf(into)];
   if (a === null || b === null || a.kind === 'other' || b.kind === 'other') return null;
+  if (story !== null) return finish((one) => {
+    const told = story.tell(one);
+    const likely = when(told.course, 0.95);
+    const off = OFF[told.trust];
+    const takes = told.never === true ? null : { likely, low: likely / off, high: likely * off };
+    return { kind: told.kind, trust: told.trust, because: told.because, course: told.course, share: 0.95, takes, headline: told.headline(takes === null ? '' : between(takes.low, takes.high)), facts: told.facts ?? [], safety: told.safety ?? [], stages: told.stages.map(([share, says]) => ({ from: share === 0 ? 0 : when(told.course, share), says })), draw: told.look };
+  }, story.tries, story.tips.filter(([, , fits]) => fits?.(how) ?? true).map(([what, why]) => [what, why] as const), true, story.conditions);
   const friendly = a.friendly && b.friendly;
   const STIR: ReadonlyArray<readonly [string, Partial<Conditions>, string]> = [
     ['Stir it', { mixing: 'stirred' }, 'It keeps bringing fresh water to the grains. Without it, each sits in water that is already full.'],
@@ -243,6 +290,10 @@ export function estimate(put: string, into: string, given: Partial<Conditions> =
   ];
   // It makes a little acid too, but what anybody would notice is the gas going in.
   const soda = a.species?.formula === 'CO2' && b.species?.formula === 'H2O' || b.species?.formula === 'CO2' && a.species?.formula === 'H2O';
+  for (const [base, acid] of [[a, b], [b, a]] as const) {
+    const juice = acid.species === null ? fizzing(base, acid) : null;
+    if (juice !== null) return finish(juice, STIR.filter(([, change]) => change.mixing === undefined || how.mixing === 'still'), [], true);
+  }
   if (!soda && a.species !== null && b.species !== null) {
     const it = react(`${put} + ${into}`, [a.species, b.species], []);
     if (it.verdict === 'refused') return null;
@@ -259,19 +310,22 @@ export function estimate(put: string, into: string, given: Partial<Conditions> =
     }
   }
   const solid = seen(a, b, 'soluble');
-  if (solid !== null && solid[0].solid !== undefined && solid[1].kind === 'liquid' && (solid[1].species?.formula === 'H2O' || solid[1].name === 'milk' || solid[1].name === 'vinegar')) {
+  if (solid !== null && solid[0].solid !== undefined && solid[1].kind === 'liquid' && watery(solid[1]) && (solid[1].species?.formula === 'H2O' || solid[0].friendly)) {
     const make = dissolve(solid[0], solid[1].name);
     const { most, fills } = dissolving(solid[0].solid, how);
-    return finish(make, STIR, fills ? [[`Use at least ${Math.ceil((how.grams * 100) / holdsAt(solid[0].solid, how.celsius))} ml of water`, `No amount of stirring gets more than ${round(most)} g into this much. More or warmer water does.`]] : [], solid[0].friendly && solid[1].friendly);
+    return finish(make, STIR, fills ? [[`Use at least ${amount((how.grams * 100) / holdsAt(solid[0].solid, how.celsius))} of ${solid[1].name}`, `No amount of stirring gets more than ${round(most)} g into this much. More or warmer water does.`]] : [], solid[0].friendly && solid[1].friendly);
   }
   const gum = seen(a, b, 'gum');
-  if (gum !== null && gum[1].species?.formula === 'H2O') return finish(thicken(gum[0]), [['Whisk or blend it', { mixing: 'shaken' }, 'It tears the clumps apart before they get a skin.'], ['Warm the water', { celsius: Math.max(how.celsius, (GUMS[gum[0].name]?.needs ?? 45) + 5) }, 'It wets and swells sooner in warm water.'], ['Use a fine powder', { grain: 'fine' }, 'Small grains are wet through at once.']], GUMS[gum[0].name]?.tips ?? [], true);
+  if (gum !== null && gum[1].species?.formula === 'H2O') return finish(thicken(gum[0]), [['Whisk or blend it', { mixing: 'shaken' }, 'It tears the clumps apart before they get a skin.'], ['Warm the water', { celsius: Math.max(how.celsius, (GUMS[gum[0].name]?.needs ?? 45) + 5) }, 'It wets and swells sooner in warm water.'], ['Use a fine powder', { grain: 'fine' }, 'Small grains are wet through at once.']].filter(([what]) => GUMS[gum[0].name]?.whole !== true || what === 'Warm the water') as unknown as Parameters<typeof tipsFor>[2], GUMS[gum[0].name]?.tips ?? [], true);
   if (a.kind === 'liquid' && b.kind === 'liquid') {
     const [oil, other] = a.mixes === false ? [a, b] : [b, a];
     // Oil goes into spirit or into petrol, more or less, and there is no short answer to how much.
-    if (oil.mixes === false && !/^(?:water|vinegar|milk|honey|glycerol|glycerin)$/.test(other.name)) return null;
-    if (oil.mixes === false) return finish(part2(a, b), [], [['To keep them together, add mustard, egg yolk, lecithin or a drop of soap', 'Each of its molecules has an end that likes oil and an end that likes water, and sits round the drops so that they cannot join.'], ['Shake it as hard as you can', 'Drops half as wide rise four times slower. A salad dressing that is shaken hard stays mixed for minutes, and one that is stirred for seconds.'], ['A pinch of xanthan gum', 'It makes the water thick between shakes, so the drops hardly move.']], oil.friendly && other.friendly);
-    return finish((one) => { const course = blending(one); const t95 = when(course, 0.95); return { kind: 'mixing', course, trust: one.mixing === 'still' ? 'rough' : 'fair', because: one.mixing === 'still' ? 'Left still, small currents do far more than spreading by itself, and nobody can know them.' : 'It is only as sure as how hard it is stirred.', headline: one.mixing === 'still' ? `By spreading alone it would take ${lasting(t95)}. In a real glass, small currents do it in hours to days.` : `They mix completely in ${between(t95 / 3, t95 * 3)}.`, facts: [], source: LAW('worked out from how fast liquids spread into each other'), takes: one.mixing === 'still' ? { likely: DAY, low: 2 * HOUR, high: 5 * DAY } : { likely: t95, low: t95 / 3, high: t95 * 3 }, stages: [{ from: 0, says: 'Streaks and swirls, where one bends light more than the other.' }, { from: t95, says: 'The same all through. They will not come apart again by themselves.' }], draw: (part) => ({ haze: 0.12 * (1 - part), layer: one.mixing === 'still' ? 0.3 * (1 - part) : 0 }) }; }, STIR.slice(0, 1), [], friendly);
+    if (oil.mixes === false && !/^(?:water|vinegar|milk|honey|glycerol|syrup|lemon juice|orange juice|soy sauce)$/.test(other.name)) return null;
+    const warns = [...(a.warns ?? []), ...(b.warns ?? [])];
+    const thick = Math.max(a.thick ?? 1, b.thick ?? 1);
+    const warned = (make: Maker): Maker => (one) => ({ ...make(one), ...(warns.length === 0 ? {} : { safety: warns }) });
+    if (oil.mixes === false) return finish(warned(part2(a, b)), [], [['To keep them together, add mustard, egg yolk, lecithin or a drop of soap', 'Each of its molecules has an end that likes oil and an end that likes water, and sits round the drops so that they cannot join.'], ['Shake it as hard as you can', 'Drops half as wide rise four times slower. A salad dressing that is shaken hard stays mixed for minutes, and one that is stirred for seconds.'], ['A pinch of xanthan gum', 'It makes the water thick between shakes, so the drops hardly move.']], oil.friendly && other.friendly);
+    return finish(warned((one) => { const slow = thick === 1 ? 1 : thick * (thickness(one.celsius) / thickness(22)) ** 1.6; const plain = blending(one); const course: Course = { over: plain.over * slow, part: (t) => plain.part(t / slow) }; const t95 = when(course, 0.95); return { kind: 'mixing', course, trust: one.mixing === 'still' ? 'rough' : 'fair', because: one.mixing === 'still' ? 'Left still, small currents do far more than spreading by itself, and nobody can know them.' : 'It is only as sure as how hard it is stirred.', headline: one.mixing === 'still' ? `By spreading alone it would take ${lasting(t95)}. In a real glass, small currents do it in hours to days.` : `They mix completely in ${between(t95 / 3, t95 * 3)}.`, facts: [], source: LAW('worked out from how fast liquids spread into each other'), takes: one.mixing === 'still' ? { likely: DAY, low: 2 * HOUR, high: 5 * DAY } : { likely: t95, low: t95 / 3, high: t95 * 3 }, stages: [{ from: 0, says: 'Streaks and swirls, where one bends light more than the other.' }, { from: t95, says: 'The same all through. They will not come apart again by themselves.' }], draw: (part) => ({ haze: 0.12 * (1 - part), layer: one.mixing === 'still' ? 0.3 * (1 - part) : 0, stain: 0.4 * part }) }; }), [...STIR.slice(0, 1), ...(thick > 1 ? [['Warm it to 50 \u00b0C', { celsius: Math.max(50, how.celsius) }, 'What is thick runs far more easily when it is warm.'] as const, ['Shake it', { mixing: 'shaken' }, 'It pulls the thick one out into threads, and those mix at once.'] as const] : [])], [], friendly);
   }
   const gas = seen(a, b, 'gas');
   if (gas !== null && gas[1].species?.formula === 'H2O') {
@@ -292,8 +346,8 @@ export function estimate(put: string, into: string, given: Partial<Conditions> =
   const burns = other.kind === 'gas' && ['H2', 'CH4', 'C2H6', 'C3H8', 'C4H10', 'C2H2', 'C2H4'].includes(other.species?.formula ?? '');
   const lasts = chainNamed(idle.name)?.wet;
   return finish(() => ({
-    kind: 'nothing', trust: 'good', source: KNOWN, takes: null, because: 'It is known from things that have sat together for years.',
-    headline: wet ? `Nothing to see, after a minute, a day or a year${lasts === undefined ? '. It sinks, and lies there' : `: ${lasts}`}.` : `Nothing, after a second, an hour or a year. The ${low(other.name)} drifts round the ${low(idle.name)} and leaves it as it was.`,
+    kind: 'nothing', trust: 'good', source: KNOWN, takes: null, because: idle.from === undefined ? 'It is known from things that have sat together for years.' : `I looked it up, and ${idle.from} has next to none of it going into water.`,
+    headline: wet ? `Nothing to see, after a minute, a day or a year${lasts === undefined ? `. ${idle.floats === true ? 'It floats there' : 'It sinks, and lies there'}` : `: ${lasts}`}.` : `Nothing, after a second, an hour or a year. The ${low(other.name)} drifts round the ${low(idle.name)} and leaves it as it was.`,
     facts: burns ? [`What does happen is that the ${low(other.name)} gets out. In an open room it is spread through the air in under a minute.`] : [], stages: [{ from: 0, says: 'It looks as it did.' }], safety: burns ? [`The danger is the ${low(other.name)} and not the ${low(idle.name)}: mixed with air, a spark sets it off.`] : [], draw: () => ({ solid: 0.6, grain: 0.6 }), course: { over: 60, part: () => 0 },
   }), [], [], true, false);
 }
@@ -305,11 +359,11 @@ export function sayReal(it: Estimate, aloud = false, tips = true): string {
   const now = it.takes?.likely ?? null;
   const said = (one: Tip) => `${one.what}${one.then === null || now === null ? '' : `: ${lasting(now)} becomes ${lasting(one.then)}`}`;
   if (aloud) return [it.headline, it.safety[0] ?? '', tips && best[0] !== undefined ? `To improve it, ${best[0].what.charAt(0).toLowerCase()}${best[0].what.slice(1)}${best[0].then === null || now === null ? '' : `, which brings ${lasting(now)} down to ${lasting(best[0].then)}`}.` : ''].filter((one) => one !== '').join(' ').replace(/\u00b0C/g, 'degrees').replace(/\bml\b/g, 'millilitres').replace(/(\d) g\b/g, '$1 grams');
-  const with_ = it.usesConditions ? ` (${inWords(it.how, it.kind === 'dissolving' || it.kind === 'fizzing' || it.kind === 'thickening', it.into)})` : '';
+  const with_ = it.usesConditions ? ` (${inWords(it.how, it.solid, it.into)})` : '';
   return [
     `**In real life${with_}:** ${it.headline}`,
     ...(it.facts.length === 0 ? [] : [it.facts.join(' ')]),
-    ...(it.stages.length < 2 || it.ends > 50 * YEAR ? [] : [`**What you would see**\n${it.stages.map((one) => `- ${one.from <= 0 ? 'At first' : one.from < 1 ? 'Within a second' : `After ${lasting(one.from)}`}: ${one.says}`).join('\n')}`]),
+    ...(it.stages.length < 2 || it.ends > 50 * YEAR ? [] : [`**What you would see**\n${it.stages.filter((one, i) => i === 0 || one.from >= 1 || !(it.stages[i - 1]!.from > 0)).map((one) => `- ${one.from <= 0 ? 'At first' : one.from < 1 ? 'Within a second' : `After ${lasting(one.from)}`}: ${one.says}`).join('\n')}`]),
     ...(it.safety.length === 0 ? [] : [`**Stay safe.** ${it.safety.join(' ')}`]),
     ...(!tips || best.length === 0 ? [] : [`**What you could do to improve it**\n${best.map((one) => `- ${said(one)}. ${one.why}`).join('\n')}`]),
     ...(tips && it.noTips !== null && it.safety.length > 0 ? [it.noTips] : []),

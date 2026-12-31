@@ -128,7 +128,7 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
         </form>
         {looking === null ? null : <p className="hx-mol__status" role="status">Looking up {looking}{'\u2026'}</p>}
         {error === null ? null : <p className="hx-mol__status hx-mol__status--bad" role="alert">{error}</p>}
-        {real === null || (real.it.stages.length === 0 && simulation === null && reaction === null) ? null : <ScaleSwitch scale={scale} onScale={(one) => void lab.lookAt(one)} />}
+        {real === null || ((real.it.stages.length === 0 || !real.it.atoms) && simulation === null && reaction === null) ? null : <ScaleSwitch scale={scale} onScale={(one) => void lab.lookAt(one)} />}
         {subject === null && reaction === null && simulation === null && real === null ? null : <LevelPicker level={level} onLevel={(one) => lab.setLevel(one)} />}
         {combination === null ? null : (
           <section className="hx-mol__panel" aria-label="What they can make">

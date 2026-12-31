@@ -553,14 +553,22 @@ export class ChemistryDesk {
   async #lived(it: RealAsked, aloud: boolean): Promise<string | null> {
     const show = () => { this.#bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' }); };
     if (it.what === 'pair') {
-      const play = this.#lab.live(it.put, it.into, it.given);
+      const names: [string, string] = [it.put, it.into];
+      let read = '';
+      for (const i of [0, 1] as const) {
+        const spelt = it.spelt?.[i];
+        if (spelt === undefined || spelt.toLowerCase() === names[i].toLowerCase()) continue;
+        if (await this.#lab.isReal(spelt)) names[i] = spelt; else read += `I took \u201c${spelt}\u201d to be ${names[i]}. `;
+      }
+      const play = await this.#lab.liveSoon(names[0], names[1], it.given);
       if (play === null) return null;
       show();
       if (it.at !== null) { play.seek(it.at); return this.#atThatTime(aloud); }
       play.play();
-      return sayReal(play.it, aloud);
+      return `${read}${sayReal(play.it, aloud)}`;
     }
     const { real } = this.#lab.state;
+    if (it.does === 'atoms' && real !== null && !real.it.atoms && this.#lab.state.simulation === null) return `There is no one set of atoms to show: ${real.it.put} in ${real.it.into} is many substances at once. Name one of them, such as caffeine in water, and I will show you that.`;
     if (it.does === 'atoms') { await this.#lab.lookAt('atoms'); return this.#lab.state.scale === 'atoms' ? 'Here are the atoms.' : this.#lab.state.error ?? 'I can\u2019t show the atoms of this one.'; }
     if (real === null) return 'I have no honest figures for how this one goes in real life. I have solubilities, sinking and usual times for everyday things, and this is not one that they cover.';
     if (it.does === 'timed') {

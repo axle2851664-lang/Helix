@@ -186,10 +186,22 @@ when... in real life", "what if I use hot water?", "what can I do to improve it?
   grains sink, wear away and spread, with measured solubilities (`physics.ts`), or
   goes by usual times where there is no good law. Where there is neither there is
   no figure, and the model is asked for a rough one and to say that it is.
+- **What it knows.** More than fifty solids with measured solubilities, over two dozen
+  liquids, eighteen gums, and things that are no one substance but have a time of
+  their own: tea, coffee, ice, yeast, plaster, cement, eggs, rust (`stuff.ts`,
+  `stories.ts`). A test holds the solubilities against PubChem's own words, kept in
+  `pubchem.fixture.json`.
+- **What it does not know, it looks up** in PubChem (`learn.ts`), says that it did,
+  and says what it had to take for granted. Nothing is taken from a record that
+  contradicts itself, or of something that water changes. It is kept until Victor
+  is closed.
+- **A name that looks misspelt** is looked up as it was written first, since
+  sucralose is not sucrose. If it was a slip, the answer says how it was read.
 - **How sure** is said every time, as a range, and why.
 - **How it is done** counts: how much, how warm, stirred or not, how fine.
 - **Improving it** is the sum done again that way, so each says what it saves. Only
-  for everyday things. For anything dangerous it says how it goes and how to stay
+  for everyday things, and of those looked up only for what the FDA lists as added
+  to food and carries no hazard. For anything dangerous it says how it goes and how to stay
   safe, and not how to push it. Pairs that must never meet, such as bleach and
   vinegar, are said to be so before anything else.
 - **Timed by you**, it goes by that until Victor is closed.

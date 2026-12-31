@@ -81,7 +81,7 @@ export function chemistryActions({ lab, bus }: { lab: Lab; bus: EventBus }): Act
       parameters: { put: { type: 'string', required: true, maxLength: 80, description: 'What is put in, such as "salt".' }, into: { type: 'string', required: true, maxLength: 80, description: 'What it is put into, such as "water".' }, how: { type: 'string', required: false, maxLength: 120, description: 'How it is done, in words, if they said: "10 grams, 200 ml, hot, stirred, powdered".' } },
       describe: (params) => `Work out how ${readString(params, 'put')} in ${readString(params, 'into')} goes in real life.`,
       run: async (params) => {
-        const play = lab.live(readString(params, 'put'), readString(params, 'into'), conditionsIn(optionalString(params, 'how') ?? '').given);
+        const play = await lab.liveSoon(readString(params, 'put'), readString(params, 'into'), conditionsIn(optionalString(params, 'how') ?? '').given);
         if (play === null) return answer('There are no worked figures for this pair. Give a rough estimate from general knowledge, say that it is one and what it depends on, lead with any danger, and give no way to make a dangerous one go faster or further.', 'I have nothing measured or worked out for these two.');
         bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
         play.play();
