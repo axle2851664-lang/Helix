@@ -72,7 +72,7 @@ export function EarthWorkspace() {
     <div className="hx-page">
       <div className="hx-notice" role="status">
         <strong>No globe yet, and nothing here is a picture of one.</strong> Every provider in the
-        stack is a network service, and this build cannot reach any outside origin. What is built
+        stack is a network service, and none of them is connected yet. What is built
         is the projection underneath them, and it is working below.
       </div>
 

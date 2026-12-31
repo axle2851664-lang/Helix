@@ -137,10 +137,10 @@ export const WORKSPACES: Readonly<Record<WorkspaceId, WorkspaceDescriptor>> = {
     id: 'web-research',
     group: 'know',
     title: 'Web Research',
-    subtitle: 'Search and summarise the web.',
+    subtitle: 'Search the web, with every claim beside its source.',
     aliases: ['web', 'search', 'research', 'browse', 'internet'],
     phase: 6,
-    implemented: false,
+    implemented: true,
     inSidebar: true,
   },
   coding: {

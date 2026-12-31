@@ -1,5 +1,6 @@
 import { useVictor } from '../VictorProvider.js';
 import { PendingWorkspace } from './PendingWorkspace.js';
+import { WebSearchWorkspace } from '../web/WebSearchWorkspace.js';
 import { SettingsWorkspace } from './SettingsWorkspace.js';
 import { SystemWorkspace } from './SystemWorkspace.js';
 import { ConversationsWorkspace } from './ConversationsWorkspace.js';
@@ -72,7 +73,7 @@ export function WorkspaceView({
     case 'files':
       return <FilesWorkspace />;
     case 'web-research':
-      return <WebResearchPending />;
+      return <WebSearchWorkspace />;
     case 'coding':
       return <CodingWorkspace />;
     case 'inbox':
@@ -114,25 +115,6 @@ export function WorkspaceView({
       return null;
     }
   }
-}
-
-function WebResearchPending() {
-  const { platform } = useVictor();
-  return (
-    <PendingWorkspace
-      descriptor={WORKSPACES['web-research']}
-      planned={[
-        'Search the web and summarise results with citations.',
-        'Fetch and read a specific page on request.',
-        'Show which sources were used for an answer.',
-      ]}
-      inPlace={[
-        'Connectivity is tracked, and Victor stops retrying cloud requests when offline.',
-        `This host currently reports ${platform.isOnline() ? 'online' : 'offline'}.`,
-      ]}
-      blockedBy="No web search provider is configured, and the app's content security policy currently permits no external origins. Both are set up in phase 6."
-    />
-  );
 }
 
 function ImageGenerationPending() {

@@ -76,6 +76,7 @@ describe('workspace registry', () => {
       'storage',
       'system',
       'upload-project',
+      'web-research',
     ]);
   });
 

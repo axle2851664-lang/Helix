@@ -3,6 +3,7 @@ import { describeReasoning, reactorSegments, type ReactorInput } from './capabil
 
 const input = (over: Partial<ReactorInput> = {}): ReactorInput => ({
   online: true,
+  webBlocker: "The page has a content policy of connect-src is 'self'.",
   languageProvider: 'none',
   hearingBlocker: null,
   hearingProvider: 'local',
@@ -151,6 +152,11 @@ describe('reactorSegments', () => {
 
     expect(segment?.state).toBe('unavailable');
     expect(segment?.reason).toContain("connect-src is 'self'");
+  });
+
+  it('says he can search, where he can', () => {
+    expect(find({ online: true, webBlocker: null }, 'reach')?.state).toBe('ready');
+    expect(find({ online: false, webBlocker: null }, 'reach')).toMatchObject({ state: 'unavailable', reason: 'This machine is offline.' });
   });
 
   it('still explains reach when the machine is offline', () => {

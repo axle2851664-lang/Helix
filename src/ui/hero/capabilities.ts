@@ -53,6 +53,8 @@ export interface ReactorSegment {
 
 export interface ReactorInput {
   online: boolean;
+  /** Why the web cannot be searched from here. Null when it can. */
+  webBlocker: string | null;
   languageProvider: string;
   /**
    * What would actually answer, from the router. Null when nothing would.
@@ -120,22 +122,16 @@ export function reactorSegments(input: ReactorInput): ReactorSegment[] {
     {
       id: 'sight',
       label: 'SIGHT',
-      ...(input.visionProvider === 'none'
-        ? { state: 'unavailable' as const, reason: 'No vision provider selected.' }
-        : {
-            state: 'unavailable' as const,
-            reason: 'A provider is selected, but no vision provider is implemented yet.',
-          }),
+      state: 'unavailable' as const,
+      reason: 'Looking at a picture and saying what is in it is not built yet.',
     },
     {
       id: 'hands',
       label: 'HANDS',
-      ...(input.gestureProvider === 'none'
-        ? { state: 'unavailable' as const, reason: 'Hand tracking is switched off.' }
-        : {
-            state: 'caveat' as const,
-            reason: 'MediaPipe runs on this machine, and needs the camera switched on.',
-          }),
+      // It is turned on from its own screen. The provider in Settings is read by
+      // nothing, and this used to call it switched off because of it.
+      state: 'caveat' as const,
+      reason: 'MediaPipe runs on this machine, and needs the camera switched on.',
     },
     {
       id: 'memory',
@@ -150,13 +146,15 @@ export function reactorSegments(input: ReactorInput): ReactorSegment[] {
     {
       id: 'reach',
       label: 'REACH',
-      // Not a missing key, and not a setting: the page cannot reach an outside
-      // origin at all. Stating it as "not configured" would invite someone to
-      // go looking for a configuration that would not help.
-      state: 'unavailable',
-      reason: input.online
-        ? "The machine is online, but this build cannot reach any outside origin - connect-src is 'self'."
-        : 'Offline, and this build could not reach an outside origin in any case.',
+      // In the web build the page cannot reach an outside origin at all. That is
+      // not a missing key and not a setting, and calling it "not configured"
+      // would invite someone to look for a configuration that would not help.
+      // The desktop app can, and this went on saying that it could not.
+      ...(input.webBlocker === null
+        ? input.online
+          ? { state: 'ready' as const, reason: 'He can search the web and read pages, with no account needed.' }
+          : { state: 'unavailable' as const, reason: 'This machine is offline.' }
+        : { state: 'unavailable' as const, reason: input.online ? `The machine is online, but the web is out of reach. ${input.webBlocker}` : 'Offline, and this build could not reach an outside origin in any case.' }),
     },
   ];
 }

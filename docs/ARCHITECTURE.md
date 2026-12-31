@@ -181,7 +181,7 @@ Consequences carried into the roadmap:
 | 5a | Voice pipeline, on-device Whisper speech input | **Complete** |
 | 5b | Language provider connection | Blocked on the Tauri shell |
 | 7 | Camera, hand tracking and spatial manipulation | **Complete** |
-| 6 | Web research and coding | Planned |
+| 6 | Web research and coding | **Complete**, but for vision (saying what is in a picture) |
 | 8 | Image generation | Planned |
 | 9 | Victor 3D and the 3D viewer | Planned |
 | 10 | Victor Earth | Planned |

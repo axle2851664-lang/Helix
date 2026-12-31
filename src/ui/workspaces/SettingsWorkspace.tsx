@@ -72,16 +72,17 @@ const SECTION_LABELS: Record<SettingsSection, string> = {
 const SECTION_NOTES: Partial<Record<SettingsSection, string>> = {
   voice:
     'Speech in and out both work. Which voice Victor speaks with depends on what is installed on this machine, and it will tell you which one it chose.',
-  camera: 'The camera workspace arrives in phase 6.',
-  vision: 'Vision providers arrive in phase 6. No provider is implemented yet.',
-  gestures: 'Hand tracking arrives in phase 9.',
+  camera: 'The camera works, on the Gesture Control screen. It is only ever on while its indicator says so.',
+  vision:
+    'Not built yet, and nothing here does anything so far. Victor can take a picture and can read the words and buttons in a window, but he cannot look at a picture and say what is in it.',
+  gestures: 'Hand tracking works, and runs on this machine. It is turned on from its own screen, with the camera. The provider below changes nothing yet.',
   providers:
     'Local inference works. Cloud providers need the desktop shell, because a key held in a web page is a leaked key.',
   google:
     'One connection, used by mail, calendar and documents. Victor asks for the narrowest scope that does each job - it cannot open documents you already have, and it has no way to delete mail. Needs the desktop app.',
   relay:
     'Your phone talks to Victor over Tailscale, on your own private network. Nothing is exposed to the internet, and pairing is a code you scan. Needs the desktop app.',
-  storage: 'Reported usage arrives with StorageManager. The ceiling is stored now.',
+  storage: 'The ceiling is kept to when files are imported. What is used is on the Storage screen.',
 };
 
 /**

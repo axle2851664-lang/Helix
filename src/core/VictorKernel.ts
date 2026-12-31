@@ -125,6 +125,7 @@ import { cameraActions } from '../actions/camera.js';
 import { credentialActions } from '../actions/credentials.js';
 import { libraryActions } from '../actions/library.js';
 import { chemistryActions } from '../actions/chemistry.js';
+import { WebDesk } from '../web/WebDesk.js';
 import { Experiments } from '../molecular/saved/Experiments.js';
 import { ChemistryDesk } from '../molecular/ask.js';
 import { Lab } from '../molecular/Lab.js';
@@ -206,6 +207,9 @@ export interface KernelServices {
   /** What is on the spatial stage, for the parts that do not draw it. */
   readonly stage: Stage;
   /** The molecule or element that is on the bench. */
+  /** What is on the Web Research screen. */
+  readonly web: WebDesk;
+  readonly research: WebResearch;
   readonly lab: Lab;
   readonly experiments: Experiments;
   /** Chrome, and what was put out of sight, for the galaxy. */
@@ -1030,6 +1034,24 @@ export class VictorKernel {
       });
     }
     actions.registerAll(webActions({ transport: webTransport, research }));
+    const thinksHere = () => { const picked = ai.describeSelection(classify('')); return picked?.model ? picked.provider?.location === 'local' : false; };
+    const web = new WebDesk({
+      search: (query, onFound) => activity.track('thinking', () => research.search(query, onFound), { label: 'Searching...', detail: query }),
+      read: async (url) => {
+        const blocked = webTransport.unavailableReason();
+        if (blocked !== null) throw new VictorError('PROVIDER_UNREACHABLE', blocked, { technical: 'web page not reachable' });
+        const page = await webTransport.fetch(url);
+        if (page.status >= 400) throw new VictorError('NOT_FOUND', `That page answered with an error (${page.status}).`, { technical: `status ${page.status}` });
+        const read = pageText(page.body);
+        if (read.text.length < 40) throw new VictorError('NOT_FOUND', 'That page has no words I can read this way. It may need a real browser to show itself.', { technical: 'no text' });
+        return read;
+      },
+      // In a turn of its own, under the question. Web text never sits where a model looks for orders.
+      think: async (system, evidence, question) => (await activity.track('thinking', () => ai.generate([
+        { role: 'system', content: `${system}\nIt is ${new Date().toDateString()}.` }, { role: 'user', content: evidence }, { role: 'user', content: question },
+      ], classify(question)), { label: 'Writing...', detail: question })).text,
+      each: () => (thinksHere() ? 2_000 : undefined),
+    });
     elementRegistry.use(settings.get('elementColours'));
     settings.subscribe(() => elementRegistry.use(settings.get('elementColours')));
     const lab = new Lab(webTransport, {
@@ -1737,6 +1759,8 @@ export class VictorKernel {
       imageResults,
       stage,
       galaxy,
+      web,
+      research,
       lab,
       experiments,
       actions,

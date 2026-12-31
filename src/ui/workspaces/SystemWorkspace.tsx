@@ -46,7 +46,7 @@ function formatBytes(bytes: number | null): string {
 }
 
 export function SystemWorkspace() {
-  const { platform, paths, store, logBuffer, voice, projects, memory, knowledge, ai } =
+  const { platform, paths, store, logBuffer, voice, projects, memory, knowledge, ai, research } =
     useVictor();
   const config = useSettings([
     'languageProvider',
@@ -84,6 +84,7 @@ export function SystemWorkspace() {
         setSegments(
           reactorSegments({
             online: platform.isOnline(),
+            webBlocker: research.blocked,
             reasoning: describeReasoning(ai),
             languageProvider: config.languageProvider,
             hearingBlocker: voice.inputBlocker(),

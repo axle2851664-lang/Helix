@@ -346,8 +346,8 @@ describe('WebResearch', () => {
     });
 
     expect(research.coverage).toEqual([
-      { name: 'a', covers: 'testing', usable: true, reason: null },
-      { name: 'b', covers: 'testing', usable: false, reason: 'needs a key' },
+      { name: 'a', covers: 'testing', usable: true, reason: null, wanted: true },
+      { name: 'b', covers: 'testing', usable: false, reason: 'needs a key', wanted: true },
     ]);
   });
 });

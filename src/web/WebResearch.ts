@@ -61,11 +61,17 @@ export class WebResearch {
     this.#refresh = options.refresh;
   }
 
+  /** Why nothing at all could be asked, or null when something can. */
+  get blocked(): string | null {
+    const all = this.#providers.filter((provider) => provider.wanted?.() ?? true).map((provider) => provider.unavailableReason());
+    return all.length > 0 && all.every((reason) => reason !== null) ? all[0] ?? null : null;
+  }
+
   /** What every provider says it can and cannot do, for the interface. */
-  get coverage(): ReadonlyArray<{ name: string; covers: string; usable: boolean; reason: string | null }> {
+  get coverage(): ReadonlyArray<{ name: string; covers: string; usable: boolean; reason: string | null; wanted: boolean }> {
     return this.#providers.map((provider) => {
       const reason = provider.unavailableReason();
-      return { name: provider.name, covers: provider.covers, usable: reason === null, reason };
+      return { name: provider.name, covers: provider.covers, usable: reason === null, reason, wanted: provider.wanted?.() ?? true };
     });
   }
 
@@ -78,7 +84,7 @@ export class WebResearch {
    * when the question is about the news. When no web search could answer, the
    * narrow ones are asked, and only what is about the question is kept.
    */
-  async search(query: string): Promise<ResearchFinding> {
+  async search(query: string, onFound?: (results: readonly SearchResult[]) => void): Promise<ResearchFinding> {
     const trimmed = query.trim();
     if (trimmed === '') {
       return { query: '', results: [], failures: [], answered: [], suspicious: [], pages: [], searched: false };
@@ -116,6 +122,8 @@ export class WebResearch {
     const extra = (await Promise.all(narrow.map((provider) => ask(provider, this.#limit)))).flat().filter((result) => isAbout(result, words));
 
     const deduped = dedupe([...found, ...extra]);
+    // Worth looking at already, while the pages behind them are read.
+    onFound?.(deduped);
     const pages = searched ? await this.#read(deduped.slice(0, READ_PAGES)) : [];
 
     // Scanned after deduplication so a finding is reported once per URL, and
