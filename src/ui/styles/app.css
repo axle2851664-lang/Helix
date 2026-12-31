@@ -2053,7 +2053,10 @@ a.hx-mol__from:hover {
 }
 
 .hx-mol__savedbar .hx-btn {
-  flex: 1 1 0;
+  flex: 1 1 auto;
+  padding-right: 8px;
+  padding-left: 8px;
+  white-space: nowrap;
   justify-content: center;
 }
 
@@ -2144,6 +2147,17 @@ a.hx-mol__from:hover {
 }
 
 /* The clock over the middle of the two, and what each is over its own glass. */
+.hx-mol__pairbox {
+  position: absolute;
+  top: 206px;
+  bottom: 76px;
+  margin: 0 3px;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 16px;
+}
+
 .hx-mol__pairhead {
   position: absolute;
   top: 88px;
@@ -2158,6 +2172,9 @@ a.hx-mol__from:hover {
 
 .hx-mol__pairhead p {
   margin: 0 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: clamp(16px, 1.5vw, 22px);
 }
 

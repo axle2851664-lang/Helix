@@ -21,6 +21,7 @@ import type { ReactionPlay } from '../../molecular/aware/ReactionPlay.js';
 import { MomentPanel } from './MomentPanel.js';
 import { RealPanel, RealStage, ScaleSwitch } from './RealStage.js';
 import { askedReal } from '../../molecular/real/asking.js';
+import { askedSaved } from '../../molecular/saved/asking.js';
 import { Notes, SavedBar, SavedList } from './SavedPanel.js';
 import { PairPanel, PairStage } from './PairStage.js';
 import { ReactionStage } from './ReactionStage.js';
@@ -56,6 +57,8 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
   /** The one whose notes are open, so that they close with it. */
   const [notesOf, setNotesOf] = useState<string | null>(null);
   const noting = notesOf !== null && notesOf === kept.current;
+  /** Two are being picked out of the list, to be put side by side. */
+  const [picking, setPicking] = useState(false);
   const [naming, setNaming] = useState<string | null>(null);
   const find = useRef<HTMLInputElement>(null);
   const [words, setWords] = useState('');
@@ -89,7 +92,7 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
     setTable(false);
     setWords('');
     // A question typed in the box for names is still a question.
-    if (askedOfMoment(name) !== null || playbackAsked(name) !== null || askedReal(name) !== null) { void turn.send(name); return; }
+    if (askedOfMoment(name) !== null || playbackAsked(name) !== null || askedReal(name) !== null || askedSaved(name, true)?.do === 'compare') { void turn.send(name); return; }
     const cloud = electronsOf(name);
     if (cloud !== null) { void lab.electrons(cloud.name, cloud.which).catch(() => undefined); return; }
     const told = explaining(name);
@@ -124,7 +127,7 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
           }}
         />
       )}
-      {pair === null ? null : <PairStage pair={pair} inset={360} insetRight={answered ? ROOM : 0} still={reduceMotion} />}
+      {pair === null ? null : <PairStage pair={pair} inset={360} insetRight={answered ? ROOM : 0} still={reduceMotion} style={chosenStyle} />}
       {real === null || !life ? null : <RealStage play={real} inset={360} insetRight={answered ? ROOM : 0} still={reduceMotion} />}
       {reaction === null || life || cannot !== null ? null : <ReactionStage insetRight={answered ? ROOM : 0} play={reaction.play} style={style} labels={moleculeLabels} still={reduceMotion} onFail={setCannot} view={view} />}
       {simulation === null || life || cannot !== null ? null : <SimulationStage key={simulation.run.plan.world.at.length + simulation.run.plan.guest.name + simulation.run.plan.medium.name} insetRight={answered ? ROOM : 0} onAgain={() => lab.again()} run={simulation.run} style={style} labels={moleculeLabels} onLabels={counted} spinning={spinning} still={reduceMotion} view={view} onFail={setCannot} />}
@@ -135,9 +138,9 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
       {lab.empty && kept.opening === null && kept.cleared && !table ? <p className="hx-mol__empty">A clear bench. Type what you want to try at the top left, or ask me.</p> : null}
 
       <div className="hx-mol__side" data-listing={listing}>
-        <SavedBar saved={experiments} listing={listing} onList={() => { setNaming(null); setListing(!listing); }} noting={noting} onNotes={() => setNotesOf(kept.current)} onRename={(id) => { setNaming(id); setListing(true); }} onNew={() => { setListing(false); setTable(false); setCannot(null); void experiments.startNew(); find.current?.focus(); }} />
+        <SavedBar saved={experiments} listing={listing} picking={picking && listing} onList={() => { setNaming(null); setPicking(false); setListing(!listing); }} onCompare={() => { const on = !(picking && listing); setNaming(null); setPicking(on); setListing(on); }} noting={noting} onNotes={() => setNotesOf(kept.current)} onRename={(id) => { setPicking(false); setNaming(id); setListing(true); }} onNew={() => { setListing(false); setTable(false); setCannot(null); void experiments.startNew(); find.current?.focus(); }} />
         {noting && !listing ? <Notes saved={experiments} onClose={() => setNotesOf(null)} /> : null}
-        {listing ? <SavedList saved={experiments} naming={naming} onNaming={setNaming} onOpen={() => { setListing(false); setTable(false); }} /> : null}
+        {listing ? <SavedList saved={experiments} naming={naming} picking={picking} onPicking={setPicking} onNaming={setNaming} onOpen={() => { setListing(false); setPicking(false); setTable(false); setCannot(null); }} /> : null}
         <form className="hx-galaxy__find" onSubmit={(event) => { event.preventDefault(); if (words.trim() !== '') open(words); }}>
           <input ref={find} className="hx-input" value={words} onChange={(event) => setWords(event.target.value)} placeholder="Any chemical, or two: salt in water" aria-label="Find a molecule, formula or element, a reaction, or two things to compare" autoComplete="off" />
           <button type="submit" className="hx-btn">Show</button>
@@ -193,6 +196,7 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
 
       <div className="hx-spatial__bar hx-mol__bar">
         <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={table} onClick={() => setTable(!table)}>Elements</button>
+        {pair !== null && [pair.left, pair.right].some((side) => side.run !== null || side.molecule !== null) && pair.modes[0] !== 'life' ? <><span className="hx-mol__rule" />{STYLES.map(([id, label]) => <button key={id} type="button" className="hx-btn hx-btn--quiet" aria-pressed={(chosenStyle ?? 'ball') === id} onClick={() => setStyle(id)}>{label}</button>)}</> : null}
         {life || pair !== null ? null : <>
         <span className="hx-mol__rule" />
         {STYLES.map(([id, label]) => <button key={id} type="button" className="hx-btn hx-btn--quiet" aria-pressed={(comparison !== null ? chosenStyle ?? 'ball' : style) === id} onClick={() => setStyle(id)}>{label}</button>)}

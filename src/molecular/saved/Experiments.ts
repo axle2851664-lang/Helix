@@ -5,6 +5,7 @@ import { bySymbol } from '../elements.js';
 import type { Lab, LabState, Subject } from '../Lab.js';
 import { midway, planFor, type Substance } from '../md/plan.js';
 import { Simulation, type Film } from '../md/Simulation.js';
+import { sceneOf } from '../scene.js';
 import { writeReaction } from '../reactions.js';
 import type { Conditions } from '../real/conditions.js';
 import { learnt, relearn, type Matter } from '../real/matter.js';
@@ -59,11 +60,9 @@ const FILM_MS = 10_000;
 const FILMS = 100;
 const WELCOME = 'caffeine';
 export const KINDS: Readonly<Record<Kind, string>> = { molecule: 'Molecule', reaction: 'Reaction', simulation: 'Simulation', comparison: 'Comparison', elements: 'Two elements', life: 'Real life', pair: 'Side by side' };
-/** Whether there is anything to be measured of the one against the other. */
+/** Two that are not two already. */
 export function comparable(one: Experiment, two: Experiment): boolean {
-  const GOES: readonly Kind[] = ['life', 'simulation', 'reaction'];
-  const [a, b] = [one.recipe.kind, two.recipe.kind];
-  return one.id !== two.id && ((a === 'molecule' && b === 'molecule') || (GOES.includes(a) && GOES.includes(b)));
+  return one.id !== two.id && canBeCompared(one) && canBeCompared(two);
 }
 export const canBeCompared = (one: Experiment): boolean => ['molecule', 'life', 'simulation', 'reaction'].includes(one.recipe.kind);
 
@@ -353,7 +352,9 @@ export class Experiments {
     } else if (recipe.kind === 'pair') {
       const two = recipe.ids.map((id) => this.#state.list.find((each) => each.id === id));
       if (two[0] === undefined || two[1] === undefined) throw new Error('One of the two has been deleted.');
-      lab.restore({ pair: this.#pair(two[0], two[1], await Promise.all(recipe.ids.map((id) => this.#store.get<Body>(BODIES, id).catch(() => undefined)))) });
+      const turn = lab.turn;
+      const pair = await this.#pair(two[0], two[1], await Promise.all(recipe.ids.map((id) => this.#store.get<Body>(BODIES, id).catch(() => undefined))));
+      if (lab.turn === turn) lab.restore({ pair });
     } else if (recipe.kind === 'elements') {
       const [a, b] = recipe.symbols.map((one) => bySymbol(one));
       if (a !== undefined && b !== undefined) lab.combineElements(a, b);
@@ -372,15 +373,15 @@ export class Experiments {
     await this.ready;
     const [one, two] = [first, second].map((id) => this.#state.list.find((each) => each.id === id));
     if (one === undefined || two === undefined) return false;
-    if (!comparable(one, two)) { this.#set({ trouble: `${calledOf(one)} and ${calledOf(two)} are different kinds of thing, with nothing to measure the one against the other by.` }); return false; }
+    if (!comparable(one, two)) { this.#set({ trouble: `${calledOf(one)} and ${calledOf(two)} cannot be put side by side, since one of them is several things already.` }); return false; }
     const before = this.#lab.turn;
     try {
       const bodies = await Promise.all([one, two].map(({ id }) => this.#store.get<Body>(BODIES, id).catch(() => undefined)));
       if (this.#lab.turn !== before) return false;
-      if (one.recipe.kind === 'molecule') {
+      if (one.recipe.kind === 'molecule' && two.recipe.kind === 'molecule') {
         const subjects = bodies.map((body) => (body !== undefined && 'subject' in body ? asShown(body) : null));
         if (subjects.every((it) => it !== null)) this.#lab.restore({ subjects }); else await this.#lab.compare([one.title, two.title]);
-      } else this.#lab.restore({ pair: this.#pair(one, two, bodies) });
+      } else { const pair = await this.#pair(one, two, bodies); if (this.#lab.turn !== before) return false; this.#lab.restore({ pair }); }
       this.#set({ trouble: null });
       return true;
     } catch (error) {
@@ -388,12 +389,16 @@ export class Experiments {
       return false;
     }
   }
-  #pair(one: Experiment, two: Experiment, bodies: ReadonlyArray<Body | undefined>): Pair {
-    const [a, b] = [one, two].map((it, i): Half => {
+  async #pair(one: Experiment, two: Experiment, bodies: ReadonlyArray<Body | undefined>): Promise<Pair> {
+    const [a, b] = await Promise.all([one, two].map(async (it, i): Promise<Half> => {
       const glass = 'real' in it.recipe ? it.recipe.real : null;
       const body = bodies[i];
-      return { id: it.id, title: it.title, name: it.name ?? null, made: it.made, kind: KINDS[it.recipe.kind], real: glass === null ? null : RealPlay.of(glass.put, glass.into, glass.how), finding: body !== undefined && 'film' in body ? body.film.finding : null, result: it.result };
-    });
+      const run = body !== undefined && 'film' in body ? this.#replay(body.guest, body.medium, body.film) : null;
+      // What a reaction makes, to be looked at where there is no glass of it.
+      const made = it.recipe.kind === 'reaction' ? await this.#lab.react(it.recipe.words, false).then((of) => sceneOf(of)?.after ?? null, () => null) : null;
+      const molecule = body !== undefined && 'subject' in body ? asShown(body).molecule : made;
+      return { run, molecule, id: it.id, title: it.title, name: it.name ?? null, made: it.made, kind: KINDS[it.recipe.kind], real: glass === null ? null : RealPlay.of(glass.put, glass.into, glass.how), finding: body !== undefined && 'film' in body ? body.film.finding : null, result: it.result };
+    }));
     return new Pair(a!, b!);
   }
   /** A clear bench. What was on it stays saved. */

@@ -10,7 +10,7 @@ export function askedSaved(text: string, looking: boolean): SavedAsked | null {
   if (is(`(?:start|begin|make|create|open|give me|do|set up)(?: (?:a|an|another))?(?: (?:brand )?new| fresh| blank| empty| clean| another)+ ${THING}`) !== null || is(`(?:a )?new ${THING}`) !== null || is('(?:clear|clean|empty) (?:the |my )?(?:bench|lab table)') !== null || (looking && is('start (?:over|fresh|again from scratch|something new)') !== null)) return { do: 'new' };
   if (is(`(?:re-?open|open|show|bring back|load|go back to|continue|resume|pull up)(?: me)?(?: up)? (?:my |the )?(?:last|latest|previous|most recent) ${THING}`) !== null) return { do: 'last' };
   if (is(`(?:show|list|open|see|bring up|pull up)(?: me)?(?: all)?(?: of)? (?:my |the |our )?(?:(?:saved|old|past|previous) )?${THING}`) !== null || is(`what ${THING} (?:do i have|have i (?:done|saved|made|run)|are saved)`) !== null) return /\b(?:my |the |our )?(?:experiment|project)$/i.test(said) ? { do: 'last' } : { do: 'list' };
-  const compared = askedCompare(said, THING, looking);
+  const compared = askedCompare(said, `(?:(?:saved |chemistry |molecular )?(?:experiments?|simulations?${looking ? '|projects?|tests?|runs?' : ''}))`, looking);
   if (compared !== null) return compared;
   if (is(`(?:delete|remove|erase|get rid of|throw away) .*${THING}.*`) !== null) return { do: 'delete' };
   const THIS = `(?:(?:this|that|the|my|the current|this current) (?:one|${THING})${looking ? '|this|it|that' : ''})`;
@@ -53,10 +53,15 @@ const up = (line: string) => { const it = line.trim().replace(/^["\u201c]+|["\u2
 
 /** "Compare salt and sugar" is of two substances. It is of two experiments when it says so. */
 function askedCompare(said: string, THING: string, looking: boolean): Extract<SavedAsked, { do: 'compare' }> | null {
+  // "Show them side by side", with an experiment in front of them.
+  if (looking && /^(?:(?:compare|show|put|set|see|view|display|open)(?: me)?(?: up)? )?(?:(?:them|both|these|those|the two|these two|those two|both of them|the last two|my last two)(?: of them)? ?)?(?:(?:in )?(?:(?:a|the|my) )?(?:side[- ]by[- ]side|next to each other|beside each other)(?: (?:comparison|comparesion|comparision|view))?)$|^compare (?:them|both|these|those|the two|these two|those two|the last two|my last two)$/i.test(said)) return { do: 'compare', one: null, two: null, both: '' };
   const rest = /^(?:compare|(?:put|show|set)(?: me)?|what(?:'s| is| are) (?:the )?differen(?:ce|ces|t) (?:between|in|about)|(?:show|tell) me the difference between) (.+?)(?: (?:side by side|next to each other|beside each other|together))?$/i.exec(said);
   const words = rest?.[1];
   if (words === undefined || (!/^compare|^what|difference/i.test(said) && !/(?:side by side|next to each other|beside each other)$/i.test(said))) return null;
-  if (!new RegExp(`\\b${THING}\\b`, 'i').test(words)) return null;
+  // Two of the kind "this in that" are experiments, whatever they are called.
+  const mixes = words.split(/ (?:with|to|and|against|versus|vs\.?) /i);
+  const plainly = looking && mixes.length === 2 && mixes.every((one) => /\S in \S/i.test(one));
+  if (!plainly && !new RegExp(`\\b${THING}\\b`, 'i').test(words)) return null;
   const is = (form: string) => new RegExp(`^${form}$`, 'i').exec(words);
   if (is(`(?:my |the |these )?(?:(?:last|latest) )?(?:two )?(?:(?:last|latest) )?${THING}`) !== null) return { do: 'compare', one: null, two: null, both: '' };
   const both = is(`(?:my |the |these |both )?(?:(?:last|latest) )?(?:two|both) (?:(?:last|latest) )?(.+?) ${THING}`)?.[1];

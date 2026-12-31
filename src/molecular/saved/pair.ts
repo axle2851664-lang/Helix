@@ -1,5 +1,7 @@
 import type { Moment } from '../aware/moment.js';
+import type { Simulation } from '../md/Simulation.js';
 import type { Finding } from '../md/watch.js';
+import type { Molecule } from '../molecule.js';
 import { between, inWords, lasting, type Conditions } from '../real/conditions.js';
 import type { Estimate } from '../real/estimate.js';
 import { CURVE, RealPlay } from '../real/RealPlay.js';
@@ -20,8 +22,17 @@ export interface Side {
   /** In its glass, where there are figures for one. */
   readonly real: RealPlay | null;
   readonly finding: Finding | null;
+  /** The recording of its atoms, where there is one. */
+  readonly run: Simulation | null;
+  /** To be looked at where it neither moves nor has a glass. */
+  readonly molecule: Molecule | null;
   readonly result: string | null;
 }
+/** Both as atoms by one clock, both in glasses by one clock, or each as what it is and by its own. */
+export type Mode = 'atoms' | 'life' | 'own';
+export type Shows = 'atoms' | 'glass' | 'molecule' | 'words';
+const hasGlass = ({ real }: Pick<Side, 'real'>): boolean => real !== null && real.it.stages.length > 0;
+const lastOf = (run: Simulation | null): number => run?.last?.seen.ps ?? 0;
 export interface Row { readonly what: string; readonly left: string; readonly right: string; readonly differs: boolean }
 /** Before it is known what sets them apart. */
 export type Half = Omit<Side, 'label'> & { readonly name: string | null; readonly made: number };
@@ -72,6 +83,27 @@ function inLife(left: Side, right: Side, a: RealPlay, b: RealPlay): string[] {
   return said;
 }
 
+/** How hard what is round it holds on to each of its atoms, hydrogen aside. */
+function heldBy({ run, finding }: Pick<Side, 'run' | 'finding'>): number | null {
+  if (run === null || finding === null) return null;
+  const { world } = run.plan;
+  const heavy = world.topology.symbols.slice(0, world.groups[world.guests - 1]?.[1]).filter((one) => one !== 'H').length;
+  return heavy === 0 ? null : -finding.figures.pull / heavy;
+}
+function asAtoms(left: Side, right: Side): string[] {
+  const [a, b] = [left.finding, right.finding];
+  if (a === null || b === null) return [];
+  const said: string[] = [];
+  const [x, y] = [heldBy(left), heldBy(right)];
+  if (x !== null && y !== null && x > 0.05 && y > 0.05) {
+    const ratio = Math.max(x, y) / Math.min(x, y);
+    const [hard, h, l] = x >= y ? [left, x, y] as const : [right, y, x] as const;
+    said.push(ratio < 1.2 ? `What is round them holds on to both about as hard: ${num(x)} and ${num(y)} kJ/mol for each atom.` : `${hard.label} is held about ${times(ratio)} harder by what is round it: ${num(h)}, against ${num(l)} kJ/mol for each atom.`);
+  }
+  said.push(`${left.label}: ${lead(a.headline)}`, `${right.label}: ${lead(b.headline)}`, 'This is how they get on with what is round them, and not how strong either is. No two runs go quite alike, so a small difference means nothing.');
+  return said;
+}
+
 /** The two, one clock for both, and what there is to say about them. */
 export class Pair {
   readonly left: Side;
@@ -80,9 +112,10 @@ export class Pair {
   readonly says: readonly string[];
   readonly rows: readonly Row[];
   readonly safety: readonly string[];
-  /** Until both are over. Nought where neither has a glass to be watched in. */
-  readonly ends: number;
-  /** Seconds in, for both. */
+  /** The ways in which there is something to be seen of both, the best first. */
+  readonly modes: readonly Mode[];
+  mode: Mode;
+  /** Trillionths of a second for atoms, seconds for glasses, and how much of it is over where each has its own. */
   at = 0;
   playing = false;
   version = 0;
@@ -100,18 +133,49 @@ export class Pair {
     this.left = side(one, label(one, two, m, order[0]!));
     this.right = side(two, label(two, one, n, order[1]!));
     this.title = one.name === null && two.name === null && one.title === two.title ? (m === '' ? `${one.title}, twice` : `${one.title}: ${m} or ${n}`) : `${this.left.label} beside ${this.right.label}`;
-    const said = a === null || b === null ? [] : inLife(this.left, this.right, a, b);
-    if (a === null || b === null) for (const it of [this.left, this.right]) if (it.result !== null) said.push(`${it.label}: ${it.result}`);
-    if (one.finding !== null && two.finding !== null) said.push(`As atoms: ${lead(one.finding.headline)} ${one.finding.headline === two.finding.headline ? 'It is the same for both.' : `Beside it: ${lead(two.finding.headline)}`} No two runs go quite alike, so a small difference in their figures means nothing.`);
+    const life = a === null || b === null ? [] : inLife(this.left, this.right, a, b);
+    const atoms = asAtoms(this.left, this.right);
+    // Two that never come to an end in a glass have nothing to say there that is worth saying first.
+    const said = a?.it.takes == null || b?.it.takes == null ? [...atoms, ...(atoms.length > 0 ? [] : life)] : [...life, ...atoms];
+    if (said.length === 0) for (const it of [this.left, this.right]) if (it.result !== null) said.push(`${it.label}: ${it.result}`);
     this.says = said.length === 0 ? ['I have nothing that could be measured of the one against the other.'] : said;
     this.rows = rowsOf(this.left, this.right);
     this.safety = [...new Set([...(a?.it.safety ?? []), ...(b?.it.safety ?? [])])];
-    this.ends = Math.max(a?.it.stages.length ? a.it.ends : 0, b?.it.stages.length ? b.it.ends : 0);
+    const both = [this.left, this.right];
+    const modes: Mode[] = [];
+    if (both.every((it) => it.run !== null)) modes.push('atoms');
+    if (both.every(hasGlass)) modes.push('life');
+    this.modes = modes.length === 0 ? ['own'] : modes;
+    // How long it takes is best seen in glasses, where both do come to an end.
+    this.mode = modes.includes('life') && a?.it.takes != null && b?.it.takes != null ? 'life' : this.modes[0]!;
+    this.#place();
   }
+  /** How far it goes in the way it is being looked at. Nought where neither moves. */
+  get ends(): number {
+    const both = [this.left, this.right];
+    if (this.mode === 'atoms') return Math.max(...both.map((it) => lastOf(it.run)));
+    if (this.mode === 'life') return Math.max(...both.map((it) => (hasGlass(it) ? it.real!.it.ends : 0)));
+    return both.some((it) => it.run !== null || hasGlass(it)) ? 1 : 0;
+  }
+  shows(side: Side): Shows {
+    if (this.mode === 'atoms') return 'atoms';
+    if (this.mode === 'life') return 'glass';
+    return side.run !== null ? 'atoms' : hasGlass(side) ? 'glass' : side.molecule !== null ? 'molecule' : 'words';
+  }
+  /** Where that one is by its own clock: picoseconds for atoms, and seconds in a glass. */
+  atOf(side: Side): number {
+    if (this.mode !== 'own') return this.at;
+    return this.at * (side.run !== null ? lastOf(side.run) : side.real?.it.ends ?? 0);
+  }
+  look(mode: Mode): void { if (!this.modes.includes(mode) || mode === this.mode) return; this.pause(); this.mode = mode; this.at = 0; this.#tell(); }
+  /** The recordings are put at the moment that the clock says. */
+  #place(): void { if (this.mode === 'life') return; for (const side of [this.left, this.right]) side.run?.seekTime(this.atOf(side)); }
+  /** What happens in a glass happens mostly at first. */
+  get #curve(): number { return this.mode === 'life' ? CURVE : 1; }
   readonly subscribe = (hear: () => void): (() => void) => { this.#heard.add(hear); return () => { this.#heard.delete(hear); }; };
-  #tell(): void { this.version += 1; for (const hear of this.#heard) hear(); }
-  get place(): number { return this.ends === 0 ? 0 : (this.at / this.ends) ** CURVE; }
-  seekPlace(place: number): void { this.seek(this.ends * Math.max(0, Math.min(1, place)) ** (1 / CURVE)); }
+  #tell(): void { this.#place(); this.version += 1; for (const hear of this.#heard) hear(); }
+  get place(): number { return this.ends === 0 ? 0 : (this.at / this.ends) ** this.#curve; }
+  seekPlace(place: number): void { this.seek(this.ends * Math.max(0, Math.min(1, place)) ** (1 / this.#curve)); }
   seek(seconds: number): void { this.pause(); this.at = Math.max(0, Math.min(this.ends, seconds)); this.#tell(); }
   play(): void {
     if (this.ends === 0) return;
@@ -120,13 +184,13 @@ export class Pair {
     this.playing = true;
     const [from, start] = [this.place, performance.now()];
     this.#timer = setInterval(() => {
-      this.at = Math.min(1, from + (performance.now() - start) / FILM_MS) ** (1 / CURVE) * this.ends;
+      this.at = Math.min(1, from + (performance.now() - start) / FILM_MS) ** (1 / this.#curve) * this.ends;
       if (this.at >= this.ends) this.pause(); else this.#tell();
     }, 40);
     this.#tell();
   }
   pause(): void { clearInterval(this.#timer); if (!this.playing) return; this.playing = false; this.#tell(); }
-  end(): void { clearInterval(this.#timer); this.playing = false; }
+  end(): void { clearInterval(this.#timer); this.playing = false; for (const side of [this.left, this.right]) side.run?.end(); }
 }
 const FILM_MS = 14_000;
 const lead = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
@@ -152,6 +216,7 @@ function rowsOf(left: Side, right: Side): Row[] {
   row('Takes', range(a), range(b));
   row('How sure', a?.trust, b?.trust);
   const figure = (it: Finding | null, say: (figures: Finding['figures']) => string) => (it === null ? null : say(it.figures));
+  row('Held, for each atom', heldBy(left) === null ? null : `${num(heldBy(left)!)} kJ/mol`, heldBy(right) === null ? null : `${num(heldBy(right)!)} kJ/mol`);
   row('Pull between them', figure(left.finding, (it) => `${Math.round(-it.pull)} kJ/mol`), figure(right.finding, (it) => `${Math.round(-it.pull)} kJ/mol`));
   row('Hydrogen bonds', figure(left.finding, (it) => num(it.links)), figure(right.finding, (it) => num(it.links)));
   row('Touching', figure(left.finding, (it) => num(it.touching)), figure(right.finding, (it) => num(it.touching)));
@@ -167,16 +232,23 @@ export function sayPair(it: Pair, aloud = false): string {
   return [`**${it.title}**`, it.says.join(' '), ...(differs.length === 0 ? [] : [`**What differs**\n${differs.map((one) => `- ${one.what}: ${one.left}, against ${one.right}`).join('\n')}`]), ...(it.safety.length === 0 ? [] : [`**Stay safe.** ${it.safety.join(' ')}`])].join('\n\n');
 }
 export function momentOfPair(it: Pair): Moment {
-  const now = [it.left, it.right].map((side) => { const real = side.real?.it; if (real === undefined) return side.result === null ? '' : `${side.label}: ${side.result}`; const { over, says } = stageOf(real, it.at); return `${side.label}${over ? ' is over' : ''}: ${says}`; }).filter((one) => one !== '').join(' ');
+  const now = [it.left, it.right].map((side) => {
+    const shows = it.shows(side);
+    if (shows === 'atoms') return `${side.label}, ${num(Math.min(it.atOf(side), lastOf(side.run)))} picoseconds in: ${side.run?.soFar.at(-1)?.what ?? side.result ?? ''}`;
+    const real = side.real?.it;
+    if (shows !== 'glass' || real === undefined) return side.result === null ? '' : `${side.label}: ${side.result}`;
+    const { over, says } = stageOf(real, it.atOf(side));
+    return `${side.label}${over ? ' is over' : ''}: ${says}`;
+  }).filter((one) => one !== '').join(' ');
   const verdict = it.says.join(' ');
-  const time = it.ends === 0 ? 'Beside each other.' : it.at <= 0 ? 'At the start.' : `${lasting(it.at).charAt(0).toUpperCase()}${lasting(it.at).slice(1)} in.`;
+  const time = it.ends === 0 ? 'Beside each other.' : it.at <= 0 ? 'At the start.' : it.mode === 'atoms' ? `${num(it.at)} picoseconds in.` : it.mode === 'own' ? `${Math.round(it.at * 100)}% of the way through each.` : `${lasting(it.at).charAt(0).toUpperCase()}${lasting(it.at).slice(1)} in.`;
   const plain = 'It is two saved experiments beside each other, on one clock. Open one of them to ask about it by itself.';
   return {
     kind: 'glass', title: it.title, purpose: 'To see what differs between two saved experiments.',
     where: { says: time, part: it.ends === 0 ? 1 : it.at / it.ends, state: it.playing ? 'running' : it.at >= it.ends ? 'finished' : 'paused' },
     evidence: { kind: 'computational prediction', says: 'Both are worked out, or go by usual times, and neither was measured here.' },
     molecules: [], atoms: { total: 0, elements: [] }, bonds: { total: 0, gone: [], made: [], ahead: 0 },
-    changes: [{ kind: 'visual effect', says: 'The two glasses are drawings, by one clock, and are not to scale.' }],
+    changes: [{ kind: 'visual effect', says: 'Glasses are drawings, and are not to scale.' }],
     events: [], measures: it.rows.map((one) => [one.what, `${one.left} | ${one.right}`] as const), involved: plain, result: null,
     now: [[1, now], ...it.safety.slice(0, 1).map((one) => [1, one] as const)], why: verdict,
     says: { reaction: plain, result: verdict, why: verdict, different: verdict, atoms: plain, real: `The times are estimates. ${verdict}` },

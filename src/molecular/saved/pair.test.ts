@@ -22,7 +22,7 @@ function opened(store = new MemoryKeyValueStore()) {
   const live = async (put: string, into: string, how: Partial<Conditions> = {}) => { lab.live(put, into, how); await experiments.settled(); return experiments.state.current!; };
   return { lab, store, experiments, bus, live, desk: new ChemistryDesk(lab, bus, { experiments }) };
 }
-const half = (put: string, into: string, how: Partial<Conditions> = {}, more: Partial<Half> = {}): Half => { const real = RealPlay.of(put, into, how)!; return { id: `${put}${JSON.stringify(how)}`, title: `${put} in ${into}`, name: null, made: 1, kind: 'Real life', real, finding: null, result: real.it.headline, ...more }; };
+const half = (put: string, into: string, how: Partial<Conditions> = {}, more: Partial<Half> = {}): Half => { const real = RealPlay.of(put, into, how)!; return { id: `${put}${JSON.stringify(how)}`, title: `${put} in ${into}`, name: null, made: 1, kind: 'Real life', real, finding: null, run: null, molecule: null, result: real.it.headline, ...more }; };
 const said = (a: Half, b: Half) => new Pair(a, b).says.join(' ');
 beforeEach(() => { forget(); forgetTimings(); });
 
@@ -108,13 +108,30 @@ describe('saved ones, side by side', () => {
     expect(lab.state.comparison!.subjects).toHaveLength(2);
     expect(lab.state.comparison!.subjects[1]!.molecule!.atoms.some((one) => one.symbol === 'S')).toBe(true);
   });
-  it('are not, when there is nothing to measure them by', async () => { const { lab, experiments, live } = opened(); const a = await live('salt', 'water'); await lab.open('gold'); await experiments.settled(); expect(await experiments.compare(a, experiments.state.current!)).toBe(false); expect(experiments.state.trouble).toContain('different kinds of thing'); expect(lab.state.subject!.title).toBe('Gold'); });
+  it('are shown each as what it is, when they are of different kinds', async () => {
+    const { lab, experiments, live } = opened();
+    const a = await live('salt', 'water'); await lab.open('gold'); await experiments.settled();
+    expect(await experiments.compare(a, experiments.state.current!)).toBe(true);
+    const pair = lab.state.pair!;
+    expect(pair.mode).toBe('own');
+    expect([pair.shows(pair.left), pair.shows(pair.right)]).toEqual(['glass', 'molecule']);
+    expect(pair.right.molecule!.atoms.every((one) => one.symbol === 'Au')).toBe(true);
+    pair.seekPlace(1);
+    expect(pair.atOf(pair.left)).toBe(pair.left.real!.it.ends);
+    expect(sayPair(pair)).not.toMatch(/undefined|NaN|null/);
+    // Two that are two already cannot be one of two.
+    await experiments.settled();
+    expect(await experiments.compare(a, experiments.state.current!)).toBe(false);
+    expect(experiments.state.trouble).toContain('several things already');
+  });
 });
 
 describe('asked for', () => {
   it.each([
     ['compare my last two experiments', { one: null, two: null, both: '' }], ['compare the last two experiments side by side', { one: null, two: null, both: '' }], ['compare my two salt experiments', { one: null, two: null, both: 'salt' }], ['compare the salt experiment with the sugar experiment', { one: 'salt', two: 'sugar' }], ['Compare salt in water and Hot One experiments', { one: 'salt in water', two: 'Hot One' }], ['compare this experiment to the last one', { one: null, two: null }], ['compare this experiment with my hot one experiment', { one: null, two: 'hot one' }], ['put my last two experiments side by side', { one: null, two: null, both: '' }], ['what\u2019s the difference between the salt experiment and the sugar experiment?', { one: 'salt', two: 'sugar' }],
   ])('%s', (text, want) => expect(askedSaved(text, false)).toEqual({ do: 'compare', ...want }));
+  it.each(['show them side by side', 'side by side', 'compare them', 'compare these two', 'show me the side by side comparison', 'put them next to each other'])('%s, with an experiment open', (text) => { expect(askedSaved(text, true)).toEqual({ do: 'compare', one: null, two: null, both: '' }); expect(askedSaved(text, false)).toBeNull(); });
+  it('takes what is in what for the name of one', () => expect(askedSaved('compare nylon in water with caffeine in ethanol', true)).toEqual({ do: 'compare', one: 'nylon in water', two: 'caffeine in ethanol' }));
   it.each(['compare salt and sugar', 'compare methane with carbon dioxide', 'compare my two files', 'what is the difference between salt and sugar', 'set a timer for two minutes'])('%s is for somebody else', (text) => expect(askedSaved(text, true)).toBeNull());
   it('knows when it is which of the two', () => { for (const one of ['which is faster?', 'which one was quicker', 'what\u2019s the difference?', 'which one dissolves faster', 'why is the hot one faster']) expect(asksWhich(one), one).toBe(true); for (const one of ['which film is best', 'what is caffeine', 'which one do you like']) expect(asksWhich(one), one).toBe(false); });
   it('is done, and gone on about, without a model', async () => {

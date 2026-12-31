@@ -14,11 +14,9 @@ const NONE: readonly number[] = [];
 const useRun = (run: Simulation) => useSyncExternalStore(run.subscribe, () => run.version);
 const things = (n: number) => (n >= 10 ? Math.round(n).toString() : n.toFixed(1));
 
-/** The box, alive. It eases from one frame to the next, since they come slower than the screen is painted. */
-export function SimulationStage({ run, onAgain, insetRight, style, labels, onLabels, spinning, still, view, onFail }: { run: Simulation; onAgain: () => void; insetRight: number; style: Style; labels: LabelMode; onLabels: (left: number, behind: number) => void; spinning: boolean; still: boolean; view: React.RefObject<MoleculeViewHandle | null>; onFail: (why: string) => void }) {
-  useRun(run);
+/** What is in the box, and where each of it is by now. The caller has to hear the run for itself. */
+export function useBox(run: Simulation, around: boolean, still: boolean): { molecule: Molecule; moving: Moving; front: number } {
   const { world, guest, medium } = run.plan;
-  const [around, setAround] = useState(true);
   const shown = useRef<{ now: Float32Array; box: number; was: number } | null>(null);
   const target = useRef<{ at: Float32Array; box: number } | null>(null);
   const front = world.groups[world.guests - 1]?.[1] ?? 0;
@@ -49,6 +47,15 @@ export function SimulationStage({ run, onAgain, insetRight, style, labels, onLab
       return most < 0.004 ? null : had.now;
     },
   }), [front, count, still, world, medium]);
+  return { molecule, moving, front };
+}
+
+/** The box, alive. It eases from one frame to the next, since they come slower than the screen is painted. */
+export function SimulationStage({ run, onAgain, insetRight, style, labels, onLabels, spinning, still, view, onFail }: { run: Simulation; onAgain: () => void; insetRight: number; style: Style; labels: LabelMode; onLabels: (left: number, behind: number) => void; spinning: boolean; still: boolean; view: React.RefObject<MoleculeViewHandle | null>; onFail: (why: string) => void }) {
+  useRun(run);
+  const { world, guest, medium } = run.plan;
+  const [around, setAround] = useState(true);
+  const { molecule, moving, front } = useBox(run, around, still);
   const written = useMemo(() => {
     const groups = around ? world.groups : world.groups.slice(0, world.guests);
     const parts = groups.map(([from, to], g) => {

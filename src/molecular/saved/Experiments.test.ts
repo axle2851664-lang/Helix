@@ -430,3 +430,36 @@ describe('asked for', () => {
     expect(await desk.answer('open the moon landing experiment', false)).toBeNull();
   });
 });
+
+describe('two simulations, side by side', () => {
+  it('are both there as atoms, by one clock, and again after closing', async () => {
+    const first = opened();
+    const ids: string[] = [];
+    for (const [put, into, frames] of [['caffeine', 'water', 20], ['caffeine', 'ethanol', 10]] as const) {
+      await first.lab.simulate(put, into);
+      first.engines.at(-1)!.frames(frames);
+      first.lab.state.simulation!.run.stop();
+      await first.experiments.settled();
+      ids.push(first.experiments.state.current!);
+    }
+    expect(await first.experiments.compare(ids[0]!, ids[1]!)).toBe(true);
+    const whole = (it: ReturnType<typeof opened>) => {
+      const pair = it.lab.state.pair!;
+      expect(pair.modes).toContain('atoms');
+      pair.look('atoms');
+      expect([pair.shows(pair.left), pair.shows(pair.right)]).toEqual(['atoms', 'atoms']);
+      expect(pair.ends).toBe(20);
+      pair.seek(5);
+      expect([pair.left.run!.shown!.seen.ps, pair.right.run!.shown!.seen.ps]).toEqual([5, 5]);
+      // The shorter one stays at its last moment while the other goes on.
+      pair.seek(18);
+      expect(Math.abs(pair.left.run!.shown!.seen.ps - 18)).toBeLessThanOrEqual(1);
+      expect(pair.right.run!.shown!.seen.ps).toBe(10);
+    };
+    whole(first);
+    await first.experiments.settled();
+    const next = opened(first.store);
+    await next.experiments.reopen();
+    whole(next);
+  });
+});

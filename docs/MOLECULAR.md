@@ -225,9 +225,13 @@ something else was asked for or **New experiment** was pressed.
   "What did I write about this?" reads them back. They stay on this computer, and
   are not given to a model unless you have them read out in the chat, which is part
   of what a model is sent.
-- **Two side by side.** Press **Saved**, then **Compare two**, and pick them; or say
-  "compare my last two experiments". Both glasses go by one clock (`saved/pair.ts`).
-  It says which is quicker, by how much, whether that is sure, and what each thing
+- **Two side by side.** Press **Side by side** at the top left and pick the other
+  one, or say "compare my last two experiments" or "show them side by side". Two
+  simulations are shown as atoms and two glasses as glasses, by one clock
+  (`saved/pair.ts`), and turned together. Two of different kinds are each shown as
+  what they are, by their own clocks. For atoms it says which is held harder by what
+  is round it, for each atom, which is not how strong either is. For glasses
+  it says which is quicker, by how much, whether that is sure, and what each thing
   that was done otherwise does by itself, by working it out again that way. Where
   either is dangerous it does not take that apart. Molecules are set side by side
   as any two are. What you wrote is shown on the screen and left out of the chat.
