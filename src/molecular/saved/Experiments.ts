@@ -30,7 +30,10 @@ type Recipe =
   | { readonly kind: 'life'; readonly real: Glass };
 export interface Experiment {
   readonly id: string;
+  /** What it is of. Kept up by itself, also under a name that was given. */
   readonly title: string;
+  /** What they call it. */
+  readonly name?: string;
   readonly recipe: Recipe;
   /** What came of it, in a line. */
   readonly result: string | null;
@@ -67,9 +70,12 @@ export interface SavedState {
 }
 export interface ExperimentsOptions { readonly lab: Lab; readonly store: KeyValueStore; readonly logger: Logger; readonly now?: () => number; readonly simulate?: (guest: Substance, medium: Substance, film: Film) => Simulation | null }
 
+/** As it is called: theirs, or else what it is of. */
+export const calledOf = (one: Experiment): string => one.name ?? one.title;
+const LONGEST = 80;
 const up = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const mainOf = (it: LabState): object | null => it.simulation?.run ?? it.reaction?.of ?? it.comparison ?? it.combination ?? it.subject ?? it.real;
-const isExperiment = (it: unknown): it is Experiment => typeof it === 'object' && it !== null && typeof (it as Experiment).id === 'string' && typeof (it as Experiment).seen === 'number' && typeof (it as Experiment).recipe?.kind === 'string';
+const isExperiment = (it: unknown): it is Experiment => typeof it === 'object' && it !== null && typeof (it as Experiment).id === 'string' && typeof (it as Experiment).title === 'string' && typeof (it as Experiment).seen === 'number' && typeof (it as Experiment).recipe?.kind === 'string';
 
 export class Experiments {
   readonly #lab: Lab;
@@ -140,7 +146,10 @@ export class Experiments {
     if (this.#welcome === 'out' && state.looking !== null) this.#welcome = null;
     if (main === null) { if (state.looking === null && this.#state.current !== null && this.#awaited === null) this.#let(); return; }
     // Put out to fill the room, and nobody has touched it.
-    if (this.#welcome !== null && state.subject !== null && state.change === null && state.electrons === null) { this.#main = main; return; }
+    const untouched = state.subject !== null && state.change === null && state.electrons === null;
+    if (this.#welcome !== null && untouched) { this.#main = main; return; }
+    // Still there while the first real one is being looked for, or because that was not found.
+    if (this.#state.current === null && untouched && (state.looking !== null || main === this.#main)) return;
     if (main === this.#main && this.#state.current !== null) { this.#left = state; this.#soon(); return; }
     const recipe = this.#recipe(state);
     if (recipe === null) return;
@@ -152,7 +161,7 @@ export class Experiments {
       this.#awaited = null;
       const now = this.#now();
       const known = awaited ?? this.#state.list.find((one) => again(one.recipe, recipe));
-      const one: Experiment = { id: known?.id ?? `${now.toString(36)}${Math.random().toString(36).slice(2, 8)}`, title: titleOf(state), recipe, result: resultOf(state), made: known?.made ?? now, seen: now };
+      const one: Experiment = { id: known?.id ?? `${now.toString(36)}${Math.random().toString(36).slice(2, 8)}`, title: titleOf(state), recipe, result: resultOf(state), made: known?.made ?? now, seen: now, ...(known?.name === undefined ? {} : { name: known.name }) };
       this.#written = '';
       this.#body = null;
       this.#filmed = { at: this.#now(), frames: 0, phase: '' };
@@ -272,7 +281,7 @@ export class Experiments {
     if (one === undefined) return false;
     if (one.id === this.#state.current && this.#main !== null) return true;
     const before = this.#lab.turn;
-    this.#set({ opening: one.title, trouble: null });
+    this.#set({ opening: calledOf(one), trouble: null });
     try {
       const body = await this.#store.get<Body>(BODIES, id).catch(() => undefined);
       // They asked for something else while it was being fetched, and that is what is wanted.
@@ -282,7 +291,7 @@ export class Experiments {
       return this.#state.current === id;
     } catch (error) {
       this.#logger.warn('An experiment was not opened.', { reason: String(error) });
-      this.#set({ trouble: `I could not open ${one.title}: ${error instanceof Error ? error.message : String(error)} It is still saved.` });
+      this.#set({ trouble: `I could not open ${calledOf(one)}: ${error instanceof Error ? error.message : String(error)} It is still saved.` });
       return false;
     } finally {
       if (this.#awaited === one) this.#awaited = null;
@@ -325,6 +334,31 @@ export class Experiments {
     this.#main = null;
     await this.#line;
   }
+  /**
+   * Called something else from now on. With nothing, it is called what it is of
+   * again. It stays where it is in the list, since nothing was done with it.
+   */
+  async rename(id: string, name: string): Promise<boolean> {
+    await this.ready;
+    const said = name.replace(/\s+/g, ' ').trim().slice(0, LONGEST).trim();
+    const had = this.#state.list.find((one) => one.id === id);
+    if (had === undefined) return false;
+    const { name: _, ...plain } = had;
+    const one: Experiment = said === '' || said === had.title ? plain : { ...plain, name: said };
+    this.#set({ list: this.#state.list.map((each) => (each.id === id ? one : each)) });
+    let kept = false;
+    this.#line = this.#line.then(async () => {
+      // As it is by now, which may be further on than it was when the name was given.
+      const now = this.#state.list.find((each) => each.id === id);
+      if (now === undefined) return;
+      try { await this.#store.set(SPACE, id, now); kept = true; } catch (error) {
+        this.#logger.warn('A name was not saved.', { reason: String(error) });
+        this.#set({ trouble: `The new name is not saved: ${error instanceof Error ? error.message : String(error)}` });
+      }
+    });
+    await this.#line;
+    return kept;
+  }
   /** For good. Only ever called once somebody has said yes. */
   async remove(id: string): Promise<void> {
     const current = this.#state.current === id;
@@ -339,7 +373,10 @@ export class Experiments {
   find(words: string): readonly Experiment[] {
     const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
     const wanted = plain(words).split(' ').filter((one) => !/^(?:the|my|and|in|with|of|on|a|an|experiment|project|one|from|about)$/.test(one) && one !== '');
-    return wanted.length === 0 ? [] : this.#state.list.filter((one) => { const has = plain(`${one.title} ${KINDS[one.recipe.kind]}`); return wanted.every((word) => has.includes(word)); });
+    // The very name of one is that one, whatever else has the same words in it.
+    const exact = this.#state.list.filter((one) => plain(calledOf(one)) === plain(words));
+    if (exact.length > 0) return exact;
+    return wanted.length === 0 ? [] : this.#state.list.filter((one) => { const has = plain(`${one.name ?? ''} ${one.title} ${KINDS[one.recipe.kind]}`); return wanted.every((word) => has.includes(word)); });
   }
 }
 /** An element is one of the table's own, and not a copy of it. */

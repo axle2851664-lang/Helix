@@ -215,6 +215,9 @@ something else was asked for or **New experiment** was pressed.
 - **New experiment** and **Saved** are at the top left, above the box where a
   chemical is typed. Or say "start a new experiment", "open my last experiment",
   "open the salt experiment" or "show my experiments".
+- **Names.** Each is called what it is of until you call it something else: press
+  **Rename**, or say "rename this experiment to pasta test". What it is of is still
+  shown under it, and it is found by either. An empty name gives the old one back.
 - **After New**, the bench stays clear until Victor is closed. The next time he is
   opened, the last experiment is there again.
 - **What comes back:** the molecule with any atom that was changed, the reaction,

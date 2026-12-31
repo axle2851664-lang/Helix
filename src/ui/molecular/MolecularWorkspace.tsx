@@ -52,6 +52,7 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
   const { subject, reaction, comparison, change, combination, simulation, electrons, real, scale, looking, error } = useSyncExternalStore(lab.subscribe, () => lab.state);
   const kept = useSyncExternalStore(experiments.subscribe, () => experiments.state);
   const [listing, setListing] = useState(false);
+  const [naming, setNaming] = useState<string | null>(null);
   const find = useRef<HTMLInputElement>(null);
   const [words, setWords] = useState('');
   const [table, setTable] = useState(false);
@@ -129,8 +130,8 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
       {lab.empty && kept.opening === null && kept.cleared && !table ? <p className="hx-mol__empty">A clear bench. Type what you want to try at the top left, or ask me.</p> : null}
 
       <div className="hx-mol__side" data-listing={listing}>
-        <SavedBar saved={experiments} listing={listing} onList={() => setListing(!listing)} onNew={() => { setListing(false); setTable(false); setCannot(null); void experiments.startNew(); find.current?.focus(); }} />
-        {listing ? <SavedList saved={experiments} onOpen={() => { setListing(false); setTable(false); }} /> : null}
+        <SavedBar saved={experiments} listing={listing} onList={() => { setNaming(null); setListing(!listing); }} onRename={(id) => { setNaming(id); setListing(true); }} onNew={() => { setListing(false); setTable(false); setCannot(null); void experiments.startNew(); find.current?.focus(); }} />
+        {listing ? <SavedList saved={experiments} naming={naming} onNaming={setNaming} onOpen={() => { setListing(false); setTable(false); }} /> : null}
         <form className="hx-galaxy__find" onSubmit={(event) => { event.preventDefault(); if (words.trim() !== '') open(words); }}>
           <input ref={find} className="hx-input" value={words} onChange={(event) => setWords(event.target.value)} placeholder="Any chemical, or two: salt in water" aria-label="Find a molecule, formula or element, a reaction, or two things to compare" autoComplete="off" />
           <button type="submit" className="hx-btn">Show</button>

@@ -15,7 +15,7 @@ import { lasting } from './real/conditions.js';
 import { sayReal } from './real/estimate.js';
 import { mended } from './spelling.js';
 import { askedSaved, type SavedAsked } from './saved/asking.js';
-import { KINDS, type Experiments } from './saved/Experiments.js';
+import { calledOf, KINDS, type Experiments } from './saved/Experiments.js';
 import { sayExplained } from './explain.js';
 import { deeper, levelIn, levelRule, LEVEL_NAMES, type Level } from './levels.js';
 import { chainNamed } from './polymers.js';
@@ -623,18 +623,26 @@ export class ChemistryDesk {
     if (it.do === 'new') { await saved.startNew(); show(); return `The bench is clear.${current === null ? '' : ' What you had is saved.'} What shall we try?`; }
     if (it.do === 'delete') { if (list.length === 0) return 'There are no saved experiments to delete.'; show(); return 'Deleting is for good, so I leave that to your own hand. Press Saved at the top left of the Molecular screen, and Delete beside the one you mean.'; }
     if (list.length === 0) return 'There are no saved experiments yet. Every one you do from here on is saved by itself.';
-    if (it.do === 'list') return `You have ${list.length} saved experiment${list.length === 1 ? '' : 's'}. ${aloud ? `The latest ${list.length === 1 ? 'is' : 'are'} ${list.slice(0, 3).map((one) => one.title).join(', ')}.` : `${list.length > 10 ? 'The latest ten:' : ''}\n${list.slice(0, 10).map((one) => `- **${one.title}**, ${KINDS[one.recipe.kind].toLowerCase()}, ${new Date(one.seen).toLocaleDateString('en', { day: 'numeric', month: 'long' })}`).join('\n')}\n\nSay \u201copen the ${list[0]!.title.toLowerCase()} experiment\u201d, or press Saved on the Molecular screen.`}`;
+    if (it.do === 'rename') {
+      const one = it.which === null ? list.find(({ id }) => id === current) : saved.find(it.which)[0];
+      if (one === undefined) return it.which === null ? 'There is no experiment open to rename. Open it first, or say which: \u201crename the salt experiment to \u2026\u201d.' : null;
+      const was = calledOf(one);
+      const done = await saved.rename(one.id, it.to);
+      const now = saved.state.list.find(({ id }) => id === one.id);
+      return done && now !== undefined ? `${was} is now called ${calledOf(now)}.` : saved.state.trouble ?? 'I could not save that name.';
+    }
+    if (it.do === 'list') return `You have ${list.length} saved experiment${list.length === 1 ? '' : 's'}. ${aloud ? `The latest ${list.length === 1 ? 'is' : 'are'} ${list.slice(0, 3).map(calledOf).join(', ')}.` : `${list.length > 10 ? 'The latest ten:' : ''}\n${list.slice(0, 10).map((one) => `- **${calledOf(one)}**, ${one.name === undefined ? '' : `${one.title}, `}${KINDS[one.recipe.kind].toLowerCase()}, ${new Date(one.seen).toLocaleDateString('en', { day: 'numeric', month: 'long' })}`).join('\n')}\n\nSay \u201copen the ${calledOf(list[0]!)} experiment\u201d, or press Saved on the Molecular screen.`}`;
     const wanted = it.do === 'open' ? saved.find(it.name)[0] : list.find((one) => one.id !== current) ?? list[0];
     // It may be a file or a project of another kind that they mean.
     if (wanted === undefined) return null;
     // Before the screen is shown, or it would bring back the last one by itself.
     const opened = await saved.open(wanted.id);
     show();
-    return opened ? `Here is ${wanted.title} again, as you left it.${wanted.result === null || aloud ? '' : ` ${wanted.result}`}` : saved.state.trouble ?? `I could not open ${wanted.title}.`;
+    return opened ? `Here is ${calledOf(wanted)} again, as you left it.${wanted.result === null || aloud ? '' : ` ${wanted.result}`}` : saved.state.trouble ?? `I could not open ${calledOf(wanted)}.`;
   }
   /** "It" is something here already, so nobody has to be asked what it stands for. */
   knowsIt(text: string): boolean {
-    return this.#asksReal(text)?.what === 'this' || this.#ofMoment(text) !== null || this.#playback(text) !== null || this.#asksUse(text)?.name === null;
+    return this.#asksSaved(text) !== null || this.#asksReal(text)?.what === 'this' || this.#ofMoment(text) !== null || this.#playback(text) !== null || this.#asksUse(text)?.name === null;
   }
   matches(text: string): boolean {
     if (this.#asksSaved(text) !== null) return true;

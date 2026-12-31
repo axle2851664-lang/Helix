@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EventBus } from '../../core/EventBus.js';
+import { conversation } from '../../core/talkHarness.js';
 import { Logger } from '../../core/Logger.js';
 import { MemoryKeyValueStore } from '../../storage/KeyValueStore.js';
 import { ChemistryDesk } from '../ask.js';
@@ -140,6 +141,20 @@ describe('which is opened', () => {
     await experiments.settled();
     expect(titles(experiments)).toHaveLength(1);
   });
+  it('does not keep the caffeine when something else is looked up from there', async () => {
+    const { lab, experiments } = opened();
+    await experiments.reopen();
+    await lab.open('florbium').catch(() => undefined);
+    await experiments.settled();
+    expect(titles(experiments)).toEqual([]);
+    await lab.open('gold');
+    await experiments.settled();
+    expect(titles(experiments)).toEqual(['Gold']);
+    await experiments.startNew();
+    await lab.open('caffeine');
+    await experiments.settled();
+    expect(titles(experiments)).toEqual(['Caffeine', 'Gold']);
+  });
   it('is caffeine for good, if caffeine is asked for', async () => { const { lab, experiments } = opened(); await experiments.reopen(); await lab.open('caffeine'); await experiments.settled(); expect(titles(experiments)).toEqual(['Caffeine']); });
   it('is what was asked for, and not the last one', async () => {
     const first = opened();
@@ -248,6 +263,58 @@ describe('by itself, and honestly', () => {
     expect(lab.empty).toBe(true);
   });
   it('is carried in a backup as it is', async () => { const it_ = opened(); await it_.lab.simulate('salt', 'water'); it_.engines[0]!.frames(9); await it_.experiments.settled(); for (const [, one] of await it_.store.entries('experiments')) expect(JSON.parse(JSON.stringify(one))).toEqual(one); });
+});
+
+describe('called what they like', () => {
+  it('keeps the name, and what it is of, through everything that comes after', async () => {
+    const first = opened();
+    first.lab.live('salt', 'water');
+    await first.experiments.settled();
+    const id = first.experiments.state.current!;
+    expect(await first.experiments.rename(id, '  My   pasta test ')).toBe(true);
+    first.lab.state.real!.change({ celsius: 90 });
+    await first.lab.open('gold');
+    await first.experiments.settled();
+    const next = opened(first.store);
+    await next.experiments.ready;
+    const one = next.experiments.state.list.find((each) => each.id === id)!;
+    expect(one).toMatchObject({ name: 'My pasta test', title: 'Salt in water', recipe: { real: { how: { celsius: 90 } } } });
+    // It was only named, and gold is still what was last worked on.
+    expect(next.experiments.state.list[0]!.title).toBe('Gold');
+    await next.experiments.open(id);
+    await next.experiments.settled();
+    expect(next.experiments.state.list[0]!.name).toBe('My pasta test');
+    // The same one done again is that one, under its name.
+    await next.lab.open('gold');
+    next.lab.live('salt', 'water', { celsius: 90 });
+    await next.experiments.settled();
+    expect(next.experiments.state.list[0]).toMatchObject({ id, name: 'My pasta test' });
+  });
+  it('is found by either, and by its very name first', async () => {
+    const { lab, experiments } = opened();
+    await lab.open('gold'); await experiments.settled();
+    await experiments.rename(experiments.state.current!, 'Ring');
+    await lab.open('water'); await experiments.settled();
+    await experiments.rename(experiments.state.current!, 'Ring cleaning');
+    expect(experiments.find('ring')[0]!.title).toBe('Gold');
+    expect(experiments.find('the gold one')[0]!.name).toBe('Ring');
+    expect(experiments.find('cleaning')[0]!.title).toBe('Water');
+  });
+  it('is called what it is of again, given nothing', async () => { const { lab, experiments } = opened(); await lab.open('gold'); await experiments.settled(); const id = experiments.state.current!; await experiments.rename(id, 'Ring'); await experiments.rename(id, '  '); expect(experiments.state.list[0]!.name).toBeUndefined(); expect(await experiments.rename('nobody', 'x')).toBe(false); });
+  it('says so when the name could not be saved', async () => { const { lab, experiments, store } = opened(); await lab.open('gold'); await experiments.settled(); store.set = () => Promise.reject(new Error('The disk is full.')); expect(await experiments.rename(experiments.state.current!, 'Ring')).toBe(false); expect(experiments.state.trouble).toBe('The new name is not saved: The disk is full.'); });
+  it.each([['rename this experiment to Pasta Test', null, 'Pasta Test'], ['call this experiment \u201cPasta Test\u201d', null, 'Pasta Test'], ['change the name of this experiment to pasta', null, 'pasta'], ['rename the salt in water experiment to Brine', 'salt in water', 'Brine']])('%s', (text, which, to) => expect(askedSaved(text, false)).toEqual({ do: 'rename', which, to }));
+  it.each(['rename the file to salt', 'call my mum', 'rename this note to pasta', 'rename it to pasta'])('%s is for somebody else', (text) => expect(askedSaved(text, false)).toBeNull());
+  it('is done by asking, in a conversation, without a model', async () => {
+    const { lab, experiments, desk } = opened();
+    lab.live('salt', 'water'); await experiments.settled();
+    const sent: string[] = [];
+    const t = await conversation((messages) => { sent.push(JSON.stringify(messages)); return { text: 'From the model.' }; }, { chemistry: desk });
+    expect((await t.say('rename this experiment to Pasta Test')).text).toMatch(/^Salt in water is now called Pasta Test/);
+    expect((await t.say('open the pasta test experiment')).text).toMatch(/^Here is Pasta Test again/);
+    expect((await t.say('rename the pasta test experiment to Brine')).text).toMatch(/^Pasta Test is now called Brine/);
+    expect(experiments.state.list.map((one) => one.name)).toEqual(['Brine']);
+    expect(sent).toEqual([]);
+  });
 });
 
 describe('asked for', () => {

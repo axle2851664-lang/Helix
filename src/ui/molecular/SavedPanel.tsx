@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { KINDS, type Experiments } from '../../molecular/saved/Experiments.js';
+import { calledOf, KINDS, type Experiment, type Experiments } from '../../molecular/saved/Experiments.js';
 
 const useSaved = (saved: Experiments) => useSyncExternalStore(saved.subscribe, () => saved.state);
 /** Past this many, looking is slower than typing. */
@@ -12,8 +12,9 @@ function whenOf(at: number): string {
 }
 
 /** Above the box where a chemical is typed, since that is where every experiment begins. */
-export function SavedBar({ saved, listing, onNew, onList }: { saved: Experiments; listing: boolean; onNew: () => void; onList: () => void }) {
+export function SavedBar({ saved, listing, onNew, onList, onRename }: { saved: Experiments; listing: boolean; onNew: () => void; onList: () => void; onRename: (id: string) => void }) {
   const { list, savedAt, opening, trouble, current } = useSaved(saved);
+  const mine = list.find((one) => one.id === current);
   return (
     <>
       <div className="hx-mol__savedbar">
@@ -24,12 +25,25 @@ export function SavedBar({ saved, listing, onNew, onList }: { saved: Experiments
         : opening !== null ? <p className="hx-mol__savedwhen" role="status">Opening {opening}{'\u2026'}</p>
           : current === null ? null
             : !saved.lasting ? <p className="hx-mol__savedwhen" data-bad="true">Only until Victor is closed. He cannot reach his storage.</p>
-              : savedAt === null ? null : <p className="hx-mol__savedwhen">Saved by itself, {whenOf(savedAt)}</p>}
+              : savedAt === null ? null : <p className="hx-mol__savedwhen">{mine?.name === undefined ? null : <b>{mine.name}</b>}<span>Saved by itself, {whenOf(savedAt)}</span>{listing ? null : <button type="button" onClick={() => onRename(current)}>Rename</button>}</p>}
     </>
   );
 }
 
-export function SavedList({ saved, onOpen }: { saved: Experiments; onOpen: () => void }) {
+/** In the place of its name. Enter keeps it, Escape does not. */
+function Naming({ one, onDone }: { one: Experiment; onDone: (name: string | null) => void }) {
+  const [name, setName] = useState(calledOf(one));
+  const box = useRef<HTMLInputElement>(null);
+  useEffect(() => { box.current?.focus(); box.current?.select(); }, []);
+  return (
+    <form className="hx-mol__naming" onSubmit={(event) => { event.preventDefault(); onDone(name); }}>
+      <input ref={box} className="hx-input" value={name} maxLength={80} aria-label={`A new name for ${calledOf(one)}`} placeholder={one.title} autoComplete="off" onChange={(event) => setName(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onDone(null); } }} />
+      <div><button type="submit" className="hx-btn">Save name</button><button type="button" className="hx-btn hx-btn--quiet" onClick={() => onDone(null)}>Cancel</button></div>
+      {one.name === undefined ? null : <p className="hx-mol__note">Leave it empty to call it {one.title} again.</p>}
+    </form>
+  );
+}
+export function SavedList({ saved, naming, onNaming, onOpen }: { saved: Experiments; /** The one that is being given a name. */ naming: string | null; onNaming: (id: string | null) => void; onOpen: () => void }) {
   const { list, current } = useSaved(saved);
   const [words, setWords] = useState('');
   const [sure, setSure] = useState<string | null>(null);
@@ -45,9 +59,10 @@ export function SavedList({ saved, onOpen }: { saved: Experiments; onOpen: () =>
       <ul>
         {shown.map((one) => (
           <li key={one.id}>
+            {naming === one.id ? <Naming one={one} onDone={(name) => { onNaming(null); if (name !== null) void saved.rename(one.id, name); }} /> : <>
             <button type="button" className="hx-mol__savedone" aria-current={one.id === current} title={one.result ?? undefined} onClick={() => { onOpen(); void saved.open(one.id); }}>
-              <b>{one.title}</b>
-              <small>{KINDS[one.recipe.kind]}, {whenOf(one.seen)}</small>
+              <b>{calledOf(one)}</b>
+              <small>{one.name === undefined ? '' : `${one.title}. `}{KINDS[one.recipe.kind]}, {whenOf(one.seen)}</small>
               {one.result === null ? null : <small>{one.result}</small>}
             </button>
             {sure === one.id ? (
@@ -55,7 +70,13 @@ export function SavedList({ saved, onOpen }: { saved: Experiments; onOpen: () =>
                 <button type="button" className="hx-btn" onClick={() => { setSure(null); void saved.remove(one.id); }}>Delete for good</button>
                 <button ref={keep} type="button" className="hx-btn hx-btn--quiet" onClick={() => setSure(null)}>Keep</button>
               </>
-            ) : <button type="button" className="hx-btn hx-btn--quiet" aria-label={`Delete ${one.title}`} onClick={() => setSure(one.id)}>Delete</button>}
+            ) : (
+              <span className="hx-mol__savedacts">
+                <button type="button" className="hx-btn hx-btn--quiet" aria-label={`Rename ${calledOf(one)}`} onClick={() => { setSure(null); onNaming(one.id); }}>Rename</button>
+                <button type="button" className="hx-btn hx-btn--quiet" aria-label={`Delete ${calledOf(one)}`} onClick={() => setSure(one.id)}>Delete</button>
+              </span>
+            )}
+            </>}
           </li>
         ))}
       </ul>
