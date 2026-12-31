@@ -45,7 +45,7 @@ interface ChatCompletionResponse {
 }
 
 interface ModelListResponse {
-  data?: Array<{ id?: unknown; context_length?: unknown }>;
+  data?: Array<{ id?: unknown; context_length?: unknown; capabilities?: { vision?: unknown } | null }>;
 }
 
 /**
@@ -135,8 +135,9 @@ const isBlank = (message: ChatMessage): boolean =>
   message.role === 'assistant' && message.content.trim() === '' && (message.toolCalls?.length ?? 0) === 0;
 
 /** A message in the shape the wire expects. */
-function wireMessage(message: ChatMessage): Record<string, unknown> {
-  const base: Record<string, unknown> = { role: message.role, content: message.content };
+function wireMessage(message: ChatMessage, picture: (address: string) => unknown): Record<string, unknown> {
+  const images = message.images ?? [];
+  const base: Record<string, unknown> = { role: message.role, content: images.length === 0 ? message.content : [{ type: 'text', text: message.content }, ...images.map((address) => ({ type: 'image_url', image_url: picture(address) }))] };
   if (message.toolCallId !== undefined) base.tool_call_id = message.toolCallId;
   if (message.toolCalls && message.toolCalls.length > 0) {
     base.tool_calls = message.toolCalls.map((call) => ({
@@ -174,6 +175,11 @@ export abstract class OpenAICompatibleProvider implements InferenceProvider {
    */
   protected acceptsTemperature(_model: string): boolean {
     return true;
+  }
+
+  /** An object with the address in it, as OpenAI has it. */
+  protected pictureOnTheWire(address: string): unknown {
+    return { url: address };
   }
 
   readonly #transport: InferenceTransport;
@@ -216,9 +222,10 @@ export abstract class OpenAICompatibleProvider implements InferenceProvider {
         body: null,
       })) as ModelListResponse;
 
-      const listed = (response.data ?? [])
-        .map((entry) => (typeof entry.id === 'string' ? entry.id : null))
-        .filter((id): id is string => id !== null);
+      const entries = (response.data ?? []).filter((entry): entry is typeof entry & { id: string } => typeof entry.id === 'string');
+      const listed = entries.map((entry) => entry.id);
+      // Whether it can be shown a picture is the provider's to say, where it does.
+      const sees = new Map(entries.map((entry) => [entry.id, typeof entry.capabilities?.vision === 'boolean' ? entry.capabilities.vision : null] as const));
 
       if (listed.length === 0) return seeded;
 
@@ -226,6 +233,8 @@ export abstract class OpenAICompatibleProvider implements InferenceProvider {
         // Keep what the seed knew about a model the provider confirms, but the
         // status becomes `available` because the provider has now named it.
         const known = seeded.find((model) => model.id === id);
+        const said = sees.get(id) ?? null;
+        const able = known?.capabilities ?? (['chat'] as const);
         return {
           ...(known ?? {
             name: id,
@@ -236,6 +245,7 @@ export abstract class OpenAICompatibleProvider implements InferenceProvider {
             maxOutputTokens: null,
           }),
           id,
+          capabilities: said === null ? able : said ? [...new Set([...able, 'vision' as const])] : able.filter((one) => one !== 'vision'),
           inferenceProvider: this.id,
           status: 'available' as const,
         } as ModelInfo;
@@ -262,7 +272,7 @@ export abstract class OpenAICompatibleProvider implements InferenceProvider {
         // Never defaulted here. A provider that substituted its own model
         // would make the status panel a lie.
         model: request.model,
-        messages: request.messages.filter((message) => !isBlank(message)).map(wireMessage),
+        messages: request.messages.filter((message) => !isBlank(message)).map((message) => wireMessage(message, (address) => this.pictureOnTheWire(address))),
         // Omitted rather than sent empty: some providers refuse a request
         // that declares tools and offers none.
         ...(request.tools && request.tools.length > 0 ? { tools: request.tools } : {}),

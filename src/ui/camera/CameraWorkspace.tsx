@@ -2,8 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '../components/Icon.js';
 import { useVictor } from '../VictorProvider.js';
 import { toUserMessage } from '../../core/VictorError.js';
-import { NullVisionProvider } from '../../vision/types.js';
-import { NullGestureProvider } from '../../gestures/types.js';
+import { AskPicture } from './AskPicture.js';
 import { formatBytes } from '../../projects/validation.js';
 import type { CameraDevice, CameraSnapshot, CapturedFrame } from '../../camera/CameraManager.js';
 import type { ProjectSummary } from '../../projects/types.js';
@@ -12,8 +11,8 @@ import type { ProjectSummary } from '../../projects/types.js';
  * The camera workspace (spec 10, 11).
  *
  * The camera is real: live preview, capture, and saving a still into a project.
- * Vision analysis and hand tracking are not - each states what is missing
- * rather than showing a control that does nothing.
+ * A still can be asked about, once it has been agreed that it may be sent. Hand
+ * tracking has a screen of its own, and this one says which.
  *
  * The camera is only ever opened by pressing the button here. Nothing on this
  * screen starts the device on mount.
@@ -30,6 +29,9 @@ export function CameraWorkspace() {
   const [saveTo, setSaveTo] = useState<string>('');
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** What the still was taken for, when it was taken to be asked about. */
+  const [question, setQuestion] = useState('');
+  const [first, setFirst] = useState<string | null>(null);
 
   useEffect(() => camera.subscribe(setSnapshot), [camera]);
 
@@ -87,7 +89,20 @@ export function CameraWorkspace() {
     const video = videoRef.current;
     if (!video) return;
     try {
+      setFirst(null);
       setCaptured(await camera.capture(video));
+    } catch (error) {
+      say(toUserMessage(error));
+    }
+  };
+
+  /** One still, for this question. It is shown below, and before it goes anywhere. */
+  const askNow = async () => {
+    try {
+      const still = await camera.still();
+      setFirst(question);
+      setQuestion('');
+      setCaptured(still);
     } catch (error) {
       say(toUserMessage(error));
     }
@@ -175,6 +190,13 @@ export function CameraWorkspace() {
               )}
             </div>
 
+            {snapshot.live && (
+              <form className="hx-imgsearch__bar hx-asknow" onSubmit={(event) => { event.preventDefault(); void askNow(); }}>
+                <input className="hx-input" value={question} placeholder="What am I holding?" aria-label="Ask about what the camera sees" autoComplete="off" onChange={(event) => setQuestion(event.target.value)} />
+                <button type="submit" className="hx-btn">Ask</button>
+              </form>
+            )}
+
             {devices.length > 0 && (
               <p className="hx-settings__note">
                 {devices.length} {devices.length === 1 ? 'camera' : 'cameras'} detected:{' '}
@@ -184,7 +206,7 @@ export function CameraWorkspace() {
 
             <p className="hx-settings__note">
               Nothing is recorded. Victor holds no video buffer, and a still exists only when you
-              press Capture.
+              press Capture or Ask.
             </p>
           </>
         )}
@@ -225,6 +247,8 @@ export function CameraWorkspace() {
             </button>
           </div>
 
+          <AskPicture key={captured.capturedAt} still={captured.blob} first={first} />
+
           {projectList.length === 0 && (
             <p className="hx-muted">
               You have no projects to save into. One can be created from Upload Project.
@@ -234,32 +258,11 @@ export function CameraWorkspace() {
       )}
 
       <section className="hx-panel">
-        <h2 className="hx-panel__title">Vision analysis</h2>
-        <div className="hx-cap">
-          <span className="hx-dot hx-dot--off" />
-          <div className="hx-cap__body">
-            <div className="hx-cap__name">Not configured</div>
-            <div className="hx-cap__reason">{NullVisionProvider.REASON}</div>
-          </div>
-        </div>
+        <h2 className="hx-panel__title">What he can do with it</h2>
         <p className="hx-settings__note">
-          Once a provider is configured, a captured still can be described, questioned, or scanned
-          for objects. Until then Victor will not guess at what an image contains.
-        </p>
-      </section>
-
-      <section className="hx-panel">
-        <h2 className="hx-panel__title">Hand tracking</h2>
-        <div className="hx-cap">
-          <span className="hx-dot hx-dot--off" />
-          <div className="hx-cap__body">
-            <div className="hx-cap__name">Not available</div>
-            <div className="hx-cap__reason">{NullGestureProvider.REASON}</div>
-          </div>
-        </div>
-        <p className="hx-settings__note">
-          Pinch to select, drag to move, two hands to scale and rotate. Mouse and keyboard remain
-          the supported way to manipulate objects, and will stay so as a fallback.
+          With the camera on, ask him what he sees. He takes one still, and asks before
+          it is sent, unless you turned that off in Settings under Privacy. On a call you can ask out loud, such as &ldquo;what am I holding?&rdquo; Hands
+          are followed on the Spatial screen, on this machine only.
         </p>
       </section>
     </div>

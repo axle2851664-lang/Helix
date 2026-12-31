@@ -41,6 +41,11 @@ export class MistralProvider extends OpenAICompatibleProvider {
   readonly name = 'Mistral';
   protected readonly maxTokensParam = 'max_tokens';
 
+  /** The address by itself, and not an object with it inside. */
+  protected override pictureOnTheWire(address: string): unknown {
+    return address;
+  }
+
   protected override acceptsTemperature(model: string): boolean {
     return !controlsItsOwnTemperature(model);
   }

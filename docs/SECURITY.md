@@ -94,3 +94,19 @@ follow the device, never the UI's belief about the device.
   project.
 - **Audio is never requested.** The camera workspace has no use for it, and
   asking would widen the permission beyond what is needed.
+
+## Pictures
+
+A picture is given to Victor with the button beside the chat box, by pasting it,
+or as one still from the camera when he is asked what he sees. He does not turn
+the camera on for it.
+
+- **Drawn afresh first** (`vision/prepare.ts`), at 1,540 pixels at most. What a
+  photograph carries besides, such as where and when it was taken, is not in it.
+- **Asked about before it is sent**, for each picture and each model, with the very
+  picture beside the question. "Yes, and stop asking" and "Never" are in Settings,
+  under Privacy.
+- **Sent to the one that was named and to no other.** If that one cannot answer,
+  nobody else is tried.
+- **Written nowhere.** It is held until Victor is closed. The history has its name.
+- With "Only a model on this computer", none leaves it, and he does not ask.

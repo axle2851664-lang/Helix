@@ -22,7 +22,7 @@ describe('schema validation', () => {
     // install gets without anyone changing two settings first.
     expect(defaults.languageProvider).toBe('cloud');
     expect(defaults.inferenceProvider).toBe('mistral');
-    expect(defaults.visionProvider).toBe('none');
+    expect(defaults.pictureSharing).toBe('ask');
     expect(defaults.allowComputerControl).toBe(false);
   });
 

@@ -40,6 +40,8 @@ export interface ConsentRequest {
   denyLabel: string;
   /** A yes that ends the question for good, or null when there is not one. */
   alwaysLabel: string | null;
+  /** What would be sent, shown as it would go. */
+  picture?: string;
   /** Irreversible, or reaching outside Victor. Styles the button accordingly. */
   danger: boolean;
 }
@@ -174,5 +176,6 @@ export function actionConsent(request: ConfirmationRequest): Omit<ConsentRequest
     denyLabel: 'Cancel',
     alwaysLabel: request.action.standing?.label ?? null,
     danger: !request.reversible,
+    ...(request.picture === undefined ? {} : { picture: request.picture }),
   };
 }

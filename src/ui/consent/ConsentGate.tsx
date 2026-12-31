@@ -117,6 +117,7 @@ export function ConsentDialog({
           {request.detail}
         </p>
 
+        {request.picture !== undefined && <img className="hx-consent__picture" src={request.picture} alt="The picture that would be sent, as it would be sent" />}
         {request.reason !== null && (
           <p className="hx-consent__reason">Asking because: {request.reason}</p>
         )}

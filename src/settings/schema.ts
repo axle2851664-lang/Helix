@@ -548,23 +548,15 @@ export const SETTINGS_SCHEMA = {
   },
 
   // -------------------------------------------------------------------- vision
-  visionProvider: {
+  pictureModel: {
     kind: 'enum',
     section: 'vision',
-    label: 'Vision provider',
-    description: 'Used to analyse images, screenshots and camera frames.',
-    options: ['none', 'local', 'cloud'],
-    optionLabels: { none: 'None', local: 'Local model', cloud: 'Cloud provider' },
-    default: 'none',
-  },
-  visionEndpoint: {
-    kind: 'string',
-    section: 'vision',
-    label: 'Vision endpoint',
-    description: 'Base URL of the vision provider. Credentials are stored separately, never here.',
-    maxLength: 500,
-    placeholder: 'http://localhost:11434',
-    default: '',
+    label: 'Who looks at pictures',
+    description:
+      'The model that answers you, if it can be shown a picture, or only one that runs on this computer. A local one needs Ollama and a model that can see, such as llava or gemma3.',
+    options: ['answering', 'local'],
+    optionLabels: { answering: 'The model that answers me', local: 'Only a model on this computer' },
+    default: 'answering',
   },
 
   // ------------------------------------------------------------------ gestures
@@ -953,6 +945,16 @@ export const SETTINGS_SCHEMA = {
     description:
       'Skip the confirmation on destructive actions such as delete. Sending and exporting are always confirmed regardless.',
     default: false,
+  },
+  pictureSharing: {
+    kind: 'enum',
+    section: 'privacy',
+    label: 'Sending a picture to the AI model',
+    description:
+      'Only a picture that you give Victor, or a still from the camera when you ask what he sees. It is made smaller first, and where and when it was taken is left out.',
+    options: ['ask', 'always', 'never'],
+    optionLabels: { ask: 'Show me and ask, each picture', always: 'Without asking', never: 'Never' },
+    default: 'ask',
   },
   screenSharing: {
     kind: 'enum',

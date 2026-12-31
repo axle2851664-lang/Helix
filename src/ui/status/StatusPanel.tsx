@@ -38,7 +38,6 @@ export function StatusPanel({ onClose, onOpenSystem }: StatusPanelProps) {
     'inferenceProvider',
     'preferLocalInference',
     'speechToTextProvider',
-    'visionProvider',
     'offlineMode',
     'allowLongTermMemory',
     'saveConversationHistory',

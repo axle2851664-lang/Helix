@@ -73,7 +73,13 @@ export function bareModelId(name: string): string {
 
 export interface GeminiContent {
   role: 'user' | 'model';
-  parts: Array<{ text: string }>;
+  parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }>;
+}
+
+/** The words of a turn, and any pictures with it. */
+function partsOf(message: ChatMessage): GeminiContent['parts'] {
+  const pictures = (message.images ?? []).flatMap((address) => { const it = /^data:([^;,]+);base64,(.+)$/s.exec(address); return it === null ? [] : [{ inlineData: { mimeType: it[1]!, data: it[2]! } }]; });
+  return [{ text: message.content }, ...pictures];
 }
 
 export interface GeminiRequestBody {
@@ -106,11 +112,11 @@ export function toGeminiBody(request: GenerateRequest): GeminiRequestBody {
     if (previous && previous.role === role) {
       // Gemini refuses two turns from the same side. Merging keeps both,
       // which is better than dropping one and better than a 400.
-      previous.parts.push({ text: message.content });
+      previous.parts.push(...partsOf(message));
       continue;
     }
 
-    contents.push({ role, parts: [{ text: message.content }] });
+    contents.push({ role, parts: partsOf(message) });
   }
 
   const config: { temperature?: number; maxOutputTokens?: number } = {};

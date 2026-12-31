@@ -121,6 +121,9 @@ import { voiceSwapped } from '../voice/standing.js';
 import { Stage } from '../spatial/stage.js';
 import type { KeyStanding, Running } from '../understanding/running.js';
 import { CameraManager } from '../camera/CameraManager.js';
+import { visionActions } from '../actions/vision.js';
+import { VisionDesk } from '../vision/VisionDesk.js';
+import { prepare } from '../vision/prepare.js';
 import { cameraActions } from '../actions/camera.js';
 import { credentialActions } from '../actions/credentials.js';
 import { libraryActions } from '../actions/library.js';
@@ -207,6 +210,8 @@ export interface KernelServices {
   /** What is on the spatial stage, for the parts that do not draw it. */
   readonly stage: Stage;
   /** The molecule or element that is on the bench. */
+  /** Pictures that he has been shown, and what is asked about them. */
+  readonly vision: VisionDesk;
   /** What is on the Web Research screen. */
   readonly web: WebDesk;
   readonly research: WebResearch;
@@ -1083,6 +1088,41 @@ export class VictorKernel {
       quickActions: () => settings.get('quickActions'),
     });
 
+    const vision = new VisionDesk({
+      prepare,
+      cameraOn: () => camera.state === 'live',
+      still: async () => (await camera.still()).blob,
+      who: async () => {
+        const answering = ai.describeSelection(classify(''));
+        const here = settings.get('pictureModel') === 'local' || settings.get('localInferenceOnly') || answering?.provider?.location === 'local';
+        if (here) {
+          const [first] = await ollama.thatSee().catch(() => []);
+          return first === undefined
+            ? { reason: 'No model on this computer can be shown a picture. Add one that can in Ollama, such as llava or gemma3, or let the model in the cloud look, in Settings under Vision.' }
+            : { looker: { model: first.id, name: `${first.name}, on this computer`, provider: ollama.id, local: true } };
+        }
+        const pick = ai.plan({ capabilities: ['vision'], reason: 'This needs to look at an image.' }).find((one) => one.provider.location === 'cloud');
+        return pick === undefined
+          ? { reason: answering?.model ? `${answering.model.name} cannot be shown pictures, and no other model that is set up can.` : 'No model is set up that can be shown a picture. A Mistral key, in Settings under Keys, is enough.' }
+          : { looker: { model: pick.model.id, name: `${pick.model.name}, at ${pick.provider.name}`, provider: pick.provider.id, local: false } };
+      },
+      agree: async (picture, to) => {
+        const said = await runner.run('picture.send', { id: picture.id, to: to.name });
+        return said.status === 'ok' ? true : said.status === 'refused' && said.reason === 'not-confirmed' ? 'All right. I have not sent it, so I have not looked at it.' : said.message;
+      },
+      // That one and no other. A yes was given to it by name.
+      look: (to, messages) => activity.track('thinking', async () => {
+        const provider = ai.provider(to.provider);
+        if (provider === undefined) throw new VictorError('PROVIDER_NOT_CONFIGURED', `${to.name} is no longer set up.`, { technical: to.provider });
+        try {
+          return (await provider.generate({ model: to.model, messages, maxOutputTokens: 4_096 })).text;
+        } catch (error) {
+          throw new VictorError('PROVIDER_ERROR', `${to.name} could not look at it: ${error instanceof Error ? error.message : String(error)}`, { technical: 'vision request failed' });
+        }
+      }, { label: 'Looking...', detail: 'a picture' }),
+    });
+    actions.registerAll(visionActions({ vision: () => vision, settings }));
+
     /**
      * The cache of what was said in earlier conversations.
      *
@@ -1185,6 +1225,7 @@ export class VictorKernel {
       research,
       running,
       stage,
+      vision,
       chemistry: new ChemistryDesk(lab, bus, { experiments, think: async (system, words) => (await ai.generate([{ role: 'system', content: system }, { role: 'user', content: words }], classify('explain why'))).text }),
       settings,
       conversations,
@@ -1759,6 +1800,7 @@ export class VictorKernel {
       imageResults,
       stage,
       galaxy,
+      vision,
       web,
       research,
       lab,

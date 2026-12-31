@@ -1,6 +1,7 @@
 import { CONVERSATIONAL_CONTEXT, CONVERSATIONAL_TOKEN_CAP, KEEP_ALIVE } from './speed.js';
 import { canStream } from './transport.js';
 import type {
+  ChatMessage,
   GenerateRequest,
   GenerateResult,
   InferenceProvider,
@@ -113,6 +114,9 @@ export interface LocalAIStatus {
   message: string;
 }
 
+/** Pictures go beside the words, without the part that says what kind they are. */
+const wire = ({ images, ...message }: ChatMessage) => (images === undefined || images.length === 0 ? message : { ...message, images: images.map((address) => address.slice(address.indexOf(',') + 1)) });
+
 export interface OllamaProviderOptions {
   transport: InferenceTransport;
   /** Which model to use. Never defaulted to a guess about what is installed. */
@@ -129,6 +133,7 @@ export class OllamaProvider implements InferenceProvider {
 
   /** Cached so the status panel does not re-probe on every render. */
   #cachedModels: ModelInfo[] | null = null;
+  readonly #sees = new Map<string, boolean>();
   #lastProbeFailed = false;
   /**
    * Why the last probe failed, kept verbatim.
@@ -342,6 +347,25 @@ export class OllamaProvider implements InferenceProvider {
     }
   }
 
+  /**
+   * Those installed here that can be shown a picture. Asked of the runtime, one
+   * at a time, since a name says nothing about it.
+   */
+  async thatSee(): Promise<readonly ModelInfo[]> {
+    const all = await this.getAvailableModels();
+    const able = await Promise.all(all.map(async (model) => {
+      const known = this.#sees.get(model.id);
+      if (known !== undefined) return known;
+      try {
+        const shown = (await withTimeout(this.#transport.request({ providerId: this.id, path: '/api/show', body: { model: model.id } }), PROBE_TIMEOUT_MS, 'It did not say.')) as { capabilities?: unknown };
+        const sees = Array.isArray(shown.capabilities) && shown.capabilities.includes('vision');
+        this.#sees.set(model.id, sees);
+        return sees;
+      } catch { return false; }
+    }));
+    return all.filter((_, i) => able[i]);
+  }
+
   /** Re-check from scratch, for the refresh button. */
   async refresh(): Promise<readonly ModelInfo[]> {
     this.#cachedModels = null;
@@ -361,7 +385,7 @@ export class OllamaProvider implements InferenceProvider {
         path: CHAT_PATH,
         body: {
           model: request.model,
-          messages: request.messages,
+          messages: request.messages.map(wire),
           stream: false,
           // Keeps the weights resident between messages. Ollama unloads an
           // idle model after five minutes, and the next message then pays the
@@ -442,7 +466,7 @@ export class OllamaProvider implements InferenceProvider {
         path: CHAT_PATH,
         body: {
           model: request.model,
-          messages: request.messages,
+          messages: request.messages.map(wire),
           stream: true,
           keep_alive: KEEP_ALIVE,
           options: {

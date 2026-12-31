@@ -37,6 +37,7 @@ import type { PermissionManager } from '../security/PermissionManager.js';
 import type { Audience } from '../actions/action.js';
 import type { Desktop } from '../desktop/Desktop.js';
 import { pickPlace } from '../desktop/route.js';
+import { askedOfCamera, leansOnPicture, WHAT, type VisionDesk } from '../vision/VisionDesk.js';
 import { desktopTool, researchTool } from '../desktop/tool.js';
 import { readUrl } from '../desktop/route.js';
 import type { Match } from '../understanding/match.js';
@@ -181,6 +182,8 @@ export interface VictorRequest {
   conversationId: string;
   /** The reply will be said out loud, so it carries no "sir" or "boss". */
   spoken?: boolean;
+  /** One that is shown to him with it, by what the vision desk calls it. */
+  picture?: string;
 }
 
 /**
@@ -313,6 +316,8 @@ export interface OrchestratorOptions {
   stage?: Stage;
   /** What is worked out about reactions without a model. */
   chemistry?: ChemistryDesk;
+  /** Pictures. Absent means that he cannot be shown any. */
+  vision?: VisionDesk;
   /** Live web search. Absent means the research tool reports what is missing. */
   research?: WebResearch;
   /** The brain. Absent in tests that only exercise the tool routing. */
@@ -375,6 +380,9 @@ export class VictorOrchestrator {
   readonly #knowledge: KnowledgeIndex;
   readonly #logger: Logger;
   readonly #ai: AIRouter | undefined;
+  readonly #vision: VisionDesk | undefined;
+  /** The picture last talked about in each conversation, and when. */
+  readonly #lookedAt = new Map<string, { id: string; turn: number }>();
   readonly #research: WebResearch | undefined;
   readonly #running: Running | undefined;
   readonly #stage: Stage | undefined;
@@ -417,6 +425,7 @@ export class VictorOrchestrator {
     this.#logger = options.logger.child('orchestrator');
     this.#ai = options.ai;
     this.#research = options.research;
+    this.#vision = options.vision;
     this.#runner = options.runner;
     this.#agent = options.agent;
     this.#actions = options.actions;
@@ -527,12 +536,13 @@ export class VictorOrchestrator {
   #onCall = false;
 
   async submit(request: VictorRequest): Promise<VictorResponse> {
-    const text = request.text.trim();
+    const shown = request.picture === undefined ? null : this.#vision?.picture(request.picture) ?? null;
+    const text = request.text.trim() === '' && shown !== null ? WHAT : request.text.trim();
     if (text === '') {
       return { text: '', handled: false, failure: 'EMPTY' };
     }
 
-    await this.#conversations.appendMessage(request.conversationId, { role: 'user', text });
+    await this.#conversations.appendMessage(request.conversationId, { role: 'user', text, ...(shown === null ? {} : { picture: { id: shown.id, name: shown.name } }) });
     this.#onCall = request.spoken === true;
 
     // One turn per message, before anything is resolved against it. Staleness
@@ -554,7 +564,7 @@ export class VictorOrchestrator {
     // reply. Routed as well, a model was left to make sense of a bare "yes".
     const [routed, handler]: [VictorResponse, string | null] =
       answered === null
-        ? await this.#inContext({ ...request, text })
+        ? (await this.#seen({ ...request, text }, state)) ?? await this.#inContext({ ...request, text })
         : [{ text: answered, handled: true }, null];
     // Here and nowhere else, so every reply gets one and none gets two.
     const response: VictorResponse =
@@ -591,6 +601,37 @@ export class VictorOrchestrator {
       text: `${response.text}\n\n${asking}`,
       ...(response.plainText !== undefined ? { plainText: `${response.plainText}\n\n${asking}` } : {}),
     };
+  }
+
+  /**
+   * A picture that is shown, one that is still being talked about, or what is in
+   * front of the camera. Null when it is about none of them.
+   */
+  async #seen(request: VictorRequest, state: ConversationState): Promise<[VictorResponse, string | null] | null> {
+    const vision = this.#vision;
+    if (vision === undefined) return null;
+    const last = this.#lookedAt.get(request.conversationId);
+    let id = request.picture ?? null;
+    try {
+      if (id === null) {
+        // He asked something and this is the answer to it.
+        if (state.recent.waiting) return null;
+        const camera = askedOfCamera(request.text);
+        if (camera !== null && (camera.plainly || vision.cameraOn)) id = (await vision.take()).id;
+        // Everything else that knows what to do with it goes first.
+        else if (last !== undefined && state.turn - last.turn <= 2 && vision.picture(last.id) !== null && leansOnPicture(request.text) && !this.#tools.some((tool) => tool.matches(request))) id = last.id;
+        else return null;
+      }
+      const { text } = await vision.ask(id, request.text);
+      this.#lookedAt.set(request.conversationId, { id, turn: state.turn });
+      state.recent.acted(false);
+      return [{ text: repair(text, { allowAddress: allowAddressInReply(carriesAddress(text)) }).text, handled: true }, 'vision'];
+    } catch (error) {
+      if (!(error instanceof VictorError)) throw error;
+      // Being told no is an answer, and nothing went wrong.
+      const refused = error.code === 'PERMISSION_DENIED';
+      return [{ text: error.userMessage, handled: refused, ...(refused ? {} : { failure: error.code }) }, 'vision'];
+    }
   }
 
   /**

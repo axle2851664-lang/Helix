@@ -61,6 +61,11 @@ export interface ChatMessage {
    * that is handed results for calls it has no record of making rejects them.
    */
   toolCalls?: readonly ToolCallRequest[];
+  /**
+   * Pictures that go with it, as `data:image/...;base64,` addresses. Only on a
+   * user turn, and only to a model that is known to take them.
+   */
+  images?: readonly string[];
   /** Which call this message answers. Required on a `tool` message. */
   toolCallId?: string;
 }

@@ -8,7 +8,7 @@ const input = (over: Partial<ReactorInput> = {}): ReactorInput => ({
   hearingBlocker: null,
   hearingProvider: 'local',
   speechBlocker: null,
-  visionProvider: 'none',
+  sight: { reason: 'No model is set up.' },
   gestureProvider: 'none',
   memoryAllowed: true,
   durableStorage: true,

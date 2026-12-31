@@ -152,6 +152,8 @@ export interface ActionDefinition {
    * action that sends, buys, deletes or installs: those are asked about each
    * time because each time is a different thing.
    */
+  /** A picture that it is about, to be seen beside the question. As an address. */
+  shows?(params: ActionParams): string | null;
   readonly standing?: { readonly label: string; remember(): unknown };
   /** Part of the machinery. Not offered to a model as something to do. */
   internal?: true;

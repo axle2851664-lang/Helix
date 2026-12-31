@@ -12,6 +12,6 @@ describe('the message box', () => {
   it('is emptied when a message is sent', () => {
     const submit = home.slice(home.indexOf('onSubmit={'), home.indexOf('busy={busy}'));
     expect(submit).toContain("setDraft('')");
-    expect(submit).toContain('send(text)');
+    expect(submit).toContain('send(text, ');
   });
 });

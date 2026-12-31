@@ -27,6 +27,8 @@ export interface ConfirmationRequest {
   description: string;
   /** False when there is no way back, so the prompt can say so. */
   reversible: boolean;
+  /** What would be sent, to be looked at before it is. */
+  picture?: string;
 }
 
 export type ActionConfirmer = (request: ConfirmationRequest) => Promise<boolean>;
@@ -197,9 +199,10 @@ export class ActionRunner {
         );
       }
 
+      const picture = action.shows?.(params);
       let approved: boolean;
       try {
-        approved = await confirmer({ action, description, reversible: action.reversible });
+        approved = await confirmer({ action, description, reversible: action.reversible, ...(picture == null ? {} : { picture }) });
       } catch (error) {
         // A prompt that failed is a question that was not answered.
         this.#logger.error('The confirmation prompt failed; treating it as unanswered.', error);

@@ -316,6 +316,25 @@ export class CameraManager {
     return { blob, width, height, capturedAt: Date.now() };
   }
 
+  /** A still with no preview to take it from, as when it is asked for in the chat. */
+  async still(): Promise<CapturedFrame> {
+    const stream = this.#stream;
+    if (!stream) throw new VictorError('CAPABILITY_UNAVAILABLE', 'The camera is not running.', { technical: 'still() called with no active stream.' });
+    const video = document.createElement('video');
+    video.muted = true;
+    video.playsInline = true;
+    video.srcObject = stream;
+    try {
+      await video.play();
+      // The first frame of many cameras is black or half lit.
+      await new Promise((done) => setTimeout(done, 350));
+      return await this.capture(video, { type: 'image/jpeg', quality: 0.92 });
+    } finally {
+      video.pause();
+      video.srcObject = null;
+    }
+  }
+
   /** Release the device. Used on shutdown (spec 28). */
   shutdown(): void {
     this.stop('shutdown');

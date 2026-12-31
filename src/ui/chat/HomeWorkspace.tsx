@@ -136,10 +136,10 @@ export function HomeWorkspace({ conversationId, turn }: HomeWorkspaceProps) {
       <Composer
         value={draft}
         onChange={setDraft}
-        onSubmit={(text) => {
+        onSubmit={(text, picture) => {
           // Here, because the box belongs to this screen and `send` does not.
           setDraft('');
-          void send(text);
+          void send(text, picture === undefined ? {} : { picture });
         }}
         busy={busy}
         autoFocus
@@ -190,6 +190,13 @@ function Prose({ text }: { text: string }) {
   );
 }
 
+/** The picture that went with it, for as long as he has it. */
+function Shown({ picture }: { picture: NonNullable<ConversationMessage['picture']> }) {
+  const { vision } = useVictor();
+  const held = vision.picture(picture.id);
+  return held !== null ? <img className="hx-msg__picture" src={held.address} alt={picture.name} /> : <span className="hx-msg__nopicture">Picture: {picture.name}. It was not kept.</span>;
+}
+
 export function MessageBubble({ message }: { message: ConversationMessage }) {
   const failed = message.failure !== undefined;
   // Split once per render rather than per part, and only for Victor's own
@@ -200,6 +207,7 @@ export function MessageBubble({ message }: { message: ConversationMessage }) {
     <div className={`hx-msg hx-msg--${message.role === 'user' ? 'user' : 'victor'}`}>
       <div className="hx-msg__role">{message.role === 'user' ? 'You' : 'Victor'}</div>
       <div className={`hx-msg__body${failed ? ' hx-msg__body--failed' : ''}`}>
+        {message.picture !== undefined && <Shown picture={message.picture} />}
         {parts === null
           ? message.text
           : parts.map((part, index) =>

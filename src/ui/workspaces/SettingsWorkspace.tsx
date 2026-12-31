@@ -74,7 +74,7 @@ const SECTION_NOTES: Partial<Record<SettingsSection, string>> = {
     'Speech in and out both work. Which voice Victor speaks with depends on what is installed on this machine, and it will tell you which one it chose.',
   camera: 'The camera works, on the Gesture Control screen. It is only ever on while its indicator says so.',
   vision:
-    'Not built yet, and nothing here does anything so far. Victor can take a picture and can read the words and buttons in a window, but he cannot look at a picture and say what is in it.',
+    'Give Victor a picture with the button beside the chat box, or paste one, and ask about it. With the camera on, ask him there what he sees. Whether he asks before sending one is under Privacy.',
   gestures: 'Hand tracking works, and runs on this machine. It is turned on from its own screen, with the camera. The provider below changes nothing yet.',
   providers:
     'Local inference works. Cloud providers need the desktop shell, because a key held in a web page is a leaked key.',

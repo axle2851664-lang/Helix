@@ -44,6 +44,11 @@ export interface ConversationMessage {
    * would have it claim to have saved a preference that it had not.
    */
   aside?: string;
+  /**
+   * A picture that was shown with it. Only its name is written down: the
+   * picture is kept until Victor is closed, and not in the history.
+   */
+  picture?: { readonly id: string; readonly name: string };
 }
 
 export interface Conversation {

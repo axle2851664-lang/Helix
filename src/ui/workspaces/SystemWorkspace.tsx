@@ -46,12 +46,12 @@ function formatBytes(bytes: number | null): string {
 }
 
 export function SystemWorkspace() {
-  const { platform, paths, store, logBuffer, voice, projects, memory, knowledge, ai, research } =
+  const { platform, paths, store, logBuffer, voice, projects, memory, knowledge, ai, research, vision } =
     useVictor();
   const config = useSettings([
     'languageProvider',
     'speechToTextProvider',
-    'visionProvider',
+    'pictureModel',
     'gestureProvider',
     'allowLongTermMemory',
   ]);
@@ -79,7 +79,8 @@ export function SystemWorkspace() {
         projects.listProjects(),
         knowledge.list(),
         memory.count(),
-      ]).then(([list, documents]) => {
+        vision.who(),
+      ]).then(([list, documents, , sight]) => {
         if (cancelled) return;
         setSegments(
           reactorSegments({
@@ -90,7 +91,7 @@ export function SystemWorkspace() {
             hearingBlocker: voice.inputBlocker(),
             hearingProvider: config.speechToTextProvider,
             speechBlocker: voice.outputBlocker(),
-            visionProvider: config.visionProvider,
+            sight,
             gestureProvider: config.gestureProvider,
             memoryAllowed: config.allowLongTermMemory,
             durableStorage: (store as { durable?: boolean }).durable ?? false,
@@ -104,7 +105,7 @@ export function SystemWorkspace() {
     return () => {
       cancelled = true;
     };
-  }, [ai, config, knowledge, memory, platform, projects, store, voice]);
+  }, [ai, config, knowledge, memory, platform, projects, store, voice, research, vision]);
   /** Null until the shell answers, and in a browser for ever. */
   const [env, setEnv] = useState<EnvReport | null>(null);
 

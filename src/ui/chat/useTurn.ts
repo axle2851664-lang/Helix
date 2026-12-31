@@ -45,7 +45,7 @@ export interface Turn {
    * Submit text. `speak` is a call: the reply is said aloud, if it is still
    * `wanted` by then. It is written down either way.
    */
-  send: (text: string, options?: { speak?: Speak }) => Promise<void>;
+  send: (text: string, options?: { speak?: Speak; /** One that is shown with it. */ picture?: string }) => Promise<void>;
   busy: boolean;
   /** The reply so far, while it is still arriving. */
   streaming: string;
@@ -81,7 +81,7 @@ export function useTurn(options: TurnOptions): Turn {
   }, [bus, conversationId]);
 
   const send = useCallback(
-    async (text: string, sendOptions: { speak?: Speak } = {}) => {
+    async (text: string, sendOptions: { speak?: Speak; picture?: string } = {}) => {
       const current = latest.current;
       setStreaming('');
       setBusy(true);
@@ -89,7 +89,7 @@ export function useTurn(options: TurnOptions): Turn {
         const id = await current.ensureConversation();
         // A call with nothing able to speak is a text reply after all.
         const spoken = sendOptions.speak !== undefined && voice.outputBlocker() === null;
-        const response = await orchestrator.submit({ text, conversationId: id, spoken });
+        const response = await orchestrator.submit({ text, conversationId: id, spoken, ...(sendOptions.picture === undefined ? {} : { picture: sendOptions.picture }) });
 
         // The interface first: showing a panel or a clock sits over whatever
         // workspace is open rather than replacing it, so it is not an

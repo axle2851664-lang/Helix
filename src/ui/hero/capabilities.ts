@@ -1,3 +1,4 @@
+import type { WhoLooks } from '../../vision/types.js';
 /**
  * The reactor: what Victor can actually do, drawn as a ring.
  *
@@ -69,7 +70,8 @@ export interface ReactorInput {
   hearingBlocker: string | null;
   hearingProvider: string;
   speechBlocker: string | null;
-  visionProvider: string;
+  /** Who would look at a picture, or why nobody can. */
+  sight: WhoLooks;
   gestureProvider: string;
   memoryAllowed: boolean;
   /** False when storage is session-only, e.g. private browsing. */
@@ -122,8 +124,9 @@ export function reactorSegments(input: ReactorInput): ReactorSegment[] {
     {
       id: 'sight',
       label: 'SIGHT',
-      state: 'unavailable' as const,
-      reason: 'Looking at a picture and saying what is in it is not built yet.',
+      ...('looker' in input.sight
+        ? { state: 'ready' as const, reason: input.sight.looker.local ? `${input.sight.looker.name}. No picture leaves it.` : `${input.sight.looker.name}. He asks before a picture is sent, unless you turned that off.` }
+        : { state: 'unavailable' as const, reason: input.sight.reason }),
     },
     {
       id: 'hands',

@@ -10,9 +10,8 @@ geographic environment.
 
 > **Status: phase 7 of 12.** The kernel, persistence, settings, the reference
 > interface, the orchestrator, conversations and projects are built and tested.
-> Voice, camera, gestures, memory, 3D, web research and computer control work
-> as well. Vision (saying what is in a picture), image generation and the globe
-> are **not yet implemented**. This
+> Voice, camera, gestures, memory, 3D, web research, vision and computer
+> control work as well. Image generation and the globe are **not yet implemented**. This
 > README describes what is actually here, not what is planned. See
 > [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the roadmap.
 
@@ -42,7 +41,7 @@ geographic environment.
 | `CameraManager` - real device, capture, honest indicator (spec 10) | Working |
 | Hand tracking - pinch to move, palm to reveal actions (spec 11) | Working |
 | Spatial stage with full mouse fallback | Working |
-| Vision - saying what is in a picture | Interface only, no provider |
+| Vision - asked about a picture or the camera, and asks before one is sent | Working, in the desktop app |
 | Victor persona - one module owning every user-facing sentence | Working |
 | Claude model selection and switching by command | Working |
 | Reference three-column UI, 11 navigable workspaces | Working |
