@@ -260,6 +260,11 @@ something else was asked for or **New experiment** was pressed.
     fifth of what a weak one takes. In the chat: "hang 50 g on it", "add 20 g".
   - Mixtures that give off poison, and ingredients that are weapons, explosives or
     poisons, are refused. What burns is said to, and heating it is never advised.
+- **Into Files.** Press **Add to Files**, or say "add all the stuff from molecular
+  into files" (`saved/Filing.ts`). Every experiment is listed with a box for its
+  name, and nothing is added before they have seen the names. Each becomes a
+  document with what went in, what came of it, the real world test and their notes
+  (`saved/paper.ts`). Those that are there already are marked and left out.
 - **Two side by side.** Press **Side by side** at the top left and pick the other
   one, or say "compare my last two experiments" or "show them side by side". Two
   simulations are shown as atoms and two glasses as glasses, by one clock

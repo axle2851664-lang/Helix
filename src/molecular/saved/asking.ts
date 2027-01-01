@@ -24,6 +24,40 @@ export function askedSaved(text: string, looking: boolean): SavedAsked | null {
 }
 
 /**
+ * Experiments to be put into Files. "Add all the files from molocular into files" is
+ * how it was asked, so it goes by the three things in it: a word for putting, where
+ * from, and where to. Which ones is null for all of them.
+ */
+export function askedFiling(text: string, looking: boolean): { readonly which: string | null; readonly here: boolean } | null {
+  const said = tidy(text);
+  if (said.length > 240 || /^(?:how|why|what|when|who|did|do i|have you|don't|do not|never)\b/i.test(said) || /\b(?:my |the )?(?:desktop|computer|pc|downloads?|usb|flash drive|google|drive|email|note ?pad)\b/i.test(said)) return null;
+  const FROM = '(?:mol[a-z]{1,4}[ck]?[ua]l[ae]r?s?|moleculars?)';
+  const KIND = `(?:experiments?|simulations?${looking ? '|mix(?:es)?|results?' : ''})`;
+  const put = /\b(?:add|put|save|export|copy|move|upload|import|transfer|send|turn|convert|store|file|get|bring|back ?up)\b/i;
+  const to = /\b(?:in|into|to|onto|on|as|inside|under)\b(?: (?:my|the|your|victor'?s?|a|an|separate|different|new|its|their|own|upload|uploaded|saved))* ?(?:files?|uploads?(?: files?| projects?)?|projects?|documents?)\b/i;
+  const from = new RegExp(`\\b(?:${FROM}|${KIND})\\b`, 'i');
+  if (!put.test(said) || !to.test(said) || !from.test(said.replace(to, ' '))) return null;
+  if (looking && /\b(?:this|current|that)(?: (?:one|experiment|simulation|mix))?\b/i.test(said) && !/\b(?:all|every|each)\b/i.test(said)) return { which: null, here: true };
+  const one = new RegExp(`\\b(?:the|my|that) (?!(?:stuff|files?|things?|experiments?|simulations?|saved|molecular)\\b)([a-z0-9][a-z0-9 +/-]{1,50}?) (?:experiment|simulation|mix)\\b`, 'i').exec(said)?.[1];
+  return { which: one === undefined || /^(?:all|whole|entire|other|rest|last|latest)$/i.test(one) ? null : one, here: one !== undefined && /^(?:last|latest)$/i.test(one) };
+}
+const PLACES = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth'];
+/** While the names are being given: another name for one of them, or that they are right. */
+export function askedNaming(text: string): { readonly do: 'save' | 'cancel' } | { readonly do: 'name'; /** From nought, or -1 for the last. */ readonly nth: number | null; readonly words: string; readonly to: string } | { readonly do: 'into'; readonly project: string } | null {
+  const said = text.trim().replace(/\u2019/g, "'").replace(/^(?:hey |ok(?:ay)? )?victor[, ]+/i, '').replace(/^(?:please |ok |okay |so |and |now )+/i, '');
+  if (/^(?:yes[, ]*)?(?:(?:just |go ahead and )?(?:save|add|keep|use|file|upload)(?: (?:them|it|all|those|these|everything))*(?: (?:names?|to|in|into|files|now|like that|as they are|as is))*|yes|go ahead|do it|that's (?:good|fine|right)|(?:those|these|the) names are (?:good|fine|right|ok))[.!]*$/i.test(said)) return { do: 'save' };
+  if (/^(?:cancel|never ?mind|no|stop|forget it|don't)[.!]*$/i.test(said)) return { do: 'cancel' };
+  const into = /^(?:put|save|add) (?:them|it|those|these) (?:in|into|under) (?:the |a )?(?:project )?(?:called |named )?["\u201c]?(.+?)["\u201d]?(?: project)?[.!]*$/i.exec(said)?.[1];
+  if (into !== undefined && !/^(?:files?|upload(?: files?)?)$/i.test(into)) return { do: 'into', project: into };
+  const name = /^(?:re-?name|name|call) (?:the |my )?(.+?) (?:to |as |into |-> ?)(.+)$/i.exec(said) ?? new RegExp(`^(?:re-?name|name|call) (?:the |my )?((?:number )?(?:${PLACES.join('|')}|last|\\d{1,2})(?:st|nd|rd|th)?(?: one)?) (.+)$`, 'i').exec(said);
+  if (name?.[1] === undefined || name[2] === undefined) return null;
+  const which = name[1].replace(/^number /i, '').replace(/ (?:one|experiment|file)$/i, '').trim();
+  const place = PLACES.indexOf(which.toLowerCase());
+  const number = /^(\d{1,2})(?:st|nd|rd|th)?$/.exec(which)?.[1];
+  return { do: 'name', nth: /^last$/i.test(which) ? -1 : place >= 0 ? place : number === undefined ? null : Number(number) - 1, words: which, to: name[2].replace(/^["\u201c']+|["\u201d'.!]+$/g, '').trim() };
+}
+
+/**
  * Something to be written about an experiment, or read back.
  *
  * "Note that it went cloudy" is for the Notepad, unless an experiment is on the

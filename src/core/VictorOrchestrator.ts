@@ -167,7 +167,7 @@ const isFinding = (data: unknown): data is ResearchFinding =>
 const WITH_TOOLS = `
 
 WHAT YOU CAN DO
-You have tools with this message, and they are real: they search and read the web, use this person's Chrome and applications, look at their screen, and work with their files, notes, mail and calendar. When they ask for something to be done or found out, do it with the tools rather than describing it or saying you cannot. Use several in turn when one leads to the next. Look a thing up when it may have changed or you are not certain of it.
+You have tools with this message, and they are real: they search and read the web, use this person's Chrome and applications, look at their screen, and work with their files, notes, mail and calendar. You also run Victor itself: every screen in it, its Files and projects, the Notepad, conversations, and the Molecular screen and its saved experiments. When they ask for something to be done or found out, do it with the tools rather than describing it or saying you cannot. Use several in turn when one leads to the next. Never say that something in Victor cannot be done, or that you have no tool for it, before you have opened that screen with workspace.open and looked at it with self.look: whatever a person can press or fill in there, you can, except for their keys, passwords, permissions and messages, which are theirs. Look a thing up when it may have changed or you are not certain of it.
 Work out what they mean from the conversation and from what is at hand before asking. Ask one short question only when two readings would lead to different things being done.
 What you say you did must be what a tool reported. If one failed or was refused, say so.`;
 
@@ -1258,6 +1258,8 @@ export class VictorOrchestrator {
           }
           return this.#act(actionId, parsed, request.conversationId, audience);
         },
+        undefined,
+        (actionId) => this.#actions?.get(actionId)?.repeats === true,
       );
 
       if (routed === undefined) throw new Error('The model returned nothing at all.');
@@ -3119,6 +3121,9 @@ ${lines}`,
       },
       unavailableReason: () => null,
       execute: async (request) => {
+        // A project called Molecular does not take "open molecular" away from the
+        // screen of that name. "Open the molecular project" is the project.
+        if (!/\bprojects?\b/i.test(request.text) && resolveWorkspace(ProjectManager.normalizeQuery(request.text)) !== null) return null;
         const results = await this.#projects.searchProjects(request.text);
         const best = results[0];
 

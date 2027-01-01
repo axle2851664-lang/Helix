@@ -313,8 +313,10 @@ export function understandClause(text: string, state: ConversationState): Unders
    */
   const matches = matchCapabilities(effective, { normalised }).filter(
     (candidate) =>
-      !opensWithAQuestion(normalised) ||
-      candidate.capability.implied.some((entry) => normalised.text.includes(entry.phrase)),
+      // "Add a file called plan": what was taken off the front of it says what is wanted.
+      candidate.capability.not?.test(text.trim().toLowerCase()) !== true &&
+      (!opensWithAQuestion(normalised) ||
+      candidate.capability.implied.some((entry) => normalised.text.includes(entry.phrase))),
   );
   let best = matches[0];
 
@@ -504,7 +506,10 @@ export interface Understood {
 /** Understand a whole message, which may be several instructions. */
 export function understand(text: string, state: ConversationState): Understood {
   const clauses = segment(text);
-  const steps = clauses.map((clause) => understandClause(clause, state));
+  const whole = text.trim().toLowerCase();
+  // "Add a file called plan to my files" is cut in two at "called", and the second
+  // half has only "files" in it. A half that would be asked about is judged by all of it.
+  const steps = clauses.map((clause) => understandClause(clause, state)).map((step): Understanding => (clauses.length > 1 && step.outcome === 'clarify' && step.match?.capability.not?.test(whole) === true ? { outcome: 'decline', because: [...step.because, 'something is to be done with it, and not looked at'], normalised: step.normalised } : step));
 
   /**
    * A split that produced nothing useful was not a real split.

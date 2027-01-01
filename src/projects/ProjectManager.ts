@@ -406,6 +406,32 @@ export class ProjectManager {
     return asset;
   }
 
+  /**
+   * Another name, other contents or another project, for a file that stays the
+   * same file: its id does not change. The new name and size are checked as an
+   * import's are.
+   */
+  async updateFile(assetId: string, given: { fileName?: string; projectId?: string; data?: ArrayBuffer }): Promise<ProjectAsset> {
+    const had = await this.getAsset(assetId);
+    if (!had) throw new VictorError('NOT_FOUND', 'That file is not there any more.', { technical: `updateFile: ${assetId}` });
+    if (given.projectId !== undefined) await this.#requireProject(given.projectId);
+    const size = given.data?.byteLength ?? had.sizeBytes;
+    const checked = validateUpload({ name: given.fileName ?? had.fileName, size, type: had.mimeType }, { maxBytes: this.#maxFileBytes });
+    if (size > had.sizeBytes) await this.#budget?.requireRoom(size - had.sizeBytes);
+    const next: ProjectAsset = { ...had, fileName: checked.fileName, sizeBytes: size, projectId: given.projectId ?? had.projectId };
+    if (given.data !== undefined) await this.#store.set(BLOBS, assetId, given.data);
+    await this.#store.set(ASSETS, assetId, next);
+    const was = await this.getProject(had.projectId);
+    if (was !== undefined && next.projectId !== had.projectId && was.thumbnailAssetId === assetId) {
+      const { thumbnailAssetId: _, ...rest } = was;
+      await this.#store.set(PROJECTS, was.id, rest);
+    }
+    await this.#touch(had.projectId);
+    if (next.projectId !== had.projectId) await this.#touch(next.projectId);
+    this.#notify();
+    return next;
+  }
+
   async listAssets(projectId: string): Promise<ProjectAsset[]> {
     const entries = await this.#store.entries<ProjectAsset>(ASSETS);
     return entries

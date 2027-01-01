@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Icon } from '../components/Icon.js';
 import { useVictor } from '../VictorProvider.js';
+import { FileActs } from './FileActs.js';
+import type { Shelved } from '../../projects/Shelf.js';
 import { formatBytes } from '../../projects/validation.js';
 import type { IndexedDocument, KnowledgeHit } from '../../knowledge/KnowledgeIndex.js';
 import type { ProjectAsset } from '../../projects/types.js';
@@ -15,7 +17,8 @@ import { scanForInjection, type InjectionFinding } from '../../guardrails/untrus
  * what stops search silently never finding those files.
  */
 export function FilesWorkspace() {
-  const { knowledge, projects, activity } = useVictor();
+  const { knowledge, projects, activity, shelf } = useVictor();
+  const [shelved, setShelved] = useState<readonly Shelved[]>([]);
 
   const [documents, setDocuments] = useState<IndexedDocument[]>([]);
   const [assets, setAssets] = useState<ProjectAsset[]>([]);
@@ -29,9 +32,10 @@ export function FilesWorkspace() {
     for (const project of projectList) {
       all.push(...(await projects.listAssets(project.id)));
     }
+    setShelved(await shelf.files());
     setDocuments(docs);
     setAssets(all);
-  }, [knowledge, projects]);
+  }, [knowledge, projects, shelf]);
 
   useEffect(() => {
     void refresh();
@@ -99,7 +103,7 @@ export function FilesWorkspace() {
         <div className="hx-panel hx-empty">
           <Icon name="folder" size={26} />
           <p>No files yet.</p>
-          <p className="hx-muted">Import some from Upload Project and I will index them.</p>
+          <p className="hx-muted">Import some from Upload Project, press Add to Files on the Molecular screen, or ask me to write one.</p>
           {/*
             Said here because this is where someone looking for a note they
             wrote would land, find nothing, and conclude it was lost.
@@ -207,6 +211,7 @@ export function FilesWorkspace() {
             <ul className="hx-filelist">
               {assets.map((asset) => {
                 const document = documents.find((entry) => entry.assetId === asset.id);
+                const file = shelved.find((entry) => entry.asset.id === asset.id);
                 const state = !document
                   ? 'pending'
                   : document.indexed
@@ -220,7 +225,7 @@ export function FilesWorkspace() {
                     <div className="hx-filelist__body">
                       <div className="hx-filelist__name">{asset.fileName}</div>
                       <div className="hx-filelist__meta">
-                        {asset.kind} &middot; {formatBytes(asset.sizeBytes)}
+                        {file === undefined ? '' : `${file.project.name} \u00b7 `}{asset.kind} &middot; {formatBytes(asset.sizeBytes)}
                         {state === 'indexed' &&
                           ` · ${document?.chunks.length} ${
                             document?.chunks.length === 1 ? 'section' : 'sections'
@@ -236,6 +241,7 @@ export function FilesWorkspace() {
                         </div>
                       )}
                     </div>
+                    {file === undefined ? null : <FileActs shelf={shelf} file={file} />}
                   </li>
                 );
               })}

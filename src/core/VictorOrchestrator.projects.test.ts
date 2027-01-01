@@ -64,6 +64,14 @@ describe('orchestrator: project tool', () => {
     expect(response.text).toContain('Iron Man');
   });
 
+  it('leaves a screen its own name, where a project is called the same', async () => {
+    const project = await context.projects.createProject('Molecular');
+
+    expect((await ask('open molecular')).openProjectId).toBeUndefined();
+    expect((await ask('open molecular')).navigateTo).toBe('molecular');
+    expect((await ask('open the molecular project')).openProjectId).toBe(project.id);
+  });
+
   it('handles the phrasings from the specification', async () => {
     const project = await context.projects.createProject('Iron Man');
 

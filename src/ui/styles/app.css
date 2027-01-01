@@ -7104,7 +7104,7 @@ body {
 }
 
 /* While the form is being filled in there is nothing else to read beside it. */
-.hx-mol__side[data-asking='true'] > :not(.hx-mol__savedbar):not(.hx-mol__savedwhen):not(.hx-mol__mixform) {
+.hx-mol__side[data-asking='true'] > :not(.hx-mol__savedbar):not(.hx-mol__savedwhen):not(.hx-mol__mixform):not(.hx-mol__filing) {
   display: none;
 }
 
@@ -7267,4 +7267,123 @@ body {
   min-width: 56px;
   font-size: 12.5px;
   text-align: left;
+}
+
+/* ---- experiments on their way into Files ---- */
+.hx-mol__two {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.hx-mol__side > .hx-mol__filing {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.hx-mol__filing ul {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 60px;
+  margin: 0;
+  padding: 0 4px 0 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.hx-mol__filing li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+}
+
+.hx-mol__filing li > input {
+  margin-top: 10px;
+}
+
+.hx-mol__filing li > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.hx-mol__filing small,
+.hx-mol__filing label > span {
+  font-size: 11.5px;
+  color: var(--hx-text-dim);
+}
+
+.hx-mol__filing li[data-on='false'] .hx-input {
+  opacity: 0.5;
+}
+
+.hx-mol__filing > label {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+}
+
+.hx-mol__filing > .hx-mol__groups,
+.hx-mol__filing > p,
+.hx-mol__filing > h2 {
+  flex: 0 0 auto;
+}
+
+/* ---- what can be done with one of the files ---- */
+.hx-filelist__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.hx-filelist__naming {
+  display: flex;
+  gap: 6px;
+}
+
+.hx-reader {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 40px 20px;
+  background: rgba(0, 0, 0, 0.66);
+}
+
+.hx-reader .hx-reader__page {
+  background: #120a0d;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(820px, 100%);
+  max-height: 100%;
+}
+
+.hx-reader__head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.hx-reader__head h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.hx-reader__words {
+  overflow-y: auto;
+  line-height: 1.55;
+  user-select: text;
 }

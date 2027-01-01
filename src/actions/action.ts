@@ -155,6 +155,8 @@ export interface ActionDefinition {
   /** A picture that it is about, to be seen beside the question. As an address. */
   shows?(params: ActionParams): string | null;
   readonly standing?: { readonly label: string; remember(): unknown };
+  /** The same again is something new: pressing "+ 5 g" twice, or looking after a press. Others asked for twice alike are a model that is stuck. */
+  repeats?: true;
   /** Part of the machinery. Not offered to a model as something to do. */
   internal?: true;
 }

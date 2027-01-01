@@ -467,6 +467,8 @@ function VictorWorkspaceShell() {
     [navigate, bus],
   );
 
+  useEffect(() => bus.on('CONVERSATION_REQUESTED', ({ conversationId: wanted }) => openConversation(wanted)), [bus, openConversation]);
+
   const descriptor = WORKSPACES[workspace];
   const forcedOffline = appearance.offlineMode === 'offline';
   const effectivelyOnline = online && !forcedOffline;

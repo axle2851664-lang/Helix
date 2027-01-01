@@ -69,7 +69,7 @@ export interface LoopLimits {
   readonly maxCallsPerRound: number;
 }
 
-export const DEFAULT_LIMITS: LoopLimits = { maxRounds: 6, maxCallsPerRound: 8 };
+export const DEFAULT_LIMITS: LoopLimits = { maxRounds: 12, maxCallsPerRound: 8 };
 
 export type StopReason =
   | 'finished'
@@ -105,6 +105,8 @@ export async function runToolLoop(
   think: Think,
   act: Act,
   limits: LoopLimits = DEFAULT_LIMITS,
+  /** Whether doing the very same thing again is a thing of its own. */
+  repeats: (actionId: string) => boolean = () => false,
 ): Promise<LoopOutcome> {
   const reports: ToolReport[] = [];
   const seen = new Set<string>();
@@ -132,7 +134,7 @@ export async function runToolLoop(
 
     for (const call of thought.calls) {
       const mark = fingerprint(call);
-      if (seen.has(mark)) {
+      if (seen.has(mark) && !repeats(fromToolName(call.name))) {
         return { text, reports, rounds, stopped: 'repeated-call' };
       }
       seen.add(mark);

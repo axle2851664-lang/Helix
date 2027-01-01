@@ -110,3 +110,22 @@ the camera on for it.
   nobody else is tried.
 - **Written nowhere.** It is held until Victor is closed. The history has its name.
 - With "Only a model on this computer", none leaves it, and he does not ask.
+
+## Victor working his own screens
+
+Victor can look at, press and fill in what is on his own screens (`self.look`,
+`self.press`, `self.fill`; `src/ui/ownScreen.ts`). What he cannot reach is decided
+by the screen and not by the model:
+
+- The question whether he may do something, the lock, passwords, keys, his own text
+  box, the microphone and calls, and the way to stop him are never offered.
+- Settings, the Outbox, the Inbox, Take It With You and the camera screen are only
+  for the person. He has narrower tools for what he may do there.
+- Whatever deletes, sends, buys, installs or agrees is asked about every time.
+- Background work has none of it, and what is on the screen goes to a model only
+  under the same setting as any other words from the screen.
+
+Deleting a file, a project, a conversation or an experiment, and replacing all that a
+file or a note says, are asked about every time. Saving onto the computer needs the
+permission to create files, goes only into the folders that were given, takes only
+text files, and never writes over anything (`src-tauri/src/save.rs`).

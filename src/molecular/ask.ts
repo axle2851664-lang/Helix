@@ -24,7 +24,8 @@ import { lasting } from './real/conditions.js';
 import { sayReal } from './real/estimate.js';
 import { mended } from './spelling.js';
 import { sayPair } from './saved/pair.js';
-import { askedNote, askedSaved, asksWhich, type SavedAsked } from './saved/asking.js';
+import { askedFiling, askedNaming, askedNote, askedSaved, asksWhich, type SavedAsked } from './saved/asking.js';
+import type { Filing } from './saved/Filing.js';
 import { calledOf, canBeCompared, comparable, KINDS, type Experiments } from './saved/Experiments.js';
 import { sayExplained } from './explain.js';
 import { deeper, levelIn, levelRule, LEVEL_NAMES, type Level } from './levels.js';
@@ -322,10 +323,12 @@ export class ChemistryDesk {
   /** A model to put an answer better, held to what was found. Without one, what was found is said as it is. */
   readonly #think: ((system: string, words: string) => Promise<string>) | undefined;
   readonly #saved: Experiments | undefined;
+  readonly #filing: Filing | undefined;
   readonly #formFirst: () => boolean;
-  constructor(lab: Lab, bus: EventBus, options: { think?: (system: string, words: string) => Promise<string>; experiments?: Experiments; /** Whether they want the form before a simulation. */ formFirst?: () => boolean } = {}) {
+  constructor(lab: Lab, bus: EventBus, options: { think?: (system: string, words: string) => Promise<string>; experiments?: Experiments; filing?: Filing; /** Whether they want the form before a simulation. */ formFirst?: () => boolean } = {}) {
     this.#formFirst = options.formFirst ?? (() => false);
     this.#saved = options.experiments;
+    this.#filing = options.filing;
     this.#think = options.think;
     this.#lab = lab;
     this.#bus = bus;
@@ -726,7 +729,8 @@ export class ChemistryDesk {
     const { list, current } = saved.state;
     const show = () => { this.#bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' }); };
     if (it.do === 'new') { await saved.startNew(); show(); return `The bench is clear.${current === null ? '' : ' What you had is saved.'} What shall we try?`; }
-    if (it.do === 'delete') { if (list.length === 0) return 'There are no saved experiments to delete.'; show(); return 'Deleting is for good, so I leave that to your own hand. Press Saved at the top left of the Molecular screen, and Delete beside the one you mean.'; }
+    // There is a tool for it, which asks first.
+    if (it.do === 'delete') return list.length === 0 ? 'There are no saved experiments to delete.' : null;
     if (list.length === 0) return 'There are no saved experiments yet. Every one you do from here on is saved by itself.';
     if (it.do === 'which') return this.#lab.state.pair === null ? null : sayPair(this.#lab.state.pair, aloud);
     if (it.do === 'compare') {
@@ -774,11 +778,40 @@ export class ChemistryDesk {
     show();
     return opened ? `Here is ${calledOf(wanted)} again, as you left it.${wanted.result === null || aloud ? '' : ` ${wanted.result}`}` : saved.state.trouble ?? `I could not open ${calledOf(wanted)}.`;
   }
+  #asksFiling(text: string) { return this.#filing === undefined || this.#saved === undefined ? null : (this.#filing.state.rows !== null && this.#looking ? askedNaming(text) : null) ?? askedFiling(text, this.#looking); }
+  /** The names are theirs to give, so what this does is ask for them. */
+  async #filed(it: NonNullable<ReturnType<typeof askedFiling> | ReturnType<typeof askedNaming>>, aloud: boolean): Promise<string | null> {
+    const [filing, saved] = [this.#filing, this.#saved];
+    if (filing === undefined || saved === undefined) return null;
+    const show = () => { this.#bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' }); };
+    if (!('do' in it)) {
+      await saved.ready;
+      const { list, current } = saved.state;
+      if (list.length === 0) return 'There are no saved experiments to add yet. Every one you do is saved by itself, and then I can put it into Files.';
+      const which = it.which !== null ? saved.find(it.which) : it.here ? list.filter(({ id }, i) => (current === null ? i === 0 : id === current)) : undefined;
+      if (which !== undefined && which.length === 0) return `No saved experiment goes by \u201c${it.which ?? 'that'}\u201d.`;
+      const many = await filing.open(which);
+      show();
+      const first = filing.state.rows?.[0]?.name ?? '';
+      return aloud ? `I have ${many === 1 ? 'it' : `all ${many}`} ready on the Molecular screen, each with a name. Say save them to keep those names, or call the first one something else.` : `${many === 1 ? `\u201c${first}\u201d is` : `All ${many} are`} listed on the Molecular screen, each with a box for its name. Type the names you want and press **Add to Files**. You can do it from here too: \u201ccall the first one \u2026\u201d, and \u201csave them\u201d when they are right.`;
+    }
+    const { rows } = filing.state;
+    if (rows === null) return null;
+    if (it.do === 'cancel') { filing.close(); return 'Nothing was added.'; }
+    if (it.do === 'into') { filing.into(it.project); return `They will go into the project ${it.project}. Say \u201csave them\u201d when the names are right.`; }
+    if (it.do !== 'name') { const done = await filing.save(); const { trouble } = filing.state; return [done, trouble].filter((one) => one !== null).join(' ') || null; }
+    const row = it.nth === null ? rows.find((one) => one.name.toLowerCase().includes(it.words.toLowerCase())) : rows.at(it.nth);
+    if (row === undefined) return it.nth === null ? `None of them goes by \u201c${it.words}\u201d.` : `There are ${rows.length} of them.`;
+    filing.name(row.id, it.to);
+    const next = rows[rows.indexOf(row) + 1];
+    return `\u201c${row.name}\u201d will be called \u201c${it.to}\u201d.${next === undefined ? ' Say \u201csave them\u201d when they are right.' : ` Next is \u201c${next.name}\u201d.`}`;
+  }
   /** "It" is something here already, so nobody has to be asked what it stands for. */
   knowsIt(text: string): boolean {
-    return this.#asksSaved(text) !== null || this.#asksOutside(text) !== null || this.#asksReal(text)?.what === 'this' || this.#ofMoment(text) !== null || this.#playback(text) !== null || this.#asksUse(text)?.name === null;
+    return this.#asksFiling(text) !== null || this.#asksSaved(text) !== null || this.#asksOutside(text) !== null || this.#asksReal(text)?.what === 'this' || this.#ofMoment(text) !== null || this.#playback(text) !== null || this.#asksUse(text)?.name === null;
   }
   matches(text: string): boolean {
+    if (this.#asksFiling(text) !== null) return true;
     if (this.#asksSaved(text) !== null) return true;
     if (askedMix(text) !== null) return true;
     if (this.#asksOutside(text) !== null) return true;
@@ -804,6 +837,8 @@ export class ChemistryDesk {
       this.#lab.setLevel(set);
       return `From now on I\u2019ll explain chemistry at the ${LEVEL_NAMES[set].toLowerCase()} level.`;
     }
+    const filed = this.#asksFiling(text);
+    if (filed !== null) return this.#filed(filed, aloud);
     const keep = this.#asksSaved(text);
     if (keep !== null) return this.#kept(keep, aloud);
     const wanted = askedMix(text);

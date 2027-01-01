@@ -55,6 +55,11 @@ import { ShellScreen } from '../platform/screen.js';
 import { FoundFiles } from '../vault/FoundFiles.js';
 import { REAL_VAULT } from '../vault/config.js';
 import { parseFolders } from '../vault/folders.js';
+import { Shelf } from '../projects/Shelf.js';
+import { Filing } from '../molecular/saved/Filing.js';
+import { shelfActions } from '../actions/shelf.js';
+import { selfActions } from '../actions/self.js';
+import { DomScreen } from '../ui/ownScreen.js';
 import { Passcode } from '../security/passcode.js';
 import { VoiceIdentity } from '../voice/VoiceIdentity.js';
 import { VoiceWatch } from '../voice/VoiceWatch.js';
@@ -218,6 +223,9 @@ export interface KernelServices {
   readonly research: WebResearch;
   readonly lab: Lab;
   readonly experiments: Experiments;
+  /** Experiments on their way into Files. */
+  readonly filing: Filing;
+  readonly shelf: Shelf;
   /** Chrome, and what was put out of sight, for the galaxy. */
   readonly galaxy: Galaxy;
   /** Everything Victor can do to its own application (spec 5). */
@@ -1081,7 +1089,15 @@ export class VictorKernel {
     const experiments = new Experiments({ lab, store, logger: logger.child('experiments'), ...(typeof localStorage === 'undefined' ? {} : { pocket: { read: () => localStorage.getItem('victor.experiment'), write: (text: string | null) => (text === null ? localStorage.removeItem('victor.experiment') : localStorage.setItem('victor.experiment', text)) } }) });
     bus.on('victor:shutdown', () => void experiments.settled());
     if (typeof window !== 'undefined') window.addEventListener('pagehide', () => experiments.closing());
-    actions.registerAll(chemistryActions({ lab, bus, experiments, formFirst: () => settings.get('formFirst') }));
+    const shelf = new Shelf(projects, knowledge);
+    const filing = new Filing(experiments, shelf);
+    actions.registerAll(shelfActions({
+      shelf, notepad, conversations, bus,
+      // Only ever into the folders they gave him, which the shell checks again.
+      ...(platform.kind === 'tauri' && typeof window !== 'undefined' ? { saving: { folders: () => parseFolders(settings.get('vaultFolders')), save: async (folder: string, name: string, text: string) => { const call = tauriInvoke(); if (call === null || call === undefined) throw new VictorError('CAPABILITY_UNAVAILABLE', 'That only works in the desktop app.'); return call<string>('files_save', { folder, name, text, roots: parseFolders(settings.get('vaultFolders')) }); } } } : {}),
+    }));
+    if (typeof document !== 'undefined') actions.registerAll(selfActions({ screen: new DomScreen(() => document.querySelector<HTMLElement>('.hx-app')) }));
+    actions.registerAll(chemistryActions({ lab, bus, experiments, filing, formFirst: () => settings.get('formFirst') }));
 
     const runner = new ActionRunner({
       registry: actions,
@@ -1229,7 +1245,7 @@ export class VictorKernel {
       running,
       stage,
       vision,
-      chemistry: new ChemistryDesk(lab, bus, { experiments, formFirst: () => settings.get('formFirst'), think: async (system, words) => (await ai.generate([{ role: 'system', content: system }, { role: 'user', content: words }], classify('explain why'))).text }),
+      chemistry: new ChemistryDesk(lab, bus, { experiments, filing, formFirst: () => settings.get('formFirst'), think: async (system, words) => (await ai.generate([{ role: 'system', content: system }, { role: 'user', content: words }], classify('explain why'))).text }),
       settings,
       conversations,
       activity,
@@ -1808,6 +1824,8 @@ export class VictorKernel {
       research,
       lab,
       experiments,
+      filing,
+      shelf,
       actions,
       runner,
       activity,

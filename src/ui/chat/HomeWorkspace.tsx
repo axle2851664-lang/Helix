@@ -182,7 +182,7 @@ function CodeBlock({ text, language }: { text: string; language: string | null }
   );
 }
 
-function Prose({ text }: { text: string }) {
+export function Prose({ text }: { text: string }) {
   return (
     <span className="hx-msg__prose">
       {prosePieces(text).map((one, i) => (one.kind === 'bold' ? <strong key={i}>{one.text}</strong> : one.kind === 'italic' ? <em key={i}>{one.text}</em> : one.kind === 'link' ? <a key={i} href={one.text} target="_blank" rel="noreferrer">{one.text}</a> : one.text))}

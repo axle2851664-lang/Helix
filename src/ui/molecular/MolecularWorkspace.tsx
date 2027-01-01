@@ -26,6 +26,7 @@ import { askedSaved } from '../../molecular/saved/asking.js';
 import { Notes, SavedBar, SavedList } from './SavedPanel.js';
 import { OutsidePanel, OutsideTitle, OutsideStage, TestBox } from './OutsideStage.js';
 import { PairPanel, PairStage } from './PairStage.js';
+import { FilingSheet } from './FilingSheet.js';
 import { MixForm, MixPanel, MixStage } from './MixStage.js';
 import { askedMix } from '../../molecular/mix/asking.js';
 import { askedFor } from '../../molecular/mix/Mix.js';
@@ -54,7 +55,8 @@ const MANY = 250;
  * the side and where each thing is known from beside it.
  */
 export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conversationId: string | null }) {
-  const { lab, settings, experiments } = useVictor();
+  const { lab, settings, experiments, filing, bus } = useVictor();
+  const { rows } = useSyncExternalStore(filing.subscribe, () => filing.state);
   const { reduceMotion, moleculeLabels } = useSettings(['reduceMotion', 'chemistryLevel', 'moleculeLabels']);
   useSyncExternalStore(elementRegistry.subscribe, () => elementRegistry.version);
   const { subject, reaction, comparison, change, combination, simulation, electrons, real, trial, yard, mix, form, pair, scale, looking, error } = useSyncExternalStore(lab.subscribe, () => lab.state);
@@ -163,7 +165,7 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
 
       {lab.empty && kept.opening === null && kept.cleared && !table ? <p className="hx-mol__empty">A clear bench. Type what you want to try at the top left, or ask me.</p> : null}
 
-      <div className="hx-mol__side" data-listing={listing} data-asking={form !== null}>
+      <div className="hx-mol__side" data-listing={listing} data-asking={form !== null || rows !== null}>
         <SavedBar saved={experiments} listing={listing} picking={picking && listing} onList={() => { setNaming(null); setPicking(false); setListing(!listing); }} onCompare={() => { const on = !(picking && listing); setNaming(null); setPicking(on); setListing(on); }} noting={noting} onNotes={() => setNotesOf(kept.current)} onRename={(id) => { setPicking(false); setNaming(id); setListing(true); }} onNew={() => { setListing(false); setTable(false); setCannot(null); void experiments.startNew(); find.current?.focus(); }} />
         {noting && !listing ? <Notes saved={experiments} onClose={() => setNotesOf(null)} /> : null}
         {listing ? <SavedList saved={experiments} naming={naming} picking={picking} onPicking={setPicking} onNaming={setNaming} onOpen={() => { setListing(false); setPicking(false); setTable(false); setCannot(null); }} onTest={(id) => { setListing(false); setTable(false); setCannot(null); void experiments.test(id).then(() => { if (lab.state.scale !== 'world') setTesting(true); }); }} /> : null}
@@ -171,7 +173,8 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
           <input ref={find} className="hx-input" value={words} onChange={(event) => setWords(event.target.value)} placeholder="Any chemical, or two: salt in water" aria-label="Find a molecule, formula or element, a reaction, or two things to compare" autoComplete="off" />
           <button type="submit" className="hx-btn">Show</button>
         </form>
-        {form !== null ? null : <button type="button" className="hx-btn hx-mol__mixbutton" title="Put in as many ingredients as you like, and say what it should be" onClick={() => { setListing(false); setTable(false); setTesting(false); lab.askFromBench(); }}>Mix ingredients</button>}
+        {form !== null || rows === null ? null : <FilingSheet filing={filing} onFiles={() => bus.emit('WORKSPACE_REQUESTED', { workspace: 'files' })} />}
+        {form !== null || rows !== null ? null : <div className="hx-mol__two"><button type="button" className="hx-btn hx-mol__mixbutton" title="Put in as many ingredients as you like, and say what it should be" onClick={() => { setListing(false); setTable(false); setTesting(false); lab.askFromBench(); }}>Mix ingredients</button><button type="button" className="hx-btn hx-mol__mixbutton" title="Put your experiments into Files, each under a name that you give it" onClick={() => { setListing(false); setTable(false); setTesting(false); void filing.open(); }}>Add to Files</button></div>}
         {form === null ? null : <MixForm key={JSON.stringify(form)} lab={lab} asked={form} settings={settings} />}
         {looking === null ? null : <p className="hx-mol__status" role="status">Looking up {looking}{'\u2026'}</p>}
         {error === null ? null : <p className="hx-mol__status hx-mol__status--bad" role="alert">{error}</p>}

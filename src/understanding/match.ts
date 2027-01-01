@@ -158,6 +158,9 @@ function aloneIn(capability: Capability, normalised: Normalised): boolean {
 /** Score one capability against a sentence. Null when it is not mentioned. */
 function scoreCapability(capability: Capability, normalised: Normalised, carried: boolean): Match | null {
   // Put in front by what is open, and not said by anybody.
+  // And as it was typed: "rename" is taken for a misspelling of a word that is known here.
+  const typed = normalised.repairs.reduce((text, [wrong, right]) => text.replace(right, wrong), normalised.text);
+  if (capability.not !== undefined && (capability.not.test(normalised.text) || capability.not.test(typed))) return null;
   if (!carried && capability.asks !== undefined && !capability.asks.test(normalised.text)) return null;
   const because: string[] = [];
   let confidence = 0;

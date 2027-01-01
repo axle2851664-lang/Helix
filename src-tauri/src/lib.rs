@@ -34,6 +34,7 @@ mod display;
 mod desktop;
 mod dock;
 mod recycle;
+mod save;
 mod screen;
 mod env_file;
 mod frame;
@@ -331,6 +332,7 @@ pub fn run() {
             vault::vault_home,
             chrome::chrome_library,
             recycle::files_recycle,
+            save::files_save,
             recycle::recycle_bin_open,
             env_file::env_file_report,
             desktop::desktop_windows,

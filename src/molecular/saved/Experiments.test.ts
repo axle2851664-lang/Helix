@@ -425,7 +425,8 @@ describe('asked for', () => {
     expect(await desk.answer('open the gold experiment', false)).toMatch(/^Here is Gold again/);
     expect(await desk.answer('start a new experiment', false)).toBe('The bench is clear. What you had is saved. What shall we try?');
     expect(lab.empty).toBe(true);
-    expect(await desk.answer('delete the gold experiment', false)).toMatch(/your own hand/);
+    // There is a tool for that, which asks first. It is not done by these rules.
+    expect(await desk.answer('delete the gold experiment', false)).toBeNull();
     expect(titles(experiments)).toHaveLength(2);
     expect(await desk.answer('open the moon landing experiment', false)).toBeNull();
   });

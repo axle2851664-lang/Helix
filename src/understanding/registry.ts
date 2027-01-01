@@ -113,6 +113,11 @@ export interface Capability {
    * that may stand beside it, besides its verbs and the small ones.
    */
   beside?: readonly string[];
+  /**
+   * What it cannot do, when that is what is asked. "Add all of it into files" was
+   * answered with "do you want me to open Files?", three times.
+   */
+  not?: RegExp;
 }
 
 /**
@@ -745,6 +750,7 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     id: 'files',
     label: 'Files',
+    not: /^(?!(?:please |can you |could you )*(?:find|search|look|open|show|bring|where|go)\b).*\b(?:add|put|save|export|copy|move|upload|import|transfer|send|turn|convert|create|make|write|rename|(?:name|call) (?:it|them|this|that|each)|delete|remove|erase|edit|change|append|back ?up|organi[sz]e|sort)\b/i,
     aliases: ['files', 'documents', 'library', 'file'],
     implied: [
       { phrase: 'in my files' },

@@ -2,22 +2,26 @@ import type { Logger } from '../../core/Logger.js';
 import type { KeyValueStore } from '../../storage/KeyValueStore.js';
 import type { Change } from '../change.js';
 import { bySymbol } from '../elements.js';
-import type { Lab, LabState, Subject } from '../Lab.js';
+import { combinationInWords, inWords, reactionInWords, type Lab, type LabState, type Subject } from '../Lab.js';
 import { midway, planFor, type Substance } from '../md/plan.js';
 import { Simulation, type Film } from '../md/Simulation.js';
 import { learnMaterial, learntMaterials, materialNamed, type Material } from '../outdoors/materials.js';
-import { verdictOf } from '../outdoors/say.js';
-import { Mix, verdictOf as madeOf, type KeptMix } from '../mix/Mix.js';
+import { sayTrial, verdictOf } from '../outdoors/say.js';
+import { Mix, sayMix, verdictOf as madeOf, type KeptMix } from '../mix/Mix.js';
 import { isProfile } from '../outdoors/stuffs.js';
-import { hangSaid } from '../outdoors/hang.js';
-import type { Kept } from '../outdoors/Trial.js';
-import type { KeptYard } from '../outdoors/yard.js';
+import { hangSaid, sayHang } from '../outdoors/hang.js';
+import { Trial, type Kept } from '../outdoors/Trial.js';
+import { sayYard, Yard, type KeptYard } from '../outdoors/yard.js';
+import { saySimulation } from '../ask.js';
+import { combine } from '../combine.js';
+import { sayReal } from '../real/estimate.js';
+import { paperOf } from './paper.js';
 import { sceneOf } from '../scene.js';
 import { writeReaction } from '../reactions.js';
 import type { Conditions } from '../real/conditions.js';
 import { learnt, relearn, type Matter } from '../real/matter.js';
 import { RealPlay, timings, useTimings } from '../real/RealPlay.js';
-import { Pair, type Half } from './pair.js';
+import { Pair, sayPair, type Half } from './pair.js';
 
 /**
  * Every experiment, kept as it is made and without being asked.
@@ -501,6 +505,47 @@ export class Experiments {
     if (all.length > MOST_NOTES) return false;
     this.write(id, all);
     return this.#writeOne(id, 'Your note');
+  }
+  /** All that came of it, in words, to be kept as a document. What is on the bench is not touched. */
+  async paper(id: string, named?: string): Promise<string> {
+    await this.settled();
+    const one = this.#state.list.find((each) => each.id === id);
+    if (one === undefined) throw new Error('That experiment is not there any more.');
+    const body = await this.#store.get<Body>(BODIES, id).catch(() => undefined);
+    const said = await this.#inFull(one, body).catch((error: unknown) => { this.#logger.warn('An experiment was written out by its result only.', { reason: String(error) }); return [] as string[]; });
+    return paperOf(one, KINDS[one.recipe.kind], said, named);
+  }
+  async #inFull({ recipe }: Experiment, body: Body | undefined): Promise<string[]> {
+    const life = (it: Glass | null) => { const play = it === null ? null : RealPlay.of(it.put, it.into, it.how); return play === null ? [] : [`## In real life\n\n${sayReal(play.it)}`]; };
+    const outside = (): string[] => {
+      const { world, yard } = recipe;
+      if (world !== undefined) {
+        const material = recipe.kind === 'mix' ? new Mix(recipe.mix.asked, recipe.mix.parts).blend.dry : materialNamed(world.name);
+        if (material === null) return [];
+        const trial = new Trial(material, world.how);
+        trial.hang(world.hung ?? 0);
+        return [`## In the real world\n\n${sayTrial(trial)}`, ...(trial.hung > 0 ? [`## With weights hung from it\n\n${sayHang(trial)}`] : [])];
+      }
+      return yard !== undefined && isProfile(yard.profile) ? [`## In the real world\n\n${sayYard(new Yard(yard.profile, yard.how))}`] : [];
+    };
+    if (recipe.kind === 'mix') {
+      const { asked, parts } = recipe.mix;
+      return [`## What went in\n\n${asked.ingredients.map((it) => `- ${it.name}: ${Math.round(it.amount * 100) / 100} g`).join('\n')}`, `## What came of it\n\n${sayMix(new Mix(asked, parts))}`, ...outside()];
+    }
+    if (recipe.kind === 'simulation') {
+      const run = body !== undefined && 'film' in body ? this.#replay(body.guest, body.medium, body.film) : null;
+      return [...(run === null ? [] : [`## Atom by atom\n\n${saySimulation(run)}`]), ...life(recipe.real), ...outside()];
+    }
+    if (recipe.kind === 'molecule') return [...(body !== undefined && 'subject' in body ? [`## What it is\n\n${inWords(asShown(body))}`] : []), ...outside()];
+    if (recipe.kind === 'reaction') return [`## The reaction\n\n${reactionInWords(await this.#lab.react(recipe.words, false))}`, ...life(recipe.real), ...outside()];
+    if (recipe.kind === 'comparison') return body !== undefined && 'subjects' in body ? body.subjects.map((it) => `## ${it.title}\n\n${inWords(whole(it))}`) : [];
+    if (recipe.kind === 'elements') { const [a, b] = recipe.symbols.map((it) => bySymbol(it)); return a === undefined || b === undefined ? [] : [`## What they could make\n\n${combinationInWords(combine(a, b))}`]; }
+    if (recipe.kind === 'pair') {
+      const two = recipe.ids.map((each) => this.#state.list.find((it) => it.id === each));
+      if (two[0] === undefined || two[1] === undefined) return [];
+      return [`## Side by side\n\n${sayPair(await this.#pair(two[0], two[1], await Promise.all(recipe.ids.map((each) => this.#store.get<Body>(BODIES, each).catch(() => undefined)))))}`];
+    }
+    return recipe.kind === 'life' ? [...life(recipe.real), ...outside()] : outside();
   }
   /** For good. Only ever called once somebody has said yes. */
   async remove(id: string): Promise<void> {
