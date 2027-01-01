@@ -9,7 +9,7 @@ interface Machine { postMessage(message: ToPull): void; terminate(): void; onmes
 export type MakePull = () => Machine;
 const maker = (): MakePull | null => (typeof Worker === 'undefined' ? null : () => new Worker(new URL('./pull.worker.ts', import.meta.url), { type: 'module' }) as unknown as Machine);
 /** Where the same words are kept for every one that tells when it changes. */
-class Told {
+export class Told {
   version = 0;
   readonly #heard = new Set<() => void>();
   readonly subscribe = (hear: () => void): (() => void) => { this.#heard.add(hear); return () => { this.#heard.delete(hear); }; };

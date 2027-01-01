@@ -219,7 +219,7 @@ export class PubChem {
       this.hazards(it.cid).catch(() => null),
       this.get(`pug_view/data/compound/${it.cid}/JSON?heading=${encodeURIComponent('FDA Substances Added to Food')}`, true).then((one) => one !== null).catch(() => false),
     ]);
-    return { title: it.title, formula: it.formula, mass: it.mass, hazards, food, facts: body === null ? [] : readPage(body, ['Melting Point', 'Boiling Point', 'Density', 'Solubility'], 14, it.cid) };
+    return { title: it.title, formula: it.formula, mass: it.mass, hazards, food, facts: body === null ? [] : readPage(body, ['Melting Point', 'Boiling Point', 'Density', 'Solubility', 'Vapor Pressure', 'Flash Point'], 14, it.cid) };
   }
   async measured(cid: number): Promise<Fact[]> {
     const body = await this.get(`pug_view/data/compound/${cid}/JSON?heading=Experimental+Properties`);

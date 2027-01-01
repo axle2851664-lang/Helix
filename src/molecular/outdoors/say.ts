@@ -75,7 +75,7 @@ export function tipsFor(it: Material, how: Weather, out: Outlook): Tip[] {
   if (it.sun != null && it.sun[0] < 24) tips.push({ what: 'Keep the sun off it', why: `A sleeve, paint, or a black or stabilised grade. The sun is what ages it soonest.`, change: how.months > 0 ? { months: 0 } : null });
   if (it.rusts !== undefined) tips.push({ what: 'Have it galvanised or stainless', why: 'Zinc goes first, and keeps the rust off for decades.', change: null });
   if (out.verdict !== 'holds' || used({ months: Math.max(how.months, 24) }) > 1) {
-    const other = MATERIALS.filter((one) => one !== it && one.cost === 'cheap' && one.form !== 'film').map((one) => ({ one, used: strung(one, { ...how, months: Math.max(how.months, 24) }, 'low').used })).sort((a, b) => a.used - b.used)[0];
+    const other = MATERIALS.filter((one) => one !== it && one.cost === 'cheap' && (one.form === 'fibre' || one.form === 'wire')).map((one) => ({ one, used: strung(one, { ...how, months: Math.max(how.months, 24) }, 'low').used })).sort((a, b) => a.used - b.used)[0];
     if (other !== undefined && other.used < 0.9) tips.push({ what: `Use ${low(other.one.name)} instead`, why: `It is cheap, and the same size of it would still hold after two years of sun.`, change: null });
   }
   return tips.slice(0, 4);

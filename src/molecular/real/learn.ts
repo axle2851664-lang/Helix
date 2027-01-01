@@ -98,6 +98,8 @@ export interface Record_ {
   /** The FDA lists it among what is put in food. */
   readonly food: boolean;
 }
+/** What its own label warns of, the worst of it. */
+export const labelOf = (it: Pick<Record_, 'hazards'>): string[] => (it.hazards ?? []).filter((one) => one.what === 'Hazard' && SERIOUS.test(one.value) && Number(/\((\d+)[\d.]*% of reports\)/.exec(one.value)?.[1] ?? 100) >= 50).slice(0, 3).map((one) => one.value.replace(/ \([^)]*of reports\)/, ''));
 const SERIOUS = /fatal|toxic|burns|eye damage|explo|fire|flammable|oxidi|gas|cancer|genetic|unborn|fertility|organs/i;
 export function matterFrom(it: Record_, asked: string): Matter | null {
   if (concern(asked, it.title, it.formula) !== null) return null;
@@ -110,7 +112,7 @@ export function matterFrom(it: Record_, asked: string): Matter | null {
   if (reacts || (boils !== null && boils < 20)) return null;
   const heavy = words('Density').map((one) => Number(/(\d\.\d+)/.exec(one)?.[1])).find((one) => one > 0.5 && one < 6) ?? null;
   const signal = it.hazards?.some((one) => one.what === 'Signal word') ?? true;
-  const warns = (it.hazards ?? []).filter((one) => one.what === 'Hazard' && SERIOUS.test(one.value) && Number(/\((\d+)[\d.]*% of reports\)/.exec(one.value)?.[1] ?? 100) >= 50).slice(0, 3).map((one) => one.value.replace(/ \([^)]*of reports\)/, ''));
+  const warns = labelOf(it);
   const base = { name: it.title.toLowerCase(), species: null, friendly: it.food && !signal && warns.length === 0, from: `PubChem (${[...new Set(from.map((one) => one.source.name))].slice(0, 2).join(', ') || 'its record'})`, ...(warns.length === 0 ? {} : { warns: [`On its label: ${warns.join('; ')}.`] }) };
   const line = curve(taken);
   if (melts !== null && melts < 18) return mixes ? { ...base, kind: 'liquid', density: (heavy ?? 1) * 1_000, mixes: true } : heavy !== null && (none || (line !== null && line.holds.every(([, grams]) => grams < 3))) ? { ...base, kind: 'liquid', density: heavy * 1_000, mixes: false } : null;

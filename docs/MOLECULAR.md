@@ -225,21 +225,22 @@ something else was asked for or **New experiment** was pressed.
   "What did I write about this?" reads them back. They stay on this computer, and
   are not given to a model unless you have them read out in the chat, which is part
   of what a model is sent.
-- **Real world test.** For anything that can be made into a thread, a rod or a wire
-  (`outdoors/`). Press **Real world test** at the left, which is always there: where
-  what is open cannot be tested, it says why and asks for something that can. Or ask "how
-  strong is nylon", "can it hold 80 kg in a storm", "how will the sun affect it".
-  Each part is known in its own way, and that is said:
-  - *Strength, stretch and stiffness* are handbook ranges (`materials.ts`).
-  - *Wind, air resistance, weight, sag and the warmth of the sun* are worked out for
-    a line of the size that is set (`weather.ts`).
-  - *How soon the sun weakens it* is a wide, rough range, for the bare stuff.
-  - *Its chain* is pulled apart atom by atom (`pull.ts`), with bonds that do break
-    (Morse), up to three times in under a minute and at the same time as the
-    simulation. That is a ceiling, and real threads reach a few hundredths of it.
-  - What is not kept is looked up on the web, and used only if two pages agree.
-  A blend is not predicted. How well two things hold on to each other decides it,
-  and that is not in any of these figures. Knots, chafing and gusts are not either.
+- **Real world test.** Anything at all, put outside (`outdoors/`). The button is
+  always at the left. It tests what is open, one of your experiments (**Test**
+  beside it in the saved list, or "test my salt experiment in the real world"), or
+  whatever is typed: "petrol in a storm", "2 kg of sand in the rain", "my phone at
+  45 degrees". An experiment of one thing dissolved in another is tested whole.
+  - *What can be pulled on* is strung up as a line (`materials.ts`, `weather.ts`),
+    and its chain is pulled apart atom by atom with bonds that break (`pull.ts`).
+  - *A liquid* is spilt: how fast it dries comes from a balance of the heat it gets
+    and the vapour that gets away. *A powder* lies in a heap, and moves in the wind
+    that Shao and Lu give for its grain. *A gas* is let go in a balloon. *A thing*
+    stands on the ground, and slides, tips or flies (`yard.ts`).
+  - Figures come from what is kept here (`stuffs.ts`), then PubChem, then two web
+    pages that agree, and last a guess by the AI model. Only numbers within what
+    can be are taken from a guess, and it is called one wherever it is shown.
+  - Nerve agents, explosives, poisons and the like are not tested.
+  - Left out: gusts, slopes, knots and chafing, and how strong a blend is.
 - **Two side by side.** Press **Side by side** at the top left and pick the other
   one, or say "compare my last two experiments" or "show them side by side". Two
   simulations are shown as atoms and two glasses as glasses, by one clock

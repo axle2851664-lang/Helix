@@ -1,4 +1,5 @@
 import { materialNamed } from './materials.js';
+import { profileKept } from './stuffs.js';
 import type { Weather } from './weather.js';
 
 /** Asked how strong something is, or what the weather will do to it. `name` is null for the one on the screen. */
@@ -10,6 +11,10 @@ export type OutsideAsked =
   | { readonly do: 'like'; readonly name: string }
   /** They want the test itself, and have not said of what. */
   | { readonly do: 'open' }
+  /** Anything at all, in the words that were used. It may have to be looked up. */
+  | { readonly do: 'test'; readonly words: string }
+  /** One of their experiments, by what they call it. */
+  | { readonly do: 'saved'; readonly name: string }
   /** Nothing kept here goes by that, and it is plainly a strength that is wanted. It can be looked up. */
   | { readonly do: 'find'; readonly name: string; readonly given: Partial<Weather> };
 
@@ -21,7 +26,8 @@ export function weatherIn(text: string): { readonly given: Partial<Weather>; rea
   let rest = ` ${text} `;
   const given: { -readonly [K in keyof Weather]?: Weather[K] } = {};
   const take = (form: string, use: (found: RegExpExecArray) => void) => { const found = new RegExp(form, 'i').exec(rest); if (found === null) return; use(found); rest = `${rest.slice(0, found.index)} ${rest.slice(found.index + found[0].length)}`; };
-  const IN = '(?:(?:and |with |in |at |under |against |during |to |of |through )*(?:an? |the )?)';
+  // Of a word by itself: there is an "and" in sand.
+  const IN = '(?:(?<![a-z])(?:and |with |in |at |under |against |during |to |of |through )*(?:an? |the )?)';
   const SPEED: Readonly<Record<string, number>> = { k: 1, mp: 1.609, m: 3.6, kn: 1.852 };
   take(`${IN}(?:winds? of )?${N} ?(km/?h|kmph|kph|kilomet(?:re|er)s? (?:an|per) hour|mph|miles (?:an|per) hour|m/s|met(?:re|er)s (?:a|per) second|knots?)(?: winds?| gusts?| of wind)?\\b`, ([, n = '', unit = '']) => { const u = unit.toLowerCase(); given.wind = number(n) * (/^mp|^mil/.test(u) ? SPEED.mp! : /^m/.test(u) ? SPEED.m! : /^kn/.test(u) ? SPEED.kn! : 1); });
   const WINDS: ReadonlyArray<readonly [string, number]> = [['no wind|still air|calm(?: weather| day)?', 0], ['(?:light |gentle |sea )?breeze', 20], ['hurricanes?|typhoons?|cyclones?', 160], ['tornado(?:e?s)?', 320], ['(?:bad |big |heavy |strong |a )?(?:storms?|gales?)', 100], ['(?:strong|high|heavy|fierce) winds?', 75]];
@@ -42,6 +48,23 @@ const tidy = (text: string) => text.trim().replace(/\u2019/g, "'").replace(/[?.!
 const THIS = '(?:it|this|that|they|them|these|the (?:thread|line|fibre|fiber|rope|cord|material|stuff|wire|string|strand|chain|thing|simulation)|this (?:thread|line|fibre|fiber|rope|cord|material|stuff|wire|string|one)|one of these)';
 const AGENT = '(?:the |a |strong |direct |heavy )*(?:winds?|air(?: resistance| drag| friction)?|drag|sun(?:light|shine|s)?|uv(?: light| rays| radiation)?|ultraviolet(?: light)?|rain(?:water)?|water|moisture|humidity|heat|cold|frost|weather(?:ing)?|storms?|hurricanes?|gravity|temperature|elements|time|outdoors|outside|salt ?water|snow|real[- ]world)';
 const AGENTS = `${AGENT}(?:(?:,| and| or|, and|, or|/) ?${AGENT})*(?:,? (?:etc|and so on|and more))?`;
+/** Without where it is put: "petrol left out in the sun" is petrol. */
+export function bared(words: string): string {
+  const where = new RegExp(`(?:,? (?:when |if )?(?:it is |it's )?(?:left |put |kept |standing |lying )?(?:out(?:side|doors)?|(?:in|under|against|by|to|with) ${AGENTS}|in|on|at|of|with|and|the|left|put))+$`, 'i');
+  return words.replace(where, '').trim();
+}
+/** The longest name in it that is known, where all of the rest is only its size and the weather. A rubber duck is not rubber. */
+export function namedIn(words: string, known: (name: string) => boolean): { readonly name: string; readonly rest: string } | null {
+  const all = words.replace(/^(?:an? |the |some |my |your )+/i, '').replace(/\b(?:glass|cup|bottle|bucket|drop|pinch|spoon(?:ful)?|bag|jar|tank|pool|puddle|spill|pile|heap|balloon|piece|bit|lump|sheet|kg|g) of (?=\w)/gi, '').split(' ');
+  for (let long = Math.min(5, all.length); long > 0; long -= 1) for (let from = 0; from + long <= all.length; from += 1) {
+    const name = all.slice(from, from + long).join(' ');
+    // "The sun", in "water in the sun", is where it is and not what it is.
+    if (/^(?:an?|the|some|my|your|in|on|at|of|to|with|under|and)$/i.test(all[from] ?? '') || !known(name)) continue;
+    const rest = [...all.slice(0, from), ...all.slice(from + long)].join(' ');
+    if (bared(` ${weatherIn(rest).rest}`).replace(/\b(?:of|an?|the|some|my|in|on|at|and|with|for|is|it|that|when|if|left|put|out|outside|thick|long|really|very|big|small|old|new)\b/gi, '').replace(/[\s,]+/g, '') === '') return { name, rest };
+  }
+  return null;
+}
 const QUALITY = '(?:strong|tough|stretchy|elastic|durable|stiff|rigid|flexible|weather ?proof|brittle|breakable|sturdy|resistant)';
 const DOES = '(?:survive|withstand|stand(?: up)?(?: to)?|handle|resist|hold(?: up)?(?: on)?|last|break(?: apart)?|snap|tear|melt|rot|rust|support|carry|lift|bear|take|blow (?:away|down)|degrade|weaken|cope(?: with)?|do|behave|perform|fare|work|function|be ok|be fine|be strong enough|react)';
 const NAMED: ReadonlyArray<readonly [form: string, strength: boolean]> = [
@@ -83,6 +106,18 @@ export function askedOutside(text: string, here: boolean, open: boolean): Outsid
   if (like?.[1] !== undefined && /closest|nearest|similar|alternativ|substitut|replac|match|equivalent|(?:material|thing|chemical|fib\w+) .*like/i.test(said)) { const name = clean(like[1]); if (materialNamed(name) !== null) return { do: 'like', name }; }
 
   if (/^(?:(?:open|start|run|do|go to|launch|where(?:'s| is)|find|i (?:can't|cannot) find)(?: up)? )?(?:an? |the |my )?(?:real[- ]world|strength(?: and weather)?) ?(?:tests?|testing|simulation)(?: (?:button|screen|page|tab|mode|thing))?$/i.test(said)) return here ? { do: 'tell', name: null, given: {} } : { do: 'open' };
+  const real = '(?:in the (?:real|actual) world|in (?:a )?real[- ]world (?:test|conditions)|real[- ]world)';
+  const mine = new RegExp(`^(?:run |do )?(?:a |the )?(?:real[- ]world )?(?:test|testing)(?: (?:of|on|for))? (?:my |the |this |that )?(?:saved )?(.*?) ?(?:experiments?|simulations?)(?: (?:outside|outdoors|${real}|(?:in|against|under) ${AGENTS}))*$`, 'i').exec(said);
+  if (mine !== null && (/real|outside|outdoors/i.test(said) || new RegExp(`\\b(?:in|against|under) ${AGENTS}$`, 'i').test(said))) { const name = (mine[1] ?? '').trim(); return /^(?:|this|that|it|current|last|open)$/i.test(name) && here ? { do: 'tell', name: null, given: {} } : { do: 'saved', name }; }
+  // Said in so many words, it may be of anything there is.
+  const any = new RegExp(`^(?:run |do )?(?:a |the )?real[- ](?:world|life) (?:tests?|testing|simulation) (?:of|on|for|with) (.+)$`, 'i').exec(said)?.[1] ?? new RegExp(`^(?:test|try out|simulate) (.+?) ${real}$`, 'i').exec(said)?.[1] ?? new RegExp(`^test ((?:an? |my |the |some |\\d).+? (?:outside|outdoors|(?:in|against|under) (?:an? |the )?(?:${AGENTS}|hurricane|storm|gale|breeze|desert|freezing cold|\\d.*wind).*))$`, 'i').exec(said)?.[1] ?? new RegExp(`^what (?:happens|would happen|will happen) to (.+? (?:(?:left |put |if it is |if i leave it )?(?:outside|outdoors)|in ${AGENTS}))$`, 'i').exec(said)?.[1];
+  if (any !== undefined && !ONLY.test(any.trim())) {
+    const bare = clean(bared(weatherIn(any).rest));
+    const asks = /^what/i.test(said);
+    // A question may be about anything, so it has to be of something that is known here. A test was asked for in so many words.
+    const mine_ = asks ? typeof profileKept(bare) === 'object' && profileKept(bare) !== null : !/^(?:code|app|website|site|api|mic|microphone|camera|connection|button|link|sound|wi-?fi|internet|voice|speakers?)\b/i.test(bare);
+    if (bare !== '' && !ONLY.test(bare) && materialNamed(bare) === null && mine_) return { do: 'test', words: any };
+  }
   const pull = PULL.exec(said)?.[1];
   if (pull !== undefined) { const name = who(pull); if (name !== undefined) return { do: 'pull', name }; }
   const better = /^(?:how (?:can|could|do|would|should) (?:i|you|we)|what (?:can|could|should) (?:i|you|we) do to|how to) (?:make|get|keep|help|stop) (.+?) (?:from )?(?:to )?(?:be )?(?:stronger|tougher|last(?: longer)?(?: outside| outdoors)?|survive(?: longer)?(?: outside| outdoors)?|weather ?proof|from snapping|snapping|breaking|degrading)$/i.exec(said)?.[1];

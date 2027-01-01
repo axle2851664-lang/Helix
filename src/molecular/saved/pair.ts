@@ -4,6 +4,7 @@ import type { Finding } from '../md/watch.js';
 import type { Molecule } from '../molecule.js';
 import type { Material } from '../outdoors/materials.js';
 import { versusOf } from '../outdoors/say.js';
+import { report, type KeptYard } from '../outdoors/yard.js';
 import { between, inWords, lasting, type Conditions } from '../real/conditions.js';
 import type { Estimate } from '../real/estimate.js';
 import { CURVE, RealPlay } from '../real/RealPlay.js';
@@ -28,6 +29,10 @@ export interface Side {
   readonly run: Simulation | null;
   /** What of it has a strength. */
   readonly material?: Material | null;
+  /** How it was left outside, where it was. */
+  readonly yard?: KeptYard | null;
+  /** What is in it, to be put outside. */
+  readonly names?: readonly string[];
   /** To be looked at where it neither moves nor has a glass. */
   readonly molecule: Molecule | null;
   readonly result: string | null;
@@ -230,6 +235,10 @@ function rowsOf(left: Side, right: Side): Row[] {
   row('Atoms watched for', figure(left.finding, (it) => `${num(it.ps)} ps`), figure(right.finding, (it) => `${num(it.ps)} ps`));
   if (a === undefined && b === undefined && left.finding === null && right.finding === null) row('What came of it', left.result, right.result);
   if (left.material != null && right.material != null && left.material !== right.material) for (const [what, one, two] of versusOf(left.material, right.material).rows) row(what, one, two);
+  if (left.yard != null || right.yard != null) {
+    const [p, q] = [left.yard, right.yard].map((it) => new Map(it == null ? [] : report(it.profile, it.how).figures));
+    for (const what of new Set([...p!.keys(), ...q!.keys()])) row(what, p!.get(what), q!.get(what));
+  }
   return rows;
 }
 

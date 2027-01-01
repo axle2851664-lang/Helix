@@ -71,7 +71,8 @@ export function left(it: Material, how: Weather, side: Side = 'likely'): Left {
   const sun = half === null ? 1 : 0.5 ** (how.months / half);
   const wet = how.wet ? it.wet : 1;
   const warm = (how.celsius - 20) / (it.melts - 20);
-  const heat = warm <= 0 ? 1 : Math.max(0, 1 - warm ** 1.3);
+  // What melts below an ordinary day is either there or it is not.
+  const heat = it.melts <= 20 ? (how.celsius >= it.melts ? 0 : 1) : warm <= 0 ? 1 : Math.max(0, 1 - warm ** 1.3);
   const gone = it.rusts === undefined ? 0 : (2 * (side === 'low' ? it.rusts[1] : side === 'high' ? it.rusts[0] : likely(it.rusts)) * how.months) / 12 / 1_000;
   const rust = Math.max(0, 1 - gone / how.thick) ** 2;
   return { sun, wet, heat, rust, all: sun * wet * heat * rust };

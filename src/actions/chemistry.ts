@@ -4,7 +4,9 @@ import { sayOverview, sayUse } from '../molecular/uses/applications.js';
 import { conditionsIn } from '../molecular/real/conditions.js';
 import { sayReal } from '../molecular/real/estimate.js';
 import { weatherIn } from '../molecular/outdoors/asking.js';
+import { materialNamed } from '../molecular/outdoors/materials.js';
 import { sayLike, sayTrial, sayVersus } from '../molecular/outdoors/say.js';
+import { sayYard } from '../molecular/outdoors/yard.js';
 import { sayExplained } from '../molecular/explain.js';
 import { levelRule, LEVELS } from '../molecular/levels.js';
 import { sayCloud, saySimulation } from '../molecular/ask.js';
@@ -136,14 +138,20 @@ export function chemistryActions({ lab, bus, experiments }: { lab: Lab; bus: Eve
       },
     },
     {
-      ...base, id: 'chemistry.strength', label: 'How strong it is, and what the weather does to it', group: 'workspace',
-      summary: 'How strong a material is in real life (tensile strength, how much weight it holds, how far it stretches) and what wind, air resistance, sun, rain, heat and time outside do to a line of it. Shown as a line outside on the Molecular screen, and its chain is pulled apart atom by atom. Use it for fibres, threads, ropes, plastics, metals and silks. To find what comes closest to a material, such as a cheap stand-in for spider silk, give that material with closest set to true: use that and not your own memory.',
-      parameters: { name: { type: 'string', required: true, maxLength: 60, description: 'One material, such as "nylon" or "spider silk".' }, how: { type: 'string', required: false, maxLength: 160, description: 'Size and weather in words, if they said: "2 mm thick, 10 m long, 100 km/h wind, 20 kg, 2 years, wet, -10 degrees".' }, against: { type: 'string', required: false, maxLength: 60, description: 'A second material to set it against.' }, closest: { type: 'boolean', required: false, description: 'True to be told which materials that can be bought come closest to it.' } },
+      ...base, id: 'chemistry.strength', label: 'Test anything in the real world', group: 'workspace',
+      summary: 'Put ANYTHING outside in the real world and work out what wind, air resistance, sun, rain, heat and cold do to it: a liquid is spilt (how fast it dries, freezes, can catch fire), a powder lies in a heap (when wind lifts it, when rain dissolves it), a gas is let go in a balloon (rises or sinks), and an object such as a phone, a car or a banana is stood in the weather. For a material, how strong it is in real life (tensile strength, how much weight it holds, how far it stretches) and what wind, air resistance, sun, rain, heat and time outside do to a line of it. Shown as a line outside on the Molecular screen, and its chain is pulled apart atom by atom. Use it for fibres, threads, ropes, plastics, metals and silks. To find what comes closest to a material, such as a cheap stand-in for spider silk, give that material with closest set to true: use that and not your own memory.',
+      parameters: { name: { type: 'string', required: true, maxLength: 60, description: 'One material, substance or object, such as "nylon", "petrol", "salt", "helium" or "bicycle".' }, how: { type: 'string', required: false, maxLength: 160, description: 'Size and weather in words, if they said: "2 mm thick, 10 m long, 100 km/h wind, 20 kg, 2 years, wet, -10 degrees".' }, against: { type: 'string', required: false, maxLength: 60, description: 'A second material to set it against.' }, closest: { type: 'boolean', required: false, description: 'True to be told which materials that can be bought come closest to it.' } },
       describe: (params) => `Work out how strong ${readString(params, 'name')} is and how it stands the weather.`,
       run: async (params) => {
         const asked = readString(params, 'name');
-        const it = await lab.strengthOf(asked);
-        if (it === null) return answer(`Victor keeps no measured strength for "${asked}", and did not find two pages that agree on one. Say so. If you give a figure from general knowledge, say that it is one.`, 'There is nothing measured to go by.');
+        const it = materialNamed(asked) ?? null;
+        if (it === null) {
+          const why = await lab.test(`${asked} ${optionalString(params, 'how') ?? ''}`.trim());
+          const { trial, yard } = lab.state;
+          if (why !== null || (trial === null && yard === null)) return answer(why ?? 'Nothing came of it.', 'It could not be tested. Say why, and make no figures up.');
+          bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
+          return answer(yard !== null ? sayYard(yard) : sayTrial(trial!), 'It is on the screen. Keep to these figures and to how sure they are. Where they are a guess, say so.');
+        }
         const other = optionalString(params, 'against');
         const second = other === undefined ? null : await lab.strengthOf(other);
         const more = [...(params.closest === true ? [sayLike(it)] : []), ...(second === null || second === it ? [] : [sayVersus(it, second)])];
@@ -163,8 +171,8 @@ export function chemistryActions({ lab, bus, experiments }: { lab: Lab; bus: Eve
         bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
         await run.finished();
         const { guest, medium, notes } = run.plan;
-        const { trial } = lab.state;
-        const strong = trial === null || lab.state.simulation?.run !== run ? [] : [`HOW STRONG ${trial.material.name.toUpperCase()} IS, AND THE WEATHER: ${sayTrial(trial)}`];
+        const { trial, yard } = lab.state;
+        const strong = lab.state.simulation?.run !== run ? [] : yard !== null ? [`OUTSIDE IN THE REAL WORLD: ${sayYard(yard)}`] : trial === null ? [] : [`HOW STRONG ${trial.material.name.toUpperCase()} IS, AND THE WEATHER: ${sayTrial(trial)}`];
         return answer([saySimulation(run), ...strong, ...(run.finding?.reasons ?? []), ...guest.notes, ...medium.notes, ...notes].join('\n- '), 'It has run, and is on the screen. All of this is computed by a force field, which cannot show bonds breaking or forming.');
       },
     },

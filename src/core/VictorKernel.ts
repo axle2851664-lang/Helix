@@ -132,6 +132,7 @@ import { WebDesk } from '../web/WebDesk.js';
 import { Experiments } from '../molecular/saved/Experiments.js';
 import { ChemistryDesk } from '../molecular/ask.js';
 import { Lab } from '../molecular/Lab.js';
+import { GUESS } from '../molecular/outdoors/stuffs.js';
 import { elementRegistry } from '../molecular/registry.js';
 import { Galaxy } from '../galaxy/Galaxy.js';
 import type { ChromeLibrary } from '../galaxy/universe.js';
@@ -1074,6 +1075,8 @@ export class VictorKernel {
         const words = said.text.trim().split('\n')[0]?.replace(/[."*]/g, '').trim() ?? '';
         return words === '' || /^none$/i.test(words) || words.length > 60 ? null : words;
       },
+      // For what nobody has measured. Only numbers are taken from it, and it is shown as a guess.
+      guess: async (name) => (await ai.generate([{ role: 'system', content: GUESS }, { role: 'user', content: name.slice(0, 80) }], classify(''))).text,
     });
     const experiments = new Experiments({ lab, store, logger: logger.child('experiments'), ...(typeof localStorage === 'undefined' ? {} : { pocket: { read: () => localStorage.getItem('victor.experiment'), write: (text: string | null) => (text === null ? localStorage.removeItem('victor.experiment') : localStorage.setItem('victor.experiment', text)) } }) });
     bus.on('victor:shutdown', () => void experiments.settled());

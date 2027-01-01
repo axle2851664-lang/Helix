@@ -14,6 +14,7 @@ import { askedReal, type RealAsked } from './real/asking.js';
 import type { RealPlay } from './real/RealPlay.js';
 import { askedOutside, type OutsideAsked } from './outdoors/asking.js';
 import { materialNamed } from './outdoors/materials.js';
+import { inAir, sayYard } from './outdoors/yard.js';
 import { inWeather, pulledOf, sayLike, sayTips, sayTrial, sayVersus, sunOf, verdictOf as standsUp } from './outdoors/say.js';
 import { lasting } from './real/conditions.js';
 import { sayReal } from './real/estimate.js';
@@ -420,8 +421,8 @@ export class ChemistryDesk {
   }
   /** Something with a course to it: a simulation, or the picture of a reaction. */
   get #course(): boolean {
-    const { simulation, reaction, real, pair, trial, scale } = this.#lab.state;
-    return simulation !== null || reaction !== null || real !== null || pair !== null || (trial !== null && scale === 'world');
+    const { simulation, reaction, real, pair, trial, yard, scale } = this.#lab.state;
+    return simulation !== null || reaction !== null || real !== null || pair !== null || ((trial !== null || yard !== null) && scale === 'world');
   }
   get #looking(): boolean {
     return this.#open || Date.now() - this.#leftAt < LINGERS_MS;
@@ -439,11 +440,15 @@ export class ChemistryDesk {
   }
   /** Does it, and says where that has got to, from where it really is. */
   #played(it: Playback, aloud: boolean): string {
-    const { simulation, reaction, real, scale, pair, trial } = this.#lab.state;
+    const { simulation, reaction, real, scale, pair, trial, yard } = this.#lab.state;
     if (pair !== null) {
       if (pair.ends === 0) return 'There is nothing to play in these two.';
       if (it.do === 'resume' || it.do === 'replay') { if (it.do === 'replay') pair.seek(0); pair.play(); return 'Playing both.'; }
       if (it.do === 'pause') pair.pause(); else if (it.do === 'start') pair.seek(0); else if (it.do === 'end') pair.seek(pair.ends); else pair.seekPlace(pair.place + (it.do === 'back' ? -0.2 : 0.2));
+    } else if (yard !== null && scale === 'world') {
+      if (it.do === 'pause') yard.pause();
+      else if (it.do === 'resume' || it.do === 'replay') { if (it.do === 'replay') yard.seek(0); yard.play(); return yard.playing ? 'Playing it.' : yard.report.verdict; }
+      else yard.seek(it.do === 'start' ? 0 : it.do === 'end' ? 1 : yard.part + (it.do === 'back' ? -0.2 : 0.2));
     } else if (trial !== null && scale === 'world') {
       if (it.do === 'pause') trial.pause();
       else if (it.do === 'resume' || it.do === 'replay') { if (it.do === 'replay') trial.change({ months: 0 }); trial.play(); return trial.playing ? 'Letting the months go by.' : standsUp(trial.material, trial.how, trial.out); }
@@ -623,8 +628,8 @@ export class ChemistryDesk {
   }
   /** Of how strong it is, or the weather. */
   #asksOutside(text: string): OutsideAsked | null {
-    const { trial, scale } = this.#lab.state;
-    const here = trial !== null && this.#looking;
+    const { trial, yard, scale } = this.#lab.state;
+    const here = (trial !== null || yard !== null) && this.#looking;
     const it = askedOutside(text, here, here && scale === 'world');
     if (it !== null || !here || scale !== 'world') return it;
     const real = askedReal(text);
@@ -635,6 +640,37 @@ export class ChemistryDesk {
     if (it.do === 'versus') { const [a, b] = [materialNamed(it.one), materialNamed(it.two)]; return a === null || b === null ? null : a === b ? `Those are the same thing: ${a.name.toLowerCase()}.` : sayVersus(a, b, aloud); }
     if (it.do === 'open') { show(); return 'It is on the Molecular screen: press **Real world test** at the left, and type a material. Or just say it here, such as \u201ctest nylon in a storm\u201d.'; }
     if (it.do === 'like') { const to = materialNamed(it.name); return to === null ? null : sayLike(to, aloud); }
+    if (it.do === 'saved') {
+      const saved = this.#saved;
+      if (saved === undefined) return null;
+      await saved.ready;
+      const one = it.name === '' ? saved.state.list[0] : saved.find(it.name)[0];
+      if (one === undefined) return `I did not find a saved experiment called \u201c${it.name}\u201d. Press Saved on the Molecular screen, and Test beside the one you mean.`;
+      const done = await saved.test(one.id);
+      show();
+      const { trial, yard } = this.#lab.state;
+      const more = this.#lab.testables.length > 1 && !aloud ? `\n\nIt can be tested as: ${this.#lab.testables.join(', ')}.` : '';
+      return trial !== null ? `${sayTrial(trial, aloud)}${more}` : yard !== null ? `${sayYard(yard, aloud)}${more}` : done ? 'Nothing in that one can be put outside.' : saved.state.trouble ?? 'I could not open it.';
+    }
+    if (it.do === 'test') {
+      const why = await this.#lab.test(it.words);
+      if (why !== null) return why;
+      show();
+      const { trial, yard } = this.#lab.state;
+      return trial !== null ? sayTrial(trial, aloud) : yard !== null ? sayYard(yard, aloud) : null;
+    }
+    const { yard } = this.#lab.state;
+    if (yard !== null && 'name' in it && it.name === null) {
+      if (it.do === 'pull') return `${yard.profile.name} is not something that can be pulled on.`;
+      if (it.do === 'tell') {
+        const { wind, celsius, wet, load } = it.given;
+        const how = { ...(wind === undefined ? {} : { wind }), ...(celsius === undefined ? {} : { celsius }), ...(wet === undefined ? {} : { wet }), ...(load === undefined || yard.profile.kind === 'thing' ? {} : { amount: load * 1_000 }) };
+        if (Object.keys(how).length > 0) yard.change(how);
+      }
+      await this.#lab.lookAt('world');
+      show();
+      return sayYard(yard, aloud);
+    }
     let { name } = it;
     if (it.do === 'find') { const found = await this.#lab.strengthOf(it.name); if (found === null) return null; name = it.name; }
     const trial = this.#lab.outside(name, 'given' in it ? it.given : {});
@@ -655,8 +691,8 @@ export class ChemistryDesk {
   }
   /** The same in ordinary time, to go with what the atoms did. */
   #life(aloud: boolean): string {
-    const { real, trial } = this.#lab.state;
-    const outside = trial === null || aloud ? '' : `\n\n**Outside:** ${standsUp(trial.material, trial.how, trial.out)} That is ${inWeather(trial.material, trial.how)}. ${sunOf(trial.material, trial.how, trial.out)}${pulledOf(trial) === null ? '' : `\n\n**Its strength:** ${pulledOf(trial)}`} Ask \u201chow strong is it\u201d for all of it, or say a wind, a weight or a time.`;
+    const { real, trial, yard } = this.#lab.state;
+    const outside = aloud || (trial === null && yard === null) ? '' : trial === null ? `\n\n**Outside:** ${yard!.report.verdict} That is ${inAir(yard!.profile, yard!.how)}. Press **Real world test** to watch it, or say another wind, warmth or rain.` : `\n\n**Outside:** ${standsUp(trial.material, trial.how, trial.out)} That is ${inWeather(trial.material, trial.how)}. ${sunOf(trial.material, trial.how, trial.out)}${pulledOf(trial) === null ? '' : `\n\n**Its strength:** ${pulledOf(trial)}`} Ask \u201chow strong is it\u201d for all of it, or say a wind, a weight or a time.`;
     return `${this.#glassy(real, aloud)}${outside}`;
   }
   #glassy(real: RealPlay | null, aloud: boolean): string {

@@ -127,21 +127,27 @@ function Curve({ pull }: { pull: PullTest }) {
   );
 }
 
-/** Any material, with its size and weather if they like: "2 mm nylon in a storm". */
-export function TestBox({ lab, focus = false }: { lab: Lab; focus?: boolean }) {
+/** Anything at all, with its size and weather if they like: "2 mm nylon in a storm". What is open can be picked. */
+export function TestBox({ lab, focus = false, auto = false }: { lab: Lab; focus?: boolean; /** What is open is tried by itself, where nothing here knows it. */ auto?: boolean }) {
+  useSyncExternalStore(lab.subscribe, () => lab.state);
   const [words, setWords] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
   const [trouble, setTrouble] = useState<string | null>(null);
+  const { testables, tested } = lab;
+  const test = (what: string) => {
+    if (what.trim() === '' || busy !== null) return;
+    setBusy(what);
+    setTrouble(null);
+    void lab.test(what).then((why) => { setTrouble(why); if (why === null) setWords(''); }, () => setTrouble('That did not work. Try it again.')).finally(() => setBusy(null));
+  };
+  const first = testables[0];
+  useEffect(() => { if (auto && first !== undefined && testables.length === 1) test(first); }, []);
   return (
-    <form className="hx-mol__testbox" onSubmit={(event) => {
-      event.preventDefault();
-      if (words.trim() === '' || busy) return;
-      setBusy(true);
-      setTrouble(null);
-      void lab.test(words).then((why) => { setTrouble(why); if (why === null) setWords(''); }, () => setTrouble('That did not work. Try it again.')).finally(() => setBusy(false));
-    }}>
-      <input className="hx-input" autoFocus={focus} value={words} onChange={(event) => setWords(event.target.value)} placeholder="A material, such as nylon" aria-label="A material to test in the real world" autoComplete="off" />
-      <button type="submit" className="hx-btn" disabled={busy}>{busy ? 'Looking\u2026' : 'Test'}</button>
+    <form className="hx-mol__testbox" onSubmit={(event) => { event.preventDefault(); test(words); }}>
+      {testables.length < 2 ? null : <div className="hx-mol__groups" role="group" aria-label="Which to test">{testables.map((one) => <button key={one} type="button" className="hx-btn hx-btn--quiet" disabled={busy !== null} aria-pressed={tested?.toLowerCase() === one.toLowerCase()} onClick={() => test(one)}>{one}</button>)}</div>}
+      <input className="hx-input" autoFocus={focus} value={words} onChange={(event) => setWords(event.target.value)} placeholder="Test anything: petrol, a phone, silk" aria-label="Anything to test in the real world" autoComplete="off" />
+      <button type="submit" className="hx-btn" disabled={busy !== null}>Test</button>
+      {busy === null ? null : <p className="hx-mol__note" role="status">Finding out about {busy}{'\u2026'}</p>}
       {trouble === null ? null : <p className="hx-mol__status hx-mol__status--bad" role="alert">{trouble}</p>}
     </form>
   );

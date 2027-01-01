@@ -4,8 +4,44 @@ import type { Outlook, Weather } from '../../molecular/outdoors/weather.js';
 /** As each is to look at, new. */
 const COLOUR: Readonly<Record<Material['form'], readonly [number, number, number]>> = { fibre: [232, 226, 214], wire: [176, 184, 196], solid: [206, 212, 220], film: [222, 206, 158] };
 const RUST = [150, 78, 40] as const;
-const noise = (i: number, k: number) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
+export const noise = (i: number, k: number) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
 type Point = readonly [number, number];
+export type Room = readonly [left: number, top: number, wide: number, high: number];
+
+export function drawSky(on: CanvasRenderingContext2D, [left, top, wide, high]: Room, { wind, wet, sunny, celsius }: { wind: number; wet: boolean; sunny: boolean; celsius: number }, time: number, still: boolean): void {
+  const ground = top + high;
+  const speed = wind / 3.6;
+  /* ---- the sky, the sun, and the ground ---- */
+  const sun: Point = [left + wide * 0.86, top + high * 0.16];
+  // No further than to the nearest edge, or it would be seen to be cut off there.
+  const round_ = Math.min(wide * 0.14, high * 0.22);
+  const glow = on.createRadialGradient(...sun, 4, ...sun, round_);
+  glow.addColorStop(0, !sunny ? 'rgba(190,196,210,0.35)' : 'rgba(255,214,130,0.75)'); glow.addColorStop(0.3, !sunny ? 'rgba(160,168,186,0.14)' : 'rgba(255,170,90,0.22)'); glow.addColorStop(1, 'rgba(0,0,0,0)');
+  on.fillStyle = glow; on.fillRect(sun[0] - round_, sun[1] - round_, round_ * 2, round_ * 2);
+  if (sunny) { on.fillStyle = '#ffe2a6'; on.beginPath(); on.arc(...sun, Math.max(9, high * 0.034), 0, Math.PI * 2); on.fill(); }
+  on.strokeStyle = 'rgba(255,255,255,0.16)'; on.lineWidth = 1;
+  on.beginPath(); on.moveTo(left, ground); on.lineTo(left + wide, ground); on.stroke();
+
+  /* ---- the wind, as fast as it is against how wide this is ---- */
+  const streaks = wind < 1 ? 0 : Math.min(46, 8 + Math.round(wind / 4));
+  on.lineCap = 'round';
+  for (let i = 0; i < streaks; i += 1) {
+    const long = Math.min(wide * 0.3, 16 + speed * 3.4) * (0.6 + 0.8 * noise(i, 1));
+    const x = left + (((noise(i, 2) * (wide + long) + (still ? 0 : time * (30 + speed * 22) * (0.7 + 0.6 * noise(i, 3)))) % (wide + long)) - long * 0.5);
+    const y = top + high * (0.06 + 0.86 * noise(i, 4));
+    on.strokeStyle = `rgba(200,214,236,${0.05 + Math.min(0.2, wind / 700) * (0.4 + noise(i, 5))})`;
+    on.lineWidth = 1.2;
+    on.beginPath(); on.moveTo(Math.max(left, x), y); on.quadraticCurveTo(x + long / 2, y - 4, Math.min(left + wide, x + long), y); on.stroke();
+  }
+  if (wet && celsius < 0) {
+    on.fillStyle = 'rgba(236,242,255,0.8)';
+    for (let i = 0; i < 120; i += 1) { const fall = ((noise(i, 6) + (still ? 0 : time * (0.12 + 0.08 * noise(i, 7)))) % 1) * high; const x = left + ((noise(i, 8) * wide + fall * Math.min(2.4, speed / 4) + Math.sin(time + i) * 6 + wide) % wide); on.beginPath(); on.arc(x, top + fall, 1 + noise(i, 9) * 1.4, 0, Math.PI * 2); on.fill(); }
+  } else if (wet) {
+    on.strokeStyle = 'rgba(160,190,230,0.34)'; on.lineWidth = 1;
+    const slant = Math.min(2.4, speed / 9);
+    for (let i = 0; i < 110; i += 1) { const fall = ((noise(i, 6) + (still ? 0 : time * (0.9 + 0.4 * noise(i, 7)))) % 1) * high; const x = left + ((noise(i, 8) * wide + fall * slant) % wide); on.beginPath(); on.moveTo(x, top + fall); on.lineTo(Math.min(left + wide, x + 11 * slant), Math.min(ground, top + fall + 11)); on.stroke(); }
+  }
+}
 
 /**
  * A line between two posts, in its weather. How far it hangs, swings and
@@ -19,33 +55,7 @@ export function drawOutside(on: CanvasRenderingContext2D, [left, top, wide, high
   on.save();
   on.beginPath(); on.rect(left, top - high * 0.06, wide, high * 1.06 + 22); on.clip();
 
-  /* ---- the sky, the sun, and the ground ---- */
-  const sun: Point = [left + wide * 0.86, top + high * 0.16];
-  // No further than to the nearest edge, or it would be seen to be cut off there.
-  const round_ = Math.min(wide * 0.14, high * 0.22);
-  const glow = on.createRadialGradient(...sun, 4, ...sun, round_);
-  glow.addColorStop(0, how.wet ? 'rgba(190,196,210,0.35)' : 'rgba(255,214,130,0.75)'); glow.addColorStop(0.3, how.wet ? 'rgba(160,168,186,0.14)' : 'rgba(255,170,90,0.22)'); glow.addColorStop(1, 'rgba(0,0,0,0)');
-  on.fillStyle = glow; on.fillRect(sun[0] - round_, sun[1] - round_, round_ * 2, round_ * 2);
-  if (!how.wet) { on.fillStyle = '#ffe2a6'; on.beginPath(); on.arc(...sun, Math.max(9, high * 0.034), 0, Math.PI * 2); on.fill(); }
-  on.strokeStyle = 'rgba(255,255,255,0.16)'; on.lineWidth = 1;
-  on.beginPath(); on.moveTo(left, ground); on.lineTo(left + wide, ground); on.stroke();
-
-  /* ---- the wind, as fast as it is against how wide this is ---- */
-  const streaks = how.wind < 1 ? 0 : Math.min(46, 8 + Math.round(how.wind / 4));
-  on.lineCap = 'round';
-  for (let i = 0; i < streaks; i += 1) {
-    const long = Math.min(wide * 0.3, 16 + speed * 3.4) * (0.6 + 0.8 * noise(i, 1));
-    const x = left + (((noise(i, 2) * (wide + long) + (still ? 0 : time * (30 + speed * 22) * (0.7 + 0.6 * noise(i, 3)))) % (wide + long)) - long * 0.5);
-    const y = top + high * (0.06 + 0.86 * noise(i, 4));
-    on.strokeStyle = `rgba(200,214,236,${0.05 + Math.min(0.2, how.wind / 700) * (0.4 + noise(i, 5))})`;
-    on.lineWidth = 1.2;
-    on.beginPath(); on.moveTo(Math.max(left, x), y); on.quadraticCurveTo(x + long / 2, y - 4, Math.min(left + wide, x + long), y); on.stroke();
-  }
-  if (how.wet) {
-    on.strokeStyle = 'rgba(160,190,230,0.34)'; on.lineWidth = 1;
-    const slant = Math.min(2.4, speed / 9);
-    for (let i = 0; i < 110; i += 1) { const fall = ((noise(i, 6) + (still ? 0 : time * (0.9 + 0.4 * noise(i, 7)))) % 1) * high; const x = left + ((noise(i, 8) * wide + fall * slant) % wide); on.beginPath(); on.moveTo(x, top + fall); on.lineTo(Math.min(left + wide, x + 11 * slant), Math.min(ground, top + fall + 11)); on.stroke(); }
-  }
+  drawSky(on, [left, top, wide, high], { wind: how.wind, wet: how.wet, sunny: !how.wet, celsius: how.celsius }, time, still);
 
   /* ---- the posts ---- */
   const [a, b] = [left + wide * 0.13, left + wide * 0.75];

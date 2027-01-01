@@ -62,7 +62,7 @@ function Naming({ one, onDone }: { one: Experiment; onDone: (name: string | null
     </form>
   );
 }
-export function SavedList({ saved, picking, onPicking, naming, onNaming, onOpen }: { saved: Experiments; /** Two are being picked, to be put side by side. */ picking: boolean; onPicking: (on: boolean) => void; /** The one that is being given a name. */ naming: string | null; onNaming: (id: string | null) => void; onOpen: () => void }) {
+export function SavedList({ saved, picking, onPicking, naming, onNaming, onOpen, onTest }: { /** Put outside, in the real world. */ onTest: (id: string) => void; saved: Experiments; /** Two are being picked, to be put side by side. */ picking: boolean; onPicking: (on: boolean) => void; /** The one that is being given a name. */ naming: string | null; onNaming: (id: string | null) => void; onOpen: () => void }) {
   const { list, current } = useSaved(saved);
   const [words, setWords] = useState('');
   const [sure, setSure] = useState<string | null>(null);
@@ -109,6 +109,7 @@ export function SavedList({ saved, picking, onPicking, naming, onNaming, onOpen 
               </>
             ) : (
               <span className="hx-mol__savedacts">
+                <button type="button" className="hx-btn hx-btn--quiet" aria-label={`Test ${calledOf(one)} in the real world`} title="Put it to the test in the real world" onClick={() => onTest(one.id)}>Test</button>
                 <button type="button" className="hx-btn hx-btn--quiet" aria-label={`Rename ${calledOf(one)}`} onClick={() => { setSure(null); onNaming(one.id); }}>Rename</button>
                 <button type="button" className="hx-btn hx-btn--quiet" aria-label={`Delete ${calledOf(one)}`} onClick={() => setSure(one.id)}>Delete</button>
               </span>
