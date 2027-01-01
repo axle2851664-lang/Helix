@@ -1,6 +1,8 @@
 import type { Material } from '../../molecular/outdoors/materials.js';
 import type { Trial } from '../../molecular/outdoors/Trial.js';
 import { likely, pullsBack } from '../../molecular/outdoors/materials.js';
+import { onIt } from '../../molecular/outdoors/hang.js';
+import { weigh } from '../../molecular/outdoors/say.js';
 import type { Outlook, Weather } from '../../molecular/outdoors/weather.js';
 
 /** As each is to look at, new. */
@@ -163,4 +165,71 @@ export function drawStretch(on: CanvasRenderingContext2D, [left, top, wide, high
   const [px, py] = at(Math.min(1, pulled)); on.fillStyle = now.snapped ? '#ff5a6c' : '#ffd0d6'; on.beginPath(); on.arc(px, py, 5, 0, Math.PI * 2); on.fill();
   on.fillStyle = 'rgba(240,232,235,0.75)'; on.font = '12px Inter, system-ui, sans-serif'; on.textAlign = 'left'; on.fillText('Pulls back with (MPa)', x0, y0 - h - 10); on.textAlign = 'right'; on.fillText('Stretched (%)', x0 + w, y0 + 34);
   on.fillText(most >= 10 ? String(Math.round(most)) : most.toFixed(1), x0 - 7, at(1)[1] + 4); on.textAlign = 'center'; on.fillText(end >= 10 ? String(Math.round(end)) : end.toFixed(1), at(1)[0], y0 + 16);
+}
+
+/**
+ * A piece of it that hangs from a beam, with the weight on its end. Beside it is how
+ * much it takes: what to trust it with, and what a weak, a usual and the best piece go at.
+ */
+export function drawHang(on: CanvasRenderingContext2D, [left, top, wide, high]: Room, trial: Trial, time: number, still: boolean): void {
+  const { material, how, hanging: it } = trial;
+  const middle = left + wide * 0.27;
+  const floor = top + high;
+  const end = likely(material.stretch);
+  const rest = Math.min(high * 0.4, (high * 0.66) / (1 + end / 100));
+  const long = rest * (1 + it.stretch / 100);
+  const size = it.kilos <= 0 ? 0 : 13 + 23 * Math.sqrt(Math.min(1.2, it.used));
+  const gone = still ? 9 : (performance.now() - trial.since) / 1_000;
+  const steel = on.createLinearGradient(0, top - 12, 0, top + 6);
+  steel.addColorStop(0, '#a7afba'); steel.addColorStop(1, '#2e3238');
+  on.fillStyle = steel; on.beginPath(); on.roundRect(middle - 90, top - 12, 180, 16, 4); on.fill();
+  on.fillStyle = 'rgba(255,255,255,0.1)'; on.fillRect(middle - 110, floor, 220, 2);
+  const near = it.snapped ? 0 : Math.max(0, it.used - 0.35) / 0.65;
+  const [r, g, b] = COLOUR[material.form].map((one, i) => Math.round(one + (([255, 62, 74][i] as number) - one) * near * 0.85));
+  const width = Math.max(1.6, Math.min(15, 3 + 3 * Math.log2(1 + how.thick)) / Math.sqrt(1 + it.stretch / 100));
+  const sway = still || it.snapped ? 0 : Math.sin(time * 1.5) * Math.min(6, long * 0.05);
+  const head = top + 4;
+  on.strokeStyle = `rgb(${r},${g},${b})`; on.lineWidth = width; on.lineCap = 'round';
+  const iron = (y: number) => {
+    const x = middle + (it.snapped ? 0 : sway);
+    on.strokeStyle = '#8b929e'; on.lineWidth = 2; on.beginPath(); on.arc(x, y + 5, 5, 0, Math.PI * 2); on.stroke();
+    if (size === 0) return;
+    const metal = on.createLinearGradient(x - size, 0, x + size, 0);
+    metal.addColorStop(0, '#2c2f36'); metal.addColorStop(0.35, '#7d8490'); metal.addColorStop(1, '#23252b');
+    on.fillStyle = metal; on.beginPath(); on.roundRect(x - size, y + 10, size * 2, size * 1.5, 5); on.fill();
+    on.fillStyle = '#f2eef0'; on.font = '600 13px Inter, system-ui, sans-serif'; on.textAlign = 'left'; on.textBaseline = 'middle';
+    on.fillText(onIt(trial), x + size + 10, y + 10 + size * 0.75); on.textBaseline = 'alphabetic';
+  };
+  if (it.gone) { on.fillStyle = 'rgba(240,232,235,0.6)'; on.font = '13px Inter, system-ui, sans-serif'; on.textAlign = 'center'; on.fillText('Nothing is left of it', middle, head + 40); }
+  else if (!it.snapped) {
+    on.beginPath(); on.moveTo(middle, head); on.quadraticCurveTo(middle + sway * 0.3, head + long * 0.5, middle + sway, head + long); on.stroke();
+    iron(head + long);
+  } else {
+    // The half at the top springs back, and the other goes down with the weight.
+    const back = Math.min(1, gone / 0.12);
+    const half = (long / 2) * (1 - back * (end / (100 + end)) * 0.8);
+    const wave = back < 1 ? 0 : Math.sin(Math.min(gone, 1.4) * 22) * 9 * Math.max(0, 1 - gone / 1.4);
+    on.beginPath(); on.moveTo(middle, head); on.quadraticCurveTo(middle + wave, head + half * 0.6, middle - wave * 0.6, head + half); on.stroke();
+    const down = Math.min(floor - 10 - size * 1.5, head + long + 1_500 * gone * gone);
+    on.beginPath(); on.moveTo(middle, down); on.quadraticCurveTo(middle + 16, down - half * 0.25, middle + 24 + wave * 0.3, Math.min(down + 8, down - half * 0.3 + gone * 60)); on.stroke();
+    iron(down);
+  }
+
+  /* ---- how much it takes ---- */
+  const [x, foot, tall] = [left + wide * 0.62, floor - 6, high - 26];
+  const all = Math.max(it.best * 1.12, Math.min(it.kilos * 1.05, it.best * 1.8), 1e-12);
+  const at = (kg: number) => foot - (Math.min(kg, all) / all) * tall;
+  const band = (from: number, to: number, ink: string) => { on.fillStyle = ink; on.fillRect(x, at(to), 20, Math.max(0, at(from) - at(to))); };
+  on.fillStyle = 'rgba(255,255,255,0.06)'; on.fillRect(x, foot - tall, 20, tall);
+  band(0, it.safe, '#3fae78'); band(it.safe, it.weak, '#8d8a52'); band(it.weak, it.most, '#d9822b'); band(it.most, all, '#a81f33');
+  on.font = '12px Inter, system-ui, sans-serif'; on.textAlign = 'left'; on.fillStyle = 'rgba(240,232,235,0.75)'; on.fillText('How much it holds', x - 2, foot - tall - 12);
+  // Kept apart from each other, however near they are.
+  let under = foot + 17;
+  for (const [kg, says] of [[it.safe, 'trust it with this'], [it.weak, 'a weak piece snaps'], [it.most, 'a usual piece snaps'], [it.best, 'the best snaps']] as const) {
+    const y = Math.min(at(kg), under - 17);
+    under = y;
+    on.strokeStyle = 'rgba(255,255,255,0.35)'; on.lineWidth = 1; on.beginPath(); on.moveTo(x + 20, at(kg)); on.lineTo(x + 30, y); on.stroke();
+    on.fillStyle = 'rgba(240,232,235,0.9)'; on.fillText(`${weigh(kg)}: ${says}`, x + 35, y + 4);
+  }
+  if (it.kilos > 0) { const y = at(it.kilos); on.fillStyle = '#fff'; on.beginPath(); on.moveTo(x - 3, y); on.lineTo(x - 14, y - 7); on.lineTo(x - 14, y + 7); on.fill(); on.fillRect(x, y - 1, 20, 2); }
 }

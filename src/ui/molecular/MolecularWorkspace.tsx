@@ -24,7 +24,7 @@ import { askedOutside } from '../../molecular/outdoors/asking.js';
 import { askedReal } from '../../molecular/real/asking.js';
 import { askedSaved } from '../../molecular/saved/asking.js';
 import { Notes, SavedBar, SavedList } from './SavedPanel.js';
-import { OutsidePanel, OutsideStage, TestBox } from './OutsideStage.js';
+import { OutsidePanel, OutsideTitle, OutsideStage, TestBox } from './OutsideStage.js';
 import { PairPanel, PairStage } from './PairStage.js';
 import { MixForm, MixPanel, MixStage } from './MixStage.js';
 import { askedMix } from '../../molecular/mix/asking.js';
@@ -153,7 +153,7 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
       {pair === null || world ? null : <PairStage pair={pair} inset={360} insetRight={answered ? ROOM : 0} still={reduceMotion} style={chosenStyle} />}
       {!mixing ? null : <MixStage mix={mix} inset={360} insetRight={answered ? ROOM : 0} still={reduceMotion} />}
       {trial === null || !world ? null : <OutsideStage trial={trial} inset={360} insetRight={answered ? ROOM : 0} still={reduceMotion} style={style} onPull={() => lab.pull(true)} />}
-      {yard === null || !world ? null : <YardStage yard={yard} inset={360} insetRight={answered ? ROOM : 0} still={reduceMotion} />}
+      {yard === null || !world ? null : <YardStage onHang={mix?.blend.dry == null ? null : () => void lab.testMix('hang')} yard={yard} inset={360} insetRight={answered ? ROOM : 0} still={reduceMotion} />}
       {real === null || !life || world || mixing ? null : <RealStage play={real} inset={360} insetRight={answered ? ROOM : 0} still={reduceMotion} />}
       {reaction === null || life || cannot !== null ? null : <ReactionStage insetRight={answered ? ROOM : 0} play={reaction.play} style={style} labels={moleculeLabels} still={reduceMotion} onFail={setCannot} view={view} />}
       {simulation === null || life || cannot !== null ? null : <SimulationStage key={simulation.run.plan.world.at.length + simulation.run.plan.guest.name + simulation.run.plan.medium.name} insetRight={answered ? ROOM : 0} onAgain={() => lab.again()} run={simulation.run} style={style} labels={moleculeLabels} onLabels={counted} spinning={spinning} still={reduceMotion} view={view} onFail={setCannot} />}
@@ -205,7 +205,7 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
         )}
         {pair === null || world ? null : <section className="hx-mol__panel" aria-label="The two of them"><h2>Side by side</h2><PairPanel pair={pair} saved={experiments} /></section>}
         {!mixing ? null : <section key={JSON.stringify(mix.asked)} className="hx-mol__panel" aria-label="Your mix"><h2>{mix.name}</h2><MixPanel mix={mix} lab={lab} depth={depth} /></section>}
-        {trial === null || !world ? null : <section className="hx-mol__panel" aria-label="How strong it is, and the weather"><h2>{trial.material.name}, outside</h2><OutsidePanel trial={trial} depth={depth} onPull={() => lab.pull(true)} /></section>}
+        {trial === null || !world ? null : <section className="hx-mol__panel" aria-label="How strong it is, and the weather"><OutsideTitle trial={trial} /><OutsidePanel trial={trial} depth={depth} onPull={() => lab.pull(true)} /></section>}
         {yard === null || !world ? null : <section className="hx-mol__panel" aria-label="Outside in the real world"><h2>{yard.profile.name}, outside</h2><YardPanel yard={yard} depth={depth} /></section>}
         {real === null || !life || world || mixing ? null : <section className="hx-mol__panel" aria-label="In real life"><h2>{real.it.put} in {real.it.into}</h2><RealPanel play={real} depth={depth} onAtoms={() => void lab.lookAt('atoms')} /></section>}
         {simulation === null || life ? null : <section className="hx-mol__panel" aria-label="About the simulation"><h2>{simulation.run.plan.guest.name} in {midway(simulation.run.plan.medium.name)}</h2><SimulationPanel depth={depth} run={simulation.run} spelt={simulation.spelt} rule={simulation.rule} onOpen={open} /></section>}

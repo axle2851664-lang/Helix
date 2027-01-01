@@ -2,11 +2,12 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import type { Lab } from '../../molecular/Lab.js';
 import type { Atom, Molecule } from '../../molecular/molecule.js';
 import { endsOf } from '../../molecular/outdoors/pull.js';
+import { hangSaid, HANG_SURE, heavy, onIt, stepsFor, thickFor } from '../../molecular/outdoors/hang.js';
 import { airOf, besideSilk, inWeather, months, num, press, pulledOf, rainOf, sunOf, sureOf, tipsFor, verdictOf, weigh, windOf } from '../../molecular/outdoors/say.js';
 import type { PullTest, Trial } from '../../molecular/outdoors/Trial.js';
 import { BOUNDS, type Weather } from '../../molecular/outdoors/weather.js';
 import { MoleculeView } from './MoleculeView.js';
-import { drawOutside, drawStretch } from './outside.js';
+import { drawHang, drawOutside, drawStretch } from './outside.js';
 import type { Style } from './painter.js';
 import { From } from './panels.js';
 
@@ -15,7 +16,7 @@ const NONE: readonly number[] = [];
 /** Where the sphere is, at the right. */
 const SPHERE = 150;
 /** Under what is said of it. */
-const TOP = 232;
+const TOP = 266;
 /** As long as is ever let go by. */
 const YEARS = 120;
 
@@ -23,10 +24,13 @@ export function OutsideStage({ trial, inset, insetRight: asked, still, style, on
   useTrial(trial);
   const insetRight = Math.max(asked, SPHERE);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const heading = useRef<HTMLDivElement>(null);
   const latest = useRef({ trial, inset, insetRight, still });
   latest.current = { trial, inset, insetRight, still };
   const pulling = trial.view === 'pull' && trial.chain !== null;
   const stretching = trial.view === 'stretch';
+  const hangs = trial.view === 'hang';
+  const on = trial.hanging;
   useEffect(() => {
     const it = canvas.current;
     const on = it?.getContext('2d');
@@ -44,7 +48,9 @@ export function OutsideStage({ trial, inset, insetRight: asked, still, style, on
       if (size !== key) { size = key; it.width = Math.round(it.clientWidth * sharp); it.height = Math.round(it.clientHeight * sharp); }
       on.setTransform(sharp, 0, 0, sharp, 0, 0);
       on.clearRect(0, 0, it.clientWidth, it.clientHeight);
-      (mine.view === 'stretch' ? drawStretch : drawOutside)(on, [from + 16, TOP, Math.max(200, it.clientWidth - from - to - 32), Math.max(150, it.clientHeight - TOP - 96)], mine, wall, calm);
+      // In a narrow window the buttons take up more lines.
+      const top = Math.max(TOP, (heading.current?.offsetTop ?? 0) + (heading.current?.offsetHeight ?? 0) + 30);
+      (mine.view === 'stretch' ? drawStretch : mine.view === 'hang' ? drawHang : drawOutside)(on, [from + 16, top, Math.max(200, it.clientWidth - from - to - 32), Math.max(150, it.clientHeight - top - 96)], mine, wall, calm);
     };
     request = requestAnimationFrame(paint);
     return () => cancelAnimationFrame(request);
@@ -54,21 +60,24 @@ export function OutsideStage({ trial, inset, insetRight: asked, still, style, on
   const shown = pull?.shown ?? null;
   return (
     <>
-      {pulling ? <Pulling pull={pull} inset={inset} insetRight={insetRight} still={still} style={style} /> : <canvas ref={canvas} className="hx-galaxy__canvas" role="img" aria-label={`${said} ${inWeather(material, how)}.`} />}
-      <div className="hx-mol__pairhead" style={{ left: inset, right: insetRight }}>
-        <p style={{ paddingRight: Math.max(0, 370 - insetRight) }}>{pulling ? `One chain of ${trial.chain?.name.toLowerCase()}, pulled apart` : stretching ? `${material.name}, stretched` : `${material.name}, outside`}</p>
-        <strong className="hx-mol__clock" aria-live="off">{pulling ? shown === null ? '' : `${Math.max(0, shown.force).toFixed(1)} nN` : stretching ? trial.reading.snapped ? 'Snapped' : `${num(trial.reading.stretch)}% longer` : how.months < 0.05 ? 'New' : months(how.months)}</strong>
+      {pulling ? <Pulling pull={pull} inset={inset} insetRight={insetRight} still={still} style={style} /> : <canvas ref={canvas} className="hx-galaxy__canvas" role="img" aria-label={hangs ? hangSaid(trial) : `${said} ${inWeather(material, how)}.`} />}
+      <div ref={heading} className="hx-mol__pairhead" style={{ left: inset, right: insetRight }}>
+        <p style={{ paddingRight: Math.max(0, 370 - insetRight) }}>{pulling ? `One chain of ${trial.chain?.name.toLowerCase()}, pulled apart` : stretching ? `${material.name}, stretched` : hangs ? `${material.name}, with weights on it` : `${material.name}, outside`}</p>
+        <strong className="hx-mol__clock" aria-live="off">{pulling ? shown === null ? '' : `${Math.max(0, shown.force).toFixed(1)} nN` : stretching ? trial.reading.snapped ? 'Snapped' : `${num(trial.reading.stretch)}% longer` : hangs ? on.gone ? 'Gone' : on.snapped ? 'Snapped' : on.kilos <= 0 ? 'No weight yet' : onIt(trial) : how.months < 0.05 ? 'New' : months(how.months)}</strong>
         <div className="hx-mol__play">
-          <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={!pulling && !stretching} onClick={() => trial.look('outside')}>Outside</button>
+          <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={!pulling && !stretching && !hangs} onClick={() => trial.look('outside')}>Outside</button>
           <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={stretching} title="Held between two grips and pulled until it snaps" onClick={() => { trial.pause(); trial.look('stretch'); trial.stretch(); }}>Stretch it</button>
+          <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={hangs} title="See how much weight it holds before it snaps" onClick={() => { trial.pause(); trial.look('hang'); }}>Hang weights</button>
           {trial.chain === null ? null : <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={pulling} onClick={() => { trial.pause(); trial.look('pull'); }}>Pull its chain apart</button>}
+        </div>
+        <div className="hx-mol__play">
           {pulling ? (
             <>
               {pull?.phase === 'building' || pull?.phase === 'pulling' ? <span role="status">{pull.phase === 'building' ? 'Building the chain' : `Pulling, ${['first', 'second', 'third'][pull.run] ?? 'next'} time`}</span> : null}
               {pull !== null && pull.phase === 'done' && pull.frames.length > 1 ? <><button type="button" className="hx-btn hx-btn--quiet" onClick={() => (pull.replaying ? pull.seek(pull.cursor ?? 0) : pull.replay())}>{pull.replaying ? 'Hold' : 'Play back'}</button><span className="hx-mol__track"><input type="range" min={0} max={pull.frames.length - 1} step={1} value={pull.cursor ?? pull.frames.length - 1} aria-label="Through the pull" aria-valuetext={`${(shown?.force ?? 0).toFixed(1)} nanonewtons`} onChange={(event) => pull.seek(Number(event.target.value))} /></span></> : null}
               {pull === null || pull.phase === 'done' || pull.phase === 'failed' ? <button type="button" className="hx-btn hx-btn--quiet" onClick={onPull}>{pull === null ? 'Pull it' : 'Pull it again'}</button> : null}
             </>
-          ) : stretching ? (
+          ) : hangs ? <Weights trial={trial} /> : stretching ? (
             <>
               <button type="button" className="hx-btn hx-btn--quiet" onClick={() => (trial.stretching ? trial.stretchTo(trial.pulled) : trial.stretch())}>{trial.stretching ? 'Hold' : trial.reading.snapped ? 'Again' : 'Pull'}</button>
               <span className="hx-mol__track"><input type="range" min={0} max={1.08} step={0.002} value={trial.pulled} aria-label="How far it is stretched" aria-valuetext={`${num(trial.reading.stretch)}% longer`} onChange={(event) => trial.stretchTo(Number(event.target.value))} /></span>
@@ -80,10 +89,36 @@ export function OutsideStage({ trial, inset, insetRight: asked, still, style, on
             </>
           )}
         </div>
-        <p className="hx-mol__now" style={{ whiteSpace: 'normal', fontSize: 14 }}>{pulling ? pull?.phase === 'failed' ? pull.why : shown?.gone != null ? 'It has snapped.' : pull?.phase === 'pulling' ? 'Each bond stretches, and the weakest place goes first.' : '' : stretching ? trial.reading.snapped ? `It snapped at about ${num(trial.reading.stretch)}% longer, by the middle of its range. One piece would go sooner and another later.` : `It pulls back with ${num(trial.reading.stress)} MPa, which for this thickness is the weight of ${weigh(trial.reading.kilos)}.` : said}</p>
+        {hangs ? <div className="hx-mol__play"><Thickness trial={trial} /></div> : null}
+        <p className="hx-mol__now" style={{ whiteSpace: 'normal', fontSize: 14, ...(hangs && insetRight + inset + 640 > window.innerWidth ? { minHeight: '2.7em' } : {}) }}>{hangs ? hangSaid(trial) : pulling ? pull?.phase === 'failed' ? pull.why : shown?.gone != null ? 'It has snapped.' : pull?.phase === 'pulling' ? 'Each bond stretches, and the weakest place goes first.' : '' : stretching ? trial.reading.snapped ? `It snapped at about ${num(trial.reading.stretch)}% longer, by the middle of its range. One piece would go sooner and another later.` : `It pulls back with ${num(trial.reading.stress)} MPa, which for this thickness is the weight of ${weigh(trial.reading.kilos)}.` : said}</p>
       </div>
     </>
   );
+}
+
+const UNITS = { mg: 1e-6, g: 1e-3, kg: 1, lb: 0.4536 } as const;
+/** What can be put on it: a little, some or a lot for a thing as strong as this, or so much as they say. */
+function Weights({ trial }: { trial: Trial }) {
+  const { most, gone, kilos } = trial.hanging;
+  const [words, setWords] = useState('');
+  const [picked, setPicked] = useState<keyof typeof UNITS | null>(null);
+  const unit = picked ?? (most >= 1 ? 'kg' : most >= 0.001 ? 'g' : 'mg');
+  const given = words.trim() === '' ? Number.NaN : Number(words);
+  return (
+    <form className="hx-mol__weights" aria-label="Weights to hang on it" onSubmit={(event) => { event.preventDefault(); if (Number.isFinite(given)) trial.hang(given * UNITS[unit]); }}>
+      {stepsFor(most).map((one) => <button key={one} type="button" className="hx-btn" disabled={gone} onClick={() => trial.add(one)}>+ {heavy(one)}</button>)}
+      <input className="hx-input" value={words} inputMode="decimal" placeholder="Any weight" aria-label="Weight to hang on it" autoComplete="off" onChange={(event) => { setWords(event.target.value.replace(',', '.').replace(/[^\d.]/g, '')); setPicked(unit); }} />
+      <select className="hx-input" value={unit} aria-label="Measured in" onChange={(event) => setPicked(event.target.value as keyof typeof UNITS)}>{Object.keys(UNITS).map((one) => <option key={one}>{one}</option>)}</select>
+      <button type="submit" className="hx-btn" disabled={gone || !Number.isFinite(given)}>Hang it</button>
+      <button type="button" className="hx-btn" disabled={gone} onClick={() => (trial.filling ? trial.hold() : trial.fill())}>{trial.filling ? 'Hold' : 'Add until it snaps'}</button>
+      <button type="button" className="hx-btn hx-btn--quiet" disabled={kilos <= 0} onClick={() => trial.hang(0)}>Take it off</button>
+    </form>
+  );
+}
+function Thickness({ trial }: { trial: Trial }) {
+  const [least, most] = [BOUNDS.thick[0], 20];
+  const { thick } = trial.how;
+  return <label className="hx-mol__thick"><span>How thick</span><input type="range" min={0} max={1} step={0.002} value={Math.min(1, (thick - least) / (most - least)) ** (1 / 3)} aria-label="How thick it is" aria-valuetext={`${nice(thick)} mm`} onChange={(event) => trial.change({ thick: nice(least + (most - least) * Number(event.target.value) ** 3) })} /><b>{nice(thick)} mm</b></label>;
 }
 
 /** Turned so that the pull is from side to side, and with the bond gone once it is. */
@@ -157,7 +192,46 @@ export function TestBox({ lab, focus = false, auto = false }: { lab: Lab; focus?
   );
 }
 
+/** What it takes, and what would let it take what is on it. */
+function HangPanel({ trial }: { trial: Trial }) {
+  const { material: it, how, hanging: on } = trial;
+  const wider = on.kilos > on.safe ? thickFor(it, how, on.kilos) : null;
+  const many = on.kilos > on.safe && on.safe > 0 ? Math.ceil(on.kilos / on.safe) : 1;
+  return (
+    <>
+      <p className="hx-mol__verdict" data-verdict={on.snapped || on.gone ? 'refused' : on.kilos >= on.weak ? 'none' : 'established'}>{hangSaid(trial)}</p>
+      <h3 className="hx-mol__head">How much it holds</h3>
+      <table className="hx-mol__pairtable"><tbody>
+        <tr><th scope="row">A weak piece</th><td>{weigh(on.weak)}</td></tr>
+        <tr><th scope="row">A usual piece</th><td>{weigh(on.most)}</td></tr>
+        <tr><th scope="row">The best of it</th><td>{weigh(on.best)}</td></tr>
+        <tr><th scope="row">Trust it with</th><td>{weigh(on.safe)}</td></tr>
+      </tbody></table>
+      {on.gone || on.kilos <= on.safe ? null : (
+        <>
+          <h3 className="hx-mol__head">To trust it with {onIt(trial)}</h3>
+          <ul className="hx-mol__tips">
+            {wider === null ? null : <li><b>Make it {num(wider)} mm thick</b><span>Twice as thick holds four times as much. Then even a weak piece takes five times what is on it.</span><button type="button" className="hx-btn hx-btn--quiet" onClick={() => trial.change({ thick: wider })}>Try it</button></li>}
+            {many > 1_000 ? null : <li><b>Or use {many} of them side by side</b><span>Twisted or laid together, so that they share the weight.</span></li>}
+          </ul>
+        </>
+      )}
+      <div className="hx-mol__groups" role="group" aria-label="Wet or dry">
+        <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={!how.wet} onClick={() => trial.change({ wet: false })}>Dry</button>
+        <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={how.wet} onClick={() => trial.change({ wet: true })}>Soaked</button>
+      </div>
+      <p className="hx-mol__evidence"><b>How sure: {it.read === undefined ? 'fair.' : 'rough.'}</b> {HANG_SURE}</p>
+      <From source={{ origin: 'theory', name: 'strength ranges, and how thick it is' }} />
+    </>
+  );
+}
+
 const nice = (n: number) => (n >= 10 ? Math.round(n) : n >= 1 ? Math.round(n * 10) / 10 : Number(n.toPrecision(2)));
+/** What is being done to it, and not only that it is outside. */
+export function OutsideTitle({ trial }: { trial: Trial }) {
+  useTrial(trial);
+  return <h2>{trial.material.name}{trial.view === 'hang' ? ', with weights on it' : trial.view === 'stretch' ? ', stretched' : ', outside'}</h2>;
+}
 export function OutsidePanel({ trial, depth, onPull }: { trial: Trial; depth: number; onPull: () => void }) {
   useTrial(trial);
   const { material: it, how, out, pull } = trial;
@@ -165,8 +239,10 @@ export function OutsidePanel({ trial, depth, onPull }: { trial: Trial; depth: nu
   const slide = (label: string, key: 'thick' | 'long' | 'wind' | 'celsius' | 'load', unit: string, curve = 1, most: number = BOUNDS[key][1]) => {
     const least: number = BOUNDS[key][0];
     const value = how[key];
-    return <label className="hx-mol__set"><span>{label}</span><input type="range" min={0} max={1} step={0.002} value={Math.min(1, Math.max(0, (value - least) / (most - least))) ** (1 / curve)} aria-valuetext={`${nice(value)} ${unit}`} onChange={(event) => change({ [key]: nice(least + (most - least) * Number(event.target.value) ** curve) })} /><b>{nice(value)} {unit}</b></label>;
+    const shown = key === 'load' ? heavy(value) : `${nice(value)} ${unit}`;
+    return <label className="hx-mol__set"><span>{label}</span><input type="range" min={0} max={1} step={0.002} value={Math.min(1, Math.max(0, (value - least) / (most - least))) ** (1 / curve)} aria-valuetext={shown} onChange={(event) => change({ [key]: nice(least + (most - least) * Number(event.target.value) ** curve) })} /><b>{shown}</b></label>;
   };
+  if (trial.view === 'hang') return <HangPanel trial={trial} />;
   const pulled = pulledOf(trial);
   const tips = tipsFor(it, how, out);
   const bad = /snaps$/.test(out.verdict) || out.verdict === 'falls apart' || out.left.heat < 0.02;
@@ -177,7 +253,7 @@ export function OutsidePanel({ trial, depth, onPull }: { trial: Trial; depth: nu
       {slide('How thick', 'thick', 'mm', 3, 20)}
       {slide('How long', 'long', 'm', 2, 100)}
       {slide('Wind', 'wind', 'km/h', 1, 300)}
-      {slide('Weight on it', 'load', 'kg', 3, 1_000)}
+      {slide('Weight on it', 'load', 'kg', 2, Math.min(BOUNDS.load[1], Math.max(how.load, out.holds * 1.5, 1e-4)))}
       {slide('How warm', 'celsius', '\u00b0C')}
       <div className="hx-mol__groups" role="group" aria-label="Rain">
         <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={!how.wet} onClick={() => change({ wet: false })}>Dry</button>

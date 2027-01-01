@@ -15,6 +15,7 @@ import type { RealPlay } from './real/RealPlay.js';
 import { askedMix } from './mix/asking.js';
 import { askedFor, sayMix, verdictOf as madeOf, type Asked as MixAsked } from './mix/Mix.js';
 import { partsKept } from './mix/parts.js';
+import { sayHang } from './outdoors/hang.js';
 import { askedOutside, type OutsideAsked } from './outdoors/asking.js';
 import { materialNamed } from './outdoors/materials.js';
 import { inAir, sayYard } from './outdoors/yard.js';
@@ -670,8 +671,14 @@ export class ChemistryDesk {
       const { trial, yard } = this.#lab.state;
       return trial !== null ? sayTrial(trial, aloud) : yard !== null ? sayYard(yard, aloud) : null;
     }
-    const { yard } = this.#lab.state;
-    if (yard !== null && 'name' in it && it.name === null) {
+    const { yard, mix, trial: before } = this.#lab.state;
+    // "What about 200 g?", with weights hanging from it already.
+    const weighs = it.do === 'tell' && (it.weighs !== undefined || (it.name === null && before?.view === 'hang' && it.given.load !== undefined && it.given.wind === undefined));
+    if (weighs && yard !== null && it.name === null) {
+      if (mix?.blend.dry == null || yard.profile.name !== mix.blend.spill?.name) return yard.profile.kind === 'thing' ? `I have no figures for how much ${yard.profile.name.toLowerCase()} would carry. I can hang weights from a material, such as nylon or rubber.` : `${yard.profile.name} is not solid, so nothing can be hung from it. Test something that is, such as nylon.`;
+      await this.#lab.testMix('hang');
+    }
+    if (yard !== null && !weighs && 'name' in it && it.name === null) {
       if (it.do === 'pull') return `${yard.profile.name} is not something that can be pulled on.`;
       if (it.do === 'tell') {
         const { wind, celsius, wet, load } = it.given;
@@ -684,9 +691,11 @@ export class ChemistryDesk {
     }
     let { name } = it;
     if (it.do === 'find') { const found = await this.#lab.strengthOf(it.name); if (found === null) return null; name = it.name; }
-    const trial = this.#lab.outside(name, 'given' in it ? it.given : {});
+    const { load, ...given } = 'given' in it ? it.given : {};
+    const trial = this.#lab.outside(name, weighs || load === undefined ? given : { ...given, load });
     if (trial === null) return null;
     show();
+    if (weighs) { trial.pause(); trial.look('hang'); if (load !== undefined) { if (it.do === 'tell' && it.weighs === 'add') trial.add(load); else trial.hang(load); } return sayHang(trial, aloud); }
     if (it.do === 'improve') return sayTips(trial, aloud);
     if (it.do !== 'pull') { trial.look('outside'); return sayTrial(trial, aloud); }
     if (trial.chain === null) return `${trial.material.name} is not made of chains, so there is no one chain to pull apart. ${sayTrial(trial, aloud)}`;

@@ -1,5 +1,6 @@
 import type { Molecule } from '../molecule.js';
 import { chainNamed, type Chain } from '../polymers.js';
+import { hanging, type Hanging } from './hang.js';
 import { likely, pullsBack, type Material } from './materials.js';
 import { ceilingOf, type Pulled, type PullFrame } from './pull.js';
 import type { FromPull, ToPull } from './pull.worker.js';
@@ -87,7 +88,7 @@ export class PullTest extends Told {
 }
 
 /** Kept with an experiment. */
-export interface Kept { readonly name: string; readonly how: Weather; readonly open: boolean; readonly pulled: readonly Pulled[] }
+export interface Kept { readonly name: string; readonly how: Weather; readonly open: boolean; readonly pulled: readonly Pulled[]; /** Kilograms, where weights were hung from it. */ readonly hung?: number }
 const FILM_MS = 12_000;
 /** As long as anybody would leave a line up to see. */
 const FILM_MONTHS = 120;
@@ -98,10 +99,18 @@ export class Trial extends Told {
   how: Weather;
   /** Months are going by. */
   playing = false;
-  view: 'outside' | 'stretch' | 'pull' = 'outside';
+  view: 'outside' | 'stretch' | 'hang' | 'pull' = 'outside';
   /** How far it is stretched, in the test that is done with it between two grips: 0 to 1 of the way to breaking, and past that it has. */
   pulled = 0;
   stretching = false;
+  /** Kilograms on the end of a piece of it that hangs straight down. */
+  hung = 0;
+  /** More and more is being put on. */
+  filling = false;
+  /** It was piled on, and not given as a figure. */
+  roughly = false;
+  /** When it last snapped, or was made whole, for the weight to be seen to fall. */
+  since = 0;
   pull: PullTest | null = null;
   /** They have set the weather, or looked at it. */
   touched = false;
@@ -111,9 +120,33 @@ export class Trial extends Told {
   get out(): Outlook { return (this.#out ??= outlook(this.material, this.how)); }
   /** What is pulled to find how strong one chain of it is. Null for a metal or a glass, which has no chains. */
   get chain(): Chain | null { return chainNamed(this.material.chain ?? CHAIN[this.material.name] ?? this.material.name); }
-  #moved(how: Partial<Weather>): void { this.how = weathered({ ...this.how, ...how }); this.#out = null; this.tell(); }
-  change(how: Partial<Weather>): void { this.pause(); this.touched = true; this.#moved(how); }
-  look(view: 'outside' | 'stretch' | 'pull'): void { this.view = view; if (view !== 'stretch') this.#rest(); this.tell(); }
+  #moved(how: Partial<Weather>): void { const was = this.hanging.snapped; this.how = weathered({ ...this.how, ...how }); this.#out = null; this.#hanging = null; if (this.hanging.snapped !== was) this.since = performance.now(); this.tell(); }
+  #hanging: Hanging | null = null;
+  /** What the weight does to it. */
+  get hanging(): Hanging { return (this.#hanging ??= hanging(this.material, this.out, this.hung)); }
+  #weigh(kilos: number): void { const was = this.hanging.snapped; this.hung = Number.isFinite(kilos) ? Math.min(1e9, Math.max(0, kilos)) : 0; this.#hanging = null; if (this.hanging.snapped !== was) this.since = performance.now(); this.touched = true; this.tell(); }
+  #filler: ReturnType<typeof setInterval> | undefined;
+  #full(): void { clearInterval(this.#filler); this.filling = false; }
+  /** So much on it, and no more. */
+  hang(kilos: number): void { this.#full(); this.roughly = false; this.#weigh(kilos); }
+  /** No more than is on it now. */
+  hold(): void { this.#full(); this.tell(); }
+  /** That much more, on a new piece if this one has gone. */
+  add(kilos: number): void { this.hang((this.hanging.snapped ? 0 : this.hung) + kilos); }
+  /** More and more, until it snaps. */
+  fill(): void {
+    this.#full();
+    const { most, gone } = this.hanging;
+    if (gone) return;
+    if (this.hanging.snapped) this.#weigh(0);
+    this.filling = true;
+    this.roughly = true;
+    const [from, start] = [this.hung, performance.now()];
+    this.#filler = setInterval(() => { const to = Math.min(most, from + ((performance.now() - start) / 7_000) * most); if (to >= most) this.#full(); this.#weigh(to); }, 40);
+    this.tell();
+  }
+  change(how: Partial<Weather>): void { this.pause(); this.#full(); this.touched = true; this.#moved(how); }
+  look(view: Trial['view']): void { this.view = view; if (view !== 'hang') this.#full(); if (view !== 'stretch') this.#rest(); this.tell(); }
   #rest(): void { clearInterval(this.#stretcher); this.stretching = false; }
   #stretcher: ReturnType<typeof setInterval> | undefined;
   /** Held there, as far as the slider is. */
@@ -178,8 +211,8 @@ export class Trial extends Told {
     const { a, b } = pull.molecule.bonds[pull.runs[0]!.bond] ?? { a: 0, b: 0 };
     return { strength, spread: (Math.max(...all) - Math.min(...all)) / 2, reached: likely(this.material.strength) / 1_000 / strength, bond: [pull.molecule.atoms[a]?.symbol ?? '', pull.molecule.atoms[b]?.symbol ?? ''] };
   }
-  kept(open: boolean): Kept { return { name: this.material.name, how: this.playing ? { ...this.how, months: 0 } : this.how, open, pulled: this.pull?.runs ?? [] }; }
-  end(): void { clearInterval(this.#timer); this.#rest(); this.playing = false; this.pull?.end(); }
+  kept(open: boolean): Kept { return { name: this.material.name, how: this.playing ? { ...this.how, months: 0 } : this.how, open, pulled: this.pull?.runs ?? [], ...(this.hung > 0 ? { hung: this.hung } : {}) }; }
+  end(): void { clearInterval(this.#timer); this.#full(); this.#rest(); this.playing = false; this.pull?.end(); }
 }
 /** Spun from the same chain as something else. */
 const CHAIN: Readonly<Record<string, string>> = { Dyneema: 'Polyethylene', Hemp: 'Cellulose', 'PVA fibre': 'Polyvinyl alcohol' };

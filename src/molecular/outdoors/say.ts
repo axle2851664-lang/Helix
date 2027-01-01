@@ -2,6 +2,7 @@ import type { Moment } from '../aware/moment.js';
 import { lasting } from '../real/conditions.js';
 import { likely, MATERIALS, nearest, toughness, type Material } from './materials.js';
 import type { Trial } from './Trial.js';
+import { hangSaid } from './hang.js';
 import { outlook, strung, TIMES_SAFE, type Outlook, type Weather } from './weather.js';
 
 /** Two figures, which is as much as any of it is worth. */
@@ -11,7 +12,7 @@ export const weigh = (kg: number): string => (kg >= 1_000 ? `${num(kg / 1_000)} 
 export const press = ([low, high]: readonly [number, number]): string => (low >= 1_000 ? `${span(low / 1_000, high / 1_000)} GPa` : `${span(low, high)} MPa`);
 export const months = (n: number): string => (n < 0.25 ? 'a few days' : lasting(n * 30.4 * 86_400));
 const monthsSpan = ([low, high]: readonly [number, number]) => `${months(low)} to ${months(high)}`;
-const size = (mm: number) => (mm < 0.1 ? `${num(mm * 1_000)} micron` : `${num(mm)} mm`);
+export const size = (mm: number) => (mm < 0.1 ? `${num(mm * 1_000)} micron` : `${num(mm)} mm`);
 const metres = (m: number) => (m < 1 ? `${num(m * 100)} cm` : `${num(m)} m`);
 export const FORM: Readonly<Record<Material['form'], readonly [thin: string, thick: string]>> = { fibre: ['thread', 'cord'], wire: ['wire', 'wire'], solid: ['strand', 'rod'], film: ['strand', 'strand'] };
 export const formOf = (it: Material, how: Weather) => FORM[it.form][how.thick <= 0.15 ? 0 : 1];
@@ -134,20 +135,22 @@ export function sayLike(to: Material, aloud = false): string {
 }
 
 export function momentOfTrial(trial: Trial): Moment {
-  const { material: it, how, out, playing } = trial;
+  const { material: it, how, out, playing, view, hanging: on, reading } = trial;
   const verdict = verdictOf(it, how, out);
   const pulled = pulledOf(trial);
   const time = how.months <= 0 ? 'New, before any sun.' : `${cap(months(how.months))} outside.`;
   return {
-    kind: 'glass', title: `${it.name}, outside`, purpose: `To show what wind, sun, rain, heat and weight do to ${low(it.name)}.`,
-    where: { says: time, part: Math.min(1, how.months / 120), state: playing ? 'running' : 'paused' },
+    kind: 'glass',
+    title: view === 'hang' ? `${it.name}, with weights hung from it` : view === 'stretch' ? `${it.name}, stretched between two grips` : `${it.name}, outside`,
+    purpose: view === 'hang' ? `To find how much ${low(it.name)} can hold.` : view === 'stretch' ? `To find how far ${low(it.name)} stretches, and how hard it pulls back.` : `To show what wind, sun, rain, heat and weight do to ${low(it.name)}.`,
+    where: view === 'hang' ? { says: on.kilos <= 0 ? 'Nothing is on it yet.' : `${weigh(on.kilos)} is on it.`, part: Math.min(1, on.used), state: trial.filling ? 'running' : 'paused' } : view === 'stretch' ? { says: reading.snapped ? 'It has snapped.' : `${num(reading.stretch)}% longer than it was.`, part: Math.min(1, trial.pulled), state: trial.stretching ? 'running' : 'paused' } : { says: time, part: Math.min(1, how.months / 120), state: playing ? 'running' : 'paused' },
     evidence: { kind: 'computational prediction', says: `${sureOf(it)} The line is drawn, and its thickness is not to scale.` },
     molecules: [], atoms: { total: 0, elements: [] }, bonds: { total: 0, gone: [], made: [], ahead: 0 },
     changes: [{ kind: 'position', says: 'The line stretches and swings. That is not a chemical reaction.' }, ...(how.months > 0 && it.sun != null ? [{ kind: 'chemical transformation' as const, says: `Sunlight is breaking its chains. ${Math.round(out.left.sun * 100)}% of its strength is left from that.` }] : [])],
     events: [], involved: 'There are far too many atoms in a line of it to follow. Pull its chain apart to see which bond gives way first.',
     measures: [['Pulled with', `${num(out.strung.tension)} N`], ['Of what it can take', Number.isFinite(out.strung.used) ? `${Math.round(out.strung.used * 100)}%` : 'all of it'], ['Strength left', share(out)], ['Takes, hung straight', weigh(out.holds)], ['To be trusted with', weigh(out.safe)]],
     result: null,
-    now: [[1, `${verdict} That is ${inWeather(it, how)}.`], [1, windOf(how, out)], [1, sunOf(it, how, out)], [2, airOf(how, out)], ...(pulled === null ? [] : [[2, pulled] as const])],
+    now: [...(view === 'hang' ? [[1, hangSaid(trial)] as const] : view === 'stretch' ? [[1, reading.snapped ? `It snapped at about ${num(reading.stretch)}% longer.` : `It is ${num(reading.stretch)}% longer and pulls back with ${num(reading.stress)} MPa.`] as const] : []), [view === 'hang' || view === 'stretch' ? 2 : 1, `${verdict} That is ${inWeather(it, how)}.`], [1, windOf(how, out)], [1, sunOf(it, how, out)], [2, airOf(how, out)], ...(pulled === null ? [] : [[2, pulled] as const])],
     why: `${it.light} ${it.heat} ${it.rain}`,
     says: { why: out.verdict === 'holds' ? `It holds because this weather pulls on it far less hard than it takes to break it. ${beside(it)}` : `${verdict} ${tipsFor(it, how, out)[0]?.why ?? ''}`.trim(), real: sureOf(it), reaction: it.sun != null && how.months > 0 ? `Yes, slowly. ${it.light}` : 'No. Being pulled, blown about and wetted is not a chemical reaction. Sunlight would be, given time.' },
   };

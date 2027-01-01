@@ -496,6 +496,17 @@ export class Lab {
   }
   /** Its chain pulled apart, on a thread of its own. Nothing happens where there is none, or where that is done. */
   pull(again = false): PullTest | null { return this.#state.trial?.begin(this.#chain, again, this.#puller) ?? null; }
+  /** What the mix dries to, pulled, or with weights hung from it. Null, or why not. */
+  async testMix(view: 'stretch' | 'hang'): Promise<string | null> {
+    const { mix } = this.#state;
+    if (mix === null || mix.blend.dry === null) return 'There is nothing in it that holds together, so nothing can be hung from it.';
+    const why = await this.test(mix.name);
+    const { trial } = this.#state;
+    if (why !== null || trial === null) return why;
+    trial.look(view);
+    if (view === 'stretch') trial.stretch();
+    return null;
+  }
   /** Put back with what was kept of it. */
   outdoors(kept: Kept): void {
     const had = this.#state.trial;
@@ -503,6 +514,7 @@ export class Lab {
     const trial = this.#state.trial!;
     trial.keep(kept.pulled, this.#chain);
     trial.change(kept.how);
+    if (typeof kept.hung === 'number' && kept.hung > 0) { trial.hang(kept.hung); trial.look('hang'); }
     this.#set({ scale: kept.open ? 'world' : this.#state.scale });
   }
   /** Looked up, where nothing is kept of it here. Null when two pages do not agree, or there is no looking. */

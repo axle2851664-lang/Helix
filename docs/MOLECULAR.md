@@ -253,6 +253,11 @@ something else was asked for or **New experiment** was pressed.
     range. It is set beside what was asked for, and changes that would bring it
     nearer are tried out first and then offered (`Mix.ts`).
   - **Stretch it** pulls any material between two grips until it snaps.
+  - **Hang weights**, beside it in every real world test and on the mix itself, puts
+    a weight on the end of a piece of it (`outdoors/hang.ts`). Add some with the
+    buttons, type any weight, or let it be added until it snaps. A gauge shows what a
+    weak, a usual and the best piece go at, and what to trust it with, which is a
+    fifth of what a weak one takes. In the chat: "hang 50 g on it", "add 20 g".
   - Mixtures that give off poison, and ingredients that are weapons, explosives or
     poisons, are refused. What burns is said to, and heating it is never advised.
 - **Two side by side.** Press **Side by side** at the top left and pick the other

@@ -9,6 +9,7 @@ import { learnMaterial, learntMaterials, materialNamed, type Material } from '..
 import { verdictOf } from '../outdoors/say.js';
 import { Mix, verdictOf as madeOf, type KeptMix } from '../mix/Mix.js';
 import { isProfile } from '../outdoors/stuffs.js';
+import { hangSaid } from '../outdoors/hang.js';
 import type { Kept } from '../outdoors/Trial.js';
 import type { KeptYard } from '../outdoors/yard.js';
 import { sceneOf } from '../scene.js';
@@ -584,7 +585,7 @@ function titleOf({ mix, pair, simulation, reaction, comparison, combination, sub
 function resultOf({ mix, pair, simulation, reaction, combination, subject, change, real, scale, trial, yard }: LabState): string | null {
   if (mix !== null) return madeOf(mix);
   if (pair !== null) return pair.says[0] ?? null;
-  if (trial !== null && !trial.playing && (scale === 'world' || subject === null && simulation === null && real === null)) return verdictOf(trial.material, trial.how, trial.out);
+  if (trial !== null && !trial.playing && (scale === 'world' || subject === null && simulation === null && real === null)) return trial.view === 'hang' && trial.hung > 0 ? hangSaid(trial) : verdictOf(trial.material, trial.how, trial.out);
   if (yard !== null && (scale === 'world' || (subject === null && simulation === null && real === null && reaction === null && combination === null))) return yard.report.verdict;
   if (simulation !== null) return simulation.run.finding?.headline ?? null;
   if (real !== null && (scale === 'life' || reaction === null)) return real.it.headline;

@@ -7,9 +7,9 @@ import { drawYard } from './yardArt.js';
 const useYard = (yard: Yard) => useSyncExternalStore(yard.subscribe, () => yard.version);
 /** Where the sphere is, at the right. */
 const SPHERE = 150;
-const TOP = 232;
+const TOP = 266;
 
-export function YardStage({ yard, inset, insetRight: asked, still }: { yard: Yard; inset: number; insetRight: number; still: boolean }) {
+export function YardStage({ yard, inset, insetRight: asked, still, onHang }: { yard: Yard; inset: number; insetRight: number; still: boolean; /** To what it dries to, with weights on it. Null where it never sets. */ onHang: (() => void) | null }) {
   useYard(yard);
   const insetRight = Math.max(asked, SPHERE);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -54,6 +54,7 @@ export function YardStage({ yard, inset, insetRight: asked, still }: { yard: Yar
             </>
           )}
         </div>
+        {profile.kind === 'thing' ? null : <div className="hx-mol__play"><button type="button" className="hx-btn hx-btn--quiet" disabled={onHang === null} onClick={onHang ?? undefined}>Hang weights</button><span>{onHang === null ? 'Only something solid can carry weights.' : 'On what it dries to.'}</span></div>}
         <p className="hx-mol__now" style={{ whiteSpace: 'normal', fontSize: 14 }}>{report.verdict}</p>
       </div>
     </>

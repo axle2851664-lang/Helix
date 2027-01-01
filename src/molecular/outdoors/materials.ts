@@ -157,6 +157,12 @@ export function pullsBack(strength: number, stretch: number, stiff: number): (st
   const bend = (e * end) / strength - 1;
   return bend <= 0 ? (strain) => (strength * strain) / end : (strain) => (e * strain) / (1 + (bend / end) * strain);
 }
+/** The other way about: how much longer it is, in percent, when it is pulled so hard. */
+export function stretchedBy(strength: number, stretch: number, stiff: number): (stress: number) => number {
+  const [e, end] = [stiff * 1_000, stretch / 100];
+  const bend = (e * end) / strength - 1;
+  return bend <= 0 ? (stress) => (100 * stress * end) / strength : (stress) => (100 * stress) / (e - (stress * bend) / end);
+}
 /** Joules that a cubic centimetre takes up before it breaks. */
 export function toughness(it: Material): number {
   const back = pullsBack(likely(it.strength), likely(it.stretch), likely(it.stiff));

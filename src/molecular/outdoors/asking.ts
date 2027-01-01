@@ -4,7 +4,8 @@ import type { Weather } from './weather.js';
 
 /** Asked how strong something is, or what the weather will do to it. `name` is null for the one on the screen. */
 export type OutsideAsked =
-  | { readonly do: 'tell'; readonly name: string | null; readonly given: Partial<Weather> }
+  /** With `weighs`, it is weights hung straight from it that they mean, and not the weather. */
+  | { readonly do: 'tell'; readonly name: string | null; readonly given: Partial<Weather>; readonly weighs?: 'set' | 'add' }
   | { readonly do: 'improve'; readonly name: string | null }
   | { readonly do: 'pull'; readonly name: string | null }
   | { readonly do: 'versus'; readonly one: string; readonly two: string }
@@ -123,14 +124,23 @@ export function askedOutside(text: string, here: boolean, open: boolean): Outsid
   const better = /^(?:how (?:can|could|do|would|should) (?:i|you|we)|what (?:can|could|should) (?:i|you|we) do to|how to) (?:make|get|keep|help|stop) (.+?) (?:from )?(?:to )?(?:be )?(?:stronger|tougher|last(?: longer)?(?: outside| outdoors)?|survive(?: longer)?(?: outside| outdoors)?|weather ?proof|from snapping|snapping|breaking|degrading)$/i.exec(said)?.[1];
   if (better !== undefined) { const name = who(better); if (name !== undefined) return { do: 'improve', name }; }
 
+  const weights = /^(?:(?:how|where) (?:do|can|would|could|should) (?:i|you|we) |where is the (?:button|place) to |let me |let's |i (?:want|need|would like|'d like) to |(?:can|could) (?:i|you|we) )?(?:add|hang|put|attach|test|try|place)(?: (?:some|more|any|different|a|the|it with))* w(?:ei|ie)ghts?(?: (?:on|onto|to|from|with) (?!(?:see|find|test|check|know|measure)\b)(.+?))?(?:,? (?:to|and|so(?: that)?(?: i can)?) (?:see|find out|test|check|know|measure)\b.*)?$/i.exec(said);
+  if (weights !== null) { const name = weights[1] === undefined ? (here ? null : undefined) : who(weatherIn(weights[1]).rest); if (name !== undefined) return { do: 'tell', name, given: weights[1] === undefined ? {} : weatherIn(weights[1]).given, weighs: 'set' }; }
+
   const { given, rest } = weatherIn(said);
+  const only = Object.keys(given).every((one) => one === 'load' || one === 'thick');
+  const onto = given.load === undefined || !only ? null : /^(?:now )?(hang|put|add|attach|try|place|load)( another)?(?: (?:a|an|more))?(?: (?:on|onto|from|to) (.+))?$/i.exec(rest);
+  // "On it" goes with the weight, and is gone from the rest by now.
+  const ours = onto !== null && onto[3] === undefined && (open || (here && /\b(?:on|onto|from|to) (?:it|this|that)\b/i.test(said)));
+  if (onto !== null && (ours || onto[3] !== undefined)) { const name = onto[3] === undefined ? null : who(onto[3]); if (name !== undefined) return { do: 'tell', name, given, weighs: /^add$/i.test(onto[1] ?? '') || onto[2] !== undefined || /\bmore\b/i.test(said) ? 'add' : 'set' }; }
+  const heavy = only && /^(?:and )?how (?:much|many|heavy)\b.*\b(?:hold|lift|carry|support|bear|take|withstand)\b/i.test(said);
   const has = Object.keys(given).length > 0;
   for (const words of has ? [said, rest] : [said]) for (const [form, strength] of named) {
     const found = form.exec(words)?.[1];
     if (found === undefined) continue;
     // "How strong is 2 mm nylon": the size is in the name, and is taken out of it.
     const bare = weatherIn(found).rest;
-    for (const one of [found, bare]) { const name = who(one); if (name !== undefined) return { do: 'tell', name, given }; }
+    for (const one of [found, bare]) { const name = who(one); if (name !== undefined) return { do: 'tell', name, given, ...(heavy ? { weighs: 'set' as const } : {}) }; }
     const name = clean(bare);
     if (strength && /tensile|breaking/i.test(said) && /^[a-z0-9][a-z0-9 ,'()+-]{2,40}$/i.test(name) && name.split(' ').length <= 4 && !ONLY.test(name)) return { do: 'find', name, given };
   }

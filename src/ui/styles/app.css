@@ -7237,3 +7237,34 @@ body {
   font-size: 12.5px;
   color: var(--hx-text-dim);
 }
+
+/* ---- weights hung from it ---- */
+.hx-mol__weights {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+}
+
+.hx-mol__weights .hx-input {
+  width: 96px;
+  accent-color: auto;
+}
+
+.hx-mol__weights select.hx-input {
+  width: 62px;
+  color-scheme: dark;
+}
+
+.hx-mol__thick {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.hx-mol__thick b {
+  min-width: 56px;
+  font-size: 12.5px;
+  text-align: left;
+}

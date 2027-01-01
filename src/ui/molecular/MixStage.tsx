@@ -20,7 +20,7 @@ interface Row { readonly id: number; readonly name: string; readonly amount: str
 export function MixForm({ lab, asked, settings }: { lab: Lab; asked: Asked; settings: SettingsManager }) {
   const next = useRef(0);
   const row = (name = '', amount = ''): Row => ({ id: (next.current += 1), name, amount });
-  const [rows, setRows] = useState<readonly Row[]>(() => { const all = asked.ingredients.map((one) => row(one.name, String(Math.round(one.amount * 10) / 10))); while (all.length < 2) all.push(row()); return all; });
+  const [rows, setRows] = useState<readonly Row[]>(() => { const all = asked.ingredients.map((one) => row(one.name, one.amount === usual(one.name) ? '' : String(Math.round(one.amount * 10) / 10))); while (all.length < 2) all.push(row()); return all; });
   const [wants, setWants] = useState<Wants>(asked.wants);
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState<string | null>(null);
@@ -189,16 +189,17 @@ export function MixPanel({ mix, lab, depth }: { mix: Mix; lab: Lab; depth: numbe
   const [busy, setBusy] = useState(false);
   const { blend, checks } = mix;
   const all = checks.length > 0 && checks.every((one) => one.is === 'yes');
-  const test = (view: 'outside' | 'stretch') => { setBusy(true); void lab.test(mix.name).then(() => { const { trial } = lab.state; if (trial !== null && view === 'stretch') { trial.look('stretch'); trial.stretch(); } }).finally(() => setBusy(false)); };
+  const test = (view: 'hang' | 'stretch') => { setBusy(true); void lab.testMix(view).finally(() => setBusy(false)); };
   return (
     <>
       <p className="hx-mol__verdict" data-verdict={checks.length === 0 || all ? 'established' : checks.some((one) => one.is === 'no') ? 'refused' : 'none'}>{verdictOf(mix)}</p>
-      {blend.warns.length === 0 ? null : <p className="hx-mol__warn">{blend.warns.join(' ')}</p>}
-      {checks.length === 0 ? null : <ul className="hx-mol__checks">{checks.map((one) => <li key={one.what} data-is={one.is}><i aria-label={SAID[one.is]}>{TICK[one.is]}</i><div><b>{one.what}</b><span>You wanted: {one.wanted}</span><span>It is: {one.got}</span></div></li>)}</ul>}
       <div className="hx-mol__groups">
-        {blend.dry === null ? null : <button type="button" className="hx-btn" disabled={busy} onClick={() => test('stretch')}>Stretch it until it snaps</button>}
+        <button type="button" className="hx-btn" disabled={busy || blend.dry === null} title={blend.dry === null ? 'Nothing in it holds together, so nothing can be hung from it' : 'See how much weight it holds once it is solid'} onClick={() => test('hang')}>Hang weights on it</button>
+        <button type="button" className="hx-btn" disabled={busy || blend.dry === null} title={blend.dry === null ? 'Nothing in it holds together, so there is nothing to pull on' : 'Pulled between two grips once it is solid'} onClick={() => test('stretch')}>Stretch it until it snaps</button>
         <button type="button" className="hx-btn hx-btn--quiet" onClick={() => lab.ask(mix.asked)}>Change the recipe</button>
       </div>
+      {blend.warns.length === 0 ? null : <p className="hx-mol__warn">{blend.warns.join(' ')}</p>}
+      {checks.length === 0 ? null : <ul className="hx-mol__checks">{checks.map((one) => <li key={one.what} data-is={one.is}><i aria-label={SAID[one.is]}>{TICK[one.is]}</i><div><b>{one.what}</b><span>You wanted: {one.wanted}</span><span>It is: {one.got}</span></div></li>)}</ul>}
       <h3 className="hx-mol__head">In the pot</h3>
       <p className="hx-mol__text">{blend.start.says}</p>
       <ul className="hx-mol__atoms">{blend.parts.map((one) => <li key={one.name}>{one.name} <b>{num(one.share * 100)}%</b></li>)}</ul>
