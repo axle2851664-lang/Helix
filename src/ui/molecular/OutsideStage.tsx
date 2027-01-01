@@ -6,7 +6,7 @@ import { airOf, besideSilk, inWeather, months, num, press, pulledOf, rainOf, sun
 import type { PullTest, Trial } from '../../molecular/outdoors/Trial.js';
 import { BOUNDS, type Weather } from '../../molecular/outdoors/weather.js';
 import { MoleculeView } from './MoleculeView.js';
-import { drawOutside } from './outside.js';
+import { drawOutside, drawStretch } from './outside.js';
 import type { Style } from './painter.js';
 import { From } from './panels.js';
 
@@ -26,6 +26,7 @@ export function OutsideStage({ trial, inset, insetRight: asked, still, style, on
   const latest = useRef({ trial, inset, insetRight, still });
   latest.current = { trial, inset, insetRight, still };
   const pulling = trial.view === 'pull' && trial.chain !== null;
+  const stretching = trial.view === 'stretch';
   useEffect(() => {
     const it = canvas.current;
     const on = it?.getContext('2d');
@@ -43,7 +44,7 @@ export function OutsideStage({ trial, inset, insetRight: asked, still, style, on
       if (size !== key) { size = key; it.width = Math.round(it.clientWidth * sharp); it.height = Math.round(it.clientHeight * sharp); }
       on.setTransform(sharp, 0, 0, sharp, 0, 0);
       on.clearRect(0, 0, it.clientWidth, it.clientHeight);
-      drawOutside(on, [from + 16, TOP, Math.max(200, it.clientWidth - from - to - 32), Math.max(150, it.clientHeight - TOP - 96)], mine, wall, calm);
+      (mine.view === 'stretch' ? drawStretch : drawOutside)(on, [from + 16, TOP, Math.max(200, it.clientWidth - from - to - 32), Math.max(150, it.clientHeight - TOP - 96)], mine, wall, calm);
     };
     request = requestAnimationFrame(paint);
     return () => cancelAnimationFrame(request);
@@ -55,20 +56,22 @@ export function OutsideStage({ trial, inset, insetRight: asked, still, style, on
     <>
       {pulling ? <Pulling pull={pull} inset={inset} insetRight={insetRight} still={still} style={style} /> : <canvas ref={canvas} className="hx-galaxy__canvas" role="img" aria-label={`${said} ${inWeather(material, how)}.`} />}
       <div className="hx-mol__pairhead" style={{ left: inset, right: insetRight }}>
-        <p style={{ paddingRight: Math.max(0, 370 - insetRight) }}>{pulling ? `One chain of ${trial.chain?.name.toLowerCase()}, pulled apart` : `${material.name}, outside`}</p>
-        <strong className="hx-mol__clock" aria-live="off">{pulling ? shown === null ? '' : `${Math.max(0, shown.force).toFixed(1)} nN` : how.months < 0.05 ? 'New' : months(how.months)}</strong>
+        <p style={{ paddingRight: Math.max(0, 370 - insetRight) }}>{pulling ? `One chain of ${trial.chain?.name.toLowerCase()}, pulled apart` : stretching ? `${material.name}, stretched` : `${material.name}, outside`}</p>
+        <strong className="hx-mol__clock" aria-live="off">{pulling ? shown === null ? '' : `${Math.max(0, shown.force).toFixed(1)} nN` : stretching ? trial.reading.snapped ? 'Snapped' : `${num(trial.reading.stretch)}% longer` : how.months < 0.05 ? 'New' : months(how.months)}</strong>
         <div className="hx-mol__play">
-          {trial.chain === null ? null : (
-            <>
-              <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={!pulling} onClick={() => trial.look('outside')}>Outside</button>
-              <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={pulling} onClick={() => { trial.pause(); trial.look('pull'); }}>Pull its chain apart</button>
-            </>
-          )}
+          <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={!pulling && !stretching} onClick={() => trial.look('outside')}>Outside</button>
+          <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={stretching} title="Held between two grips and pulled until it snaps" onClick={() => { trial.pause(); trial.look('stretch'); trial.stretch(); }}>Stretch it</button>
+          {trial.chain === null ? null : <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={pulling} onClick={() => { trial.pause(); trial.look('pull'); }}>Pull its chain apart</button>}
           {pulling ? (
             <>
               {pull?.phase === 'building' || pull?.phase === 'pulling' ? <span role="status">{pull.phase === 'building' ? 'Building the chain' : `Pulling, ${['first', 'second', 'third'][pull.run] ?? 'next'} time`}</span> : null}
               {pull !== null && pull.phase === 'done' && pull.frames.length > 1 ? <><button type="button" className="hx-btn hx-btn--quiet" onClick={() => (pull.replaying ? pull.seek(pull.cursor ?? 0) : pull.replay())}>{pull.replaying ? 'Hold' : 'Play back'}</button><span className="hx-mol__track"><input type="range" min={0} max={pull.frames.length - 1} step={1} value={pull.cursor ?? pull.frames.length - 1} aria-label="Through the pull" aria-valuetext={`${(shown?.force ?? 0).toFixed(1)} nanonewtons`} onChange={(event) => pull.seek(Number(event.target.value))} /></span></> : null}
               {pull === null || pull.phase === 'done' || pull.phase === 'failed' ? <button type="button" className="hx-btn hx-btn--quiet" onClick={onPull}>{pull === null ? 'Pull it' : 'Pull it again'}</button> : null}
+            </>
+          ) : stretching ? (
+            <>
+              <button type="button" className="hx-btn hx-btn--quiet" onClick={() => (trial.stretching ? trial.stretchTo(trial.pulled) : trial.stretch())}>{trial.stretching ? 'Hold' : trial.reading.snapped ? 'Again' : 'Pull'}</button>
+              <span className="hx-mol__track"><input type="range" min={0} max={1.08} step={0.002} value={trial.pulled} aria-label="How far it is stretched" aria-valuetext={`${num(trial.reading.stretch)}% longer`} onChange={(event) => trial.stretchTo(Number(event.target.value))} /></span>
             </>
           ) : (
             <>
@@ -77,7 +80,7 @@ export function OutsideStage({ trial, inset, insetRight: asked, still, style, on
             </>
           )}
         </div>
-        <p className="hx-mol__now" style={{ whiteSpace: 'normal', fontSize: 14 }}>{pulling ? pull?.phase === 'failed' ? pull.why : shown?.gone != null ? 'It has snapped.' : pull?.phase === 'pulling' ? 'Each bond stretches, and the weakest place goes first.' : '' : said}</p>
+        <p className="hx-mol__now" style={{ whiteSpace: 'normal', fontSize: 14 }}>{pulling ? pull?.phase === 'failed' ? pull.why : shown?.gone != null ? 'It has snapped.' : pull?.phase === 'pulling' ? 'Each bond stretches, and the weakest place goes first.' : '' : stretching ? trial.reading.snapped ? `It snapped at about ${num(trial.reading.stretch)}% longer, by the middle of its range. One piece would go sooner and another later.` : `It pulls back with ${num(trial.reading.stress)} MPa, which for this thickness is the weight of ${weigh(trial.reading.kilos)}.` : said}</p>
       </div>
     </>
   );
@@ -134,6 +137,7 @@ export function TestBox({ lab, focus = false, auto = false }: { lab: Lab; focus?
   const [busy, setBusy] = useState<string | null>(null);
   const [trouble, setTrouble] = useState<string | null>(null);
   const { testables, tested } = lab;
+  const { mix } = lab.state;
   const test = (what: string) => {
     if (what.trim() === '' || busy !== null) return;
     setBusy(what);
@@ -144,7 +148,7 @@ export function TestBox({ lab, focus = false, auto = false }: { lab: Lab; focus?
   useEffect(() => { if (auto && first !== undefined && testables.length === 1) test(first); }, []);
   return (
     <form className="hx-mol__testbox" onSubmit={(event) => { event.preventDefault(); test(words); }}>
-      {testables.length < 2 ? null : <div className="hx-mol__groups" role="group" aria-label="Which to test">{testables.map((one) => <button key={one} type="button" className="hx-btn hx-btn--quiet" disabled={busy !== null} aria-pressed={tested?.toLowerCase() === one.toLowerCase()} onClick={() => test(one)}>{one}</button>)}</div>}
+      {testables.length < 2 ? null : <div className="hx-mol__groups" role="group" aria-label="Which to test">{testables.map((one) => <button key={one} type="button" className="hx-btn hx-btn--quiet" disabled={busy !== null} aria-pressed={tested?.toLowerCase() === one.toLowerCase()} onClick={() => test(one)}>{mix === null ? one : one === mix.name ? 'The mix, once solid' : one === mix.blend.spill?.name ? 'The mix, still wet' : one}</button>)}{mix === null && lab.state.pair === null && lab.state.reaction === null ? <button type="button" className="hx-btn" onClick={() => lab.askFromBench()}>Mix them together</button> : null}</div>}
       <input className="hx-input" autoFocus={focus} value={words} onChange={(event) => setWords(event.target.value)} placeholder="Test anything: petrol, a phone, silk" aria-label="Anything to test in the real world" autoComplete="off" />
       <button type="submit" className="hx-btn" disabled={busy !== null}>Test</button>
       {busy === null ? null : <p className="hx-mol__note" role="status">Finding out about {busy}{'\u2026'}</p>}

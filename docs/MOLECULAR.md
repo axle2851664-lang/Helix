@@ -241,6 +241,20 @@ something else was asked for or **New experiment** was pressed.
     can be are taken from a guess, and it is called one wherever it is shown.
   - Nerve agents, explosives, poisons and the like are not tested.
   - Left out: gusts, slopes, knots and chafing, and how strong a blend is.
+- **Mixing.** Press **Mix ingredients**, at the left, or say "mix rubber cement,
+  acetone and heptane" (`mix/`). A short form asks for up to eight ingredients in
+  grams, what it should start as, what should change it and into what, how strong,
+  how stretchy and how thick. It also opens before any simulation, unless **A form
+  before each simulation** is off in Settings. On a call he goes straight ahead.
+  - Products are taken apart into what is in them, by usual shares (`parts.ts`).
+    What dissolves in what goes by Hildebrand's numbers, and exceptions are listed.
+  - `blend.ts` says what it is in the pot, what air, water, heat, cold and sunlight
+    each do to it and how soon, and how strong and stretchy what is left is, as a
+    range. It is set beside what was asked for, and changes that would bring it
+    nearer are tried out first and then offered (`Mix.ts`).
+  - **Stretch it** pulls any material between two grips until it snaps.
+  - Mixtures that give off poison, and ingredients that are weapons, explosives or
+    poisons, are refused. What burns is said to, and heating it is never advised.
 - **Two side by side.** Press **Side by side** at the top left and pick the other
   one, or say "compare my last two experiments" or "show them side by side". Two
   simulations are shown as atoms and two glasses as glasses, by one clock

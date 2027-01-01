@@ -11,8 +11,8 @@ const WATCHABLE = 15 * 60;
 /** Under the clock and what is said of it. */
 const TOP = 268;
 
-type Scale = 'atoms' | 'life' | 'world';
-const SCALES: ReadonlyArray<readonly [Scale, string, string]> = [['atoms', 'Atoms', 'Trillionths of a second, atom by atom'], ['life', 'In a glass', 'Real life: seconds, minutes and longer, in a glass'], ['world', 'Real world test', 'How strong it is, and what wind, air, sun, rain and heat do to it']];
+type Scale = 'atoms' | 'life' | 'world' | 'mix';
+const SCALES: ReadonlyArray<readonly [Scale, string, string]> = [['mix', 'Your mix', 'What comes of it, beside what you asked for'], ['atoms', 'Atoms', 'Trillionths of a second, atom by atom'], ['life', 'In a glass', 'Real life: seconds, minutes and longer, in a glass'], ['world', 'Real world test', 'How strong it is, and what wind, air, sun, rain and heat do to it']];
 export function ScaleSwitch({ scale, has, onScale }: { scale: Scale | null; has: readonly Scale[]; onScale: (scale: Scale) => void }) {
   return (
     <div className="hx-mol__levels" role="group" aria-label="Atoms or real life">

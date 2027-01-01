@@ -1081,7 +1081,7 @@ export class VictorKernel {
     const experiments = new Experiments({ lab, store, logger: logger.child('experiments'), ...(typeof localStorage === 'undefined' ? {} : { pocket: { read: () => localStorage.getItem('victor.experiment'), write: (text: string | null) => (text === null ? localStorage.removeItem('victor.experiment') : localStorage.setItem('victor.experiment', text)) } }) });
     bus.on('victor:shutdown', () => void experiments.settled());
     if (typeof window !== 'undefined') window.addEventListener('pagehide', () => experiments.closing());
-    actions.registerAll(chemistryActions({ lab, bus, experiments }));
+    actions.registerAll(chemistryActions({ lab, bus, experiments, formFirst: () => settings.get('formFirst') }));
 
     const runner = new ActionRunner({
       registry: actions,
@@ -1229,7 +1229,7 @@ export class VictorKernel {
       running,
       stage,
       vision,
-      chemistry: new ChemistryDesk(lab, bus, { experiments, think: async (system, words) => (await ai.generate([{ role: 'system', content: system }, { role: 'user', content: words }], classify('explain why'))).text }),
+      chemistry: new ChemistryDesk(lab, bus, { experiments, formFirst: () => settings.get('formFirst'), think: async (system, words) => (await ai.generate([{ role: 'system', content: system }, { role: 'user', content: words }], classify('explain why'))).text }),
       settings,
       conversations,
       activity,

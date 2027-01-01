@@ -7095,3 +7095,145 @@ body {
 .hx-mol__testbox p {
   flex: 1 1 100%;
 }
+
+/* ---- several things put together ---- */
+.hx-mol__mixmeets {
+  display: flex;
+  justify-content: center;
+  margin: 6px 0;
+}
+
+/* While the form is being filled in there is nothing else to read beside it. */
+.hx-mol__side[data-asking='true'] > :not(.hx-mol__savedbar):not(.hx-mol__savedwhen):not(.hx-mol__mixform) {
+  display: none;
+}
+
+.hx-mol__mixbutton {
+  flex: 0 0 auto;
+  justify-content: center;
+}
+
+.hx-mol__side > .hx-mol__mixform {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
+.hx-mol__mixform fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.hx-mol__mixform legend,
+.hx-mol__mixform label > span {
+  padding: 0;
+  margin-bottom: 5px;
+  font-size: 12.5px;
+  color: var(--hx-text-dim);
+}
+
+.hx-mol__mixform .hx-mol__groups > span {
+  align-self: center;
+  font-size: 12.5px;
+  color: var(--hx-text-dim);
+}
+
+.hx-mol__mixrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 62px 32px;
+  gap: 5px;
+}
+
+.hx-mol__mixrow .hx-btn {
+  justify-content: center;
+  padding: 0;
+}
+
+.hx-mol__mixform > label:not(.hx-mol__mixcheck) {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  align-items: center;
+}
+
+.hx-mol__mixform > label:not(.hx-mol__mixcheck) > span {
+  margin: 0;
+}
+
+.hx-mol__mixform select {
+  color-scheme: dark;
+}
+
+.hx-mol__mixcheck {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.hx-mol__mixcheck > span {
+  margin: 0;
+}
+
+.hx-mol__mixgo {
+  position: sticky;
+  bottom: -14px;
+  display: flex;
+  gap: 6px;
+  padding: 10px 0;
+  background: linear-gradient(transparent, rgba(20, 10, 14, 0.96) 30%);
+}
+
+.hx-mol__mixgo .hx-mol__start {
+  flex: 1;
+  justify-content: center;
+  color: #fff;
+  background: rgba(200, 26, 52, 0.75);
+}
+
+.hx-mol__checks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hx-mol__checks li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 8px;
+  font-size: 13px;
+}
+
+.hx-mol__checks i {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  font-style: normal;
+  font-weight: 700;
+  color: #0c0709;
+  background: #ffb54a;
+  border-radius: 50%;
+}
+
+.hx-mol__checks li[data-is='yes'] i {
+  background: #6fe0a5;
+}
+
+.hx-mol__checks li[data-is='no'] i {
+  background: #ff5a6c;
+}
+
+.hx-mol__checks span {
+  display: block;
+  font-size: 12.5px;
+  color: var(--hx-text-dim);
+}

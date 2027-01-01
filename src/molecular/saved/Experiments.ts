@@ -7,6 +7,7 @@ import { midway, planFor, type Substance } from '../md/plan.js';
 import { Simulation, type Film } from '../md/Simulation.js';
 import { learnMaterial, learntMaterials, materialNamed, type Material } from '../outdoors/materials.js';
 import { verdictOf } from '../outdoors/say.js';
+import { Mix, verdictOf as madeOf, type KeptMix } from '../mix/Mix.js';
 import { isProfile } from '../outdoors/stuffs.js';
 import type { Kept } from '../outdoors/Trial.js';
 import type { KeptYard } from '../outdoors/yard.js';
@@ -26,7 +27,7 @@ import { Pair, type Half } from './pair.js';
  * found or the recording of a simulation, is another beside it, so that a list of
  * them all does not have to be carried about with every atom in it.
  */
-export type Kind = 'molecule' | 'reaction' | 'simulation' | 'comparison' | 'elements' | 'life' | 'pair' | 'strength' | 'yard';
+export type Kind = 'molecule' | 'reaction' | 'simulation' | 'comparison' | 'elements' | 'life' | 'pair' | 'strength' | 'yard' | 'mix';
 interface Glass { readonly put: string; readonly into: string; readonly how: Conditions; readonly at: number; readonly scale: 'atoms' | 'life' }
 /** Where it was put to the test outside, and how it was left there. */
 interface Outside { readonly world?: Kept; readonly yard?: KeptYard }
@@ -38,6 +39,7 @@ type Recipe = Outside & (
   | { readonly kind: 'elements'; readonly symbols: readonly [string, string] }
   | { readonly kind: 'life'; readonly real: Glass; readonly world?: Kept }
   | { readonly kind: 'strength'; readonly world: Kept }
+  | { readonly kind: 'mix'; readonly mix: KeptMix; readonly name: string }
   | { readonly kind: 'yard'; readonly yard: KeptYard }
   | { readonly kind: 'pair'; readonly ids: readonly [string, string] });
 export interface Experiment {
@@ -68,12 +70,12 @@ const FILM_MS = 10_000;
 /** Recordings are about two megabytes each. The oldest past this many are run again instead of played. */
 const FILMS = 100;
 const WELCOME = 'caffeine';
-export const KINDS: Readonly<Record<Kind, string>> = { molecule: 'Molecule', reaction: 'Reaction', simulation: 'Simulation', comparison: 'Comparison', elements: 'Two elements', life: 'Real life', pair: 'Side by side', strength: 'Real world test', yard: 'Real world test' };
+export const KINDS: Readonly<Record<Kind, string>> = { molecule: 'Molecule', reaction: 'Reaction', simulation: 'Simulation', comparison: 'Comparison', elements: 'Two elements', life: 'Real life', pair: 'Side by side', strength: 'Real world test', yard: 'Real world test', mix: 'Mix' };
 /** Two that are not two already. */
 export function comparable(one: Experiment, two: Experiment): boolean {
   return one.id !== two.id && canBeCompared(one) && canBeCompared(two);
 }
-export const canBeCompared = (one: Experiment): boolean => ['molecule', 'life', 'simulation', 'reaction', 'strength', 'yard'].includes(one.recipe.kind);
+export const canBeCompared = (one: Experiment): boolean => ['molecule', 'life', 'simulation', 'reaction', 'strength', 'yard', 'mix'].includes(one.recipe.kind);
 
 export interface SavedState {
   /** Newest first. */
@@ -97,7 +99,7 @@ const LONGEST = 80;
 /** Some ten pages. Past it, it is a document and not a note. */
 export const MOST_NOTES = 20_000;
 const up = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-const mainOf = (it: LabState): object | null => it.pair ?? it.simulation?.run ?? it.reaction?.of ?? it.comparison ?? it.combination ?? it.subject ?? it.real ?? it.trial ?? it.yard;
+const mainOf = (it: LabState): object | null => it.pair ?? it.mix ?? it.simulation?.run ?? it.reaction?.of ?? it.comparison ?? it.combination ?? it.subject ?? it.real ?? it.trial ?? it.yard;
 const isExperiment = (it: unknown): it is Experiment => typeof it === 'object' && it !== null && typeof (it as Experiment).id === 'string' && typeof (it as Experiment).title === 'string' && typeof (it as Experiment).seen === 'number' && typeof (it as Experiment).recipe?.kind === 'string';
 
 export class Experiments {
@@ -219,6 +221,7 @@ export class Experiments {
     for (const off of this.#deaf.splice(0)) off();
     if (state.real !== null) this.#deaf.push(state.real.subscribe(() => this.#soon()));
     if (state.trial !== null) this.#deaf.push(state.trial.subscribe(() => this.#soon()));
+    if (state.mix !== null) this.#deaf.push(state.mix.subscribe(() => this.#soon()));
     if (state.yard !== null) this.#deaf.push(state.yard.subscribe(() => this.#soon()));
     if (state.simulation !== null) this.#deaf.push(state.simulation.run.subscribe(() => this.#soon()));
   }
@@ -297,6 +300,7 @@ export class Experiments {
     const glass: Glass | null = state.real === null ? null : { put: state.real.names[0], into: state.real.names[1], how: state.real.it.how, at: state.real.playing ? 0 : state.real.at, scale: state.scale === 'life' ? 'life' : 'atoms' };
     const tried = state.trial === null || (state.trial.pull === null && state.scale !== 'world' && !state.trial.touched) ? {} : { world: state.trial.kept(state.scale === 'world') };
     const world: Outside = { ...tried, ...(state.yard === null || (state.scale !== 'world' && !state.yard.touched) ? {} : { yard: state.yard.kept(state.scale === 'world') }) };
+    if (state.mix !== null) return { kind: 'mix', mix: state.mix.kept(), name: state.mix.name, ...world };
     if (state.pair !== null) return { kind: 'pair', ids: [state.pair.left.id, state.pair.right.id], ...world };
     if (state.simulation !== null) { const { run, rule, spelt } = state.simulation; return { kind: 'simulation', put: run.plan.guest.name, into: run.plan.medium.name, rule, spelt, real: glass, ...world }; }
     if (state.reaction !== null) return { kind: 'reaction', words: state.reaction.of.asked, real: glass, ...world };
@@ -390,6 +394,8 @@ export class Experiments {
       if (materialNamed(recipe.world.name) === null) throw new Error('I no longer have figures for how strong it is.');
       lab.clear();
       lab.outdoors(recipe.world);
+    } else if (recipe.kind === 'mix') {
+      lab.mixed(recipe.mix);
     } else if (recipe.kind === 'yard') {
       if (!isProfile(recipe.yard.profile)) throw new Error('What was kept of it is not whole.');
       lab.clear();
@@ -529,6 +535,7 @@ function same(a: Recipe, b: Recipe): boolean {
   if (a.kind === 'comparison' && b.kind === 'comparison') return a.names.join('|') === b.names.join('|');
   if (a.kind === 'elements' && b.kind === 'elements') return a.symbols.join() === b.symbols.join();
   if (a.kind === 'pair' && b.kind === 'pair') return [...a.ids].sort().join() === [...b.ids].sort().join();
+  if (a.kind === 'mix' && b.kind === 'mix') return JSON.stringify(a.mix.asked) === JSON.stringify(b.mix.asked);
   if (a.kind === 'yard' && b.kind === 'yard') return a.yard.profile.name === b.yard.profile.name;
   if (a.kind === 'strength' && b.kind === 'strength') return a.world.name === b.world.name;
   if (a.kind === 'life' && b.kind === 'life') return a.real.put.toLowerCase() === b.real.put.toLowerCase() && a.real.into.toLowerCase() === b.real.into.toLowerCase() && JSON.stringify(Object.entries(a.real.how).sort()) === JSON.stringify(Object.entries(b.real.how).sort());
@@ -556,14 +563,16 @@ function fits(had: Recipe, now: Recipe): boolean {
 const again = (had: Recipe, now: Recipe): boolean => same(had, now) && !(had.kind === 'molecule' && had.changed);
 /** What is in it, to be put outside. */
 function namesOf(recipe: Recipe): string[] {
-  return recipe.kind === 'simulation' ? [recipe.put, recipe.into] : recipe.kind === 'life' ? [recipe.real.put, recipe.real.into] : recipe.kind === 'molecule' && !recipe.changed ? [recipe.name] : recipe.kind === 'strength' ? [recipe.world.name] : recipe.kind === 'yard' ? [recipe.yard.profile.name] : [];
+  return recipe.kind === 'mix' ? recipe.mix.asked.ingredients.map((one) => one.name) : recipe.kind === 'simulation' ? [recipe.put, recipe.into] : recipe.kind === 'life' ? [recipe.real.put, recipe.real.into] : recipe.kind === 'molecule' && !recipe.changed ? [recipe.name] : recipe.kind === 'strength' ? [recipe.world.name] : recipe.kind === 'yard' ? [recipe.yard.profile.name] : [];
 }
 /** Whichever of the things in it has a strength. */
 function materialOf(recipe: Recipe): Material | null {
+  if (recipe.kind === 'mix') return new Mix(recipe.mix.asked, recipe.mix.parts).blend.dry;
   if (recipe.world !== undefined) return materialNamed(recipe.world.name);
   return namesOf(recipe).map(materialNamed).find((one) => one !== null) ?? null;
 }
-function titleOf({ pair, simulation, reaction, comparison, combination, subject, change, real, trial, yard }: LabState): string {
+function titleOf({ mix, pair, simulation, reaction, comparison, combination, subject, change, real, trial, yard }: LabState): string {
+  if (mix !== null) return mix.name;
   if (pair !== null) return pair.title;
   if (simulation !== null) return `${simulation.run.plan.guest.name} in ${midway(simulation.run.plan.medium.name)}`;
   if (reaction !== null) return up(reaction.of.reactants.map(({ of }) => of.name).join(' + ') || reaction.of.asked);
@@ -572,7 +581,8 @@ function titleOf({ pair, simulation, reaction, comparison, combination, subject,
   if (subject !== null) return change?.to == null ? subject.title : `${subject.title}, changed`;
   return real === null ? trial !== null ? `${trial.material.name}, outside` : yard !== null ? `${yard.profile.name}, outside` : 'Experiment' : up(`${real.it.put} in ${real.it.into}`);
 }
-function resultOf({ pair, simulation, reaction, combination, subject, change, real, scale, trial, yard }: LabState): string | null {
+function resultOf({ mix, pair, simulation, reaction, combination, subject, change, real, scale, trial, yard }: LabState): string | null {
+  if (mix !== null) return madeOf(mix);
   if (pair !== null) return pair.says[0] ?? null;
   if (trial !== null && !trial.playing && (scale === 'world' || subject === null && simulation === null && real === null)) return verdictOf(trial.material, trial.how, trial.out);
   if (yard !== null && (scale === 'world' || (subject === null && simulation === null && real === null && reaction === null && combination === null))) return yard.report.verdict;

@@ -150,6 +150,13 @@ export const SETTINGS_SCHEMA = {
     },
     default: 'local',
   },
+  formFirst: {
+    kind: 'boolean',
+    section: 'appearance',
+    label: 'A form before each simulation',
+    description: 'Before anything is mixed or simulated, a short form asks what goes in, what it should be, and what should change it. On a call he goes straight ahead.',
+    default: true,
+  },
   moleculeLabels: {
     kind: 'enum',
     section: 'appearance',

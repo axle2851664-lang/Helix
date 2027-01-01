@@ -1,4 +1,6 @@
 import type { Material } from '../../molecular/outdoors/materials.js';
+import type { Trial } from '../../molecular/outdoors/Trial.js';
+import { likely, pullsBack } from '../../molecular/outdoors/materials.js';
 import type { Outlook, Weather } from '../../molecular/outdoors/weather.js';
 
 /** As each is to look at, new. */
@@ -114,4 +116,51 @@ function weight(on: CanvasRenderingContext2D, [x, y]: Point, load: number, high:
   on.fillStyle = iron; on.beginPath(); on.roundRect(x - size * 0.8, top, size * 1.6, size * 1.2, 4); on.fill();
   on.fillStyle = '#f2eef0'; on.font = '600 11px Inter, system-ui, sans-serif'; on.textAlign = 'center';
   on.fillText(load >= 1 ? `${Math.round(load)} kg` : `${Math.round(load * 1_000)} g`, x, top + size * 1.2 + 14);
+}
+
+/**
+ * A piece of it between two grips, pulled. How much longer it gets is to scale, as
+ * far as there is room for it, and beside it is how hard it pulls back.
+ */
+export function drawStretch(on: CanvasRenderingContext2D, [left, top, wide, high]: Room, trial: Trial, time: number, still: boolean): void {
+  const { material, pulled } = trial;
+  const now = trial.reading;
+  const [most, end, stiff] = [likely(material.strength), likely(material.stretch), likely(material.stiff)];
+  const middle = left + wide * 0.27;
+  // So that what gets ten times as long is still on the screen at the end.
+  const rest = Math.min(high * 0.4, (high * 0.8) / (1 + end / 100));
+  const long = rest * (1 + (Math.min(1, pulled) * end) / 100);
+  const head = top + high * 0.03;
+  const grip = (y: number, up: boolean) => {
+    const steel = on.createLinearGradient(middle - 46, 0, middle + 46, 0);
+    steel.addColorStop(0, '#3b4048'); steel.addColorStop(0.4, '#a7afba'); steel.addColorStop(1, '#2e3238');
+    on.fillStyle = steel; on.beginPath(); on.roundRect(middle - 44, up ? y - 24 : y, 88, 24, 5); on.fill();
+    on.fillStyle = 'rgba(0,0,0,0.35)'; for (let i = 0; i < 9; i += 1) on.fillRect(middle - 36 + i * 9, up ? y - 6 : y, 4, 6);
+  };
+  const base = COLOUR[material.form];
+  const near = now.snapped ? 0 : Math.max(0, pulled - 0.35) / 0.65;
+  const [r, g, b] = base.map((one, i) => Math.round(one + (([255, 62, 74][i] as number) - one) * near * 0.85));
+  const thin = 1 / Math.sqrt(1 + (Math.min(1, pulled) * end) / 100);
+  const width = Math.max(3, 24 * thin);
+  const shake = still || now.snapped || pulled < 0.85 ? 0 : Math.sin(time * 60) * 0.7;
+  on.fillStyle = `rgb(${r},${g},${b})`;
+  if (!now.snapped) { on.beginPath(); on.moveTo(middle - 20 + shake, head + 24); on.bezierCurveTo(middle - width / 2 + shake, head + 24 + long * 0.2, middle - width / 2 + shake, head + 24 + long * 0.8, middle - 20 + shake, head + 24 + long); on.lineTo(middle + 20 + shake, head + 24 + long); on.bezierCurveTo(middle + width / 2 + shake, head + 24 + long * 0.8, middle + width / 2 + shake, head + 24 + long * 0.2, middle + 20 + shake, head + 24); on.fill(); }
+  else {
+    // Each half springs back toward its own grip, the more the more it had been stretched.
+    const back = Math.min(1, (pulled - 1) / 0.05);
+    const half = (long / 2) * (1 - back * (end / (100 + end)) * 0.8);
+    for (const way of [1, -1] as const) { const from = way === 1 ? head + 24 : head + 24 + long; on.beginPath(); on.moveTo(middle - 20, from); on.quadraticCurveTo(middle - 9, from + way * half * 0.5, middle - 5 + noise(way + 2, 1) * 6, from + way * half); on.lineTo(middle + 7, from + way * half * 0.93); on.quadraticCurveTo(middle + 9, from + way * half * 0.5, middle + 20, from); on.fill(); }
+  }
+  grip(head + 24, true); grip(head + 24 + long, false);
+
+  /* ---- and how hard it pulls back, by how far it is stretched ---- */
+  const [x0, y0, w, h] = [left + wide * 0.58, top + high * 0.78, wide * 0.36, high * 0.62];
+  const back = pullsBack(most, end, stiff);
+  const at = (part: number): Point => [x0 + part * w * 0.9, y0 - (back((part * end) / 100) / most) * h * 0.86];
+  on.strokeStyle = 'rgba(255,255,255,0.25)'; on.lineWidth = 1; on.beginPath(); on.moveTo(x0, y0 - h); on.lineTo(x0, y0); on.lineTo(x0 + w, y0); on.stroke();
+  on.setLineDash([4, 5]); on.strokeStyle = 'rgba(255,255,255,0.2)'; on.beginPath(); for (let i = 0; i <= 50; i += 1) { const [x, y] = at(i / 50); if (i === 0) on.moveTo(x, y); else on.lineTo(x, y); } on.stroke(); on.setLineDash([]);
+  on.strokeStyle = '#ff5a6c'; on.lineWidth = 2.5; on.beginPath(); for (let i = 0; i <= 50; i += 1) { const [x, y] = at((i / 50) * Math.min(1, pulled)); if (i === 0) on.moveTo(x, y); else on.lineTo(x, y); } on.stroke();
+  const [px, py] = at(Math.min(1, pulled)); on.fillStyle = now.snapped ? '#ff5a6c' : '#ffd0d6'; on.beginPath(); on.arc(px, py, 5, 0, Math.PI * 2); on.fill();
+  on.fillStyle = 'rgba(240,232,235,0.75)'; on.font = '12px Inter, system-ui, sans-serif'; on.textAlign = 'left'; on.fillText('Pulls back with (MPa)', x0, y0 - h - 10); on.textAlign = 'right'; on.fillText('Stretched (%)', x0 + w, y0 + 34);
+  on.fillText(most >= 10 ? String(Math.round(most)) : most.toFixed(1), x0 - 7, at(1)[1] + 4); on.textAlign = 'center'; on.fillText(end >= 10 ? String(Math.round(end)) : end.toFixed(1), at(1)[0], y0 + 16);
 }

@@ -1,6 +1,6 @@
 import type { Molecule } from '../molecule.js';
 import { chainNamed, type Chain } from '../polymers.js';
-import { likely, type Material } from './materials.js';
+import { likely, pullsBack, type Material } from './materials.js';
 import { ceilingOf, type Pulled, type PullFrame } from './pull.js';
 import type { FromPull, ToPull } from './pull.worker.js';
 import { BOUNDS, CALM, outlook, weathered, type Outlook, type Weather } from './weather.js';
@@ -98,7 +98,10 @@ export class Trial extends Told {
   how: Weather;
   /** Months are going by. */
   playing = false;
-  view: 'outside' | 'pull' = 'outside';
+  view: 'outside' | 'stretch' | 'pull' = 'outside';
+  /** How far it is stretched, in the test that is done with it between two grips: 0 to 1 of the way to breaking, and past that it has. */
+  pulled = 0;
+  stretching = false;
   pull: PullTest | null = null;
   /** They have set the weather, or looked at it. */
   touched = false;
@@ -107,10 +110,32 @@ export class Trial extends Told {
   constructor(material: Material, how: Partial<Weather> = {}) { super(); this.material = material; this.how = weathered({ ...CALM, ...how }); }
   get out(): Outlook { return (this.#out ??= outlook(this.material, this.how)); }
   /** What is pulled to find how strong one chain of it is. Null for a metal or a glass, which has no chains. */
-  get chain(): Chain | null { return chainNamed(CHAIN[this.material.name] ?? this.material.name); }
+  get chain(): Chain | null { return chainNamed(this.material.chain ?? CHAIN[this.material.name] ?? this.material.name); }
   #moved(how: Partial<Weather>): void { this.how = weathered({ ...this.how, ...how }); this.#out = null; this.tell(); }
   change(how: Partial<Weather>): void { this.pause(); this.touched = true; this.#moved(how); }
-  look(view: 'outside' | 'pull'): void { this.view = view; this.tell(); }
+  look(view: 'outside' | 'stretch' | 'pull'): void { this.view = view; if (view !== 'stretch') this.#rest(); this.tell(); }
+  #rest(): void { clearInterval(this.#stretcher); this.stretching = false; }
+  #stretcher: ReturnType<typeof setInterval> | undefined;
+  /** Held there, as far as the slider is. */
+  stretchTo(part: number): void { this.#rest(); this.pulled = Math.min(1.08, Math.max(0, part)); this.tell(); }
+  /** Pulled steadily until it snaps. */
+  stretch(): void {
+    this.#rest();
+    if (this.pulled >= 1) this.pulled = 0;
+    this.stretching = true;
+    const [from, start] = [this.pulled, performance.now()];
+    this.#stretcher = setInterval(() => { this.pulled = Math.min(1.08, from + (performance.now() - start) / 6_000); if (this.pulled >= 1.08) this.#rest(); this.tell(); }, 40);
+    this.tell();
+  }
+  /** What it reads at that stretch. Of a piece as thick as the line is. */
+  get reading(): { readonly stretch: number; readonly stress: number; readonly kilos: number; readonly snapped: boolean } {
+    const { strength, stretch, stiff } = this.material;
+    const [s, e] = [likely(strength), likely(stretch)];
+    const snapped = this.pulled >= 1;
+    const at = Math.min(1, this.pulled);
+    const stress = snapped ? 0 : pullsBack(s, e, likely(stiff))((at * e) / 100);
+    return { stretch: at * e, stress, kilos: (stress * Math.PI * this.how.thick ** 2) / 4 / 9.81, snapped };
+  }
   play(): void {
     this.pause();
     if (this.how.months >= FILM_MONTHS || this.out.strung.used >= 1) this.#moved({ months: 0 });
@@ -154,7 +179,7 @@ export class Trial extends Told {
     return { strength, spread: (Math.max(...all) - Math.min(...all)) / 2, reached: likely(this.material.strength) / 1_000 / strength, bond: [pull.molecule.atoms[a]?.symbol ?? '', pull.molecule.atoms[b]?.symbol ?? ''] };
   }
   kept(open: boolean): Kept { return { name: this.material.name, how: this.playing ? { ...this.how, months: 0 } : this.how, open, pulled: this.pull?.runs ?? [] }; }
-  end(): void { clearInterval(this.#timer); this.playing = false; this.pull?.end(); }
+  end(): void { clearInterval(this.#timer); this.#rest(); this.playing = false; this.pull?.end(); }
 }
 /** Spun from the same chain as something else. */
 const CHAIN: Readonly<Record<string, string>> = { Dyneema: 'Polyethylene', Hemp: 'Cellulose', 'PVA fibre': 'Polyvinyl alcohol' };

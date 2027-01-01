@@ -12,6 +12,9 @@ import { cited, dossier, JUDGE, kept, reference, sayOverview, sayUse, sayWhy, ST
 import { askedUse, followsUse, type UseAsked } from './uses/asking.js';
 import { askedReal, type RealAsked } from './real/asking.js';
 import type { RealPlay } from './real/RealPlay.js';
+import { askedMix } from './mix/asking.js';
+import { askedFor, sayMix, verdictOf as madeOf, type Asked as MixAsked } from './mix/Mix.js';
+import { partsKept } from './mix/parts.js';
 import { askedOutside, type OutsideAsked } from './outdoors/asking.js';
 import { materialNamed } from './outdoors/materials.js';
 import { inAir, sayYard } from './outdoors/yard.js';
@@ -318,7 +321,9 @@ export class ChemistryDesk {
   /** A model to put an answer better, held to what was found. Without one, what was found is said as it is. */
   readonly #think: ((system: string, words: string) => Promise<string>) | undefined;
   readonly #saved: Experiments | undefined;
-  constructor(lab: Lab, bus: EventBus, options: { think?: (system: string, words: string) => Promise<string>; experiments?: Experiments } = {}) {
+  readonly #formFirst: () => boolean;
+  constructor(lab: Lab, bus: EventBus, options: { think?: (system: string, words: string) => Promise<string>; experiments?: Experiments; /** Whether they want the form before a simulation. */ formFirst?: () => boolean } = {}) {
+    this.#formFirst = options.formFirst ?? (() => false);
     this.#saved = options.experiments;
     this.#think = options.think;
     this.#lab = lab;
@@ -351,6 +356,7 @@ export class ChemistryDesk {
    * watch. A real reaction has gone to its own picture before it gets here.
    */
   async #simulated({ put, into, plainly, rule }: NonNullable<ReturnType<typeof toSimulate>>, aloud: boolean, later?: (text: string) => void): Promise<string | null> {
+    if (!aloud && this.#formFirst() && (partsKept(put) !== null || plainly)) { this.#form(askedFor([put, into])); return `Fill in the short form on the Molecular screen and press Start: how much of each, what it should be, and whether something should change it. I have put ${midway(put)} and ${midway(into)} in already, and you can add more.`; }
     let started: Awaited<ReturnType<Lab['simulate']>>;
     try {
       started = await this.#lab.simulate(put, into, rule === null ? null : rule.why);
@@ -421,8 +427,8 @@ export class ChemistryDesk {
   }
   /** Something with a course to it: a simulation, or the picture of a reaction. */
   get #course(): boolean {
-    const { simulation, reaction, real, pair, trial, yard, scale } = this.#lab.state;
-    return simulation !== null || reaction !== null || real !== null || pair !== null || ((trial !== null || yard !== null) && scale === 'world');
+    const { simulation, reaction, real, pair, trial, yard, scale, mix } = this.#lab.state;
+    return mix !== null || simulation !== null || reaction !== null || real !== null || pair !== null || ((trial !== null || yard !== null) && scale === 'world');
   }
   get #looking(): boolean {
     return this.#open || Date.now() - this.#leftAt < LINGERS_MS;
@@ -440,11 +446,15 @@ export class ChemistryDesk {
   }
   /** Does it, and says where that has got to, from where it really is. */
   #played(it: Playback, aloud: boolean): string {
-    const { simulation, reaction, real, scale, pair, trial, yard } = this.#lab.state;
+    const { simulation, reaction, real, scale, pair, trial, yard, mix } = this.#lab.state;
     if (pair !== null) {
       if (pair.ends === 0) return 'There is nothing to play in these two.';
       if (it.do === 'resume' || it.do === 'replay') { if (it.do === 'replay') pair.seek(0); pair.play(); return 'Playing both.'; }
       if (it.do === 'pause') pair.pause(); else if (it.do === 'start') pair.seek(0); else if (it.do === 'end') pair.seek(pair.ends); else pair.seekPlace(pair.place + (it.do === 'back' ? -0.2 : 0.2));
+    } else if (mix !== null && scale === 'mix') {
+      if (it.do === 'pause') mix.pause();
+      else if (it.do === 'resume' || it.do === 'replay') { if (it.do === 'replay') mix.seek(0); mix.play(); return mix.playing ? 'Playing it.' : madeOf(mix); }
+      else mix.seek(it.do === 'start' ? 0 : it.do === 'end' ? 1 : mix.part + (it.do === 'back' ? -0.2 : 0.2));
     } else if (yard !== null && scale === 'world') {
       if (it.do === 'pause') yard.pause();
       else if (it.do === 'resume' || it.do === 'replay') { if (it.do === 'replay') yard.seek(0); yard.play(); return yard.playing ? 'Playing it.' : yard.report.verdict; }
@@ -627,6 +637,7 @@ export class ChemistryDesk {
     return sayReal(real.it, aloud, it.does !== 'long');
   }
   /** Of how strong it is, or the weather. */
+  #form(asked: MixAsked): void { this.#bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' }); this.#lab.ask(asked); }
   #asksOutside(text: string): OutsideAsked | null {
     const { trial, yard, scale } = this.#lab.state;
     const here = (trial !== null || yard !== null) && this.#looking;
@@ -760,6 +771,7 @@ export class ChemistryDesk {
   }
   matches(text: string): boolean {
     if (this.#asksSaved(text) !== null) return true;
+    if (askedMix(text) !== null) return true;
     if (this.#asksOutside(text) !== null) return true;
     if (this.#asksReal(text) !== null) return true;
     if (this.#asksUse(text) !== null) return true;
@@ -785,6 +797,14 @@ export class ChemistryDesk {
     }
     const keep = this.#asksSaved(text);
     if (keep !== null) return this.#kept(keep, aloud);
+    const wanted = askedMix(text);
+    if (wanted !== null) {
+      // On a call there is nobody to fill a form in.
+      if (aloud && wanted.ingredients.length > 1) { const why = await this.#lab.start(wanted); this.#bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' }); const { mix } = this.#lab.state; return why ?? (mix === null ? null : sayMix(mix, true)); }
+      this.#form(wanted);
+      const names = wanted.ingredients.map((one) => one.name);
+      return `The form is open on the Molecular screen${names.length === 0 ? '. Put in what you want to mix, or press Start from one of these and change it' : ` with ${list(names)} in it`}. Check what it should be and what should change it, and press Start.`;
+    }
     const outside = this.#asksOutside(text);
     if (outside !== null) { const stood = await this.#stood(outside, aloud, later); if (stood !== null) return stood; if (outside.do === 'find') return null; }
     const life = this.#asksReal(text);

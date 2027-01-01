@@ -35,6 +35,10 @@ import { react, sidesOf, signed, writeReaction, writeSide, writeSpecies, type Re
 import { concern } from './safety.js';
 import { learnMaterial, materialNamed, type Material } from './outdoors/materials.js';
 import { materialFrom } from './outdoors/learn.js';
+import { asAtoms } from './mix/atoms.js';
+import { forbidden, NO_WANTS } from './mix/blend.js';
+import { askedFor, Mix, momentOfMix, MOST_INGREDIENTS, soundly, type Asked, type KeptMix } from './mix/Mix.js';
+import { asPart, partsKept, type Part } from './mix/parts.js';
 import { bared, namedIn, weatherIn } from './outdoors/asking.js';
 import { momentOfTrial } from './outdoors/say.js';
 import { isProfile, mixed, profileFrom, profileGuessed, profileKept, type Liquid, type Profile } from './outdoors/stuffs.js';
@@ -81,11 +85,15 @@ export interface LabState {
   /** The same thing in a glass on a table, in seconds and minutes. Beside the atoms, or by itself. */
   readonly real: RealPlay | null;
   /** Which of them is looked at. */
-  readonly scale: 'atoms' | 'life' | 'world';
+  readonly scale: 'atoms' | 'life' | 'world' | 'mix';
   /** How strong it is and what the weather does to it, where it is something that has a strength. Beside the others, or by itself. */
   readonly trial: Trial | null;
   /** What cannot be pulled on, put outside: a spill, a heap, a balloon of gas, or a thing. Instead of a trial. */
   readonly yard: Yard | null;
+  /** Several things put together, what was wanted of them, and what comes of it. Its atoms go with it, as the simulation. */
+  readonly mix: Mix | null;
+  /** The form that is filled in before anything is mixed or simulated. */
+  readonly form: Asked | null;
   /** Two saved experiments beside each other. Instead of all of the others. */
   readonly pair: Pair | null;
   /** Asked for just this once. Null is as deep as they usually like it. */
@@ -97,9 +105,9 @@ export interface LabState {
 }
 
 const PUBCHEM_3D = { origin: 'computed', name: 'PubChem 3D conformer', note: 'Worked out by a force field (MMFF94), and not measured. One likely shape of the molecule on its own.' } as const;
-const NOTHING = { subject: null, reaction: null, comparison: null, change: null, combination: null, simulation: null, electrons: null, real: null, trial: null, yard: null, pair: null, scale: 'atoms', looking: null, error: null } as const satisfies Partial<LabState>;
+const NOTHING = { subject: null, reaction: null, comparison: null, change: null, combination: null, simulation: null, electrons: null, real: null, trial: null, yard: null, mix: null, form: null, pair: null, scale: 'atoms', looking: null, error: null } as const satisfies Partial<LabState>;
 /** The same, for when something is put on the bench: whether it can be tested outside is worked out from what it is. */
-const { trial: _trial, yard: _yard, ...AFRESH } = NOTHING;
+const { trial: _trial, yard: _yard, mix: _mix, form: _form, ...AFRESH } = NOTHING;
 const AGAIN_MS = 60_000;
 /** As much as the shell will bring back of a page. */
 const WHOLE = 2 * 1024 * 1024 - 8;
@@ -111,7 +119,7 @@ const WHOLE = 2 * 1024 * 1024 - 8;
 export class Lab {
   readonly #pubchem: PubChem;
   readonly #transport: WebTransport;
-  #state: LabState = { subject: null, reaction: null, comparison: null, change: null, combination: null, simulation: null, electrons: null, real: null, trial: null, yard: null, pair: null, scale: 'atoms', level: null, looking: null, error: null };
+  #state: LabState = { subject: null, reaction: null, comparison: null, change: null, combination: null, simulation: null, electrons: null, real: null, trial: null, yard: null, mix: null, form: null, pair: null, scale: 'atoms', level: null, looking: null, error: null };
   readonly #heard = new Set<() => void>();
   #turn = 0;
 
@@ -161,7 +169,14 @@ export class Lab {
       next = { real: null, ...(same ? {} : { scale: 'atoms' as const }), ...next };
     }
     if (!('pair' in next) && this.#state.pair !== null && ['subject', 'reaction', 'simulation', 'comparison', 'combination', 'real'].some((one) => one in next)) next = { pair: null, ...next };
-    if (!('trial' in next) && !('yard' in next) && ['subject', 'reaction', 'simulation', 'real', 'comparison', 'combination', 'pair'].some((one) => one in next)) { const now = { ...this.#state, ...next }; const trial = this.#trialFor(now); next = { ...next, trial, yard: trial === null ? this.#yardFor(now) : null }; }
+    // More being found out about what is open is nothing new being opened.
+    const more = next.subject != null && next.subject.title === this.#state.subject?.title && !('reaction' in next) && !('simulation' in next);
+    const moves = !more && ['subject', 'reaction', 'simulation', 'real', 'comparison', 'combination', 'pair'].some((one) => one in next);
+    // Something else is on the bench now. It is not of that mix, and the form was for what is no longer wanted.
+    if (moves && !('mix' in next)) next = { ...next, mix: null };
+    if (moves && !('form' in next)) next = { ...next, form: null };
+    if ('mix' in next && next.mix !== this.#state.mix) this.#state.mix?.end();
+    if (!('trial' in next) && !('yard' in next) && ['mix', 'subject', 'reaction', 'simulation', 'real', 'comparison', 'combination', 'pair'].some((one) => one in next)) { const now = { ...this.#state, ...next }; const trial = this.#trialFor(now); next = { ...next, trial, yard: trial === null ? this.#yardFor(now) : null }; }
     if ('yard' in next && next.yard !== this.#state.yard) this.#state.yard?.end();
     if ('trial' in next && next.trial !== this.#state.trial) this.#state.trial?.end();
     if ('pair' in next && next.pair !== this.#state.pair) this.#state.pair?.end();
@@ -184,6 +199,7 @@ export class Lab {
   moment(): Moment | null {
     const { simulation, reaction, subject, change, real, scale, pair, trial, yard } = this.#state;
     if (pair !== null) return momentOfPair(pair);
+    if (this.#state.mix !== null && scale === 'mix') return momentOfMix(this.#state.mix);
     if (trial !== null && scale === 'world') return momentOfTrial(trial);
     if (yard !== null && scale === 'world') return momentOfYard(yard);
     if (real !== null && scale === 'life') return momentOfReal(real);
@@ -196,8 +212,8 @@ export class Lab {
   get turn(): number { return this.#turn; }
   /** Nothing is on it, and nothing is on its way. */
   get empty(): boolean {
-    const { subject, reaction, comparison, combination, simulation, real, pair, trial, yard, looking } = this.#state;
-    return [subject, reaction, comparison, combination, simulation, real, pair, trial, yard, looking].every((one) => one === null);
+    const { subject, reaction, comparison, combination, simulation, real, pair, trial, yard, mix, looking } = this.#state;
+    return [mix, subject, reaction, comparison, combination, simulation, real, pair, trial, yard, looking].every((one) => one === null);
   }
   /** Put away. Whatever was still being looked up is no longer wanted. */
   clear(): void {
@@ -223,7 +239,7 @@ export class Lab {
     if (simulation === null) return null;
     this.#turn += 1;
     const run = this.#simulate(simulation.run.plan);
-    this.#set({ simulation: { ...simulation, run }, real, trial: this.#state.trial, yard: this.#state.yard, scale: 'atoms', error: null });
+    this.#set({ simulation: { ...simulation, run }, real, trial: this.#state.trial, yard: this.#state.yard, mix: this.#state.mix, scale: 'atoms', error: null });
     return run;
   }
   /** When whatever is being looked up has been, or has failed to be. */
@@ -267,7 +283,8 @@ export class Lab {
 
   readonly #chain = (chain: Chain): Promise<Molecule> => this.#builder.molecule(chain.smiles, chain.name);
   /** Of whichever thing on the bench has a strength. The same one goes on, with the weather it was in. */
-  #trialFor({ subject, change, simulation, real, trial, comparison, combination, pair }: LabState): Trial | null {
+  #trialFor({ subject, change, simulation, real, trial, comparison, combination, pair, mix }: LabState): Trial | null {
+    if (mix !== null) return mix.blend.dry === null ? null : trial?.material === mix.blend.dry ? trial : new Trial(mix.blend.dry, { thick: mix.asked.wants.thick });
     if (pair !== null || comparison !== null || combination !== null || change?.to != null) return null;
     const names = simulation !== null ? [simulation.run.plan.guest.name, simulation.run.plan.medium.name] : real !== null ? [...real.names] : subject !== null ? [subject.title] : [];
     const material = names.map(materialNamed).find((one) => one !== null) ?? null;
@@ -292,8 +309,8 @@ export class Lab {
   }
   /** Whatever runs by itself is held while something else is looked at. */
   #still(): void { const { simulation, reaction, real } = this.#state; if (simulation?.run.phase === 'running') simulation.run.pause(); reaction?.play.pause(); real?.pause(); }
-  #benchNames({ subject, change, simulation, reaction, real, comparison, combination, pair }: LabState): string[] {
-    const all = pair !== null ? [...(pair.left.names ?? []), ...(pair.right.names ?? [])]
+  #benchNames({ subject, change, simulation, reaction, real, comparison, combination, pair, mix }: LabState): string[] {
+    const all = mix !== null ? mix.asked.ingredients.map((one) => one.name) : pair !== null ? [...(pair.left.names ?? []), ...(pair.right.names ?? [])]
       : simulation !== null ? [simulation.run.plan.guest.name, simulation.run.plan.medium.name]
         : reaction !== null ? [...reaction.of.products, ...reaction.of.reactants].map(({ of }) => of.name)
           : comparison !== null ? comparison.subjects.map((one) => one.title)
@@ -303,7 +320,8 @@ export class Lab {
     return [...new Map(all.map((one) => [one.toLowerCase(), one])).values()];
   }
   /** What the two of them make in the glass, where the one goes into the other. */
-  #mix({ simulation, real }: LabState): Liquid | null {
+  #mix({ simulation, real, mix }: LabState): Liquid | null {
+    if (mix !== null) return mix.blend.dry === null ? mix.blend.spill : null;
     const names = simulation !== null ? [simulation.run.plan.guest.name, simulation.run.plan.medium.name] : real !== null ? real.names : null;
     if (names === null) return null;
     const [a, b] = names.map((one) => (materialNamed(one) === null ? profileKept(one) : null));
@@ -319,7 +337,8 @@ export class Lab {
   /** Everything of what is open that can be put outside, the whole of it first. */
   get testables(): readonly string[] {
     const mix = this.#mix(this.#state);
-    return [...(mix === null ? [] : [mix.name]), ...this.#benchNames(this.#state)];
+    const { mix: made } = this.#state;
+    return [...(made?.blend.dry == null ? [] : [made.name]), ...(made?.blend.spill == null ? [] : [made.blend.spill.name]), ...(mix === null || made !== null ? [] : [mix.name]), ...this.#benchNames(this.#state)];
   }
   /** What is being tested now, by the name it goes by. */
   get tested(): string | null { return this.#state.trial?.material.name ?? this.#state.yard?.profile.name ?? null; }
@@ -341,6 +360,9 @@ export class Lab {
    */
   async test(words: string): Promise<string | null> {
     const asked = words.trim().replace(/[?.!]+$/, '').replace(/^(?:please )?(?:test|try|simulate|how strong (?:is|are)) /i, '');
+    const { mix: made } = this.#state;
+    if (made !== null && made.blend.dry !== null && made.name.toLowerCase() === words.trim().toLowerCase()) { this.#still(); this.#set({ trial: new Trial(made.blend.dry, { thick: made.asked.wants.thick }), yard: null, scale: 'world' }); this.pull(); return null; }
+    if (made !== null && made.blend.spill !== null && made.blend.spill.name.toLowerCase() === words.trim().toLowerCase()) { this.#place(made.blend.spill, {}, words); return null; }
     const mix = this.#mix(this.#state);
     if (mix !== null && mix.name.toLowerCase() === asked.toLowerCase()) { this.#place(mix, {}, asked); return null; }
     const volume = /(?<![\w.])(\d+(?:\.\d+)?) ?(ml|millilit(?:re|er)s?|l|lit(?:re|er)s?)\b(?: of)?/i.exec(asked);
@@ -361,6 +383,17 @@ export class Lab {
       if (typeof kept === 'string') return kept;
       if (kept !== null) { this.#place(kept, litres(kept), one); return null; }
     }
+    // Rubber cement, or acetone/heptane: known by what is in it.
+    const inside = partsKept(plain);
+    if (inside !== null && typeof inside !== 'string' && inside.parts.length > 1 && this.#benchNames(this.#state).some((one) => one.toLowerCase() === plain.toLowerCase())) {
+      // It is part of what is open, which stays as it is.
+      const made_ = await this.forecast({ ingredients: [{ name: plain, amount: 100 }], wants: NO_WANTS });
+      if (typeof made_ === 'string') return made_;
+      const { dry, spill } = made_.blend;
+      if (dry !== null) { this.#still(); this.#set({ trial: new Trial({ ...dry, name: plain }, given), yard: null, scale: 'world' }); this.pull(); return null; }
+      if (spill !== null) { this.#place({ ...spill, name: plain }, air, plain); return null; }
+    }
+    if (inside !== null && typeof inside !== 'string' && inside.parts.length > 1) { const why = await this.start({ ingredients: [{ name: plain, amount: 100 }], wants: NO_WANTS }, false); if (why === null) { await this.lookAt('world'); } return why; }
     const found = await this.#profileOf(plain);
     if (typeof found === 'string') return found;
     // Something else was opened while it was being looked up.
@@ -384,6 +417,76 @@ export class Lab {
     const made = guess === null ? null : profileGuessed(name, guess);
     if (made !== null) return made;
     return strong ? null : within(this.strengthOf(name), 15_000);
+  }
+  /* ---------------- several things put together ---------------- */
+
+  /** What is asked before it is mixed. What was open stays, until it is begun. */
+  ask(asked: Asked | null): void { this.#set({ form: asked, error: null }); }
+  /** With what is on the bench, or with nothing yet. */
+  askFromBench(): void { const { mix } = this.#state; this.ask(mix !== null ? mix.asked : askedFor(this.#benchNames(this.#state).slice(0, MOST_INGREDIENTS))); }
+  /** Every ingredient looked up that is not known here. Why not, where one of them cannot go in. */
+  async #gather(asked: Asked): Promise<{ parts: Record<string, readonly Part[]>; took: string[] } | string> {
+    const parts: Record<string, readonly Part[]> = {};
+    const took: string[] = [];
+    for (const { name } of asked.ingredients) {
+      const key = name.toLowerCase();
+      const known = partsKept(name) ?? partsKept(mended(name) ?? name);
+      if (typeof known === 'string') return known;
+      if (known !== null) { parts[key] = known.parts; if (known.says !== null) took.push(known.says); continue; }
+      const found = await this.#profileOf(name);
+      if (typeof found === 'string') return found;
+      if (found === null) return `I could not find out what \u201c${name}\u201d is, so I can\u2019t say what it would do in there. Try another name for it, or what it is made of.`;
+      const part = 'strength' in found ? { name: found.name, share: 1, kind: 'solid' as const, material: found } : asPart(found, 1);
+      if (typeof part === 'string') return part;
+      parts[key] = [part];
+    }
+    return { parts, took };
+  }
+  /** What would come of it, without putting it on the bench. Why not, where it cannot be. */
+  async forecast(wanted: Asked): Promise<Mix | string> {
+    const asked = soundly(wanted);
+    if (typeof asked === 'string') return asked;
+    const got = await this.#gather(asked);
+    if (typeof got === 'string') return got;
+    return forbidden(asked.ingredients.map((one) => one.name), Object.values(got.parts).flat()) ?? new Mix(asked, got.parts, got.took);
+  }
+  /** What was asked for on the form, begun. Null when it is, and otherwise why not. */
+  async start(wanted: Asked, atoms = true): Promise<string | null> {
+    const asked = soundly(wanted);
+    if (typeof asked === 'string') return asked;
+    const turn = (this.#turn += 1);
+    const got = await this.#gather(asked);
+    if (typeof got === 'string') return got;
+    const no = forbidden(asked.ingredients.map((one) => one.name), Object.values(got.parts).flat());
+    if (no !== null) return no;
+    if (turn !== this.#turn) return null;
+    const mix = new Mix(asked, got.parts, got.took);
+    const { ingredients: [a, b], ingredients } = asked;
+    const real = ingredients.length === 2 ? RealPlay.of(mended(a!.name) ?? a!.name, mended(b!.name) ?? b!.name, { grams: a!.amount, ml: b!.amount }) : null;
+    this.#set({ ...AFRESH, mix, form: null, real, scale: 'mix' });
+    mix.play();
+    if (atoms) { void this.#atomsOf(mix); this.pull(); }
+    return null;
+  }
+  /** Its atoms, where there are two things in it that can be followed. Why not is said beside it. */
+  async #atomsOf(mix: Mix): Promise<void> {
+    if (mix.atoms === 'coming') return;
+    mix.tellAtoms('coming');
+    try {
+      const places = { look: (name: string) => this.look(name), here: (name: string) => this.here(name), builder: this.#builder, ...(this.#standIn === undefined ? {} : { standIn: this.#standIn }) };
+      const { guest, medium, left } = await asAtoms(mix.blend.parts, { smiles: (smiles, name) => this.#builder.molecule(smiles, name), find: async (name) => (await find(name, places)).substance });
+      const run = this.#simulate(planFor(guest, medium));
+      if (this.#state.mix !== mix) { run.end(); return; }
+      const { real, trial, yard, scale } = this.#state;
+      this.#set({ simulation: { run, spelt: [], rule: null }, mix, real, trial, yard, scale, form: this.#state.form });
+      mix.tellAtoms(left.length === 0 ? null : `The box of atoms leaves out the ${left.join(' and ').toLowerCase()}.`);
+    } catch (error) { mix.tellAtoms(`Its atoms can\u2019t be shown: ${error instanceof Error ? error.message : String(error)}`); }
+  }
+  /** One that was kept, as it was. Nothing is looked up again. */
+  mixed({ asked, parts }: KeptMix, scale: LabState['scale'] = 'mix'): void {
+    this.#turn += 1;
+    const mix = new Mix(asked, parts);
+    this.#set({ ...AFRESH, mix, form: null, scale: scale === 'world' ? 'world' : 'mix' });
   }
   /** Put back outside as it was left. */
   placed({ profile, how, open }: KeptYard): void {
@@ -424,11 +527,14 @@ export class Lab {
   }
   /** From the one to the other. The atoms are only set going once somebody wants to see them. */
   async lookAt(scale: LabState['scale']): Promise<void> {
-    const { real, simulation, reaction, subject, trial } = this.#state;
+    const { real, simulation, reaction, subject, trial, mix } = this.#state;
+    if (scale === 'mix') { if (mix !== null) { this.#still(); trial?.pause(); this.#state.yard?.pause(); this.#set({ scale }); mix.play(); } return; }
+    mix?.pause();
     if (scale === 'world' && trial === null && this.#state.yard !== null) { this.#still(); this.#set({ scale }); this.#state.yard.play(); return; }
     if (scale === 'world') { if (trial !== null) { if (simulation?.run.phase === 'running') simulation.run.pause(); reaction?.play.pause(); real?.pause(); this.#set({ scale }); this.pull(); } return; }
     trial?.pause();
     this.#state.yard?.pause();
+    if (scale === 'atoms' && mix !== null) { this.#set({ scale }); if (simulation === null) await this.#atomsOf(mix); return; }
     if (scale === 'atoms' && this.#state.yard !== null && subject === null && real === null && simulation === null && reaction === null && this.#state.comparison === null) { await this.open(this.#state.yard.profile.name).catch(() => undefined); return; }
     if (scale === 'atoms' && trial?.chain != null && subject === null && real === null && simulation === null && reaction === null) { await this.open(trial.chain.name).catch(() => undefined); return; }
     if (subject !== null && scale === 'atoms') return this.#set({ scale });

@@ -26,6 +26,9 @@ import { askedSaved } from '../../molecular/saved/asking.js';
 import { Notes, SavedBar, SavedList } from './SavedPanel.js';
 import { OutsidePanel, OutsideStage, TestBox } from './OutsideStage.js';
 import { PairPanel, PairStage } from './PairStage.js';
+import { MixForm, MixPanel, MixStage } from './MixStage.js';
+import { askedMix } from '../../molecular/mix/asking.js';
+import { askedFor } from '../../molecular/mix/Mix.js';
 import { YardPanel, YardStage } from './YardStage.js';
 import { ReactionStage } from './ReactionStage.js';
 import { SimulationPanel, SimulationStage } from './SimulationStage.js';
@@ -54,7 +57,7 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
   const { lab, settings, experiments } = useVictor();
   const { reduceMotion, moleculeLabels } = useSettings(['reduceMotion', 'chemistryLevel', 'moleculeLabels']);
   useSyncExternalStore(elementRegistry.subscribe, () => elementRegistry.version);
-  const { subject, reaction, comparison, change, combination, simulation, electrons, real, trial, yard, pair, scale, looking, error } = useSyncExternalStore(lab.subscribe, () => lab.state);
+  const { subject, reaction, comparison, change, combination, simulation, electrons, real, trial, yard, mix, form, pair, scale, looking, error } = useSyncExternalStore(lab.subscribe, () => lab.state);
   const kept = useSyncExternalStore(experiments.subscribe, () => experiments.state);
   const [listing, setListing] = useState(false);
   /** The one whose notes are open, so that they close with it. */
@@ -84,10 +87,12 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
   /** They want something tested, and nothing that is open can be. */
   const [testing, setTesting] = useState(false);
   useEffect(() => { if (world) setTesting(false); }, [world]);
+  const mixing = mix !== null && scale === 'mix';
   /** Something else than its atoms is looked at. */
-  const life = (real !== null && scale === 'life') || world;
+  const life = (real !== null && scale === 'life') || world || mixing;
   const has = [
-    ...(simulation !== null || reaction !== null || subject !== null || pair !== null || comparison !== null || combination !== null || (real !== null && real.it.stages.length > 0 && real.it.atoms) || (real === null && trial?.chain != null) ? ['atoms' as const] : []),
+    ...(mix !== null ? ['mix' as const] : []),
+    ...(simulation !== null || reaction !== null || subject !== null || pair !== null || comparison !== null || combination !== null || mix !== null || (real !== null && real.it.stages.length > 0 && real.it.atoms) || (real === null && trial?.chain != null) ? ['atoms' as const] : []),
     ...(real !== null ? ['life' as const] : []), 
     // Always there. What cannot be tested is told why, and they are asked for something that can.
     'world' as const,
@@ -117,6 +122,9 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
     const box = several === null ? toSimulate(name) : null;
     // One the box cannot hold may still be something the rules can answer.
     const instead = (error: unknown) => (it !== null && 'react' in it ? lab.react(it.react) : Promise.reject(error instanceof Error ? error : new Error(String(error))));
+    const wanted = askedMix(name);
+    if (wanted !== null) { lab.ask(wanted); return; }
+    if (box !== null && settings.get('formFirst')) { lab.ask(askedFor([box.put, box.into])); return; }
     void (box !== null ? lab.simulate(box.put, box.into, box.rule?.why ?? null).catch(instead) : several !== null ? lab.compare(several) : it !== null && 'react' in it ? lab.react(it.react) : readsAsReaction(name) ? lab.react(name) : lab.open(name)).catch(() => undefined);
   };
   const style = chosenStyle ?? ((molecule?.atoms.length ?? 0) > MANY ? 'stick' : 'ball');
@@ -143,9 +151,10 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
         />
       )}
       {pair === null || world ? null : <PairStage pair={pair} inset={360} insetRight={answered ? ROOM : 0} still={reduceMotion} style={chosenStyle} />}
+      {!mixing ? null : <MixStage mix={mix} inset={360} insetRight={answered ? ROOM : 0} still={reduceMotion} />}
       {trial === null || !world ? null : <OutsideStage trial={trial} inset={360} insetRight={answered ? ROOM : 0} still={reduceMotion} style={style} onPull={() => lab.pull(true)} />}
       {yard === null || !world ? null : <YardStage yard={yard} inset={360} insetRight={answered ? ROOM : 0} still={reduceMotion} />}
-      {real === null || !life || world ? null : <RealStage play={real} inset={360} insetRight={answered ? ROOM : 0} still={reduceMotion} />}
+      {real === null || !life || world || mixing ? null : <RealStage play={real} inset={360} insetRight={answered ? ROOM : 0} still={reduceMotion} />}
       {reaction === null || life || cannot !== null ? null : <ReactionStage insetRight={answered ? ROOM : 0} play={reaction.play} style={style} labels={moleculeLabels} still={reduceMotion} onFail={setCannot} view={view} />}
       {simulation === null || life || cannot !== null ? null : <SimulationStage key={simulation.run.plan.world.at.length + simulation.run.plan.guest.name + simulation.run.plan.medium.name} insetRight={answered ? ROOM : 0} onAgain={() => lab.again()} run={simulation.run} style={style} labels={moleculeLabels} onLabels={counted} spinning={spinning} still={reduceMotion} view={view} onFail={setCannot} />}
       {comparison === null || world || cannot !== null ? null : <ComparisonStage it={comparison} style={chosenStyle} labels={moleculeLabels} spinning={spinning} still={reduceMotion} handles={views} onOpen={open} onFail={setCannot} />}
@@ -154,7 +163,7 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
 
       {lab.empty && kept.opening === null && kept.cleared && !table ? <p className="hx-mol__empty">A clear bench. Type what you want to try at the top left, or ask me.</p> : null}
 
-      <div className="hx-mol__side" data-listing={listing}>
+      <div className="hx-mol__side" data-listing={listing} data-asking={form !== null}>
         <SavedBar saved={experiments} listing={listing} picking={picking && listing} onList={() => { setNaming(null); setPicking(false); setListing(!listing); }} onCompare={() => { const on = !(picking && listing); setNaming(null); setPicking(on); setListing(on); }} noting={noting} onNotes={() => setNotesOf(kept.current)} onRename={(id) => { setPicking(false); setNaming(id); setListing(true); }} onNew={() => { setListing(false); setTable(false); setCannot(null); void experiments.startNew(); find.current?.focus(); }} />
         {noting && !listing ? <Notes saved={experiments} onClose={() => setNotesOf(null)} /> : null}
         {listing ? <SavedList saved={experiments} naming={naming} picking={picking} onPicking={setPicking} onNaming={setNaming} onOpen={() => { setListing(false); setPicking(false); setTable(false); setCannot(null); }} onTest={(id) => { setListing(false); setTable(false); setCannot(null); void experiments.test(id).then(() => { if (lab.state.scale !== 'world') setTesting(true); }); }} /> : null}
@@ -162,6 +171,8 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
           <input ref={find} className="hx-input" value={words} onChange={(event) => setWords(event.target.value)} placeholder="Any chemical, or two: salt in water" aria-label="Find a molecule, formula or element, a reaction, or two things to compare" autoComplete="off" />
           <button type="submit" className="hx-btn">Show</button>
         </form>
+        {form !== null ? null : <button type="button" className="hx-btn hx-mol__mixbutton" title="Put in as many ingredients as you like, and say what it should be" onClick={() => { setListing(false); setTable(false); setTesting(false); lab.askFromBench(); }}>Mix ingredients</button>}
+        {form === null ? null : <MixForm key={JSON.stringify(form)} lab={lab} asked={form} settings={settings} />}
         {looking === null ? null : <p className="hx-mol__status" role="status">Looking up {looking}{'\u2026'}</p>}
         {error === null ? null : <p className="hx-mol__status hx-mol__status--bad" role="alert">{error}</p>}
         <ScaleSwitch scale={testing ? 'world' : has.length === 1 && !world ? null : scale} has={has} onScale={(one) => {
@@ -175,7 +186,7 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
             <TestBox lab={lab} focus={!world} auto={!world} />
           </section>
         )}
-        {subject === null && reaction === null && simulation === null && real === null && trial === null && yard === null ? null : <LevelPicker level={level} onLevel={(one) => lab.setLevel(one)} />}
+        {subject === null && reaction === null && simulation === null && real === null && trial === null && yard === null && mix === null ? null : <LevelPicker level={level} onLevel={(one) => lab.setLevel(one)} />}
         {combination === null || world ? null : (
           <section className="hx-mol__panel" aria-label="What they can make">
             <h2>{combination.elements[0].name} and {combination.elements[1].name}</h2>
@@ -193,9 +204,10 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
           </section>
         )}
         {pair === null || world ? null : <section className="hx-mol__panel" aria-label="The two of them"><h2>Side by side</h2><PairPanel pair={pair} saved={experiments} /></section>}
+        {!mixing ? null : <section key={JSON.stringify(mix.asked)} className="hx-mol__panel" aria-label="Your mix"><h2>{mix.name}</h2><MixPanel mix={mix} lab={lab} depth={depth} /></section>}
         {trial === null || !world ? null : <section className="hx-mol__panel" aria-label="How strong it is, and the weather"><h2>{trial.material.name}, outside</h2><OutsidePanel trial={trial} depth={depth} onPull={() => lab.pull(true)} /></section>}
         {yard === null || !world ? null : <section className="hx-mol__panel" aria-label="Outside in the real world"><h2>{yard.profile.name}, outside</h2><YardPanel yard={yard} depth={depth} /></section>}
-        {real === null || !life || world ? null : <section className="hx-mol__panel" aria-label="In real life"><h2>{real.it.put} in {real.it.into}</h2><RealPanel play={real} depth={depth} onAtoms={() => void lab.lookAt('atoms')} /></section>}
+        {real === null || !life || world || mixing ? null : <section className="hx-mol__panel" aria-label="In real life"><h2>{real.it.put} in {real.it.into}</h2><RealPanel play={real} depth={depth} onAtoms={() => void lab.lookAt('atoms')} /></section>}
         {simulation === null || life ? null : <section className="hx-mol__panel" aria-label="About the simulation"><h2>{simulation.run.plan.guest.name} in {midway(simulation.run.plan.medium.name)}</h2><SimulationPanel depth={depth} run={simulation.run} spelt={simulation.spelt} rule={simulation.rule} onOpen={open} /></section>}
         {reaction === null || life ? null : <section className="hx-mol__panel" aria-label="About the reaction"><h2>{reaction.of.reactants.map(({ of }) => of.name).join(' + ') || 'Reaction'}</h2><Explained sections={said} />{reaction.scene === null ? null : <ReactionMoment play={reaction.play} depth={depth} />}<ReactionPanel it={reaction.of} depth={depth} scene={reaction.scene} onOpen={open} /></section>}
         {subject === null || world ? null : (
