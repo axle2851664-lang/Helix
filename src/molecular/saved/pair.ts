@@ -2,6 +2,8 @@ import type { Moment } from '../aware/moment.js';
 import type { Simulation } from '../md/Simulation.js';
 import type { Finding } from '../md/watch.js';
 import type { Molecule } from '../molecule.js';
+import type { Material } from '../outdoors/materials.js';
+import { versusOf } from '../outdoors/say.js';
 import { between, inWords, lasting, type Conditions } from '../real/conditions.js';
 import type { Estimate } from '../real/estimate.js';
 import { CURVE, RealPlay } from '../real/RealPlay.js';
@@ -24,6 +26,8 @@ export interface Side {
   readonly finding: Finding | null;
   /** The recording of its atoms, where there is one. */
   readonly run: Simulation | null;
+  /** What of it has a strength. */
+  readonly material?: Material | null;
   /** To be looked at where it neither moves nor has a glass. */
   readonly molecule: Molecule | null;
   readonly result: string | null;
@@ -137,6 +141,9 @@ export class Pair {
     const atoms = asAtoms(this.left, this.right);
     // Two that never come to an end in a glass have nothing to say there that is worth saying first.
     const said = a?.it.takes == null || b?.it.takes == null ? [...atoms, ...(atoms.length > 0 ? [] : life)] : [...life, ...atoms];
+    const [p, q] = [this.left.material ?? null, this.right.material ?? null];
+    // How strong each is comes first, unless they were timed: a thread is made to be pulled.
+    if (p !== null && q !== null && p !== q) { const { says } = versusOf(p, q); if (a?.it.takes == null || b?.it.takes == null) said.unshift(...says); else said.push(...says); }
     if (said.length === 0) for (const it of [this.left, this.right]) if (it.result !== null) said.push(`${it.label}: ${it.result}`);
     this.says = said.length === 0 ? ['I have nothing that could be measured of the one against the other.'] : said;
     this.rows = rowsOf(this.left, this.right);
@@ -222,6 +229,7 @@ function rowsOf(left: Side, right: Side): Row[] {
   row('Touching', figure(left.finding, (it) => num(it.touching)), figure(right.finding, (it) => num(it.touching)));
   row('Atoms watched for', figure(left.finding, (it) => `${num(it.ps)} ps`), figure(right.finding, (it) => `${num(it.ps)} ps`));
   if (a === undefined && b === undefined && left.finding === null && right.finding === null) row('What came of it', left.result, right.result);
+  if (left.material != null && right.material != null && left.material !== right.material) for (const [what, one, two] of versusOf(left.material, right.material).rows) row(what, one, two);
   return rows;
 }
 

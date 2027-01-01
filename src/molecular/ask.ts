@@ -11,6 +11,10 @@ import { answerMoment, askedOfMoment, momentInWords } from './aware/moment.js';
 import { cited, dossier, JUDGE, kept, reference, sayOverview, sayUse, sayWhy, STANDINGS, verdictOf, WRITER, type Assessment } from './uses/applications.js';
 import { askedUse, followsUse, type UseAsked } from './uses/asking.js';
 import { askedReal, type RealAsked } from './real/asking.js';
+import type { RealPlay } from './real/RealPlay.js';
+import { askedOutside, type OutsideAsked } from './outdoors/asking.js';
+import { materialNamed } from './outdoors/materials.js';
+import { inWeather, pulledOf, sayLike, sayTips, sayTrial, sayVersus, sunOf, verdictOf as standsUp } from './outdoors/say.js';
 import { lasting } from './real/conditions.js';
 import { sayReal } from './real/estimate.js';
 import { mended } from './spelling.js';
@@ -416,7 +420,8 @@ export class ChemistryDesk {
   }
   /** Something with a course to it: a simulation, or the picture of a reaction. */
   get #course(): boolean {
-    return this.#lab.state.simulation !== null || this.#lab.state.reaction !== null || this.#lab.state.real !== null || this.#lab.state.pair !== null;
+    const { simulation, reaction, real, pair, trial, scale } = this.#lab.state;
+    return simulation !== null || reaction !== null || real !== null || pair !== null || (trial !== null && scale === 'world');
   }
   get #looking(): boolean {
     return this.#open || Date.now() - this.#leftAt < LINGERS_MS;
@@ -434,11 +439,15 @@ export class ChemistryDesk {
   }
   /** Does it, and says where that has got to, from where it really is. */
   #played(it: Playback, aloud: boolean): string {
-    const { simulation, reaction, real, scale, pair } = this.#lab.state;
+    const { simulation, reaction, real, scale, pair, trial } = this.#lab.state;
     if (pair !== null) {
       if (pair.ends === 0) return 'There is nothing to play in these two.';
       if (it.do === 'resume' || it.do === 'replay') { if (it.do === 'replay') pair.seek(0); pair.play(); return 'Playing both.'; }
       if (it.do === 'pause') pair.pause(); else if (it.do === 'start') pair.seek(0); else if (it.do === 'end') pair.seek(pair.ends); else pair.seekPlace(pair.place + (it.do === 'back' ? -0.2 : 0.2));
+    } else if (trial !== null && scale === 'world') {
+      if (it.do === 'pause') trial.pause();
+      else if (it.do === 'resume' || it.do === 'replay') { if (it.do === 'replay') trial.change({ months: 0 }); trial.play(); return trial.playing ? 'Letting the months go by.' : standsUp(trial.material, trial.how, trial.out); }
+      else trial.change({ months: it.do === 'start' ? 0 : it.do === 'end' ? 120 : Math.max(0, trial.how.months + (it.do === 'back' ? -6 : 6)) });
     } else if (real !== null && scale === 'life') {
       if (it.do === 'pause') real.pause();
       else if (it.do === 'resume' || it.do === 'replay') { if (it.do === 'replay') real.seek(0); real.play(); return 'Playing it.'; }
@@ -556,6 +565,8 @@ export class ChemistryDesk {
     const it = askedReal(text);
     if (it === null) return null;
     if (it.what === 'pair') return it;
+    // In the wind and not in a glass, so it is not the glass that is asked about.
+    if (this.#lab.state.scale === 'world' && it.does !== 'atoms' && !(it.does === 'life' && this.#lab.state.real !== null)) return null;
     // "How can I improve it?" is about the essay, unless this is what is being looked at.
     return this.#course && (this.#looking || it.plainly) ? it : null;
   }
@@ -610,13 +621,44 @@ export class ChemistryDesk {
     real.play();
     return sayReal(real.it, aloud, it.does !== 'long');
   }
+  /** Of how strong it is, or the weather. */
+  #asksOutside(text: string): OutsideAsked | null {
+    const { trial, scale } = this.#lab.state;
+    const here = trial !== null && this.#looking;
+    const it = askedOutside(text, here, here && scale === 'world');
+    if (it !== null || !here || scale !== 'world') return it;
+    const real = askedReal(text);
+    return real?.what === 'this' && real.does === 'improve' ? { do: 'improve', name: null } : null;
+  }
+  async #stood(it: OutsideAsked, aloud: boolean, later?: (text: string) => void): Promise<string | null> {
+    const show = () => { this.#bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' }); };
+    if (it.do === 'versus') { const [a, b] = [materialNamed(it.one), materialNamed(it.two)]; return a === null || b === null ? null : a === b ? `Those are the same thing: ${a.name.toLowerCase()}.` : sayVersus(a, b, aloud); }
+    if (it.do === 'like') { const to = materialNamed(it.name); return to === null ? null : sayLike(to, aloud); }
+    let { name } = it;
+    if (it.do === 'find') { const found = await this.#lab.strengthOf(it.name); if (found === null) return null; name = it.name; }
+    const trial = this.#lab.outside(name, 'given' in it ? it.given : {});
+    if (trial === null) return null;
+    show();
+    if (it.do === 'improve') return sayTips(trial, aloud);
+    if (it.do !== 'pull') { trial.look('outside'); return sayTrial(trial, aloud); }
+    if (trial.chain === null) return `${trial.material.name} is not made of chains, so there is no one chain to pull apart. ${sayTrial(trial, aloud)}`;
+    trial.look('pull');
+    const pull = trial.pull?.phase === 'done' ? this.#lab.pull(true) : trial.pull;
+    if (pull === null) return pulledOf(trial);
+    void pull.finished().then(() => { const said = pulledOf(trial); if (said !== null) later?.(said); });
+    return `I\u2019m pulling a piece of ${midway(trial.chain.name)}\u2019s chain by its two ends until it snaps, atom by atom. ${aloud ? 'Watch the screen.' : 'It takes under a minute, and I\u2019ll write what it came to here.'}`;
+  }
   #atThatTime(aloud: boolean): string {
     const moment = this.#lab.moment();
     return moment === null ? '' : answerMoment('now', moment, this.#lab.level, aloud);
   }
   /** The same in ordinary time, to go with what the atoms did. */
   #life(aloud: boolean): string {
-    const { real } = this.#lab.state;
+    const { real, trial } = this.#lab.state;
+    const outside = trial === null || aloud ? '' : `\n\n**Outside:** ${standsUp(trial.material, trial.how, trial.out)} That is ${inWeather(trial.material, trial.how)}. ${sunOf(trial.material, trial.how, trial.out)}${pulledOf(trial) === null ? '' : `\n\n**Its strength:** ${pulledOf(trial)}`} Ask \u201chow strong is it\u201d for all of it, or say a wind, a weight or a time.`;
+    return `${this.#glassy(real, aloud)}${outside}`;
+  }
+  #glassy(real: RealPlay | null, aloud: boolean): string {
     return real === null || real.it.kind === 'nothing' && aloud ? '' : aloud ? ` In real life: ${sayReal(real.it, true, false)}` : `\n\n**In real life:** ${real.it.headline}${real.it.safety[0] === undefined ? '' : ` ${real.it.safety[0]}`} Ask \u201cshow it in real life\u201d to watch it${real.it.tips.length > 0 ? ', or \u201chow can I improve it\u201d' : ''}.`;
   }
   #asksSaved(text: string): SavedAsked | { readonly do: 'which' } | null { return this.#saved === undefined ? null : this.#lab.state.pair !== null && this.#looking && asksWhich(text) ? { do: 'which' } : askedNote(text, this.#open && this.#saved.state.current !== null) ?? askedSaved(text, this.#looking); }
@@ -677,10 +719,11 @@ export class ChemistryDesk {
   }
   /** "It" is something here already, so nobody has to be asked what it stands for. */
   knowsIt(text: string): boolean {
-    return this.#asksSaved(text) !== null || this.#asksReal(text)?.what === 'this' || this.#ofMoment(text) !== null || this.#playback(text) !== null || this.#asksUse(text)?.name === null;
+    return this.#asksSaved(text) !== null || this.#asksOutside(text) !== null || this.#asksReal(text)?.what === 'this' || this.#ofMoment(text) !== null || this.#playback(text) !== null || this.#asksUse(text)?.name === null;
   }
   matches(text: string): boolean {
     if (this.#asksSaved(text) !== null) return true;
+    if (this.#asksOutside(text) !== null) return true;
     if (this.#asksReal(text) !== null) return true;
     if (this.#asksUse(text) !== null) return true;
     if (this.#ofMoment(text) !== null || this.#playback(text) !== null) return true;
@@ -705,6 +748,8 @@ export class ChemistryDesk {
     }
     const keep = this.#asksSaved(text);
     if (keep !== null) return this.#kept(keep, aloud);
+    const outside = this.#asksOutside(text);
+    if (outside !== null) { const stood = await this.#stood(outside, aloud, later); if (stood !== null) return stood; if (outside.do === 'find') return null; }
     const life = this.#asksReal(text);
     if (life !== null) { const lived = await this.#lived(life, aloud); if (lived !== null) return lived; if (life.what === 'pair') return null; }
     const use = this.#asksUse(text);

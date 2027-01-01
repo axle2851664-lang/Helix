@@ -73,6 +73,10 @@ export class Engine {
   readonly #skip: ReadonlyArray<ReadonlySet<number> | undefined>;
   #stale = true;
   #spare: number | null = null;
+  /** Two atoms held by springs, so far from each other, for pulling a chain by its ends. */
+  grip: { readonly a: number; readonly b: number; apart: number; readonly k: number } | null = null;
+  /** How hard the two springs are pulling (kcal/mol for an angstrom). */
+  tension = 0;
 
   constructor(of: Topology, at: Float64Array, { box, kelvin = 298, step = 1.75, rub = 0.001, seed = 7 }: Options) {
     this.#of = of;
@@ -250,8 +254,18 @@ export class Engine {
       const [x, y, z] = this.#between(i, j);
       const r = Math.sqrt(x * x + y * y + z * z);
       const off = r - (bonds.at[b] as number);
-      energy += (bonds.k[b] as number) * off * off;
-      const f = (-2 * (bonds.k[b] as number) * off) / r;
+      const part = bonds.part?.[b] ?? 0;
+      let f: number;
+      if (part > 0) {
+        // Morse: as stiff as the spring at first, and then it gives way.
+        const a = Math.sqrt((bonds.k[b] as number) / part);
+        const e = Math.exp(-a * off);
+        energy += part * (1 - e) * (1 - e);
+        f = (-2 * part * a * (1 - e) * e) / r;
+      } else {
+        energy += (bonds.k[b] as number) * off * off;
+        f = (-2 * (bonds.k[b] as number) * off) / r;
+      }
       add(i, f * x, f * y, f * z);
       add(j, -f * x, -f * y, -f * z);
     }
@@ -295,6 +309,18 @@ export class Engine {
       add(j, -d * (-ix + sx), -d * (-iy + sy), -d * (-iz + sz));
       add(k, -d * (-lx - sx), -d * (-ly - sy), -d * (-lz - sz));
       add(l, -d * lx, -d * ly, -d * lz);
+    }
+    if (this.grip !== null) {
+      const { a, b, apart, k } = this.grip;
+      // Not by the nearest copy: the chain is as long as it is.
+      const [x, y, z] = [0, 1, 2].map((n) => (this.at[a * 3 + n] as number) - (this.at[b * 3 + n] as number)) as [number, number, number];
+      const r = Math.sqrt(x * x + y * y + z * z);
+      const off = r - apart;
+      energy += k * off * off;
+      this.tension = -2 * k * off;
+      const f = this.tension / r;
+      add(a, f * x, f * y, f * z);
+      add(b, -f * x, -f * y, -f * z);
     }
     this.energy = energy;
   }

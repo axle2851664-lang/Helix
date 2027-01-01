@@ -33,6 +33,12 @@ import { PubChem, type Compound, type Fact } from './pubchem.js';
 import type { WebResearch } from '../web/WebResearch.js';
 import { react, sidesOf, signed, writeReaction, writeSide, writeSpecies, type Reaction } from './reactions.js';
 import { concern } from './safety.js';
+import { learnMaterial, materialNamed, type Material } from './outdoors/materials.js';
+import { materialFrom } from './outdoors/learn.js';
+import { momentOfTrial } from './outdoors/say.js';
+import { Trial, type Kept, type MakePull, type PullTest } from './outdoors/Trial.js';
+import type { Weather } from './outdoors/weather.js';
+import type { Chain } from './polymers.js';
 import { MORE, SAMPLES } from './samples.js';
 import { ReactionPlay } from './aware/ReactionPlay.js';
 import { momentOfReaction, momentOfSimulation, momentOfStill, type Moment } from './aware/moment.js';
@@ -71,8 +77,10 @@ export interface LabState {
   readonly simulation: { readonly run: Simulation; readonly spelt: readonly string[]; readonly rule: string | null } | null;
   /** The same thing in a glass on a table, in seconds and minutes. Beside the atoms, or by itself. */
   readonly real: RealPlay | null;
-  /** Which of the two is looked at. */
-  readonly scale: 'atoms' | 'life';
+  /** Which of them is looked at. */
+  readonly scale: 'atoms' | 'life' | 'world';
+  /** How strong it is and what the weather does to it, where it is something that has a strength. Beside the others, or by itself. */
+  readonly trial: Trial | null;
   /** Two saved experiments beside each other. Instead of all of the others. */
   readonly pair: Pair | null;
   /** Asked for just this once. Null is as deep as they usually like it. */
@@ -84,7 +92,7 @@ export interface LabState {
 }
 
 const PUBCHEM_3D = { origin: 'computed', name: 'PubChem 3D conformer', note: 'Worked out by a force field (MMFF94), and not measured. One likely shape of the molecule on its own.' } as const;
-const NOTHING = { subject: null, reaction: null, comparison: null, change: null, combination: null, simulation: null, electrons: null, real: null, pair: null, scale: 'atoms', looking: null, error: null } as const satisfies Partial<LabState>;
+const NOTHING = { subject: null, reaction: null, comparison: null, change: null, combination: null, simulation: null, electrons: null, real: null, trial: null, pair: null, scale: 'atoms', looking: null, error: null } as const satisfies Partial<LabState>;
 const AGAIN_MS = 60_000;
 /** As much as the shell will bring back of a page. */
 const WHOLE = 2 * 1024 * 1024 - 8;
@@ -96,7 +104,7 @@ const WHOLE = 2 * 1024 * 1024 - 8;
 export class Lab {
   readonly #pubchem: PubChem;
   readonly #transport: WebTransport;
-  #state: LabState = { subject: null, reaction: null, comparison: null, change: null, combination: null, simulation: null, electrons: null, real: null, pair: null, scale: 'atoms', level: null, looking: null, error: null };
+  #state: LabState = { subject: null, reaction: null, comparison: null, change: null, combination: null, simulation: null, electrons: null, real: null, trial: null, pair: null, scale: 'atoms', level: null, looking: null, error: null };
   readonly #heard = new Set<() => void>();
   #turn = 0;
 
@@ -108,12 +116,14 @@ export class Lab {
   readonly #solve: (molecule: Molecule) => Electrons;
   readonly #standIn: ((name: string) => Promise<string | null>) | undefined;
   readonly #simulate: (plan: ReturnType<typeof planFor>) => Simulation;
-  constructor(transport: WebTransport, options: { pubchem?: PubChem; chebi?: Chebi; builder?: Builder; research?: WebResearch; standIn?: (name: string) => Promise<string | null>; simulate?: (plan: ReturnType<typeof planFor>) => Simulation; solve?: (molecule: Molecule) => Electrons; level?: { get: () => Level; set: (level: Level) => void } } = {}) {
+  readonly #puller: MakePull | null | undefined;
+  constructor(transport: WebTransport, options: { pubchem?: PubChem; chebi?: Chebi; builder?: Builder; research?: WebResearch; standIn?: (name: string) => Promise<string | null>; simulate?: (plan: ReturnType<typeof planFor>) => Simulation; pull?: MakePull; solve?: (molecule: Molecule) => Electrons; level?: { get: () => Level; set: (level: Level) => void } } = {}) {
     let mine: Level = 'educational';
     this.#usual = options.level ?? { get: () => mine, set: (level) => { mine = level; } };
     this.#solve = options.solve ?? ((molecule) => new Electrons(molecule));
     this.#standIn = options.standIn;
     this.#simulate = options.simulate ?? ((plan) => new Simulation(plan));
+    this.#puller = options.pull;
     this.#transport = transport;
     this.#papers = new EuropePmc(transport);
     this.#pubchem = options.pubchem ?? new PubChem(transport);
@@ -137,6 +147,8 @@ export class Lab {
     // It is of those two things, and of nothing that is opened after.
     if (('subject' in next || 'reaction' in next || 'simulation' in next) && !('real' in next)) next = { real: null, scale: 'atoms', ...next };
     if (!('pair' in next) && this.#state.pair !== null && ['subject', 'reaction', 'simulation', 'comparison', 'combination', 'real'].some((one) => one in next)) next = { pair: null, ...next };
+    if (!('trial' in next) && ['subject', 'reaction', 'simulation', 'real', 'comparison', 'combination', 'pair'].some((one) => one in next)) next = { ...next, trial: this.#trialFor({ ...this.#state, ...next }) };
+    if ('trial' in next && next.trial !== this.#state.trial) this.#state.trial?.end();
     if ('pair' in next && next.pair !== this.#state.pair) this.#state.pair?.end();
     if ('real' in next && next.real !== this.#state.real) this.#state.real?.end();
     const cloud = this.#state.electrons;
@@ -155,8 +167,9 @@ export class Lab {
    * object that is drawn from, so it is wherever it was paused or gone back to.
    */
   moment(): Moment | null {
-    const { simulation, reaction, subject, change, real, scale, pair } = this.#state;
+    const { simulation, reaction, subject, change, real, scale, pair, trial } = this.#state;
     if (pair !== null) return momentOfPair(pair);
+    if (trial !== null && scale === 'world') return momentOfTrial(trial);
     if (real !== null && scale === 'life') return momentOfReal(real);
     if (simulation !== null) return momentOfSimulation(simulation.run);
     if (reaction !== null) return momentOfReaction(reaction.play);
@@ -167,8 +180,8 @@ export class Lab {
   get turn(): number { return this.#turn; }
   /** Nothing is on it, and nothing is on its way. */
   get empty(): boolean {
-    const { subject, reaction, comparison, combination, simulation, real, pair, looking } = this.#state;
-    return [subject, reaction, comparison, combination, simulation, real, pair, looking].every((one) => one === null);
+    const { subject, reaction, comparison, combination, simulation, real, pair, trial, looking } = this.#state;
+    return [subject, reaction, comparison, combination, simulation, real, pair, trial, looking].every((one) => one === null);
   }
   /** Put away. Whatever was still being looked up is no longer wanted. */
   clear(): void {
@@ -194,7 +207,7 @@ export class Lab {
     if (simulation === null) return null;
     this.#turn += 1;
     const run = this.#simulate(simulation.run.plan);
-    this.#set({ simulation: { ...simulation, run }, real, scale: 'atoms', error: null });
+    this.#set({ simulation: { ...simulation, run }, real, trial: this.#state.trial, scale: 'atoms', error: null });
     return run;
   }
   /** When whatever is being looked up has been, or has failed to be. */
@@ -233,6 +246,51 @@ export class Lab {
     // Something else was opened meanwhile, and that is what they want to see.
     return turn === this.#turn ? this.live(put, into, given) : null;
   }
+
+  /* ---------------- how strong it is, and the weather ---------------- */
+
+  readonly #chain = (chain: Chain): Promise<Molecule> => this.#builder.molecule(chain.smiles, chain.name);
+  /** Of whichever thing on the bench has a strength. The same one goes on, with the weather it was in. */
+  #trialFor({ subject, change, simulation, real, trial, comparison, combination, pair }: LabState): Trial | null {
+    if (pair !== null || comparison !== null || combination !== null || change?.to != null) return null;
+    const names = simulation !== null ? [simulation.run.plan.guest.name, simulation.run.plan.medium.name] : real !== null ? [...real.names] : subject !== null ? [subject.title] : [];
+    const material = names.map(materialNamed).find((one) => one !== null) ?? null;
+    if (material === null) return null;
+    // Its atoms are only now being shown, or it has been opened by its name after.
+    const goesOn = simulation === null || (real !== null && real === this.#state.real);
+    return trial?.material === material && goesOn ? trial : new Trial(material, simulation !== null && /^water$/i.test(simulation.run.plan.medium.name) && material.wet > 0.1 ? { wet: true } : {});
+  }
+  /** Something put outside. What is on the bench already stays, where it is of that. Null where nothing is known of its strength. */
+  outside(name: string | null, given: Partial<Weather> = {}): Trial | null {
+    const material = name === null ? this.#state.trial?.material ?? null : materialNamed(name);
+    if (material === null) return null;
+    if (this.#state.trial?.material !== material) { this.#turn += 1; this.#set({ ...NOTHING, trial: new Trial(material, given), scale: 'world' }); }
+    else { if (Object.keys(given).length > 0) this.#state.trial.change(given); void this.lookAt('world'); }
+    this.pull();
+    return this.#state.trial;
+  }
+  /** Its chain pulled apart, on a thread of its own. Nothing happens where there is none, or where that is done. */
+  pull(again = false): PullTest | null { return this.#state.trial?.begin(this.#chain, again, this.#puller) ?? null; }
+  /** Put back with what was kept of it. */
+  outdoors(kept: Kept): void {
+    const had = this.#state.trial;
+    if (had === null || had.material.name !== kept.name) { const material = materialNamed(kept.name); if (material === null || !this.empty && had === null) return; if (had === null) { this.#turn += 1; this.#set({ ...NOTHING, trial: new Trial(material), scale: 'world' }); } else return; }
+    const trial = this.#state.trial!;
+    trial.keep(kept.pulled, this.#chain);
+    trial.change(kept.how);
+    this.#set({ scale: kept.open ? 'world' : this.#state.scale });
+  }
+  /** Looked up, where nothing is kept of it here. Null when two pages do not agree, or there is no looking. */
+  async strengthOf(name: string): Promise<Material | null> {
+    const had = materialNamed(name);
+    if (had !== null || this.#research === undefined || concern(name) !== null) return had;
+    const found = await this.#research.search(`${name} tensile strength MPa elongation at break density`).catch(() => null);
+    if (found === null) return null;
+    const pages = new Map(found.pages.map((page) => [page.url, page.text]));
+    const it = materialFrom(name, found.results.map((one) => ({ title: one.title, url: one.url, text: pages.get(one.url) ?? one.snippet })));
+    if (it !== null) learnMaterial(name, it);
+    return it;
+  }
   /**
    * Whether something that looks like a slip of the pen is the name of something
    * else. Sucralose is not sucrose spelt badly.
@@ -243,8 +301,12 @@ export class Lab {
     return Promise.race([this.#pubchem.find(name).then((one) => one !== null).catch(() => false), new Promise<boolean>((done) => { timer = setTimeout(() => done(false), most); })]).finally(() => clearTimeout(timer));
   }
   /** From the one to the other. The atoms are only set going once somebody wants to see them. */
-  async lookAt(scale: 'atoms' | 'life'): Promise<void> {
-    const { real, simulation, reaction } = this.#state;
+  async lookAt(scale: LabState['scale']): Promise<void> {
+    const { real, simulation, reaction, subject, trial } = this.#state;
+    if (scale === 'world') { if (trial !== null) { if (simulation?.run.phase === 'running') simulation.run.pause(); reaction?.play.pause(); real?.pause(); this.#set({ scale }); this.pull(); } return; }
+    trial?.pause();
+    if (scale === 'atoms' && trial?.chain != null && subject === null && real === null && simulation === null && reaction === null) { await this.open(trial.chain.name).catch(() => undefined); return; }
+    if (subject !== null && scale === 'atoms') return this.#set({ scale });
     if (scale === 'life') { if (real !== null) { if (simulation?.run.phase === 'running') simulation.run.pause(); reaction?.play.pause(); this.#set({ scale }); } return; }
     real?.pause();
     if (simulation !== null || reaction !== null || real === null) return this.#set({ scale });
@@ -374,6 +436,8 @@ export class Lab {
       if (turn !== this.#turn) run.end();
       else {
         this.#set({ subject: null, reaction: null, comparison: null, change: null, combination: null, simulation: { run, spelt, rule }, looking: null, real: keep ?? RealPlay.of(mended(put) ?? put, mended(into) ?? into), scale: 'atoms' });
+        // At the same time, on another thread. Both are over in about a minute.
+        this.pull();
       }
       return { run, spelt };
     } catch (error) {

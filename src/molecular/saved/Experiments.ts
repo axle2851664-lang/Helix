@@ -5,6 +5,9 @@ import { bySymbol } from '../elements.js';
 import type { Lab, LabState, Subject } from '../Lab.js';
 import { midway, planFor, type Substance } from '../md/plan.js';
 import { Simulation, type Film } from '../md/Simulation.js';
+import { learnMaterial, learntMaterials, materialNamed, type Material } from '../outdoors/materials.js';
+import { verdictOf } from '../outdoors/say.js';
+import type { Kept } from '../outdoors/Trial.js';
 import { sceneOf } from '../scene.js';
 import { writeReaction } from '../reactions.js';
 import type { Conditions } from '../real/conditions.js';
@@ -21,15 +24,16 @@ import { Pair, type Half } from './pair.js';
  * found or the recording of a simulation, is another beside it, so that a list of
  * them all does not have to be carried about with every atom in it.
  */
-export type Kind = 'molecule' | 'reaction' | 'simulation' | 'comparison' | 'elements' | 'life' | 'pair';
-interface Glass { readonly put: string; readonly into: string; readonly how: Conditions; readonly at: number; readonly scale: LabState['scale'] }
+export type Kind = 'molecule' | 'reaction' | 'simulation' | 'comparison' | 'elements' | 'life' | 'pair' | 'strength';
+interface Glass { readonly put: string; readonly into: string; readonly how: Conditions; readonly at: number; readonly scale: 'atoms' | 'life' }
 type Recipe =
-  | { readonly kind: 'molecule'; readonly name: string; readonly changed: boolean; readonly electrons: 'charge' | number | null }
+  | { readonly kind: 'molecule'; readonly name: string; readonly changed: boolean; readonly electrons: 'charge' | number | null; readonly world?: Kept }
   | { readonly kind: 'reaction'; readonly words: string; readonly real: Glass | null }
-  | { readonly kind: 'simulation'; readonly put: string; readonly into: string; readonly rule: string | null; readonly spelt: readonly string[]; readonly real: Glass | null }
+  | { readonly kind: 'simulation'; readonly put: string; readonly into: string; readonly rule: string | null; readonly spelt: readonly string[]; readonly real: Glass | null; readonly world?: Kept }
   | { readonly kind: 'comparison'; readonly names: readonly string[] }
   | { readonly kind: 'elements'; readonly symbols: readonly [string, string] }
-  | { readonly kind: 'life'; readonly real: Glass }
+  | { readonly kind: 'life'; readonly real: Glass; readonly world?: Kept }
+  | { readonly kind: 'strength'; readonly world: Kept }
   | { readonly kind: 'pair'; readonly ids: readonly [string, string] };
 export interface Experiment {
   readonly id: string;
@@ -48,7 +52,7 @@ export interface Experiment {
 }
 /** What is large. Not carried in a backup, since all of it can be found or run again. */
 type Body = { readonly subject: Subject; readonly change: Change | null } | { readonly subjects: readonly Subject[] } | { readonly guest: Substance; readonly medium: Substance; readonly film: Film };
-interface Notes { readonly timings: ReadonlyArray<readonly [string, number]>; readonly learnt: ReadonlyArray<readonly [string, Matter]> }
+interface Notes { readonly strengths?: ReadonlyArray<readonly [string, Material]>; readonly timings: ReadonlyArray<readonly [string, number]>; readonly learnt: ReadonlyArray<readonly [string, Matter]> }
 
 const SPACE = 'experiments';
 const BODIES = 'experiment-bodies';
@@ -59,12 +63,12 @@ const FILM_MS = 10_000;
 /** Recordings are about two megabytes each. The oldest past this many are run again instead of played. */
 const FILMS = 100;
 const WELCOME = 'caffeine';
-export const KINDS: Readonly<Record<Kind, string>> = { molecule: 'Molecule', reaction: 'Reaction', simulation: 'Simulation', comparison: 'Comparison', elements: 'Two elements', life: 'Real life', pair: 'Side by side' };
+export const KINDS: Readonly<Record<Kind, string>> = { molecule: 'Molecule', reaction: 'Reaction', simulation: 'Simulation', comparison: 'Comparison', elements: 'Two elements', life: 'Real life', pair: 'Side by side', strength: 'Strength and weather' };
 /** Two that are not two already. */
 export function comparable(one: Experiment, two: Experiment): boolean {
   return one.id !== two.id && canBeCompared(one) && canBeCompared(two);
 }
-export const canBeCompared = (one: Experiment): boolean => ['molecule', 'life', 'simulation', 'reaction'].includes(one.recipe.kind);
+export const canBeCompared = (one: Experiment): boolean => ['molecule', 'life', 'simulation', 'reaction', 'strength'].includes(one.recipe.kind);
 
 export interface SavedState {
   /** Newest first. */
@@ -88,7 +92,7 @@ const LONGEST = 80;
 /** Some ten pages. Past it, it is a document and not a note. */
 export const MOST_NOTES = 20_000;
 const up = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-const mainOf = (it: LabState): object | null => it.pair ?? it.simulation?.run ?? it.reaction?.of ?? it.comparison ?? it.combination ?? it.subject ?? it.real;
+const mainOf = (it: LabState): object | null => it.pair ?? it.simulation?.run ?? it.reaction?.of ?? it.comparison ?? it.combination ?? it.subject ?? it.real ?? it.trial;
 const isExperiment = (it: unknown): it is Experiment => typeof it === 'object' && it !== null && typeof (it as Experiment).id === 'string' && typeof (it as Experiment).title === 'string' && typeof (it as Experiment).seen === 'number' && typeof (it as Experiment).recipe?.kind === 'string';
 
 export class Experiments {
@@ -142,6 +146,7 @@ export class Experiments {
       const notes = all.find(([key]) => key === NOTES)?.[1] as Partial<Notes> | undefined;
       useTimings(Array.isArray(notes?.timings) ? notes.timings : []);
       relearn(Array.isArray(notes?.learnt) ? notes.learnt : []);
+      for (const [name, it] of Array.isArray(notes?.strengths) ? notes.strengths : []) if (typeof name === 'string' && Array.isArray(it?.strength) && Array.isArray(it.stretch) && typeof it.density === 'number') learnMaterial(name, it);
       this.#notes = JSON.stringify(this.#note());
       const left = this.#unpocket();
       const kept = [...all.flatMap(([key, one]) => (key !== NOTES && key !== left?.id && isExperiment(one) ? [one] : [])), ...(left === null ? [] : [left])];
@@ -165,7 +170,7 @@ export class Experiments {
     if (one === null || this.#pocket === undefined) return;
     try { this.#pocket.write(JSON.stringify(one)); this.#pocketed = true; } catch { /* the store may still be in time */ }
   }
-  #note(): Notes { return { timings: timings(), learnt: learnt() }; }
+  #note(): Notes { return { timings: timings(), learnt: learnt(), strengths: learntMaterials() }; }
 
   /* ---------------- keeping ---------------- */
 
@@ -208,6 +213,7 @@ export class Experiments {
     this.#real = state.real;
     for (const off of this.#deaf.splice(0)) off();
     if (state.real !== null) this.#deaf.push(state.real.subscribe(() => this.#soon()));
+    if (state.trial !== null) this.#deaf.push(state.trial.subscribe(() => this.#soon()));
     if (state.simulation !== null) this.#deaf.push(state.simulation.run.subscribe(() => this.#soon()));
   }
   #let(): void {
@@ -282,14 +288,16 @@ export class Experiments {
   async settled(): Promise<void> { this.#keep(true); await this.#line; }
 
   #recipe(state: LabState): Recipe | null {
-    const glass: Glass | null = state.real === null ? null : { put: state.real.names[0], into: state.real.names[1], how: state.real.it.how, at: state.real.playing ? 0 : state.real.at, scale: state.scale };
+    const glass: Glass | null = state.real === null ? null : { put: state.real.names[0], into: state.real.names[1], how: state.real.it.how, at: state.real.playing ? 0 : state.real.at, scale: state.scale === 'life' ? 'life' : 'atoms' };
+    const world = state.trial === null || (state.trial.pull === null && state.scale !== 'world' && !state.trial.touched) ? {} : { world: state.trial.kept(state.scale === 'world') };
     if (state.pair !== null) return { kind: 'pair', ids: [state.pair.left.id, state.pair.right.id] };
-    if (state.simulation !== null) { const { run, rule, spelt } = state.simulation; return { kind: 'simulation', put: run.plan.guest.name, into: run.plan.medium.name, rule, spelt, real: glass }; }
+    if (state.simulation !== null) { const { run, rule, spelt } = state.simulation; return { kind: 'simulation', put: run.plan.guest.name, into: run.plan.medium.name, rule, spelt, real: glass, ...world }; }
     if (state.reaction !== null) return { kind: 'reaction', words: state.reaction.of.asked, real: glass };
     if (state.comparison !== null) return { kind: 'comparison', names: state.comparison.subjects.map((one) => one.title) };
     if (state.combination !== null) return { kind: 'elements', symbols: [state.combination.elements[0].symbol, state.combination.elements[1].symbol] };
-    if (state.subject !== null) return { kind: 'molecule', name: state.subject.title, changed: state.change?.to != null, electrons: state.electrons?.showing ?? null };
-    return glass === null ? null : { kind: 'life', real: { ...glass, scale: 'life' } };
+    if (state.subject !== null) return { kind: 'molecule', name: state.subject.title, changed: state.change?.to != null, electrons: state.electrons?.showing ?? null, ...world };
+    if (glass !== null) return { kind: 'life', real: { ...glass, scale: 'life' }, ...world };
+    return state.trial === null ? null : { kind: 'strength', world: state.trial.kept(true) };
   }
 
   /* ---------------- bringing back ---------------- */
@@ -332,7 +340,13 @@ export class Experiments {
       this.#set({ opening: null });
     }
   }
-  async #put({ recipe }: Experiment, body: Body | undefined): Promise<void> {
+  async #put(one: Experiment, body: Body | undefined): Promise<void> {
+    await this.#lay(one, body);
+    // And the weather it was left in, if it is still that which is on the bench.
+    const { recipe } = one;
+    if ('world' in recipe && recipe.world !== undefined && recipe.kind !== 'strength') this.#lab.outdoors(recipe.world);
+  }
+  async #lay({ recipe }: Experiment, body: Body | undefined): Promise<void> {
     const lab = this.#lab;
     const glass = (it: Glass | null): RealPlay | null => { const play = it === null ? null : RealPlay.of(it.put, it.into, it.how); if (it !== null && play !== null) play.seek(it.at); return play; };
     if (recipe.kind === 'molecule') {
@@ -358,6 +372,10 @@ export class Experiments {
     } else if (recipe.kind === 'elements') {
       const [a, b] = recipe.symbols.map((one) => bySymbol(one));
       if (a !== undefined && b !== undefined) lab.combineElements(a, b);
+    } else if (recipe.kind === 'strength') {
+      if (materialNamed(recipe.world.name) === null) throw new Error('I no longer have figures for how strong it is.');
+      lab.clear();
+      lab.outdoors(recipe.world);
     } else {
       const real = glass(recipe.real);
       if (real !== null) lab.restore({ real });
@@ -396,8 +414,8 @@ export class Experiments {
       const run = body !== undefined && 'film' in body ? this.#replay(body.guest, body.medium, body.film) : null;
       // What a reaction makes, to be looked at where there is no glass of it.
       const made = it.recipe.kind === 'reaction' ? await this.#lab.react(it.recipe.words, false).then((of) => sceneOf(of)?.after ?? null, () => null) : null;
-      const molecule = body !== undefined && 'subject' in body ? asShown(body).molecule : made;
-      return { run, molecule, id: it.id, title: it.title, name: it.name ?? null, made: it.made, kind: KINDS[it.recipe.kind], real: glass === null ? null : RealPlay.of(glass.put, glass.into, glass.how), finding: body !== undefined && 'film' in body ? body.film.finding : null, result: it.result };
+      const molecule = body !== undefined && 'subject' in body ? asShown(body).molecule : it.recipe.kind === 'strength' ? await this.#lab.look(it.recipe.world.name).then((of) => of.molecule, () => null) : made;
+      return { run, molecule, material: materialOf(it.recipe), id: it.id, title: it.title, name: it.name ?? null, made: it.made, kind: KINDS[it.recipe.kind], real: glass === null ? null : RealPlay.of(glass.put, glass.into, glass.how), finding: body !== undefined && 'film' in body ? body.film.finding : null, result: it.result };
     }));
     return new Pair(a!, b!);
   }
@@ -493,6 +511,7 @@ function same(a: Recipe, b: Recipe): boolean {
   if (a.kind === 'comparison' && b.kind === 'comparison') return a.names.join('|') === b.names.join('|');
   if (a.kind === 'elements' && b.kind === 'elements') return a.symbols.join() === b.symbols.join();
   if (a.kind === 'pair' && b.kind === 'pair') return [...a.ids].sort().join() === [...b.ids].sort().join();
+  if (a.kind === 'strength' && b.kind === 'strength') return a.world.name === b.world.name;
   if (a.kind === 'life' && b.kind === 'life') return a.real.put.toLowerCase() === b.real.put.toLowerCase() && a.real.into.toLowerCase() === b.real.into.toLowerCase() && JSON.stringify(Object.entries(a.real.how).sort()) === JSON.stringify(Object.entries(b.real.how).sort());
   return false;
 }
@@ -516,17 +535,24 @@ function fits(had: Recipe, now: Recipe): boolean {
  * that was changed is left as it was changed.
  */
 const again = (had: Recipe, now: Recipe): boolean => same(had, now) && !(had.kind === 'molecule' && had.changed);
-function titleOf({ pair, simulation, reaction, comparison, combination, subject, change, real }: LabState): string {
+/** Whichever of the things in it has a strength. */
+function materialOf(recipe: Recipe): Material | null {
+  if ('world' in recipe && recipe.world !== undefined) return materialNamed(recipe.world.name);
+  const names = recipe.kind === 'simulation' ? [recipe.put, recipe.into] : recipe.kind === 'life' ? [recipe.real.put, recipe.real.into] : recipe.kind === 'molecule' && !recipe.changed ? [recipe.name] : [];
+  return names.map(materialNamed).find((one) => one !== null) ?? null;
+}
+function titleOf({ pair, simulation, reaction, comparison, combination, subject, change, real, trial }: LabState): string {
   if (pair !== null) return pair.title;
   if (simulation !== null) return `${simulation.run.plan.guest.name} in ${midway(simulation.run.plan.medium.name)}`;
   if (reaction !== null) return up(reaction.of.reactants.map(({ of }) => of.name).join(' + ') || reaction.of.asked);
   if (comparison !== null) return comparison.subjects.map((one) => one.title).join(' and ');
   if (combination !== null) return `${combination.elements[0].name} and ${combination.elements[1].name}`;
   if (subject !== null) return change?.to == null ? subject.title : `${subject.title}, changed`;
-  return real === null ? 'Experiment' : up(`${real.it.put} in ${real.it.into}`);
+  return real === null ? trial === null ? 'Experiment' : `${trial.material.name}, outside` : up(`${real.it.put} in ${real.it.into}`);
 }
-function resultOf({ pair, simulation, reaction, combination, subject, change, real, scale }: LabState): string | null {
+function resultOf({ pair, simulation, reaction, combination, subject, change, real, scale, trial }: LabState): string | null {
   if (pair !== null) return pair.says[0] ?? null;
+  if (trial !== null && !trial.playing && (scale === 'world' || subject === null && simulation === null && real === null)) return verdictOf(trial.material, trial.how, trial.out);
   if (simulation !== null) return simulation.run.finding?.headline ?? null;
   if (real !== null && (scale === 'life' || reaction === null)) return real.it.headline;
   if (reaction !== null) return reaction.of.products.length === 0 ? reaction.of.why : writeReaction(reaction.of);

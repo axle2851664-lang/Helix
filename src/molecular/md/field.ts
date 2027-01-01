@@ -21,7 +21,7 @@ export interface Topology {
   readonly half: Float64Array;
   readonly deep: Float64Array;
   /** i, j | force constant, length. */
-  readonly bonds: { readonly of: Int32Array; readonly k: Float64Array; readonly at: Float64Array };
+  readonly bonds: { readonly of: Int32Array; readonly k: Float64Array; readonly at: Float64Array; /** What it takes to part them (kcal/mol), where they can be. Otherwise they are springs, and never break. */ readonly part?: Float64Array };
   /** i, middle, k | force constant, cosine. */
   readonly angles: { readonly of: Int32Array; readonly k: Float64Array; readonly at: Float64Array };
   /** i, j, k, l | height, how many times round, sign. */

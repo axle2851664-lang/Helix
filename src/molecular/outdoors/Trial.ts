@@ -1,0 +1,161 @@
+import type { Molecule } from '../molecule.js';
+import { chainNamed, type Chain } from '../polymers.js';
+import { likely, type Material } from './materials.js';
+import { ceilingOf, type Pulled, type PullFrame } from './pull.js';
+import type { FromPull, ToPull } from './pull.worker.js';
+import { BOUNDS, CALM, outlook, weathered, type Outlook, type Weather } from './weather.js';
+
+interface Machine { postMessage(message: ToPull): void; terminate(): void; onmessage: ((event: { data: FromPull }) => void) | null; onerror: ((event: { message?: string }) => void) | null }
+export type MakePull = () => Machine;
+const maker = (): MakePull | null => (typeof Worker === 'undefined' ? null : () => new Worker(new URL('./pull.worker.ts', import.meta.url), { type: 'module' }) as unknown as Machine);
+/** Where the same words are kept for every one that tells when it changes. */
+class Told {
+  version = 0;
+  readonly #heard = new Set<() => void>();
+  readonly subscribe = (hear: () => void): (() => void) => { this.#heard.add(hear); return () => { this.#heard.delete(hear); }; };
+  protected tell(): void { this.version += 1; for (const hear of this.#heard) hear(); }
+}
+
+/** A short piece of a chain, pulled apart atom by atom, three times over if there is time. */
+export class PullTest extends Told {
+  phase: 'building' | 'pulling' | 'done' | 'failed' = 'building';
+  why: string | null = null;
+  molecule: Molecule | null = null;
+  /** Of the first of them, to be looked at again. */
+  readonly frames: PullFrame[] = [];
+  readonly runs: Pulled[] = [];
+  /** Which one is being pulled now. */
+  run = 0;
+  last: PullFrame | null = null;
+  /** Which of the kept ones is looked at. Null is the newest. */
+  cursor: number | null = null;
+  replaying = false;
+  /** Brought back, with what came of it and not the pictures. */
+  saved = false;
+  #machine: Machine | null = null;
+  #over = false;
+  #timer: ReturnType<typeof setInterval> | undefined;
+  readonly #waiting: Array<() => void> = [];
+  constructor(build: Promise<Molecule> | null, make: MakePull | null, kelvin = 298) {
+    super();
+    void build?.then((molecule) => {
+      this.molecule = molecule;
+      if (this.#over || make === null) { this.tell(); return; }
+      this.phase = 'pulling';
+      this.#machine = make();
+      this.#machine.onerror = (event) => this.#end('failed', event.message ?? 'Its thread stopped.');
+      this.#machine.onmessage = ({ data }) => this.#hear(data);
+      this.#machine.postMessage({ molecule, kelvin });
+      this.tell();
+    }, (error: unknown) => this.#end('failed', error instanceof Error ? error.message : String(error)));
+  }
+  static kept(runs: readonly Pulled[], build: Promise<Molecule> | null): PullTest {
+    const it = new PullTest(build, null);
+    it.runs.push(...runs);
+    it.phase = 'done';
+    it.saved = true;
+    return it;
+  }
+  #hear(data: FromPull): void {
+    if (data.is === 'broken') return this.#end('failed', data.why);
+    if (data.is === 'done') return this.#end('done');
+    if (data.is === 'pulled') this.runs.push(data.one);
+    else { this.run = data.run; this.last = data.frame; if (data.run === 0) this.frames.push(data.frame); }
+    this.tell();
+  }
+  #end(phase: 'done' | 'failed', why: string | null = null): void {
+    this.phase = phase;
+    this.why = why;
+    this.#machine?.terminate();
+    if (phase === 'done' && this.frames.length > 0 && this.cursor === null) this.cursor = this.frames.length - 1;
+    for (const done of this.#waiting.splice(0)) done();
+    this.tell();
+  }
+  finished(): Promise<void> { return this.phase === 'done' || this.phase === 'failed' ? Promise.resolve() : new Promise((done) => { this.#waiting.push(done); }); }
+  get shown(): PullFrame | null { return this.cursor === null ? this.last : this.frames[this.cursor] ?? this.last; }
+  seek(to: number): void { this.hold(); if (this.frames.length > 0) this.cursor = Math.max(0, Math.min(this.frames.length - 1, Math.round(to))); this.tell(); }
+  replay(): void {
+    if (this.frames.length < 2) return;
+    this.hold();
+    if (this.cursor === null || this.cursor >= this.frames.length - 1) this.cursor = 0;
+    this.replaying = true;
+    this.#timer = setInterval(() => { this.cursor = Math.min(this.frames.length - 1, (this.cursor ?? 0) + 1); if (this.cursor >= this.frames.length - 1) this.hold(); this.tell(); }, 50);
+    this.tell();
+  }
+  hold(): void { clearInterval(this.#timer); this.replaying = false; }
+  end(): void { this.#over = true; this.hold(); this.#machine?.terminate(); for (const done of this.#waiting.splice(0)) done(); }
+}
+
+/** Kept with an experiment. */
+export interface Kept { readonly name: string; readonly how: Weather; readonly open: boolean; readonly pulled: readonly Pulled[] }
+const FILM_MS = 12_000;
+/** As long as anybody would leave a line up to see. */
+const FILM_MONTHS = 120;
+
+/** A line of one material outside, in whatever weather, and its chain being pulled apart. */
+export class Trial extends Told {
+  readonly material: Material;
+  how: Weather;
+  /** Months are going by. */
+  playing = false;
+  view: 'outside' | 'pull' = 'outside';
+  pull: PullTest | null = null;
+  /** They have set the weather, or looked at it. */
+  touched = false;
+  #out: Outlook | null = null;
+  #timer: ReturnType<typeof setInterval> | undefined;
+  constructor(material: Material, how: Partial<Weather> = {}) { super(); this.material = material; this.how = weathered({ ...CALM, ...how }); }
+  get out(): Outlook { return (this.#out ??= outlook(this.material, this.how)); }
+  /** What is pulled to find how strong one chain of it is. Null for a metal or a glass, which has no chains. */
+  get chain(): Chain | null { return chainNamed(CHAIN[this.material.name] ?? this.material.name); }
+  #moved(how: Partial<Weather>): void { this.how = weathered({ ...this.how, ...how }); this.#out = null; this.tell(); }
+  change(how: Partial<Weather>): void { this.pause(); this.touched = true; this.#moved(how); }
+  look(view: 'outside' | 'pull'): void { this.view = view; this.tell(); }
+  play(): void {
+    this.pause();
+    if (this.how.months >= FILM_MONTHS || this.out.strung.used >= 1) this.#moved({ months: 0 });
+    // It is down already, as new, in this weather. Waiting changes nothing.
+    if (this.out.strung.used >= 1) return;
+    this.playing = true;
+    const [from, start] = [this.how.months, performance.now()];
+    this.#timer = setInterval(() => {
+      const months = Math.min(FILM_MONTHS, from + ((performance.now() - start) / FILM_MS) * FILM_MONTHS);
+      if (months >= FILM_MONTHS) this.playing = false;
+      this.#moved({ months });
+      if (months >= FILM_MONTHS || this.out.strung.used >= 1) this.pause();
+    }, 60);
+    this.tell();
+  }
+  pause(): void { clearInterval(this.#timer); if (!this.playing) return; this.playing = false; this.tell(); }
+  /** Set going, unless it is or there is nothing to pull. */
+  begin(build: (chain: Chain) => Promise<Molecule>, again = false, make: MakePull | null = maker()): PullTest | null {
+    const { chain } = this;
+    if (chain === null || (this.pull !== null && !again)) return this.pull;
+    if (make === null) return null;
+    this.pull?.end();
+    this.pull = new PullTest(build(chain), make);
+    this.pull.subscribe(() => this.tell());
+    this.tell();
+    return this.pull;
+  }
+  keep(pulled: readonly Pulled[], build: (chain: Chain) => Promise<Molecule>): void {
+    if (pulled.length === 0 || this.chain === null) return;
+    this.pull?.end();
+    this.pull = PullTest.kept(pulled, build(this.chain));
+    this.pull.subscribe(() => this.tell());
+  }
+  /** How strong a perfect thread would be, and what share of it a real one reaches. Null until it has been pulled. */
+  get ceiling(): { readonly strength: number; readonly spread: number; readonly reached: number; readonly bond: readonly [string, string] } | null {
+    const { pull } = this;
+    if (pull === null || pull.molecule === null || pull.runs.length === 0) return null;
+    const all = pull.runs.map((one) => ceilingOf(pull.molecule!, one, this.material.density).strength);
+    const strength = all.reduce((a, b) => a + b, 0) / all.length;
+    const { a, b } = pull.molecule.bonds[pull.runs[0]!.bond] ?? { a: 0, b: 0 };
+    return { strength, spread: (Math.max(...all) - Math.min(...all)) / 2, reached: likely(this.material.strength) / 1_000 / strength, bond: [pull.molecule.atoms[a]?.symbol ?? '', pull.molecule.atoms[b]?.symbol ?? ''] };
+  }
+  kept(open: boolean): Kept { return { name: this.material.name, how: this.playing ? { ...this.how, months: 0 } : this.how, open, pulled: this.pull?.runs ?? [] }; }
+  end(): void { clearInterval(this.#timer); this.playing = false; this.pull?.end(); }
+}
+/** Spun from the same chain as something else. */
+const CHAIN: Readonly<Record<string, string>> = { Dyneema: 'Polyethylene', Hemp: 'Cellulose', 'PVA fibre': 'Polyvinyl alcohol' };
+export { BOUNDS };

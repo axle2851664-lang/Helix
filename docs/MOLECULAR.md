@@ -225,6 +225,20 @@ something else was asked for or **New experiment** was pressed.
   "What did I write about this?" reads them back. They stay on this computer, and
   are not given to a model unless you have them read out in the chat, which is part
   of what a model is sent.
+- **Strength and weather.** For anything that can be made into a thread, a rod or a
+  wire (`outdoors/`). Press **Strength & weather** beside **Atoms**, or ask "how
+  strong is nylon", "can it hold 80 kg in a storm", "how will the sun affect it".
+  Each part is known in its own way, and that is said:
+  - *Strength, stretch and stiffness* are handbook ranges (`materials.ts`).
+  - *Wind, air resistance, weight, sag and the warmth of the sun* are worked out for
+    a line of the size that is set (`weather.ts`).
+  - *How soon the sun weakens it* is a wide, rough range, for the bare stuff.
+  - *Its chain* is pulled apart atom by atom (`pull.ts`), with bonds that do break
+    (Morse), up to three times in under a minute and at the same time as the
+    simulation. That is a ceiling, and real threads reach a few hundredths of it.
+  - What is not kept is looked up on the web, and used only if two pages agree.
+  A blend is not predicted. How well two things hold on to each other decides it,
+  and that is not in any of these figures. Knots, chafing and gusts are not either.
 - **Two side by side.** Press **Side by side** at the top left and pick the other
   one, or say "compare my last two experiments" or "show them side by side". Two
   simulations are shown as atoms and two glasses as glasses, by one clock

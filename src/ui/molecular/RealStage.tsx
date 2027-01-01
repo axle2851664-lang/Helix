@@ -11,11 +11,12 @@ const WATCHABLE = 15 * 60;
 /** Under the clock and what is said of it. */
 const TOP = 268;
 
-export function ScaleSwitch({ scale, onScale }: { scale: 'atoms' | 'life'; onScale: (scale: 'atoms' | 'life') => void }) {
+type Scale = 'atoms' | 'life' | 'world';
+const SCALES: ReadonlyArray<readonly [Scale, string, string]> = [['atoms', 'Atoms', 'Trillionths of a second, atom by atom'], ['life', 'In a glass', 'Real life: seconds, minutes and longer, in a glass'], ['world', 'Strength & weather', 'Real life: how strong it is, and what wind, sun and rain do to it']];
+export function ScaleSwitch({ scale, has, onScale }: { scale: Scale; has: readonly Scale[]; onScale: (scale: Scale) => void }) {
   return (
     <div className="hx-mol__levels" role="group" aria-label="Atoms or real life">
-      <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={scale === 'atoms'} title="Trillionths of a second, atom by atom" onClick={() => onScale('atoms')}>Atoms</button>
-      <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={scale === 'life'} title="Seconds, minutes and longer, in a glass" onClick={() => onScale('life')}>Real life</button>
+      {SCALES.filter(([id]) => has.includes(id)).map(([id, label, title]) => <button key={id} type="button" className="hx-btn hx-btn--quiet" aria-pressed={scale === id} title={title} onClick={() => onScale(id)}>{label}</button>)}
     </div>
   );
 }

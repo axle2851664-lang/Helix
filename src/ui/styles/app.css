@@ -7044,3 +7044,31 @@ body {
 .hx-asknow {
   margin-top: 12px;
 }
+
+/* ---- a chain, pulled until it snaps ---- */
+.hx-mol__curve {
+  display: block;
+  width: 100%;
+  margin: 8px 0;
+}
+
+.hx-mol__curve path {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.25);
+}
+
+.hx-mol__curve polyline {
+  fill: none;
+  stroke: #ff5a6c;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.hx-mol__curve circle {
+  fill: #ffb3be;
+}
+
+.hx-mol__curve text {
+  fill: var(--hx-text-dim);
+  font-size: 11px;
+}
