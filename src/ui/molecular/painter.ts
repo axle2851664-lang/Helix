@@ -33,22 +33,23 @@ vec3 seen(vec3 p) { vec3 q = p - target; return vec3(dot(q, right), dot(q, up), 
 const float NEAR = 0.3, FAR = 3000.0;
 vec4 onto(vec3 v) { return vec4(v.x * ${FOCAL} * eye.z / eye.y - v.z * eye.w * 2.0 / eye.y, v.y * ${FOCAL}, -v.z * (FAR + NEAR) / (FAR - NEAR) - 2.0 * FAR * NEAR / (FAR - NEAR), -v.z); }`;
 const LIGHT = `
+/*
+  Its colour is the table's, over nearly all of the face of it. Lit as a real ball
+  would be, four fifths of it was some other colour: darker, greyer, or the white
+  of a window. Only where it turns away is it darker, so that it is still round.
+*/
 vec3 lit(vec3 n, vec3 to, vec3 c, float state, float deep) {
   vec3 key = normalize(vec3(-0.45, 0.7, 0.62));
-  float front = max(0.0, dot(n, key));
-  float under = max(0.0, dot(n, normalize(vec3(0.75, -0.5, 0.25))));
-  float shine = pow(max(0.0, dot(n, normalize(key + to))), 70.0);
-  float edge = pow(1.0 - max(0.0, dot(n, to)), 3.2);
-  // The window of a room, small, as glass and lacquer show it.
-  vec3 m = reflect(-to, n);
-  float pane = smoothstep(0.55, 0.75, m.y) * smoothstep(0.98, 0.7, m.y) * 0.13;
-  vec3 out_ = c * (0.3 + 0.74 * front) + c * under * 0.16 + vec3(1.0) * (shine * 0.75 + pane * front) + mix(vec3(0.85), c, 0.7) * edge * 0.3;
-  // What it is all in, which is to be seen past.
-  if (state > 2.5) out_ = mix(out_, vec3(dot(out_, vec3(0.33))), 0.3) * (state > 3.5 ? 0.4 : 0.7);
-  else if (state > 1.5) out_ = mix(out_, vec3(dot(out_, vec3(0.33))), 0.6) * 0.42;
-  else if (state > 0.5) out_ = out_ * 1.12 + vec3(1.0, 0.16, 0.26) * edge * 1.3;
+  float round_ = smoothstep(-0.75, 0.2, dot(n, key));
+  float shine = pow(max(0.0, dot(n, normalize(key + to))), 110.0);
+  float edge = pow(1.0 - max(0.0, dot(n, to)), 2.6);
+  vec3 out_ = c * mix(0.56, 1.0, round_) * (1.0 - 0.34 * edge) + vec3(1.0) * shine * 0.5;
+  // What it is all in is to be seen past. It is smaller and fainter, and its colours are the same ones.
+  if (state > 2.5) out_ *= state > 3.5 ? 0.66 : 0.85;
+  else if (state > 1.5) out_ *= 0.36;
+  else if (state > 0.5) out_ += vec3(1.0, 0.16, 0.26) * edge * 1.3;
   float far = clamp((deep - eye.x + reach) / (2.0 * reach + 0.001), 0.0, 1.0);
-  return mix(out_, vec3(0.03, 0.018, 0.026), far * far * 0.5);
+  return mix(out_, vec3(0.03, 0.018, 0.026), far * far * 0.2);
 }
 float depthOf(float z) { return ((FAR + NEAR) / (FAR - NEAR) + 2.0 * FAR * NEAR / ((FAR - NEAR) * z)) * 0.5 + 0.5; }`;
 const ATOMS = `${COMMON}
@@ -109,7 +110,7 @@ out vec4 ink;
 void main() {
   vec3 c = mix(a, b, smoothstep(0.5 - fwidth(along), 0.5 + fwidth(along), along));
   // A line as thin as a wire has little to catch the light with, so it is its own colour and nothing else.
-  ink = vec4(mix(lit(normalize(n), normalize(-p), c, s, -p.z), c * (s > 1.5 ? 0.45 : 1.0), 1.0 - smoothstep(0.03, 0.08, build.z)), 1.0); gl_FragDepth = depthOf(p.z);
+  ink = vec4(mix(lit(normalize(n), normalize(-p), c, s, -p.z), c * (s > 2.5 ? 0.7 : s > 1.5 ? 0.4 : 1.0), 1.0 - smoothstep(0.03, 0.08, build.z)), 1.0); gl_FragDepth = depthOf(p.z);
 }`;
 /** Electrons, as tinted glass: clear where it is looked straight through, and dense at the edge. */
 const SKIN = `${COMMON}
