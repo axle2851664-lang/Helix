@@ -5,7 +5,7 @@ import { askedToChange, swap, SWAPPED, whichAtom } from './change.js';
 import { Builder } from './build.js';
 import { Chebi, chebiFacts, type ChebiEntry } from './chebi.js';
 import { combine, withStanding, type Combination } from './combine.js';
-import { CannotSimulate, planFor } from './md/plan.js';
+import { midway, CannotSimulate, planFor } from './md/plan.js';
 import { Simulation } from './md/Simulation.js';
 import { chainNamed } from './polymers.js';
 import { find } from './substances.js';
@@ -35,6 +35,7 @@ import { react, sidesOf, signed, writeReaction, writeSide, writeSpecies, type Re
 import { concern } from './safety.js';
 import { learnMaterial, materialNamed, type Material } from './outdoors/materials.js';
 import { materialFrom } from './outdoors/learn.js';
+import { weatherIn } from './outdoors/asking.js';
 import { momentOfTrial } from './outdoors/say.js';
 import { Trial, type Kept, type MakePull, type PullTest } from './outdoors/Trial.js';
 import type { Weather } from './outdoors/weather.js';
@@ -268,6 +269,28 @@ export class Lab {
     else { if (Object.keys(given).length > 0) this.#state.trial.change(given); void this.lookAt('world'); }
     this.pull();
     return this.#state.trial;
+  }
+  /** Why what is open cannot be tested in the real world. Null when nothing is open, or it can be. */
+  get untestable(): string | null {
+    const { subject, simulation, reaction, real, trial } = this.#state;
+    if (trial !== null) return null;
+    const names = simulation !== null ? [simulation.run.plan.guest.name, simulation.run.plan.medium.name] : real !== null ? [...real.names] : subject !== null ? [subject.title] : reaction !== null ? ['A reaction'] : [];
+    if (names.length === 0) return null;
+    const said = names.map((one, i) => (i === 0 ? one.charAt(0).toUpperCase() + one.slice(1) : midway(one))).join(' and ');
+    return `${said} can\u2019t be tested this way, because ${names.length > 1 ? 'neither' : 'it'} can${names.length > 1 ? '' : '\u2019t'} be made into a thread, rope, rod or wire to pull on. Type something that can.`;
+  }
+  /** Whatever was typed put to the test, with its size and the weather if they are said. Null when it is, and otherwise why not. */
+  async test(words: string): Promise<string | null> {
+    const asked = words.trim().replace(/[?.!]+$/, '').replace(/^(?:please )?(?:test|try|simulate|how strong (?:is|are)) /i, '');
+    const { given, rest } = weatherIn(asked);
+    const turn = this.#turn;
+    for (const one of [asked, rest].flatMap((name) => [name, mended(name) ?? name])) if (materialNamed(one) !== null) { this.outside(one, given); return null; }
+    const name = (rest === '' ? asked : rest).replace(/^(?:an? |the |some )/i, '');
+    const found = await this.strengthOf(name);
+    if (found === null) return `I have no measured strength for \u201c${name}\u201d${this.#research === undefined ? '' : ', and did not find two web pages that agree on one'}. I won\u2019t make one up.`;
+    // Something else was opened while it was being looked up.
+    if (turn === this.#turn) this.outside(name, given);
+    return null;
   }
   /** Its chain pulled apart, on a thread of its own. Nothing happens where there is none, or where that is done. */
   pull(again = false): PullTest | null { return this.#state.trial?.begin(this.#chain, again, this.#puller) ?? null; }

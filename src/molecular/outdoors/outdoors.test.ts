@@ -118,6 +118,11 @@ describe('asked for', () => {
     ['how does wind affect spider silk', 'spider silk'], ['how will wind, air resistance and the sun affect nylon', 'nylon'], ['how much weight can nylon hold', 'nylon'], ['can kevlar hold 80 kg', 'kevlar'], ['how long will cotton last outside', 'cotton'], ['how long will nylon last in the sun', 'nylon'],
     ['simulate nylon in the wind', 'nylon'], ['test nylon outside', 'nylon'], ['does nylon have tensile strength', 'nylon'], ['what happens to cotton in the rain', 'cotton'], ['is kevlar strong', 'kevlar'], ['strength test of silk', 'silk'], ['HOW STRONG IS NYLON', 'NYLON'], ['how is nylon affected by sunlight', 'nylon'], ['what will a storm do to steel wire', 'steel wire'], ['is steel strong enough to hold a car', 'steel'],
   ])('%s', (text, name) => expect(askedOutside(text, false, false)).toMatchObject({ do: 'tell', name }));
+  it('finds the test by the name they gave it', () => {
+    for (const text of ["I can't find the real world testing button", 'open the real world test', 'real world testing', 'where is the real world test button']) expect(askedOutside(text, false, false), text).toEqual({ do: 'open' });
+    for (const text of ['test nylon in the real world', 'real world test of nylon', 'how will nylon perform in the real world']) expect(askedOutside(text, false, false), text).toMatchObject({ do: 'tell', name: 'nylon' });
+    for (const text of ['what is the real world', 'run the tests', 'open the test file', 'find the button']) expect(askedOutside(text, false, false), text).toBeNull();
+  });
   it('takes the size and the weather with it', () => {
     expect(askedOutside('will 2 mm thick nylon hold 80 kg in a storm', false, false)).toMatchObject({ do: 'tell', given: { thick: 2, load: 80, wind: 100 } });
     expect(weatherIn('a 100 mph wind').given.wind).toBeCloseTo(160.9, 1);
@@ -179,6 +184,21 @@ describe('on the bench', () => {
     expect(made).toHaveLength(0);
     lab.clear();
     expect(lab.state.trial).toBeNull();
+  });
+  it('tests what is typed, says why it cannot, and never leaves them without the way in', async () => {
+    const { lab } = opened();
+    expect(lab.untestable).toBeNull();
+    await lab.open('water');
+    expect(lab.untestable).toMatch(/^Water can\u2019t be tested this way, because it can\u2019t be made into/);
+    expect(await lab.test('unobtainium')).toMatch(/no measured strength for \u201cunobtainium\u201d\. I won/);
+    expect(lab.state.subject!.title).toBe('Water');
+    expect(await lab.test('3 mm nylon in a storm')).toBeNull();
+    expect(lab.state.trial!).toMatchObject({ material: { name: 'Nylon' }, how: { thick: 3, wind: 100 } });
+    expect(lab.state.scale).toBe('world');
+    expect(await lab.test('spyder silk')).toBeNull();
+    expect(lab.state.trial!.material.name).toBe('Spider silk');
+    lab.live('salt', 'water');
+    expect(lab.untestable).toMatch(/^Salt and water can\u2019t be tested this way, because neither can be made/);
   });
   it('is pulled while the simulation runs, and says what came of it', async () => {
     const { lab, made } = opened();

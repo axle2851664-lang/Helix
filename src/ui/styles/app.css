@@ -7072,3 +7072,26 @@ body {
   fill: var(--hx-text-dim);
   font-size: 11px;
 }
+
+/* ---- asked what to test ---- */
+/* Whole, however much there is under it. */
+.hx-mol__side > .hx-mol__test {
+  flex: 0 0 auto;
+  overflow: visible;
+}
+
+.hx-mol__testbox {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.hx-mol__testbox .hx-input {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+
+.hx-mol__testbox p {
+  flex: 1 1 100%;
+}

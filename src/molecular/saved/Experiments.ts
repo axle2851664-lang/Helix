@@ -63,7 +63,7 @@ const FILM_MS = 10_000;
 /** Recordings are about two megabytes each. The oldest past this many are run again instead of played. */
 const FILMS = 100;
 const WELCOME = 'caffeine';
-export const KINDS: Readonly<Record<Kind, string>> = { molecule: 'Molecule', reaction: 'Reaction', simulation: 'Simulation', comparison: 'Comparison', elements: 'Two elements', life: 'Real life', pair: 'Side by side', strength: 'Strength and weather' };
+export const KINDS: Readonly<Record<Kind, string>> = { molecule: 'Molecule', reaction: 'Reaction', simulation: 'Simulation', comparison: 'Comparison', elements: 'Two elements', life: 'Real life', pair: 'Side by side', strength: 'Real world test' };
 /** Two that are not two already. */
 export function comparable(one: Experiment, two: Experiment): boolean {
   return one.id !== two.id && canBeCompared(one) && canBeCompared(two);

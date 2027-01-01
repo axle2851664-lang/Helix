@@ -225,8 +225,9 @@ something else was asked for or **New experiment** was pressed.
   "What did I write about this?" reads them back. They stay on this computer, and
   are not given to a model unless you have them read out in the chat, which is part
   of what a model is sent.
-- **Strength and weather.** For anything that can be made into a thread, a rod or a
-  wire (`outdoors/`). Press **Strength & weather** beside **Atoms**, or ask "how
+- **Real world test.** For anything that can be made into a thread, a rod or a wire
+  (`outdoors/`). Press **Real world test** at the left, which is always there: where
+  what is open cannot be tested, it says why and asks for something that can. Or ask "how
   strong is nylon", "can it hold 80 kg in a storm", "how will the sun affect it".
   Each part is known in its own way, and that is said:
   - *Strength, stretch and stiffness* are handbook ranges (`materials.ts`).

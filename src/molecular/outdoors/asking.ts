@@ -8,6 +8,8 @@ export type OutsideAsked =
   | { readonly do: 'pull'; readonly name: string | null }
   | { readonly do: 'versus'; readonly one: string; readonly two: string }
   | { readonly do: 'like'; readonly name: string }
+  /** They want the test itself, and have not said of what. */
+  | { readonly do: 'open' }
   /** Nothing kept here goes by that, and it is plainly a strength that is wanted. It can be looked up. */
   | { readonly do: 'find'; readonly name: string; readonly given: Partial<Weather> };
 
@@ -38,7 +40,7 @@ export function weatherIn(text: string): { readonly given: Partial<Weather>; rea
 
 const tidy = (text: string) => text.trim().replace(/\u2019/g, "'").replace(/[?.!]+$/, '').replace(/^(?:hey |ok(?:ay)? )?victor[, ]+/i, '').replace(/^(?:please |can you tell me |could you tell me |do you know |tell me |show me |and |so |but |ok |okay |now |i want to know |work out |predict |calculate )+/i, '').replace(/,? (?:please|in real life|really|actually)$/i, '').replace(/\s+/g, ' ').trim();
 const THIS = '(?:it|this|that|they|them|these|the (?:thread|line|fibre|fiber|rope|cord|material|stuff|wire|string|strand|chain|thing|simulation)|this (?:thread|line|fibre|fiber|rope|cord|material|stuff|wire|string|one)|one of these)';
-const AGENT = '(?:the |a |strong |direct |heavy )*(?:winds?|air(?: resistance| drag| friction)?|drag|sun(?:light|shine|s)?|uv(?: light| rays| radiation)?|ultraviolet(?: light)?|rain(?:water)?|water|moisture|humidity|heat|cold|frost|weather(?:ing)?|storms?|hurricanes?|gravity|temperature|elements|time|outdoors|outside|salt ?water|snow)';
+const AGENT = '(?:the |a |strong |direct |heavy )*(?:winds?|air(?: resistance| drag| friction)?|drag|sun(?:light|shine|s)?|uv(?: light| rays| radiation)?|ultraviolet(?: light)?|rain(?:water)?|water|moisture|humidity|heat|cold|frost|weather(?:ing)?|storms?|hurricanes?|gravity|temperature|elements|time|outdoors|outside|salt ?water|snow|real[- ]world)';
 const AGENTS = `${AGENT}(?:(?:,| and| or|, and|, or|/) ?${AGENT})*(?:,? (?:etc|and so on|and more))?`;
 const QUALITY = '(?:strong|tough|stretchy|elastic|durable|stiff|rigid|flexible|weather ?proof|brittle|breakable|sturdy|resistant)';
 const DOES = '(?:survive|withstand|stand(?: up)?(?: to)?|handle|resist|hold(?: up)?(?: on)?|last|break(?: apart)?|snap|tear|melt|rot|rust|support|carry|lift|bear|take|blow (?:away|down)|degrade|weaken|cope(?: with)?|do|behave|perform|fare|work|function|be ok|be fine|be strong enough|react)';
@@ -56,7 +58,7 @@ const NAMED: ReadonlyArray<readonly [form: string, strength: boolean]> = [
   [`what (?:happens|would happen|will happen) to (.+?) (?:in|under|when|if|outside|outdoors|from|with)(?: (?:it is|it's|left|put|in|the|under|outside|outdoors|a|${AGENTS}))*`, false],
   [`how (?:much|many)(?: weight| load| force| kg| kilos| kilograms| pounds)? (?:can|could|will|would|does|do) (.+?) (?:hold|lift|carry|take|support|bear|handle|withstand)(?: up)?(?: (?:before|until) (?:it )?(?:breaks?|snaps?|breaking|snapping))?`, false],
   [`how long (?:will|would|does|do|can|could) (.+?) (?:last|survive|hold up|stay strong)(?: (?:outside|outdoors|for|in|the|${AGENTS}))+`, false],
-  [`(?:run )?(?:a |the )?(?:strength|tensile|weather|wind|outdoor|stress|durability|sun)(?: and (?:strength|weather|wind|sun))? ?(?:tests?|simulations?) (?:of|on|for|with) (.+)`, false],
+  [`(?:run )?(?:a |the )?(?:strength|tensile|weather|wind|outdoor|stress|durability|sun|real[- ]world|real[- ]life)(?: and (?:strength|weather|wind|sun))? ?(?:tests?|testing|simulations?) (?:of|on|for|with) (.+)`, false],
   // In water is what the box of atoms is for.
   [`(?!simulate .* (?:in|under) (?:\\w+ )?water$)(?:test|simulate|try|put|hang) (.+?) (?:outside|outdoors|(?:in|against|under) ${AGENTS}|up)(?: (?:outside|outdoors))?`, false],
 ];
@@ -80,6 +82,7 @@ export function askedOutside(text: string, here: boolean, open: boolean): Outsid
   const like = /^(?:what(?:'s| is| are)|which(?: \w+)? is|find(?: me)?|give me|is there|name)?\s*(?:a |an |the |any |something )*(?:(?:closest|nearest|best|cheapest|cheap|cheaper|most similar|good|strongest|reliable|affordable)(?:,| and| but)? ?)*(?:things?|materials?|chemicals?|fibres?|fibers?|alternatives?|substitutes?|replacements?|match(?:es)?|equivalents?)?(?: that is| that's)? ?(?:closest|nearest|similar|most like|like|to|for|of)+(?: to)? (?:actual |real |natural )?(.+)$/i.exec(said);
   if (like?.[1] !== undefined && /closest|nearest|similar|alternativ|substitut|replac|match|equivalent|(?:material|thing|chemical|fib\w+) .*like/i.test(said)) { const name = clean(like[1]); if (materialNamed(name) !== null) return { do: 'like', name }; }
 
+  if (/^(?:(?:open|start|run|do|go to|launch|where(?:'s| is)|find|i (?:can't|cannot) find)(?: up)? )?(?:an? |the |my )?(?:real[- ]world|strength(?: and weather)?) ?(?:tests?|testing|simulation)(?: (?:button|screen|page|tab|mode|thing))?$/i.test(said)) return here ? { do: 'tell', name: null, given: {} } : { do: 'open' };
   const pull = PULL.exec(said)?.[1];
   if (pull !== undefined) { const name = who(pull); if (name !== undefined) return { do: 'pull', name }; }
   const better = /^(?:how (?:can|could|do|would|should) (?:i|you|we)|what (?:can|could|should) (?:i|you|we) do to|how to) (?:make|get|keep|help|stop) (.+?) (?:from )?(?:to )?(?:be )?(?:stronger|tougher|last(?: longer)?(?: outside| outdoors)?|survive(?: longer)?(?: outside| outdoors)?|weather ?proof|from snapping|snapping|breaking|degrading)$/i.exec(said)?.[1];

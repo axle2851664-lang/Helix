@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { Lab } from '../../molecular/Lab.js';
 import type { Atom, Molecule } from '../../molecular/molecule.js';
 import { endsOf } from '../../molecular/outdoors/pull.js';
 import { airOf, besideSilk, inWeather, months, num, press, pulledOf, rainOf, sunOf, sureOf, tipsFor, verdictOf, weigh, windOf } from '../../molecular/outdoors/say.js';
@@ -123,6 +124,26 @@ function Curve({ pull }: { pull: PullTest }) {
       <circle cx={w - 10} cy={14} r={3.5} />
       <text x={34} y={12}>{most.toFixed(1)} nN</text><text x={w - 10} y={h - 6} textAnchor="end">stretched {Math.round(far * 100)}%</text>
     </svg>
+  );
+}
+
+/** Any material, with its size and weather if they like: "2 mm nylon in a storm". */
+export function TestBox({ lab, focus = false }: { lab: Lab; focus?: boolean }) {
+  const [words, setWords] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [trouble, setTrouble] = useState<string | null>(null);
+  return (
+    <form className="hx-mol__testbox" onSubmit={(event) => {
+      event.preventDefault();
+      if (words.trim() === '' || busy) return;
+      setBusy(true);
+      setTrouble(null);
+      void lab.test(words).then((why) => { setTrouble(why); if (why === null) setWords(''); }, () => setTrouble('That did not work. Try it again.')).finally(() => setBusy(false));
+    }}>
+      <input className="hx-input" autoFocus={focus} value={words} onChange={(event) => setWords(event.target.value)} placeholder="A material, such as nylon" aria-label="A material to test in the real world" autoComplete="off" />
+      <button type="submit" className="hx-btn" disabled={busy}>{busy ? 'Looking\u2026' : 'Test'}</button>
+      {trouble === null ? null : <p className="hx-mol__status hx-mol__status--bad" role="alert">{trouble}</p>}
+    </form>
   );
 }
 

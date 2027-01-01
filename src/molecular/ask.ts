@@ -633,6 +633,7 @@ export class ChemistryDesk {
   async #stood(it: OutsideAsked, aloud: boolean, later?: (text: string) => void): Promise<string | null> {
     const show = () => { this.#bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' }); };
     if (it.do === 'versus') { const [a, b] = [materialNamed(it.one), materialNamed(it.two)]; return a === null || b === null ? null : a === b ? `Those are the same thing: ${a.name.toLowerCase()}.` : sayVersus(a, b, aloud); }
+    if (it.do === 'open') { show(); return 'It is on the Molecular screen: press **Real world test** at the left, and type a material. Or just say it here, such as \u201ctest nylon in a storm\u201d.'; }
     if (it.do === 'like') { const to = materialNamed(it.name); return to === null ? null : sayLike(to, aloud); }
     let { name } = it;
     if (it.do === 'find') { const found = await this.#lab.strengthOf(it.name); if (found === null) return null; name = it.name; }
