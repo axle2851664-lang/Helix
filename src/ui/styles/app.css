@@ -6692,6 +6692,11 @@ body {
   }
 }
 
+/* The same wherever the bar goes the whole way across, which is under them. */
+:root:has(.hx-frame) .hx-app:is([data-workspace='spatial'], [data-workspace='graph'], [data-workspace='molecular'], [data-workspace='earth'], [data-workspace='solid']) .hx-topbar {
+  padding-right: 136px;
+}
+
 .victor-permission {
   display: flex;
   align-items: center;
