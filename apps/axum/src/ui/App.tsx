@@ -51,7 +51,21 @@ async function victorClient(profile: Profile | null): Promise<LinkClient | null>
  */
 export function App(): React.ReactElement {
   const [state, setState] = useState<StartupState | null>(null);
-  const [busy, setBusy] = useState(false);
+
+
+  /**
+   * Whether replies are read aloud, mirrored out of the saved profile.
+   *
+   * Held here rather than read from `state` at the point of use, because the
+   * switch has to respond before the write finishes; the write then catches
+   * up. Defaults to off: a drive plugged into a shared or quiet machine
+   * should not start talking.
+   */
+  const [speaking, setSpeaking] = useState(false);
+  const savedSpeaking = state?.profile?.preferences?.['speakReplies'];
+  useEffect(() => {
+    if (typeof savedSpeaking === 'boolean') setSpeaking(savedSpeaking);
+  }, [savedSpeaking]);  const [busy, setBusy] = useState(false);
   const [passphrase, setPassphrase] = useState('');
   const [persisted, setPersisted] = useState<boolean | null>(null);
 
@@ -302,6 +316,16 @@ export function App(): React.ReactElement {
             journal={host.journal()}
             notes={host.notes()}
             onCollect={canReachVictor ? handleCollect : null}
+            speaking={speaking}
+            onSpeakingChange={(next) => {
+              // Applied at once so the switch responds, then written. A
+              // preference that waits for a disk write to show its new state
+              // reads as a control that does not work.
+              setSpeaking(next);
+              void host.updateProfile({
+                preferences: { ...(state?.profile?.preferences ?? {}), speakReplies: next },
+              });
+            }}
             pairing={
               <Pairing
                 profile={state?.profile ?? null}
@@ -345,11 +369,15 @@ function Running({
   notes,
   onCollect,
   pairing,
+  speaking,
+  onSpeakingChange,
 }: {
   journal: Journal | null;
   notes: Notes | null;
   onCollect: (() => Promise<string>) | null;
   pairing: React.ReactNode;
+  speaking: boolean;
+  onSpeakingChange: (speaking: boolean) => void;
 }): React.ReactElement {
   const greeting = axumRegister.repair('Profile open. Everything is local to this machine.');
 
@@ -369,7 +397,7 @@ function Running({
         <summary>What Axum has been told about itself</summary>
         <pre>{AXUM_SYSTEM_PROMPT}</pre>
       </details>
-      <Conversation journal={journal} />
+      <Conversation journal={journal} speaking={speaking} onSpeakingChange={onSpeakingChange} />
       <NotesPanel notes={notes} onCollect={onCollect} />
       {pairing}
     </section>

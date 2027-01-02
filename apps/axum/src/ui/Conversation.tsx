@@ -10,6 +10,7 @@ import { BrowserPlatform } from '@hx/platform';
 import { fetchCommand, recommendFor } from '@hx/modelfit';
 
 import { describeChatFailure, describeRuntime } from './localModel.js';
+import { speakerForThisBrowser } from '../voice/voice.js';
 
 interface Turn {
   readonly role: 'user' | 'assistant';
@@ -29,7 +30,16 @@ interface Turn {
  * recorded on the turn rather than quietly applied — a personality layer that
  * cannot be inspected is one nobody can tell is misfiring.
  */
-export function Conversation({ journal }: { journal: Journal | null }): React.ReactElement {
+export function Conversation({
+  journal,
+  speaking,
+  onSpeakingChange,
+}: {
+  journal: Journal | null;
+  /** Whether replies are read aloud. Held by the caller so it can be saved. */
+  speaking: boolean;
+  onSpeakingChange: (speaking: boolean) => void;
+}): React.ReactElement {
   const [reachability, setReachability] = useState<Reachability | null>(null);
   const [models, setModels] = useState<readonly InstalledModel[]>([]);
   const [model, setModel] = useState<string>('');
@@ -40,6 +50,24 @@ export function Conversation({ journal }: { journal: Journal | null }): React.Re
   const [saved, setSaved] = useState<readonly ConversationSummary[]>([]);
   const [id, setId] = useState(() => crypto.randomUUID());
   const abort = useRef<AbortController | null>(null);
+
+  /**
+   * Built once. Choosing a voice means waiting for the browser's voice list,
+   * which is slow enough on a first call to clip the start of a sentence, so
+   * the speaker keeps its choice rather than deciding per reply.
+   */
+  const speaker = useRef(speakerForThisBrowser());
+  const [voiceNote, setVoiceNote] = useState<string>('');
+
+  useEffect(() => {
+    if (!speaking) return;
+    let current = true;
+    void speaker.current.describe().then((note) => { if (current) setVoiceNote(note); });
+    return () => { current = false; };
+  }, [speaking]);
+
+  /** Nothing should still be talking after the screen is gone. */
+  useEffect(() => () => speaker.current.stop(), []);
 
   const refreshSaved = useCallback(async () => {
     if (journal === null) return;
@@ -202,11 +230,14 @@ export function Conversation({ journal }: { journal: Journal | null }): React.Re
     ];
     setTurns(complete);
     setThinking(false);
+    // Spoken after the text is on screen, never instead of it: a reply that
+    // was only ever audible is one a muted machine loses entirely.
+    if (speaking) void speaker.current.say(repaired.text);
     // The repaired text is what gets stored, because it is what Axum said.
     // Keeping the raw reply would mean a reload could show a sentence the
     // character layer had already rejected.
     void persist(complete);
-  }, [draft, model, persist, turns]);
+  }, [draft, model, persist, speaking, turns]);
 
   const ready = reachability === 'reachable' && models.length > 0;
 
@@ -218,10 +249,31 @@ export function Conversation({ journal }: { journal: Journal | null }): React.Re
             ? 'Looking for a local model runtime.'
             : describeRuntime(reachability, models.length, DEFAULT_ORIGIN, suggestion)}
         </p>
+        {/*
+          Which voice is actually in use, not which one was asked for. The
+          browser exposes no way to request a female voice, only names to
+          match against what happens to be installed, so this can be wrong and
+          has to be able to say so.
+        */}
+        {speaking && voiceNote !== '' ? <p className="caveat">{voiceNote}</p> : null}
         <div className="runtime-controls">
           <button type="button" onClick={() => void look()}>
             Look again
           </button>
+          <label className="speak">
+            <input
+              type="checkbox"
+              checked={speaking}
+              onChange={(event) => {
+                const next = event.target.checked;
+                onSpeakingChange(next);
+                // Silence takes effect at once. Waiting for the current
+                // sentence to finish is not what turning it off means.
+                if (!next) speaker.current.stop();
+              }}
+            />
+            Read replies aloud
+          </label>
           {models.length > 0 ? (
             <select
               aria-label="Model"

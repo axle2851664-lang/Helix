@@ -24,6 +24,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@hx/core': fileURLToPath(new URL('./packages/core/src/index.ts', import.meta.url)),
+      '@hx/speech': fileURLToPath(new URL('./packages/speech/src/index.ts', import.meta.url)),
       '@hx/storage': fileURLToPath(new URL('./packages/storage/src/index.ts', import.meta.url)),
       '@hx/platform': fileURLToPath(new URL('./packages/platform/src/index.ts', import.meta.url)),
       '@hx/settings': fileURLToPath(new URL('./packages/settings/src/index.ts', import.meta.url)),

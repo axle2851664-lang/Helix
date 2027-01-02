@@ -1,21 +1,56 @@
 {
   "files": [],
   "references": [
-    { "path": "./packages/core" },
-    { "path": "./packages/storage" },
-    { "path": "./packages/platform" },
-    { "path": "./packages/settings" },
-    { "path": "./packages/guardrails" },
-    { "path": "./packages/link" },
-    { "path": "./packages/wire" },
-    { "path": "./packages/modelfit" },
-    { "path": "./packages/portable" },
-    { "path": "./packages/persona" },
-    { "path": "./packages/axum-persona" },
-    { "path": "./packages/tailnet" },
-    { "path": "./packages/ollama" },
-    { "path": "./apps/axum" },
-    { "path": "./tsconfig.app.json" },
-    { "path": "./tsconfig.node.json" }
+    {
+      "path": "./packages/core"
+    },
+    {
+      "path": "./packages/storage"
+    },
+    {
+      "path": "./packages/platform"
+    },
+    {
+      "path": "./packages/settings"
+    },
+    {
+      "path": "./packages/guardrails"
+    },
+    {
+      "path": "./packages/link"
+    },
+    {
+      "path": "./packages/wire"
+    },
+    {
+      "path": "./packages/modelfit"
+    },
+    {
+      "path": "./packages/portable"
+    },
+    {
+      "path": "./packages/speech"
+    },
+    {
+      "path": "./packages/persona"
+    },
+    {
+      "path": "./packages/axum-persona"
+    },
+    {
+      "path": "./packages/tailnet"
+    },
+    {
+      "path": "./packages/ollama"
+    },
+    {
+      "path": "./apps/axum"
+    },
+    {
+      "path": "./tsconfig.app.json"
+    },
+    {
+      "path": "./tsconfig.node.json"
+    }
   ]
 }

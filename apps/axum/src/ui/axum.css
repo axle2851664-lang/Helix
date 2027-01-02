@@ -221,3 +221,19 @@ textarea {
 .pairing label { display: block; margin: 0.6rem 0 0.35rem; }
 .pairing input { flex: 1; min-width: 0; }
 .pairing code { color: var(--accent); letter-spacing: 0.12em; font-size: 1.05rem; }
+
+/* The read-aloud switch, beside the model controls it belongs with. */
+.speak {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  color: var(--axum-dim);
+  cursor: pointer;
+  user-select: none;
+}
+
+.speak input {
+  accent-color: var(--axum-accent);
+  cursor: pointer;
+}
