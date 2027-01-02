@@ -49,7 +49,24 @@ export default defineConfig({
       '@types': fileURLToPath(new URL('./src/types', import.meta.url)),
     },
   },
+  /**
+   * One port for both ways of serving Victor, and a refusal to move off it.
+   *
+   * The browser keys stored data by origin, and an origin includes the port.
+   * The dev server took 5173 while `vite preview` defaulted to 4173, so the
+   * same application served two different stores: everything saved while
+   * developing was invisible to the built version, and looked lost. They are
+   * now the same origin, so it makes no difference which one is running.
+   *
+   * `strictPort` because the alternative is worse than failing. Vite's default
+   * is to pick the next free port, which silently produces a third origin and
+   * a third empty store, at the exact moment nobody is reading the terminal.
+   */
+  preview: { port: 5173, strictPort: true },
+
   server: {
+    port: 5173,
+    strictPort: true,
     watch: {
       // Vendored assets: multi-megabyte, never hand-edited, and watching them
       // crashes the dev server with EBUSY while the fetch script writes them.

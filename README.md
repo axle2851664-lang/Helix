@@ -15,6 +15,8 @@ geographic environment.
 > README describes what is actually here, not what is planned. See
 > [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the roadmap.
 
+**To run it:** double-click `start.cmd`, or see [docs/RUNNING.md](docs/RUNNING.md).
+
 ## What works today
 
 | Subsystem | State |
