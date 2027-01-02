@@ -28,7 +28,7 @@ import { VictorOrchestrator, type OrchestratorOptions } from './VictorOrchestrat
  * permissions and search, with stand-ins for the model, the web and the
  * desktop. `think` is the model, given everything it was sent.
  */
-export async function conversation(think: (messages: readonly ChatMessage[], tools: readonly unknown[]) => { text?: string; toolCalls?: Array<{ name: string; arguments: unknown }> } = () => ({ text: 'Noted.' }), also: Partial<Pick<OrchestratorOptions, 'running' | 'stage' | 'recall' | 'chemistry' | 'vision' | 'photos' | 'earth'>> & { local?: boolean; recalls?: boolean } = {}) {
+export async function conversation(think: (messages: readonly ChatMessage[], tools: readonly unknown[]) => { text?: string; toolCalls?: Array<{ name: string; arguments: unknown }> } = () => ({ text: 'Noted.' }), also: Partial<Pick<OrchestratorOptions, 'running' | 'stage' | 'recall' | 'chemistry' | 'vision' | 'photos' | 'earth' | 'solid'>> & { local?: boolean; recalls?: boolean } = {}) {
   const store = new MemoryKeyValueStore();
   const logger = new Logger('test', { level: 'ERROR', sinks: [] });
   const settings = new SettingsManager({ store, logger });
@@ -77,7 +77,7 @@ export async function conversation(think: (messages: readonly ChatMessage[], too
     settings, conversations, activity: new ActivityManager(), projects, memory, notepad, knowledge, logger, permissions,
     desktop, openInside: async (url) => void opened.push(url), research, ai, runner, actions: registry,
     ...(also.running === undefined ? {} : { running: also.running }), ...(also.stage === undefined ? {} : { stage: also.stage }),
-    ...(also.chemistry === undefined ? {} : { chemistry: also.chemistry }), ...(also.vision === undefined ? {} : { vision: also.vision }), ...(also.photos === undefined ? {} : { photos: also.photos }), ...(also.earth === undefined ? {} : { earth: also.earth }),
+    ...(also.chemistry === undefined ? {} : { chemistry: also.chemistry }), ...(also.vision === undefined ? {} : { vision: also.vision }), ...(also.photos === undefined ? {} : { photos: also.photos }), ...(also.earth === undefined ? {} : { earth: also.earth }), ...(also.solid === undefined ? {} : { solid: also.solid }),
     ...(also.recalls === true ? { recall: new Recall({ conversations }) } : {}),
   });
   let victor = make();

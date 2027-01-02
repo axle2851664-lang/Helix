@@ -92,6 +92,16 @@ describe('what he answers', () => {
     expect(asked).toHaveLength(1);
     expect(asked[0]).toContain('nominatim.openstreetmap.org/search?format=jsonv2');
   });
+  it('knows their town once it has been told, and asks for it where it has not', async () => {
+    const urls: string[] = [];
+    const { it: one } = desk(async (url) => { urls.push(url); return { status: 200, body: JSON.stringify({ current: { temperature_2m: 9, weather_code: 61 } }) }; });
+    expect(await one.atHome()).toMatch(/Tell me your town once/);
+    expect(urls).toEqual([]);
+    expect(await one.answer('my town is Leeds')).toMatch(/I have Leeds as your town.*In Leeds it is 9 \u00b0C .* raining/);
+    expect(await one.atHome()).toMatch(/^In Leeds/);
+    expect(await one.answer('I live in a flat')).toBeNull();
+    expect(one.home.get()).toBe('Leeds');
+  });
   it('tells them plainly when it did not work', async () => { const { it: one } = desk(async () => { throw new Error('Could not reach it.'); }); expect(await one.answer('weather in Madrid')).toBe('Could not reach it.'); expect(one.busy).toBeNull(); });
 });
 

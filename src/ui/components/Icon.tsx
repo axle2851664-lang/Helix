@@ -15,6 +15,7 @@ export type IconName =
   | 'code'
   | 'image'
   | 'earth'
+  | 'cube'
   | 'drive'
   | 'upload'
   | 'gesture'
@@ -49,6 +50,7 @@ const PATHS: Record<IconName, string> = {
   globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18z',
   code: 'M8 17l-5-5 5-5M16 7l5 5-5 5M14 4l-4 16',
   image: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6',
+  cube: 'M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4zM12 12l8-4.6M12 12L4 7.4M12 12v9.2',
   earth:
     'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3.6 9h4.2l2 3-1.5 3.4 1.8 3.3M20.2 8.4l-3.4 1.2-2.4-1.8L15 4.2',
   drive: 'M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM7 15h.01M11 15h6',

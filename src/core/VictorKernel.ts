@@ -132,6 +132,9 @@ import { Album } from '../photos/Album.js';
 import { PhotoDesk } from '../photos/PhotoDesk.js';
 import { photoActions } from '../actions/photos.js';
 import { earthActions } from '../actions/earth.js';
+import { solidActions } from '../actions/solid.js';
+import { SolidDesk } from '../solid/SolidDesk.js';
+import { toComputer, type ToComputer } from '../projects/keepMade.js';
 import { EarthDesk } from '../earth/EarthDesk.js';
 import type { Fetch } from '../earth/Squares.js';
 import { prepare } from '../vision/prepare.js';
@@ -228,6 +231,9 @@ export interface KernelServices {
   readonly album: Album;
   readonly photoDesk: PhotoDesk;
   readonly earthDesk: EarthDesk;
+  readonly solidDesk: SolidDesk;
+  /** Puts something that was made where they can get at it. */
+  readonly saveMade: ToComputer;
   /** A piece of somebody's map. Null where nothing outside may be asked. */
   readonly mapSquares: Fetch | null;
   /** What is on the Web Research screen. */
@@ -1181,11 +1187,29 @@ export class VictorKernel {
     actions.registerAll(photoActions({ desk: photoDesk }));
     const mapSquares: Fetch | null = shellCall === undefined ? null : async (kind, z, x, y, date) => new Blob([bytesOf(await shellCall<unknown>('map_square', { kind, z, x, y, date }))]);
     const earthDesk = new EarthDesk({
-      bus, maps: mapSquares !== null,
+      bus, maps: mapSquares !== null, home: { get: () => settings.get('homeTown'), set: (town) => { void settings.set('homeTown', town); } },
       ask: platform.kind === 'tauri' ? async (url) => webTransport.fetch(url) : null,
       photos: () => album.state.photos.flatMap((one) => (one.place === null ? [] : [{ id: one.path, name: one.name, latitude: one.place[0], longitude: one.place[1] }])),
     });
     actions.registerAll(earthActions({ desk: earthDesk }));
+    const saveMade = toComputer(shellCall === undefined ? null : shellCall as never, () => parseFolders(settings.get('vaultFolders')));
+    const askOnce = async (system: string, words: string) => (await activity.track('thinking', () => ai.generate([{ role: 'system', content: system }, { role: 'user', content: words }], classify('explain why')))).text;
+    const solidDesk = new SolidDesk({
+      bus, shelf, toComputer: saveMade, think: askOnce,
+      ...(shellCall === undefined ? {} : { find: async (name: string) => {
+        await fileCatalogue.refresh();
+        const wanted = name.trim().toLowerCase();
+        const all = fileCatalogue.state.files;
+        const one = all.find((file) => file.fileName.toLowerCase() === wanted) ?? all.find((file) => file.path.toLowerCase().endsWith(`\\${wanted}`) || file.path.toLowerCase().endsWith(`/${wanted}`));
+        if (one === undefined) return null;
+        const read = async (path: string) => bytesOf(await shellCall<unknown>('model_read', { path, roots: photoRoots() }));
+        const folder = one.path.slice(0, one.path.length - one.fileName.length);
+        // Its colours, or the rest of it, where they lie beside it.
+        const near = all.filter((file) => file.path !== one.path && file.path.startsWith(folder) && !/[\\/]/.test(file.path.slice(folder.length)) && /\.(?:mtl|bin)$/i.test(file.fileName)).slice(0, 12);
+        return { name: one.fileName, bytes: await read(one.path), beside: new Map(await Promise.all(near.map(async (file) => [file.fileName, await read(file.path)] as const))) };
+      } }),
+    });
+    actions.registerAll(solidActions({ desk: solidDesk }));
 
     /**
      * The cache of what was said in earlier conversations.
@@ -1292,6 +1316,7 @@ export class VictorKernel {
       vision,
       photos: photoDesk,
       earth: earthDesk,
+      solid: solidDesk,
       chemistry: new ChemistryDesk(lab, bus, { experiments, filing, formFirst: () => settings.get('formFirst'), think: async (system, words) => (await ai.generate([{ role: 'system', content: system }, { role: 'user', content: words }], classify('explain why'))).text }),
       settings,
       conversations,
@@ -1870,6 +1895,8 @@ export class VictorKernel {
       album,
       photoDesk,
       earthDesk,
+      solidDesk,
+      saveMade,
       mapSquares,
       web,
       research,

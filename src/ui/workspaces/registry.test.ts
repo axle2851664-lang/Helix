@@ -40,6 +40,7 @@ describe('workspace registry', () => {
       'spatial',
       'graph',
       'molecular',
+      'solid',
       'models',
       'settings',
       'status',
@@ -59,6 +60,7 @@ describe('workspace registry', () => {
       // does rather than what the workspace was once planned to do.
       'coding',
       'conversations',
+      'earth',
       'files',
       'gesture-control',
       'graph',
@@ -73,6 +75,7 @@ describe('workspace registry', () => {
       'photos',
       'portable',
       'settings',
+      'solid',
       'spatial',
       'status',
       'storage',

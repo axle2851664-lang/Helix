@@ -150,6 +150,15 @@ export const SETTINGS_SCHEMA = {
     },
     default: 'local',
   },
+  homeTown: {
+    kind: 'string',
+    section: 'appearance',
+    label: 'Your town',
+    description: 'For the weather, when you do not say where. Only the town is ever told to the weather service.',
+    maxLength: 80,
+    placeholder: 'e.g. Leeds',
+    default: '',
+  },
   studio: {
     kind: 'boolean',
     section: 'appearance',

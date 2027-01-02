@@ -335,6 +335,8 @@ pub fn run() {
             chrome::chrome_library,
             recycle::files_recycle,
             save::files_save,
+            save::files_save_made,
+            save::model_read,
             photos::photo_heads,
             tiles::map_square,
             tiles::map_kept,

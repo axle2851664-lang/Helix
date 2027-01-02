@@ -21,7 +21,7 @@ export const FLAT = 2_600;
 export type EarthAsked =
   | { readonly do: 'open' } | { readonly do: 'go'; readonly where: string; readonly plainly: boolean; /** Asked where it is, and not only to be shown it. */ readonly tell: boolean }
   | { readonly do: 'far'; readonly from: string; readonly to: string } | { readonly do: 'weather'; readonly where: string } | { readonly do: 'time'; readonly where: string }
-  | { readonly do: 'quakes'; readonly span: 'day' | 'week' } | { readonly do: 'photos' } | { readonly do: 'map'; readonly kind: MapKind } | { readonly do: 'zoom'; readonly by: number } | { readonly do: 'spin'; readonly on: boolean } | { readonly do: 'clear' };
+  | { readonly do: 'home'; readonly where: string } | { readonly do: 'quakes'; readonly span: 'day' | 'week' } | { readonly do: 'photos' } | { readonly do: 'map'; readonly kind: MapKind } | { readonly do: 'zoom'; readonly by: number } | { readonly do: 'spin'; readonly on: boolean } | { readonly do: 'clear' };
 
 const tidy = (text: string) => text.trim().replace(/\u2019/g, "'").replace(/[?.!]+$/, '').replace(/^(?:hey |ok(?:ay)? )?victor[, ]+/i, '').replace(/^(?:please |can you |could you |will you |now |and |so |ok |okay |tell me |i want to |i'd like to |let's )+/i, '').replace(/,? (?:please|for me|right now|now|victor)$/i, '').replace(/\s+/g, ' ').trim();
 const EARTH = '(?:the |a |my |victor )?(?:(?:3d |world |whole )?(?:earth|globe|world ?map|map(?: of the world)?|planet earth))';
@@ -33,6 +33,8 @@ export function askedEarth(text: string, open = false): EarthAsked | null {
   if (is(`(?:open|show(?: me)?|go to|bring up|pull up|launch|start|let me see|see) ${EARTH}(?: screen| page| view)?`) !== null) return { do: 'open' };
   if (/\b(?:earthquakes?|quakes?)\b/i.test(said) && is('(?:(?:show|find|list|get|see|were there|are there|have there been|any|what|where|did)\\b.*|(?:(?:recent|latest|new|big|biggest|todays?) )*(?:earth)?quakes?\\b.{0,40})') !== null && !/\b(?:why|how do|causes?|explain|what is an?|happen when|prepare|survive)\b/i.test(said)) return { do: 'quakes', span: /week|recent(?!ly)|biggest|days/i.test(said) ? 'week' : 'day' };
   if (is(`(?:(?:show|see|put|pin|open)(?: me)? )?(?:where )?(?:all )?(?:of )?my (?:photos?|pictures?)(?: (?:were|was))? (?:(?:on|onto|in) ${EARTH}|taken on ${EARTH}|by place)`) !== null || is('(?:show me )?where (?:were )?(?:all )?my (?:photos?|pictures?) (?:were |are )?(?:taken|from)') !== null) return { do: 'photos' };
+  const home = is("(?:my (?:home ?)?(?:town|city)(?: is|'s)|(?:set|change|make) my (?:home|home ?town|town|city)(?: to| as)?|(?:remember (?:that )?)?i live in) (?:in )?(.+)");
+  if (home !== null) return { do: 'home', where: home[1]! };
   const far = is("(?:how far(?: away)?(?: is| are)?(?: it)?|what(?:'s| is) the distance|distance)(?: from| between)? (.+?) (?:from|to|and) (.+?)(?: (?:in (?:km|kilometres|kilometers|miles)|by air|as the crow flies|away))?");
   if (far !== null) return { do: 'far', from: far[1]!, to: far[2]! };
   const sky = is("(?:what(?:'s| is| will)|how(?:'s| is| will)|show(?: me)?|get|check)?(?: the)? ?(?:current |today'?s? )?(?:weather|temperature|forecast)(?: be)?(?: (?:like|today|tomorrow|now))*(?: (?:in|at|for|over|on)) (.+?)(?: (?:today|tomorrow|now|like|this week))?") ?? is("(?:is|will) it (?:be )?(?:raining|rain|snowing|snow|sunny|hot|cold|warm|windy|cloudy|going to rain) (?:in|at|on) (.+?)(?: (?:today|tomorrow|now))?") ?? is("how (?:hot|cold|warm) is it in (.+)");
@@ -85,7 +87,7 @@ export class EarthDesk extends Told {
   readonly #finder: Finder | null;
   readonly #photos: () => readonly PhotoPin[];
   readonly #load: () => Promise<Atlas>;
-  constructor(options: { readonly bus: EventBus; /** Null where nothing outside can be asked. */ readonly ask: Ask | null; readonly photos?: () => readonly PhotoPin[]; readonly load?: () => Promise<Atlas>; /** Whether squares of a map can be fetched. */ readonly maps?: boolean }) {
+  constructor(options: { readonly bus: EventBus; /** Null where nothing outside can be asked. */ readonly ask: Ask | null; readonly photos?: () => readonly PhotoPin[]; readonly load?: () => Promise<Atlas>; /** Whether squares of a map can be fetched. */ readonly maps?: boolean; /** The town they live in, as they said it. */ readonly home?: EarthDesk['home'] }) {
     super();
     this.#bus = options.bus;
     this.#ask = options.ask;
@@ -94,9 +96,19 @@ export class EarthDesk extends Told {
     this.#load = options.load ?? (() => Atlas.load());
     this.kind = options.maps === true ? 'streets' : 'plain';
     this.maps = options.maps === true;
+    let said = '';
+    this.home = options.home ?? { get: () => said, set: (town) => { said = town; } };
   }
   /** Maps from outside can be shown. Otherwise only the plain one, which is here. */
   readonly maps: boolean;
+  readonly home: { readonly get: () => string; readonly set: (town: string) => void };
+  /** The weather where they live, or how to tell him where that is. */
+  async atHome(): Promise<string> {
+    const town = this.home.get();
+    if (town === '') return 'Tell me your town once, such as \u201cmy town is Leeds\u201d, and I will have the weather there whenever you ask.';
+    try { const spot = await this.place(town, false); if (spot === null) return `I know no town called ${town}. Tell me another near you, such as \u201cmy town is Leeds\u201d.`; if (this.#ask === null) return 'Weather needs the desktop app. This page may not ask anybody outside.'; const it = await weather(this.#ask, spot); this.here = { name: spot.name, it, at: Date.now() }; this.tell(); return sayWeather(spot.name, it); } catch (error) { return error instanceof Error ? error.message : 'The weather could not be had.'; }
+  }
+  here: { readonly name: string; readonly it: Weather; readonly at: number } | null = null;
   ready(): Promise<Atlas> {
     return (this.#loading ??= this.#load().then((it) => {
       this.atlas = it;
@@ -168,6 +180,7 @@ export class EarthDesk extends Told {
     try {
       if (it.do === 'open') { this.#open(); void this.ready().catch(() => undefined); return 'Here is the Earth. Drag it round, scroll to come down to the streets, or tell me where to go.'; }
       if (it.do === 'zoom') { this.fly(this.view, this.view.tall * it.by); return it.by < 1 ? 'Closer.' : 'Further out.'; }
+      if (it.do === 'home') { const spot = await this.place(it.where, false); if (spot === null || spot.what !== 'city') return null; this.home.set(it.where.trim()); return `I have ${spot.name} as your town, for the weather. It is kept on this computer. ${await this.atHome()}`; }
       if (it.do === 'spin') { this.spin(it.on); return it.on ? 'It is turning.' : 'It is still.'; }
       if (it.do === 'clear') { this.clear(); return 'It is clear.'; }
       if (it.do === 'map') { if (!this.maps && it.kind !== 'plain') return 'Maps from outside need the desktop app. The plain one is here.'; this.map(it.kind); return `${MAPS[it.kind].name}. ${MAPS[it.kind].says}`; }

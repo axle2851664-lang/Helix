@@ -16,6 +16,7 @@ import { NotepadWorkspace } from '../notepad/NotepadWorkspace.js';
 import { FilesWorkspace } from '../knowledge/FilesWorkspace.js';
 import { StorageWorkspace } from '../storage/StorageWorkspace.js';
 import { EarthWorkspace } from '../earth/EarthWorkspace.js';
+import { SolidWorkspace } from '../solid/SolidWorkspace.js';
 import { ModelsWorkspace } from '../ai/ModelsWorkspace.js';
 import { PhotosWorkspace } from '../photos/PhotosWorkspace.js';
 import { CameraWorkspace } from '../camera/CameraWorkspace.js';
@@ -91,6 +92,8 @@ export function WorkspaceView({
       return <ImageGenerationPending />;
     case 'earth':
       return <EarthWorkspace />;
+    case 'solid':
+      return <SolidWorkspace />;
     case 'storage':
       return <StorageWorkspace />;
     case 'upload-project':

@@ -27,6 +27,7 @@ const ICONS: Record<WorkspaceId, IconName> = {
   'image-generation': 'image',
   'image-search': 'image',
   earth: 'earth',
+  solid: 'cube',
   storage: 'drive',
   'upload-project': 'upload',
   'gesture-control': 'gesture',

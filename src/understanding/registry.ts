@@ -404,6 +404,8 @@ export const CAPABILITIES: readonly Capability[] = [
      */
     id: 'window',
     label: 'your window',
+    // Two of his screens have his name in them, and "open Victor 3D" is one of those.
+    not: /\bvictor (?:3-?d|earth|molecular)\b/i,
     /*
       Narrow, and it has to be.
 
@@ -721,6 +723,8 @@ export const CAPABILITIES: readonly Capability[] = [
      */
     id: 'weather',
     label: 'the weather',
+    // Somewhere in particular is for the Earth, which knows where that is.
+    not: /\b(?:in|at|for|over) (?!me\b|us\b|now\b|today\b|tonight\b|tomorrow\b|this\b|once\b|a\b|the (?:morning|afternoon|evening|night|week|weekend)\b)[\p{L}]/iu,
     aliases: ['weather', 'forecast', 'temperature', 'raining'],
     implied: [
       { phrase: 'what is the weather', verb: 'open' },

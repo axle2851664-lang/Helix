@@ -1,40 +1,38 @@
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useVictor } from '../VictorProvider.js';
+
+/** Older than this, it is asked for again. */
+const STALE_MS = 15 * 60_000;
 /**
- * The weather, which Victor cannot tell you.
+ * The weather where they live, measured and forecast by people who do that.
  *
- * The brief names weather as an example of a floating panel, so the panel
- * exists and says what it would need. It does not show a temperature, because
- * there is nothing to show one from: no weather provider is configured, no key
- * exists for one, and Victor has no location to ask about.
- *
- * A panel that filled this in from the model would be the worst version of
- * this feature. A language model will produce a confident, plausible,
- * completely invented forecast for any place you name, and a number in a box
- * with a degree sign after it is indistinguishable from a measurement - which
- * is the one thing a readout must never be.
- *
- * What is here instead is what it would take. When a provider is added this
- * file becomes the panel that reads it, and nothing else has to change.
+ * It is never asked of a language model, which would answer, and make the answer up. Nor
+ * is anybody asked where they are: it is the town that they said.
  */
 export function WeatherPanel() {
+  const { earthDesk: desk } = useVictor();
+  useSyncExternalStore(desk.subscribe, () => desk.version);
+  const [town, setTown] = useState('');
+  const [said, setSaid] = useState<string | null>(null);
+  const home = desk.home.get();
+  const here = desk.here;
+  useEffect(() => { if (home !== '' && (desk.here === null || Date.now() - desk.here.at > STALE_MS)) void desk.atHome().then((text) => setSaid(desk.here === null ? text : null)); }, [desk, home]);
+  const day = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long' });
   return (
     <div className="hx-sys">
-      <p className="hx-sys__absent">No weather provider is connected.</p>
-      <div className="hx-sys__row">
-        <span className="hx-sys__label">Needs</span>
-        <span className="hx-sys__value hx-sys__value--long">
-          A weather service and a key for it
-        </span>
-      </div>
-      <div className="hx-sys__row">
-        <span className="hx-sys__label">And</span>
-        <span className="hx-sys__value hx-sys__value--long">
-          A location to ask about
-        </span>
-      </div>
-      <p className="hx-sys__caveat">
-        Victor will not ask a language model for a forecast. It would answer, and the answer
-        would be invented.
-      </p>
+      {here === null ? <p className="hx-sys__absent" role="status">{said ?? (home === '' ? 'Which town are you in?' : 'Asking\u2026')}</p> : (
+        <>
+          <div className="hx-earth__sky"><strong>{Math.round(here.it.celsius)}{'\u00b0'}</strong><p>{here.name}. {here.it.sky.replace(/^./, (one) => one.toUpperCase())}, and feels like {Math.round(here.it.feels)}{'\u00b0'}.</p></div>
+          <div className="hx-sys__row"><span className="hx-sys__label">Wind</span><span className="hx-sys__value">{Math.round(here.it.wind)} km/h</span></div>
+          <div className="hx-sys__row"><span className="hx-sys__label">Damp</span><span className="hx-sys__value">{Math.round(here.it.damp)}%</span></div>
+          {here.it.days.map((one, i) => <div key={one.date} className="hx-sys__row"><span className="hx-sys__label">{i === 0 ? 'Today' : day(one.date)}</span><span className="hx-sys__value hx-sys__value--long">{Math.round(one.low)} to {Math.round(one.high)}{'\u00b0'}, {one.sky}{one.rain === null ? '' : `, ${Math.round(one.rain)}% rain`}</span></div>)}
+        </>
+      )}
+      <form className="hx-galaxy__find" onSubmit={(event) => { event.preventDefault(); const to = town.trim(); if (to === '') return; setTown(''); void desk.does({ do: 'home', where: to }).then((text) => setSaid(text === null ? `I know no town called ${to}.` : null)); }}>
+        <input className="hx-input" value={town} maxLength={80} placeholder={home === '' ? 'Your town' : 'Another town'} aria-label="Your town" autoComplete="off" onChange={(event) => setTown(event.target.value)} />
+        <button type="submit" className="hx-btn">Set</button>
+      </form>
+      <p className="hx-sys__caveat">{here !== null && said !== null ? `${said} ` : ''}From Open-Meteo, which is told the town and nothing else.</p>
     </div>
   );
 }

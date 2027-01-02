@@ -79,6 +79,19 @@ export class Shelf {
     await this.#knowledge.indexAsset(asset.id).catch(() => undefined);
     return { asset, project: home };
   }
+  /** Something made that is not words: a picture, or a thing in 3D. */
+  async keep({ project, name, data, type, metadata }: { readonly project: string; readonly name: string; readonly data: Blob; readonly type: string; readonly metadata?: Record<string, unknown> }): Promise<Shelved> {
+    const end = fileExtension(name);
+    if (!/^(?:png|jpg|webp|svg|stl|glb|obj)$/.test(end)) throw wrong(`I do not keep .${end} files that way.`);
+    const home = (await this.projects()).find((one) => plain(one.name) === plain(project)) ?? (await this.create(project));
+    const asset = await this.#projects.addFileToProject({ projectId: home.id, file: { name: await this.#free(home.id, `${safe(name.slice(0, -end.length - 1)) || 'Untitled'}.${end}`), size: data.size, type }, data, origin: 'generated', ...(metadata === undefined ? {} : { metadata }) });
+    return { asset, project: home };
+  }
+  async data({ asset }: Shelved): Promise<Uint8Array> {
+    const got = await this.#projects.getAssetData(asset.id);
+    if (got === undefined) throw wrong(`I have lost what was in ${asset.fileName}.`);
+    return new Uint8Array(got instanceof Blob ? await got.arrayBuffer() : got);
+  }
   /** Other words in it. Its name and its place stay. */
   async change({ asset, project }: Shelved, text: string): Promise<Shelved> {
     if (!canBeRead(asset.fileName)) throw wrong(`${asset.fileName} is not a text file, so I cannot write in it.`);

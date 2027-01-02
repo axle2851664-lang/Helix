@@ -382,7 +382,7 @@ function AssetThumb({ asset }: { asset: ProjectAsset }) {
 
   return (
     <span className="hx-assetthumb hx-assetthumb--icon">
-      <Icon name={asset.kind === 'model3d' ? 'earth' : 'folder'} size={17} />
+      <Icon name={asset.kind === 'model3d' ? 'cube' : 'folder'} size={17} />
     </span>
   );
 }

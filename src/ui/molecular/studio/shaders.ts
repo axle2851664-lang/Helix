@@ -41,7 +41,7 @@ struct Stuff { vec3 tint; float rough; float metal; float through; };
 const vec3 KEY = vec3(-0.5145, 0.7203, 0.4653);
 `;
 
-const STUDIO = `
+export const STUDIO = `
 /** A dark room with a large soft lamp up at the left, a narrow one at the right, and a red one far behind. */
 vec3 room(vec3 d, float rough) {
   vec3 c = mix(vec3(0.016, 0.013, 0.016), vec3(0.15, 0.135, 0.145), smoothstep(-0.35, 1.0, d.y));

@@ -39,6 +39,7 @@ import type { Desktop } from '../desktop/Desktop.js';
 import { pickPlace } from '../desktop/route.js';
 import type { PhotoDesk } from '../photos/PhotoDesk.js';
 import type { EarthDesk } from '../earth/EarthDesk.js';
+import type { SolidDesk } from '../solid/SolidDesk.js';
 import { askedOfCamera, leansOnPicture, WHAT, type VisionDesk } from '../vision/VisionDesk.js';
 import { desktopTool, researchTool } from '../desktop/tool.js';
 import { readUrl } from '../desktop/route.js';
@@ -327,6 +328,7 @@ export interface OrchestratorOptions {
   vision?: VisionDesk;
   photos?: PhotoDesk;
   earth?: EarthDesk;
+  solid?: SolidDesk;
   /** Live web search. Absent means the research tool reports what is missing. */
   research?: WebResearch;
   /** The brain. Absent in tests that only exercise the tool routing. */
@@ -392,6 +394,7 @@ export class VictorOrchestrator {
   readonly #vision: VisionDesk | undefined;
   readonly #photos: PhotoDesk | undefined;
   readonly #earth: EarthDesk | undefined;
+  readonly #solid: SolidDesk | undefined;
   /** The picture last talked about in each conversation, and when. */
   readonly #lookedAt = new Map<string, { id: string; turn: number }>();
   readonly #research: WebResearch | undefined;
@@ -439,6 +442,7 @@ export class VictorOrchestrator {
     this.#vision = options.vision;
     this.#photos = options.photos;
     this.#earth = options.earth;
+    this.#solid = options.solid;
     this.#runner = options.runner;
     this.#agent = options.agent;
     this.#actions = options.actions;
@@ -493,6 +497,7 @@ export class VictorOrchestrator {
     this.registerTool(this.#chemistryTool());
     this.registerTool(this.#photosTool());
     this.registerTool(this.#earthTool());
+    this.registerTool(this.#solidTool());
     this.registerTool(this.#slangTool());
     this.registerTool(this.#researchTool());
     this.registerTool(this.#navigationTool());
@@ -2012,11 +2017,7 @@ ${lines}${notice}`,
         // What is true in each case. The weather panel carries no weather,
         // and saying "here is the weather" over a panel that says it has none
         // would be the claim the panel exists to avoid.
-        text: observe(
-          name === 'weather'
-            ? 'No weather provider is connected - the panel says what it would need'
-            : 'What this machine is doing',
-        ),
+        text: name === 'weather' ? await this.#earth?.atHome() ?? observe('There is nothing here that can ask for the weather') : observe('What this machine is doing'),
         handled: true,
         ui: { panel: { name, action: 'open' } },
       };
@@ -4072,6 +4073,20 @@ ${lines}${more}`,
   }
 
   /** What a rule of chemistry settles is said at once. One that is to be explained goes on to the model. */
+  /** Things in 3D. Before chemistry, which has models of its own and is asked for by name. */
+  #solidTool(): VictorTool {
+    return {
+      name: 'solid',
+      description: 'Open a 3D file, or design something in 3D from simple shapes, and measure, weigh, cut and save it.',
+      priority: 437,
+      matches: (request) => this.#solid?.matches(request.text) === true,
+      unavailableReason: () => null,
+      execute: async (request) => {
+        const text = await this.#solid?.answer(request.text, request.spoken === true) ?? null;
+        return text === null ? null : { text, handled: true };
+      },
+    };
+  }
   /** Where things are, how far, what time and what weather it is there. After photographs, which may be asked for by place. */
   #earthTool(): VictorTool {
     return {

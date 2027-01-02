@@ -22,6 +22,7 @@ function read(text: string, focusKind?: string) {
 }
 
 describe('asking for the weather', () => {
+  it('leaves the weather somewhere else to the Earth, and Victor 3D to its own screen', () => { expect(read('what is the weather in Madrid')?.capability).not.toBe('weather'); expect(read('weather for Leeds')?.capability).not.toBe('weather'); expect(read('what is the weather for today')).toEqual({ capability: 'weather', verb: 'open' }); expect(read('open victor 3d')?.capability).not.toBe('window'); expect(read('open victor')).toEqual({ capability: 'window', verb: 'open' }); });
   it.each([
     'what is the weather',
     "what's the weather",
