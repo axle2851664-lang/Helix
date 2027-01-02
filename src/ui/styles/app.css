@@ -6658,6 +6658,13 @@ body {
   background: rgba(0, 0, 0, 0.5);
 }
 
+.hx-feed__view { position: relative; }
+.hx-feed__view--choosing { cursor: crosshair; touch-action: none; outline: 1px solid var(--hx-accent); }
+.hx-feed__view--choosing img { pointer-events: none; }
+.hx-feed__box { position: absolute; z-index: 2; border: 1.5px solid var(--hx-accent); background: rgba(220, 20, 60, 0.16); pointer-events: none; }
+.hx-feed__bar { flex-wrap: wrap; }
+.hx-feed__words { display: flex; align-items: flex-start; gap: 8px; }
+.hx-feed__words pre { flex: 1; min-width: 0; max-height: 140px; margin: 0; overflow: auto; white-space: pre-wrap; font: inherit; font-size: 12.5px; user-select: text; }
 .hx-feed__view img {
   max-width: 100%;
   max-height: 100%;

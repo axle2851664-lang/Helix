@@ -179,13 +179,16 @@ Consequences carried into the roadmap:
 | 4 | Memory system | **Complete** |
 | 4b | File and knowledge indexing | **Complete** |
 | 5a | Voice pipeline, on-device Whisper speech input | **Complete** |
-| 5b | Language provider connection | Blocked on the Tauri shell |
+| 5b | Language provider connection | **Complete**, through the shell |
 | 7 | Camera, hand tracking and spatial manipulation | **Complete** |
 | 6 | Web research and coding | **Complete**, with vision |
-| 8 | Image generation | Planned |
-| 9 | Victor 3D and the 3D viewer | Planned |
-| 10 | Victor Earth | Planned |
-| 11 | StorageManager, portable packaging, Tauri shell | Planned |
-| 12 | Security review, testing, optimisation | Planned |
+| 8 | Image generation | **Complete**: [PICTURES.md](PICTURES.md) |
+| 9 | Victor 3D and the 3D viewer | **Complete**: [VICTOR-3D.md](VICTOR-3D.md) |
+| 10 | Victor Earth | **Complete**: [EARTH.md](EARTH.md) |
+| 11 | StorageManager, portable packaging, Tauri shell | **Complete**, without a Mac build: [PORTABLE.md](PORTABLE.md) |
+| 12 | Security review, testing, optimisation | **Complete**: [SECURITY.md](SECURITY.md#the-review) |
+
+Complete means built, and tested where it is written. What can only be seen on the computer it
+is for has its own list, in [REQUESTED.md](REQUESTED.md#the-real-desktop-to-check-on-the-real-computer).
 
 A phase does not begin while the previous one is fundamentally broken.

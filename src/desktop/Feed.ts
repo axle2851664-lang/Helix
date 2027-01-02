@@ -16,11 +16,28 @@ export interface FeedState {
   readonly open: boolean;
   readonly paused: boolean;
   readonly target: Target;
+  /** What a chosen part is a part of, and null while all of it is watched. */
+  readonly from: Target | null;
+  /** True while a part is being chosen, by hand. */
+  readonly choosing: boolean;
   /** A picture as an address an `<img>` takes, or null. */
   readonly picture: string | null;
   readonly covered: number;
   /** Why there is no picture, or empty. */
   readonly why: string;
+}
+
+export interface Box { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
+/**
+ * What was drawn on the picture, in the pixels of the screen. `picture` is where it is drawn
+ * and `of` what it is a picture of. Null for a click, or what is too small to be meant.
+ */
+export function drawn(from: { x: number; y: number }, to: { x: number; y: number }, picture: Box, of: Box): Box | null {
+  const inside = (at: number, start: number, size: number) => Math.max(0, Math.min(1, (at - start) / size));
+  const [a, b, c, d] = [inside(Math.min(from.x, to.x), picture.x, picture.width), inside(Math.max(from.x, to.x), picture.x, picture.width), inside(Math.min(from.y, to.y), picture.y, picture.height), inside(Math.max(from.y, to.y), picture.y, picture.height)];
+  const width = Math.round((b - a) * of.width);
+  const height = Math.round((d - c) * of.height);
+  return width < 12 || height < 12 ? null : { x: of.x + Math.round(a * of.width), y: of.y + Math.round(c * of.height), width, height };
 }
 
 export interface FeedOptions {
@@ -38,7 +55,7 @@ export const SLOWEST = 3_000;
 const EASY = 5_000;
 
 const CLOSED: FeedState = {
-  open: false, paused: false, target: { kind: 'monitor', monitor: 1 }, picture: null, covered: 0, why: '',
+  open: false, paused: false, target: { kind: 'monitor', monitor: 1 }, from: null, choosing: false, picture: null, covered: 0, why: '',
 };
 
 export class Feed {
@@ -91,8 +108,27 @@ export class Feed {
   /** Watch something else. The old picture goes at once. */
   watch(target: Target): void {
     if (!this.#state.open) return this.open(target);
-    this.#set({ target, picture: null, why: '' });
+    this.#set({ target, from: null, choosing: false, picture: null, why: '' });
     this.#restart();
+  }
+
+  /** Ready for a part to be drawn on it. From a part, all of it is there to choose from again. */
+  choose(on = true): void {
+    if (on && !this.#state.open) this.open({ kind: 'monitor', monitor: 1 });
+    if (on && this.#state.from !== null) this.watch(this.#state.from);
+    this.#set({ choosing: on });
+  }
+
+  /** Watch only this much of what is being watched. In the pixels of the screen. */
+  part(area: Box): void {
+    const from = this.#state.from ?? this.#state.target;
+    this.watch({ kind: 'region', ...area });
+    this.#set({ from });
+  }
+
+  /** All of it again. */
+  whole(): void {
+    if (this.#state.from !== null) this.watch(this.#state.from);
   }
 
   pause(): void {

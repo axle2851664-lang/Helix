@@ -188,6 +188,8 @@ pub async fn inference_request(
     // the wall behind that, so an abandoned request cannot be left running
     // against the runtime for ever.
     let client = reqwest::Client::builder()
+        // A key goes where it belongs and is not carried on to wherever it is sent next.
+        .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(INFERENCE_TIMEOUT_SECS))
         .build()
         .map_err(|error| InferenceError::from(format!("Could not build an HTTP client: {error}")))?;
@@ -366,6 +368,8 @@ pub async fn inference_stream(
 
     let url = format!("{}{}", provider.base_url, request.path);
     let client = reqwest::Client::builder()
+        // A key goes where it belongs and is not carried on to wherever it is sent next.
+        .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(INFERENCE_TIMEOUT_SECS))
         .build()
         .map_err(|error| InferenceError::from(format!("Could not build an HTTP client: {error}")))?;

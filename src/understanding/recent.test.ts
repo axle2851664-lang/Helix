@@ -94,6 +94,7 @@ describe('whether it leans on what came before', () => {
     // Otherwise it is talk, and the model has the conversation already.
     expect(leansBack(text, after(false), false)).toBe(false);
   });
+  it.each(['explain this part', 'read this part', 'translate the part i chose into french', 'show all of it again', 'choose another part'])('%j is about the box they drew, and is not asked about', (text) => expect(leansBack(text, after(true), true)).toBe(false));
   it.each(['search for his wife', 'look up reviews for it', 'find me one like that'])('%j does whenever it is said', (text) => expect(leansBack(text, after(false), true)).toBe(true));
   it.each(['search for laptops', 'hello', 'what is the capital of France', 'send it', 'delete that', 'please email it to Bob'])('%j does not', (text) => expect(leansBack(text, after(true), true)).toBe(false));
 });

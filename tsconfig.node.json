@@ -10,8 +10,8 @@
     "emitDeclarationOnly": true,
     "declaration": true,
     "composite": true,
-    "outDir": "./dist/types-node",
-    "tsBuildInfoFile": "./dist/.tsbuildinfo-node",
+    "outDir": "./node_modules/.tmp/types-node",
+    "tsBuildInfoFile": "./node_modules/.tmp/node.tsbuildinfo",
     "skipLibCheck": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true

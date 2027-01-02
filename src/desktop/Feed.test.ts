@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { describeWindow } from './describe.js';
-import { Feed, QUICKEST, SLOWEST } from './Feed.js';
+import { drawn, Feed, QUICKEST, SLOWEST } from './Feed.js';
 import type { DesktopPort, Element, OpenWindow, Shown } from './port.js';
 
 const shot = (over: Partial<Shown> = {}): Shown => ({ image: 'aGk=', mark: 'a', changed: true, width: 1, height: 1, covered: 0, why: '', ...over });
@@ -29,6 +29,35 @@ describe('the live view', () => {
     await settle();
     expect(frame).not.toHaveBeenCalled();
     expect(feed.state.open).toBe(false);
+  });
+
+  it('watches a part that was chosen, and then all of it again', async () => {
+    feed.open({ kind: 'window', window: 7 });
+    feed.choose();
+    expect(feed.state.choosing).toBe(true);
+    feed.part({ x: 10, y: 20, width: 300, height: 200 });
+    await settle();
+    expect(feed.state).toMatchObject({ choosing: false, target: { kind: 'region', x: 10, y: 20, width: 300, height: 200 }, from: { kind: 'window', window: 7 } });
+    // The applications that are never looked at are left out of a part too.
+    expect(frame).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'region', x: 10 }), expect.any(Number), '', ['bank.exe']);
+    feed.choose();
+    expect(feed.state).toMatchObject({ choosing: true, target: { kind: 'window', window: 7 }, from: null });
+    feed.part({ x: 1, y: 2, width: 30, height: 20 });
+    feed.whole();
+    expect(feed.state).toMatchObject({ target: { kind: 'window', window: 7 }, from: null });
+    feed.close();
+    expect(feed.state).toMatchObject({ open: false, from: null, choosing: false });
+  });
+
+  it('knows where on the screen a box was drawn', () => {
+    const picture = { x: 100, y: 50, width: 800, height: 450 };
+    const second = { x: 1920, y: -200, width: 3200, height: 1800 };
+    expect(drawn({ x: 300, y: 150 }, { x: 500, y: 250 }, picture, second)).toEqual({ x: 2720, y: 200, width: 800, height: 400 });
+    // Drawn from the other corner, and over the edge.
+    expect(drawn({ x: 500, y: 250 }, { x: 300, y: 150 }, picture, second)).toEqual({ x: 2720, y: 200, width: 800, height: 400 });
+    expect(drawn({ x: 0, y: 0 }, { x: 2000, y: 2000 }, picture, second)).toEqual(second);
+    expect(drawn({ x: 300, y: 150 }, { x: 301, y: 151 }, picture, second)).toBeNull();
+    expect(drawn({ x: 0, y: 100 }, { x: 50, y: 300 }, picture, second)).toBeNull();
   });
 
   it('shows what changed, and slows down while nothing does', async () => {

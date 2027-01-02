@@ -31,6 +31,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, Shutdown, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
@@ -45,6 +46,18 @@ const REPLY_TIMEOUT_SECS: u64 = 180;
 
 /// Largest request body accepted. A command is a sentence.
 const MAX_BODY: usize = 16 * 1024;
+const MAX_HEADERS: usize = 16 * 1024;
+/// As many as may be answered at once. A phone needs one.
+const MOST_AT_ONCE: usize = 16;
+static AT_ONCE: AtomicUsize = AtomicUsize::new(0);
+/// Given back however it ends.
+struct Place;
+impl Place {
+    fn take() -> Option<Place> {
+        if AT_ONCE.fetch_add(1, Ordering::SeqCst) < MOST_AT_ONCE { Some(Place) } else { AT_ONCE.fetch_sub(1, Ordering::SeqCst); None }
+    }
+}
+impl Drop for Place { fn drop(&mut self) { AT_ONCE.fetch_sub(1, Ordering::SeqCst); } }
 
 /// Replies waiting to be filled in by the web view, keyed by request id.
 static PENDING: OnceLock<Mutex<HashMap<String, Sender<String>>>> = OnceLock::new();
@@ -179,6 +192,24 @@ fn respond(stream: &mut TcpStream, status: &str, body: &str) {
     let _ = stream.shutdown(Shutdown::Both);
 }
 
+/// The body of what was sent, or what to answer, or nothing to say at all.
+fn read_request(reader: &mut impl BufRead) -> Result<Vec<u8>, Option<(&'static str, &'static str)>> {
+    let mut request_line = String::new();
+    if !matches!(reader.read_line(&mut request_line), Ok(1..)) { return Err(None); }
+    if !request_line.starts_with("POST") { return Err(Some(("405 Method Not Allowed", "Send a POST."))); }
+    // Headers, only to find the length.
+    let mut length = 0usize;
+    loop {
+        let mut line = String::new();
+        if !matches!(reader.read_line(&mut line), Ok(1..)) || line.trim().is_empty() { break; }
+        if let Some(value) = line.to_lowercase().strip_prefix("content-length:") { length = value.trim().parse().unwrap_or(0); }
+    }
+    if length == 0 || length > MAX_BODY { return Err(Some(("400 Bad Request", "Send a JSON body."))); }
+    let mut raw = vec![0u8; length];
+    reader.read_exact(&mut raw).map_err(|_| None)?;
+    Ok(raw)
+}
+
 fn handle(app: &tauri::AppHandle, mut stream: TcpStream, key: &str, ranges: &[Cidr]) {
     // Before anything is read. A refused peer never gets to send a request.
     let peer = stream.peer_addr().map(|address| address.ip()).ok();
@@ -198,42 +229,20 @@ fn handle(app: &tauri::AppHandle, mut stream: TcpStream, key: &str, ranges: &[Ci
 
     let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
 
+    // Never more than a body and its headers, however long a line is made. Without an end to
+    // it, one that never came would have been read until there was no memory left, and all of
+    // this is before the key has been looked at.
     let mut reader = BufReader::new(match stream.try_clone() {
         Ok(clone) => clone,
         Err(_) => return,
-    });
+    })
+    .take((MAX_BODY + MAX_HEADERS) as u64);
 
-    let mut request_line = String::new();
-    if reader.read_line(&mut request_line).is_err() {
-        return;
-    }
-
-    if !request_line.starts_with("POST") {
-        respond(&mut stream, "405 Method Not Allowed", "Send a POST.");
-        return;
-    }
-
-    // Headers, only to find the length.
-    let mut length = 0usize;
-    loop {
-        let mut line = String::new();
-        if reader.read_line(&mut line).is_err() || line.trim().is_empty() {
-            break;
-        }
-        if let Some(value) = line.to_lowercase().strip_prefix("content-length:") {
-            length = value.trim().parse().unwrap_or(0);
-        }
-    }
-
-    if length == 0 || length > MAX_BODY {
-        respond(&mut stream, "400 Bad Request", "Send a JSON body.");
-        return;
-    }
-
-    let mut raw = vec![0u8; length];
-    if reader.read_exact(&mut raw).is_err() {
-        return;
-    }
+    let raw = match read_request(&mut reader) {
+        Ok(raw) => raw,
+        Err(Some((status, why))) => { respond(&mut stream, status, why); return; }
+        Err(None) => return,
+    };
 
     let body: Body = match serde_json::from_slice(&raw) {
         Ok(body) => body,
@@ -244,7 +253,9 @@ fn handle(app: &tauri::AppHandle, mut stream: TcpStream, key: &str, ranges: &[Ci
     };
 
     if !keys_match(&body.key, key) {
-        // Same silence as a refused peer, and for the same reason.
+        // Same silence as a refused peer, and for the same reason. And a wait, so that keys
+        // cannot be tried by the thousand.
+        std::thread::sleep(Duration::from_secs(1));
         respond(&mut stream, "403 Forbidden", "No.");
         return;
     }
@@ -357,8 +368,11 @@ pub fn start_phone_listener(
     // refuses anything outside those ranges. Binding to the VPN's own address
     // instead would need interface enumeration and would break every time the
     // VPN reassigned it.
-    let listener = TcpListener::bind(("0.0.0.0", port))
-        .map_err(|error| format!("Could not listen on port {port}: {error}"))?;
+    let listener = TcpListener::bind(("0.0.0.0", port)).map_err(|error| {
+        // It is not listening, and must not say that it is when it is asked again.
+        if let Ok(mut running) = already.lock() { *running = false; }
+        format!("Could not listen on port {port}: {error}")
+    })?;
 
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
@@ -367,7 +381,8 @@ pub fn start_phone_listener(
             // Re-parsed per connection rather than shared behind a lock. It is
             // a handful of integers and this is not a hot path.
             let ranges = parse_ranges(&spec);
-            std::thread::spawn(move || handle(&app, stream, &key, &ranges));
+            let Some(place) = Place::take() else { continue };
+            std::thread::spawn(move || { let _place = place; handle(&app, stream, &key, &ranges); });
         }
     });
 
@@ -401,6 +416,29 @@ fn tailscale_addresses() -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn sent(text: Vec<u8>) -> Result<Vec<u8>, Option<(&'static str, &'static str)>> {
+        read_request(&mut BufReader::new(std::io::Cursor::new(text)).take((MAX_BODY + MAX_HEADERS) as u64))
+    }
+    #[test]
+    fn a_request_is_read_and_one_without_an_end_is_not() {
+        assert_eq!(sent(b"POST / HTTP/1.1\r\nContent-Length: 2\r\n\r\n{}".to_vec()).unwrap(), b"{}");
+        assert_eq!(sent(b"GET / HTTP/1.1\r\n\r\n".to_vec()).unwrap_err().unwrap().0, "405 Method Not Allowed");
+        assert!(sent(b"POST / HTTP/1.1\r\nContent-Length: 99999999\r\n\r\n".to_vec()).is_err());
+        assert!(sent(b"POST / HTTP/1.1\r\nContent-Length: 50\r\n\r\nshort".to_vec()).is_err());
+        assert!(sent(Vec::new()).unwrap_err().is_none());
+        // Ten million letters on one line: given up on after the first few thousand.
+        let mut endless = std::io::Cursor::new([b"POST ".to_vec(), vec![b'a'; 10_000_000]].concat());
+        assert!(read_request(&mut BufReader::new(&mut endless).take((MAX_BODY + MAX_HEADERS) as u64)).is_err());
+        assert!(endless.position() < 100_000);
+    }
+    #[test]
+    fn only_so_many_at_once_and_places_come_back() {
+        let held: Vec<_> = (0..MOST_AT_ONCE).map(|_| Place::take().unwrap()).collect();
+        assert!(Place::take().is_none());
+        drop(held);
+        assert!(Place::take().is_some());
+    }
 
     /// The guard that makes binding to every interface acceptable. A laptop
     /// joins networks it does not control; this is what keeps a command

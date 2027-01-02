@@ -52,6 +52,9 @@ export function withAddress(
   const text = reply.trim();
   if (text === '') return '';
 
+  // It has its one already. "Your boss." is somebody else, so only after a comma.
+  if (options.written !== true && /,\s*(?:sir|boss)\s*[.?!:…]/i.test(text)) return text;
+
   const form = pick(USER_ADDRESS, options.turn ?? 0);
   const above = `${LEAD}, ${form}.\n\n${text}`;
   if (options.written === true) return above;

@@ -25,8 +25,8 @@ is not a Victor credential source and must not be read or copied into this proje
 ## Content Security Policy
 
 `index.html` ships a restrictive CSP: `default-src 'self'`, no remote scripts,
-`connect-src 'self'`. When cloud providers are added in phase 3, their origins
-must be added explicitly and individually — never by widening to `*`.
+`connect-src 'self'`. No service is in it, and none has to be: every
+request to one is made by the shell, which has its own list of where it may go.
 
 ## Filesystem
 
@@ -64,8 +64,8 @@ camera frames, microphone audio.
 
 ## Dependencies
 
-The dependency tree is kept deliberately small (currently 54 packages,
-0 known vulnerabilities). The initial Vite 5 toolchain carried 5 advisories
+The dependency tree is kept deliberately small (currently 148 packages with those for
+building, 0 known vulnerabilities on 2 January 2027). The initial Vite 5 toolchain carried 5 advisories
 rooted in `esbuild <=0.24.2`; rather than suppress them, the toolchain was
 upgraded to Vite 8 — which resolved all five and halved the dependency count.
 Prefer removing a dependency over auditing around it.
@@ -143,3 +143,59 @@ Deleting a file, a project, a conversation or an experiment, and replacing all t
 file or a note says, are asked about every time. Saving onto the computer needs the
 permission to create files, goes only into the folders that were given, takes only
 text files, and never writes over anything (`src-tauri/src/save.rs`).
+
+## The review
+
+Phase 12, January 2027. What was looked at: every command that the shell has, every place it
+starts a program or takes a path, every request it makes, what listens, what the page may
+load, the whole history of the repository for keys, and every package. What was wrong, and is
+mended:
+
+- **The key for Google's search came back to the page.** It is put into the address at the
+  last moment, and the address with it in was what was reported, as well as what an error
+  said. Now the one without it is.
+- **This computer by its other names.** The check for private addresses knew `127.0.0.1` and
+  not `::ffff:127.0.0.1`, which is the same. A web page could have sent Victor there.
+- **A name that changes its mind.** It was looked up once to be checked and again to be
+  fetched, and could have been somewhere else by then. It is looked up once.
+- **Anything could be any size.** A page or a picture was read to its end and then cut. It
+  is cut while it is read.
+- **Keys on a redirect.** Mistral's, ElevenLabs' and the others' are not followed anywhere.
+- **The listener for a phone** read a line of any length before it had seen the key, could be
+  given keys as fast as they could be sent, and said that it was listening when its port was
+  taken. All three are mended.
+- **Taking Victor with you** took the folder that the program is in, with a file of keys if
+  there was one. See [PORTABLE.md](PORTABLE.md).
+- **The server used while developing** had a fault with which a page in a browser could run
+  anything on Windows (Vite 8.2.0 to 8.2.4, by way of `launch-editor`). It is a later one
+  now, the way in is shut besides, and no file that could hold a key is given out. Packages
+  with known faults that others bring along are held at mended ones, in `overrides`.
+
+Looked at and left, because it is how it is meant to be:
+
+- Keys are in a file of their own on this computer, in plain text, as `.env` files are.
+  Whoever can read your files can read them. They are not in the page, the log, a backup, or
+  a copy on a stick.
+- The passcode shuts the interface and does not encrypt what is kept.
+- Folders are given to the shell by the page. What keeps the page honest is that nothing from
+  outside runs in it.
+
+The Rust packages were held against the RustSec list on 2 January 2027. Eighteen known
+faults were in versions that Victor had, four of them in `rustls`, which is what makes every
+connection of his private. All but the first of these are updated. What is left:
+
+- **SQLite** (RUSTSEC-2026-0459) can give away bytes of memory when it opens a file together
+  with a second one beside it that was made to. Victor reads Chrome's list from a copy held
+  in memory, with no second file, so it cannot be reached. The mended one needs a newer Rust.
+- Two that are only on Linux, and seven packages that nobody looks after any more but that
+  have no known fault. Tauri brings most of them.
+
+## Pictures, 3D objects and maps
+
+- What a model draws is words from outside. A picture is cut down to a list of harmless
+  shapes, and an object is a list of shapes and sizes, each checked. Neither is code.
+- A file of an object from outside is read as numbers, with an end to how many.
+- Maps are asked for by the shell, by number, from three places with fixed names. Which
+  places you look at is known to whoever serves them. Your home town is kept in Settings,
+  on this computer.
+- Painting costs money, so it is off, only you can turn it on, and it is asked about every time.

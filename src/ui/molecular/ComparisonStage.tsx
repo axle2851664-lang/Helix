@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import type { Comparison } from '../../molecular/compare.js';
+import { atLevel, type Comparison } from '../../molecular/compare.js';
+import { LEVEL_NAMES, type Level } from '../../molecular/levels.js';
 import { labelsFor, type Label, type LabelMode } from '../../molecular/labels.js';
 import { MoleculeView, type MoleculeViewHandle, type Together } from './MoleculeView.js';
 import type { Style } from './painter.js';
@@ -10,7 +11,7 @@ const NONE: readonly number[] = [];
 const MANY = 250;
 /** Each by the others, facing the same way and at the same scale, with what differs lit up and the figures under them. */
 const NO_LABELS: readonly Label[] = [];
-export function ComparisonStage({ it, style, labels, spinning, still, handles, onOpen, onFail }: { it: Comparison; style: Style | null; labels: LabelMode; spinning: boolean; still: boolean; handles: React.RefObject<Array<MoleculeViewHandle | null>>; onOpen: (name: string) => void; onFail: (why: string) => void }) {
+export function ComparisonStage({ it, level, onLevel, style, labels, spinning, still, handles, onOpen, onFail }: { it: Comparison; level: Level; onLevel: (level: Level) => void; style: Style | null; labels: LabelMode; spinning: boolean; still: boolean; handles: React.RefObject<Array<MoleculeViewHandle | null>>; onOpen: (name: string) => void; onFail: (why: string) => void }) {
   const [lit, setLit] = useState(true);
   const [all, setAll] = useState(true);
   const [picked, setPicked] = useState<{ of: number; atoms: readonly number[]; bond: number | null }>({ of: -1, atoms: NONE, bond: null });
@@ -21,7 +22,8 @@ export function ComparisonStage({ it, style, labels, spinning, still, handles, o
     return { together: { turn: null, reach: same ? Math.max(...reaches) : 0 } satisfies Together as Together, alike: same };
   }, [it.molecules]);
   const written = useMemo(() => it.molecules.map((one, i) => (one === null ? [] : labelsFor(one, labels, { title: it.subjects[i]?.title ?? one.name, formula: null }))), [it.molecules, it.subjects, labels]);
-  const rows = all ? it.rows : it.rows.filter((row) => row.differs);
+  const told = useMemo(() => atLevel(it, level), [it, level]);
+  const rows = all ? told.rows : told.rows.filter((row) => row.differs);
   const columns = { gridTemplateColumns: `repeat(${it.subjects.length}, minmax(0, 1fr))` };
   const differs = it.only.some((one) => one.size > 0);
   return (
@@ -47,6 +49,7 @@ export function ComparisonStage({ it, style, labels, spinning, still, handles, o
       <div className="hx-versus__tools">
         {differs ? <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={lit} onClick={() => setLit(!lit)}>Light up what differs</button> : null}
         <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={!all} onClick={() => setAll(!all)}>Only the differences</button>
+        {told.more === null ? null : <button type="button" className="hx-btn hx-btn--quiet" onClick={() => onLevel((told.more as { at: Level }).at)}>{told.more.lines} more at {LEVEL_NAMES[told.more.at]}</button>}
         {alike ? null : <span className="hx-mol__note">Not drawn to the same scale.</span>}
       </div>
       <div className="hx-versus__table" tabIndex={0} aria-label="Side by side">

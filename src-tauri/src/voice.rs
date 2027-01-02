@@ -102,6 +102,8 @@ fn require_key() -> Result<String, VoiceError> {
 
 fn client() -> Result<reqwest::Client, VoiceError> {
     reqwest::Client::builder()
+        // A key goes where it belongs and is not carried on to wherever it is sent next.
+        .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(TIMEOUT_SECS))
         .build()
         .map_err(|error| VoiceError::from(format!("Could not build an HTTP client: {error}")))

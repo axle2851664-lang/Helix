@@ -57,6 +57,8 @@ pub struct WebResponse {
 fn is_private(address: &IpAddr) -> bool {
     match address {
         IpAddr::V4(v4) => {
+            // 0.0.0.0/8 reaches this machine on some systems, and 224 and up is never one site.
+            v4.octets()[0] == 0 || v4.octets()[0] >= 224 ||
             v4.is_loopback()
                 || v4.is_private()
                 || v4.is_link_local()
@@ -67,7 +69,14 @@ fn is_private(address: &IpAddr) -> bool {
                 || (v4.octets()[0] == 100 && (64..128).contains(&v4.octets()[1]))
         }
         IpAddr::V6(v6) => {
-            v6.is_loopback()
+            // The older kind of address written as the newer: ::ffff:127.0.0.1, 64:ff9b::7f00:1
+            // and 2002:7f00:1:: are all this machine, and none of them looks it.
+            let parts = v6.segments();
+            let inside = |high: u16, low: u16| is_private(&IpAddr::V4(std::net::Ipv4Addr::new((high >> 8) as u8, high as u8, (low >> 8) as u8, low as u8)));
+            if parts[..5] == [0; 5] && (parts[5] == 0xffff || parts[5] == 0) && !v6.is_loopback() && !v6.is_unspecified() { return inside(parts[6], parts[7]); }
+            if parts[0] == 0x64 && parts[1] == 0xff9b { return inside(parts[6], parts[7]); }
+            if parts[0] == 0x2002 { return inside(parts[1], parts[2]); }
+            v6.is_multicast() || v6.is_loopback()
                 || v6.is_unspecified()
                 // Unique local (fc00::/7) and link-local (fe80::/10).
                 || (v6.segments()[0] & 0xfe00) == 0xfc00
@@ -76,8 +85,30 @@ fn is_private(address: &IpAddr) -> bool {
     }
 }
 
+/// An address that has been looked at, with what its name stood for when it was.
+///
+/// The name is not looked up again. A name can be made to stand for a public address when it
+/// is checked and for this machine a moment later, when it is fetched.
+struct Checked { url: url::Url, at: Vec<std::net::SocketAddr> }
+/// One that goes only to what was looked at, and nowhere by itself.
+fn client_for(checked: &Checked, agent: &str, seconds: u64) -> Result<reqwest::Client, String> {
+    let mut client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(seconds)).redirect(reqwest::redirect::Policy::none()).user_agent(agent);
+    if let Some(url::Host::Domain(name)) = checked.url.host() { client = client.resolve_to_addrs(name, &checked.at); }
+    client.build().map_err(|error| format!("Could not build an HTTP client: {error}"))
+}
+/// No more than this is ever held, however much is sent.
+async fn read_up_to(mut answer: reqwest::Response, most: usize) -> Result<(Vec<u8>, bool), reqwest::Error> {
+    let mut kept = Vec::new();
+    while let Some(piece) = answer.chunk().await? {
+        let room = most - kept.len();
+        kept.extend_from_slice(&piece[..piece.len().min(room)]);
+        if piece.len() > room { return Ok((kept, true)); }
+    }
+    Ok((kept, false))
+}
+
 /// Refuse anything that is not a plain http(s) request to a public address.
-fn check_url(raw: &str) -> Result<url::Url, String> {
+fn check_url(raw: &str) -> Result<Checked, String> {
     let parsed = url::Url::parse(raw).map_err(|_| format!("{raw} is not a URL I can read."))?;
 
     match parsed.scheme() {
@@ -96,9 +127,9 @@ fn check_url(raw: &str) -> Result<url::Url, String> {
     let resolved = std::net::ToSocketAddrs::to_socket_addrs(&(host, port))
         .map_err(|_| format!("I could not resolve {host}."))?;
 
-    let mut any = false;
+    let mut at = Vec::new();
     for socket in resolved {
-        any = true;
+        at.push(socket);
         if is_private(&socket.ip()) {
             return Err(format!(
                 "{host} resolves to a private address. I do not fetch from inside this machine or network."
@@ -106,11 +137,11 @@ fn check_url(raw: &str) -> Result<url::Url, String> {
         }
     }
 
-    if !any {
+    if at.is_empty() {
         return Err(format!("{host} did not resolve to any address."));
     }
 
-    Ok(parsed)
+    Ok(Checked { url: parsed, at })
 }
 
 /// Hosts whose requests need a key, and where that key comes from.
@@ -199,20 +230,13 @@ pub async fn web_search_tavily(query: String) -> Result<WebResponse, String> {
 /// Fetch one URL, following redirects by hand so each hop is checked.
 #[tauri::command]
 pub async fn web_fetch(url: String) -> Result<WebResponse, String> {
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(TIMEOUT_SECS))
-        // Manual, because the client's own redirect following would jump to a
-        // private address without consulting `check_url` again.
-        .redirect(reqwest::redirect::Policy::none())
-        // Identifying rather than impersonating. A server that would rather
-        // not serve a tool can say so.
-        .user_agent("Victor/0.1 (personal assistant; +https://github.com/)")
-        .build()
-        .map_err(|error| format!("Could not build an HTTP client: {error}"))?;
-
-    let mut current = check_url(&url)?;
+    let mut checked = check_url(&url)?;
 
     for _ in 0..=MAX_REDIRECTS {
+        // Identifying rather than impersonating. A server that would rather not serve a tool
+        // can say so. Made for each hop, since each goes only to the address that was checked.
+        let client = client_for(&checked, "Victor/0.1 (personal assistant; +https://github.com/)", TIMEOUT_SECS)?;
+        let current = checked.url.clone();
         let mut request = client.get(current.clone());
 
         // The key is attached only for the host it belongs to, and only at the
@@ -243,7 +267,8 @@ pub async fn web_fetch(url: String) -> Result<WebResponse, String> {
         let response = request
             .send()
             .await
-            .map_err(|error| format!("Could not reach {current}: {error}"))?;
+            // Without the address in it, which for some services has the key in it.
+            .map_err(|error| format!("Could not reach {current}: {}", error.without_url()))?;
 
         let status = response.status();
 
@@ -259,7 +284,7 @@ pub async fn web_fetch(url: String) -> Result<WebResponse, String> {
                 .map_err(|_| format!("{current} redirected somewhere I cannot read."))?;
 
             // The check that makes manual following worth the trouble.
-            current = check_url(next.as_str())?;
+            checked = check_url(next.as_str())?;
             continue;
         }
 
@@ -270,20 +295,16 @@ pub async fn web_fetch(url: String) -> Result<WebResponse, String> {
             .unwrap_or("")
             .to_string();
 
-        let final_url = response.url().to_string();
-        let bytes = response
-            .bytes()
+        let (bytes, truncated) = read_up_to(response, MAX_BYTES)
             .await
-            .map_err(|error| format!("Could not read the response from {current}: {error}"))?;
-
-        let truncated = bytes.len() > MAX_BYTES;
-        let slice = if truncated { &bytes[..MAX_BYTES] } else { &bytes[..] };
+            .map_err(|error| format!("Could not read the response from {current}: {}", error.without_url()))?;
 
         return Ok(WebResponse {
-            url: final_url,
+            // The one without the key, and not what was asked for, which has it.
+            url: current.to_string(),
             status: status.as_u16(),
             content_type,
-            body: String::from_utf8_lossy(slice).to_string(),
+            body: String::from_utf8_lossy(&bytes).to_string(),
             truncated,
         });
     }
@@ -305,18 +326,13 @@ pub async fn made_picture(id: String, url: String) -> Result<tauri::ipc::Respons
         }
         check_url(&format!("https://api.mistral.ai/v1/files/{id}/content"))?
     };
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(60))
-        .redirect(reqwest::redirect::Policy::none())
-        .user_agent("Victor/0.1 (personal assistant)")
-        .build()
-        .map_err(|error| error.to_string())?;
     for _ in 0..=MAX_REDIRECTS {
-        if at.scheme() != "https" {
+        if at.url.scheme() != "https" {
             return Err("I only fetch a picture over a private connection.".into());
         }
-        let mut request = client.get(at.clone()).header("Accept", "application/octet-stream, image/*");
-        if may_have_the_key(&at) {
+        let client = client_for(&at, "Victor/0.1 (personal assistant)", 60)?;
+        let mut request = client.get(at.url.clone()).header("Accept", "application/octet-stream, image/*");
+        if may_have_the_key(&at.url) {
             if let Some(key) = crate::keys::get("MISTRAL_API_KEY") {
                 request = request.bearer_auth(key.trim());
             }
@@ -324,17 +340,17 @@ pub async fn made_picture(id: String, url: String) -> Result<tauri::ipc::Respons
         let answer = request.send().await.map_err(|_| "The picture could not be reached.".to_string())?;
         if answer.status().is_redirection() {
             let next = answer.headers().get(reqwest::header::LOCATION).and_then(|value| value.to_str().ok()).ok_or("The picture was moved without saying where.")?;
-            at = check_url(at.join(next).map_err(|_| "The picture was moved somewhere I cannot read.".to_string())?.as_str())?;
+            at = check_url(at.url.join(next).map_err(|_| "The picture was moved somewhere I cannot read.".to_string())?.as_str())?;
             continue;
         }
         if !answer.status().is_success() {
             return Err(format!("The picture was made, and could not be fetched ({}).", answer.status().as_u16()));
         }
-        let bytes = answer.bytes().await.map_err(|_| "The picture stopped halfway.".to_string())?;
-        if bytes.len() > 30 * 1024 * 1024 || !is_picture(&bytes) {
+        let (bytes, more) = read_up_to(answer, 30 * 1024 * 1024).await.map_err(|_| "The picture stopped halfway.".to_string())?;
+        if more || !is_picture(&bytes) {
             return Err("What came back was not a picture.".into());
         }
-        return Ok(tauri::ipc::Response::new(bytes.to_vec()));
+        return Ok(tauri::ipc::Response::new(bytes));
     }
     Err("The picture was moved too many times.".into())
 }
@@ -348,6 +364,12 @@ fn is_picture(bytes: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn this_machine_by_its_other_names() {
+        for one in ["::ffff:127.0.0.1", "::ffff:192.168.1.1", "::127.0.0.1", "64:ff9b::7f00:1", "2002:7f00:1::", "2002:c0a8:101::", "0.1.2.3", "224.0.0.1", "255.255.255.255", "ff02::1"] { assert!(is_private(&one.parse().unwrap()), "{one}"); }
+        for one in ["::ffff:8.8.8.8", "64:ff9b::808:808", "2606:4700:4700::1111", "2002:808:808::"] { assert!(!is_private(&one.parse().unwrap()), "{one}"); }
+    }
 
     #[test]
     fn the_key_goes_to_mistral_and_nobody_else() {

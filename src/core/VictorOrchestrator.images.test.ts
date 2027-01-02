@@ -15,6 +15,7 @@ import { builtinActions } from '../actions/builtin.js';
 import { PermissionManager } from '../security/PermissionManager.js';
 import { ImageSearch } from '../images/ImageSearch.js';
 import { ImageResultsStore } from '../images/ImageResultsStore.js';
+import type { PaintDesk } from '../images/PaintDesk.js';
 import type { ImageResult, ImageSearchProvider } from '../images/types.js';
 
 const silentLogger = () => new Logger('test', { level: 'ERROR', sinks: [] });
@@ -45,7 +46,7 @@ function stubProvider(options: { id: string; results?: ImageResult[]; fail?: str
   };
 }
 
-async function makeContext(options: { allow?: boolean; providers?: ImageSearchProvider[] } = {}) {
+async function makeContext(options: { allow?: boolean; providers?: ImageSearchProvider[]; paint?: { matches(text: string): boolean; answer(text: string): Promise<string | null> } } = {}) {
   const kv = new MemoryKeyValueStore();
   const logger = silentLogger();
   const settings = new SettingsManager({ store: kv, logger });
@@ -87,6 +88,7 @@ async function makeContext(options: { allow?: boolean; providers?: ImageSearchPr
     knowledge,
     logger,
     runner,
+    ...(options.paint === undefined ? {} : { paint: options.paint as PaintDesk }),
   });
   const conversation = await conversations.create();
   return { orchestrator, conversation, imageResults, settings };
@@ -160,48 +162,40 @@ describe('asking Victor for pictures', () => {
 });
 
 /**
- * Making an image, which Victor cannot do.
+ * Making a picture, which has a desk of its own.
  *
- * Through the orchestrator rather than the matcher, because the thing being
- * guarded is a routing decision: this request must reach a tool that refuses
- * rather than a model that might claim success, and it must not reach the
- * image search and be answered with a stock photograph of something similar.
+ * Through the orchestrator rather than the matcher, because the thing being guarded is a
+ * routing decision: this must reach whoever makes pictures, and never the image search, to
+ * be answered with a stock photograph of something similar. Where nobody makes them, that
+ * is said, and it does not count as done.
  */
 describe('asking Victor to make a picture', () => {
-  it('says it cannot, and does not search instead', async () => {
-    const context = await makeContext();
+  const desk = () => {
+    const heard: string[] = [];
+    return { heard, paint: { matches: (text: string) => /futuristic AI core|upscale/.test(text), answer: async (text: string) => { heard.push(text); return 'Drawn, sir.'; } } };
+  };
+  it('goes to the one who makes them, and searches for nothing', async () => {
+    const { heard, paint } = desk();
+    const context = await makeContext({ paint });
     const response = await ask(context, 'create an image of a futuristic AI core');
-
-    expect(response.handled).toBe(false);
-    expect(response.failure).toBe('PROVIDER_NOT_CONFIGURED');
-    expect(response.text).toMatch(/cannot make images/i);
-    // Nothing was searched for, so nothing was stored.
+    expect(response).toMatchObject({ handled: true, text: 'Drawn, sir.' });
+    expect(heard).toEqual(['create an image of a futuristic AI core']);
     expect(context.imageResults.outcome).toBeNull();
   });
-
-  it('offers the thing it can actually do, naming what was asked for', async () => {
+  it.each(['create an image of a futuristic AI core', 'generate a picture of a red bicycle', 'upscale that photo'])('says that it cannot where nobody makes them: %s', async (text) => {
     const context = await makeContext();
-    const response = await ask(context, 'generate a picture of a red bicycle');
-
-    const detail = JSON.stringify(response.card);
-    expect(detail).toContain('a red bicycle');
-    // And says plainly that nothing on the card is an image.
-    expect(detail).toMatch(/No image was made/i);
-  });
-
-  it('answers an edit request as its own question', async () => {
-    const context = await makeContext();
-    const response = await ask(context, 'upscale that photo');
-
+    const response = await ask(context, text);
     expect(response.handled).toBe(false);
-    expect(response.text).toMatch(/cannot edit images/i);
+    expect(response.failure).toBe('PROVIDER_NOT_CONFIGURED');
+    expect(response.text).toMatch(/cannot make pictures/i);
+    expect(context.imageResults.outcome).toBeNull();
   });
-
   /** The search path must be untouched by all of the above. */
   it('still searches when asked to find pictures', async () => {
-    const context = await makeContext();
-    const response = await ask(context, 'show me pictures of mountains');
-
-    expect(response.text).not.toMatch(/cannot make images/i);
+    const { heard, paint } = desk();
+    const context = await makeContext({ paint });
+    await ask(context, 'show me pictures of mountains');
+    expect(heard).toEqual([]);
+    expect(context.imageResults.outcome?.query).toBe('mountains');
   });
 });

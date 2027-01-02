@@ -58,7 +58,15 @@ export default defineConfig({
     __VICTOR_BUILT_AT__: JSON.stringify(new Date().toISOString()),
     __VICTOR_COMMIT__: JSON.stringify(headCommit()),
   },
-  plugins: [react()],
+  plugins: [react(), {
+    /**
+     * Vite can open a file in an editor when a web page asks it to, and for a while (8.2.0 to
+     * 8.2.4) what it was asked could be made to run anything, on Windows. That is mended
+     * in the version used here. Victor never uses it, so it is not there to be asked either.
+     */
+    name: 'victor-no-editor',
+    configureServer: (server) => { server.middlewares.use((request, response, next) => { if (/open-in-editor/i.test(decodeURIComponent((request.url ?? '').replace(/%(?![0-9a-f]{2})/gi, '%25')))) { response.statusCode = 404; response.end(); return; } next(); }); },
+  }],
   resolve: {
     alias: {
       '@core': fileURLToPath(new URL('./src/core', import.meta.url)),
@@ -88,6 +96,9 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     headers: ISOLATED,
+    // Any page in a browser on this computer can ask this server for a file of the project by
+    // name. It answers for none that could hold a key, whatever it is called.
+    fs: { deny: ['.env', '.env.*', '*.env', '**/*.{crt,pem,key,pfx}', '**/.git/**', '**/*token*.json', '**/src-tauri/target/**'] },
     watch: {
       // Vendored assets: multi-megabyte, never hand-edited, and watching them
       // crashes the dev server with EBUSY while the fetch script writes them.
@@ -137,7 +148,9 @@ export default defineConfig({
       to do it.
     */
     cssTarget: ['chrome114', 'safari16'],
-    sourcemap: true,
+    // For finding faults while developing. In the finished program they were a third of its
+    // own size, and all of Victor's source.
+    sourcemap: process.env.TAURI_ENV_PLATFORM === undefined || process.env.TAURI_ENV_DEBUG === 'true',
   },
   test: {
     environment: 'node',

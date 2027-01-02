@@ -401,6 +401,13 @@ because later ones lean on earlier ones.
    open it.
 9. "Click new game" in a game's menu, or anything else that describes nothing.
 
-Not built: choosing a region of the screen by hand (the shell can look at one),
-recognising a picture with no words on it, saving files from Victor's own
+10. "Choose a part of my screen", draw a box round some words, and press Read it. Then
+    "explain this part". On a second monitor as well, and on one scaled to 125% or 150%:
+    the box has to end up round what was inside it.
+11. Earth, 3D and pictures. Maps, weather and earthquakes have only been asked of
+    stand-ins, as has Mistral for designing, drawing and painting.
+12. Take It With You, after one `npm run tauri:build`. On another computer: double-click
+    Start Victor, see your notes, close him, and look for anything he left behind.
+
+Not built: recognising a picture with no words on it, saving files from Victor's own
 browser, and a Chrome extension.

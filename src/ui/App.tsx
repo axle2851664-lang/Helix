@@ -14,7 +14,7 @@ import { WeatherPanel } from './panels/WeatherPanel.js';
 /** The panels Victor can float. */
 export type PanelName = 'system' | 'weather';
 import { VictorProvider, useVictor, useVictorState, useSettings } from './VictorProvider.js';
-import { WorkspaceView } from './workspaces/index.js';
+import { WorkspaceView, fetchScreens } from './workspaces/index.js';
 import { WORKSPACES, isWorkspaceId, type WorkspaceId } from './workspaces/registry.js';
 import { useTurn } from './chat/useTurn.js';
 import { dockState, hideMainWindow, openMainWindow } from '../platform/dock.js';
@@ -207,6 +207,7 @@ function VictorWorkspaceShell() {
   const { warnings } = useVictorState();
   const appearance = useSettings(['reduceMotion', 'accentIntensity', 'theme', 'offlineMode']);
 
+  useEffect(() => { const clock = setTimeout(() => void fetchScreens(), 4000); return () => clearTimeout(clock); }, []);
   const [workspace, setWorkspace] = useState<WorkspaceId>('home');
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);

@@ -4,16 +4,14 @@ A modular, portable Windows AI assistant.
 
 Victor is designed to run from a portable SSD or USB drive, operate within a
 configurable storage ceiling, combine local and cloud AI, remember only what the
-user approves, and — as later phases land — see through a permitted camera,
+user approves, see through a permitted camera,
 understand hand gestures, display interactive 3D projects, and provide a spatial
 geographic environment.
 
-> **Status: phase 7 of 12.** The kernel, persistence, settings, the reference
-> interface, the orchestrator, conversations and projects are built and tested.
-> Voice, camera, gestures, memory, 3D, web research, vision and computer
-> control work as well. Image generation and the globe are **not yet implemented**. This
-> README describes what is actually here, not what is planned. See
-> [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the roadmap.
+> **Status: all twelve phases are built.** Each was tested where it was written, which is
+> not the computer it is for: what has still to be seen working there is listed in
+> [docs/REQUESTED.md](docs/REQUESTED.md). Not built are a Mac version, and messages and
+> calls.
 
 ## What works today
 
@@ -49,7 +47,11 @@ geographic environment.
 | Web research - search, read pages, answers with numbered sources | Working, in the desktop app |
 | Coding - writes code and shows it, runs nothing | Working |
 | Storage - accounting and an enforced ceiling | Working |
-| Image generation, Earth | Not implemented |
+| Pictures - drawn, painted after asking, and changed | Working, never tried against the real painter |
+| Earth - globe, maps, distances, weather, earthquakes | Working |
+| 3D - made from words or a picture, opened, measured, saved for printing | Working |
+| Molecular - models, reactions, simulations, real-world tests | Working |
+| Take it with you - the program and what you choose, on a stick | Working, never tried with a real stick |
 
 ## Requirements
 
@@ -120,4 +122,5 @@ npm run verify
 - [STORAGE.md](docs/STORAGE.md) — the storage ceiling and its real constraints
 - [SECURITY.md](docs/SECURITY.md) — permissions, secrets, sensor indicators
 - [PROVIDERS.md](docs/PROVIDERS.md) — local / cloud / hybrid provider model
+- [PICTURES.md](docs/PICTURES.md), [VICTOR-3D.md](docs/VICTOR-3D.md), [EARTH.md](docs/EARTH.md), [MOLECULAR.md](docs/MOLECULAR.md), [GALAXY.md](docs/GALAXY.md) — the large screens, one each
 - [DEVELOPMENT.md](docs/DEVELOPMENT.md) — conventions, testing, troubleshooting

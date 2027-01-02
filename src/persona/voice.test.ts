@@ -23,6 +23,11 @@ beforeEach(() => {
 });
 
 describe('honorifics', () => {
+  it('is said once where the sentence has it already', () => {
+    expect(withAddress('Drawn, sir.')).toBe('Drawn, sir.');
+    expect(withAddress('Shall I, boss?\nIt is ready.')).toBe('Shall I, boss?\nIt is ready.');
+    expect(withAddress('That was your boss.')).toMatch(/your boss, (sir|boss)\.$/);
+  });
   /**
    * The rule this whole file exists to hold. Victor used to say "sir" in about
    * a third of its replies and there was machinery to meter it; the rate is

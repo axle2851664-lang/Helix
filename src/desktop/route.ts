@@ -27,7 +27,7 @@ export type ChromeOp =
 
 export type AppOp = 'open' | 'switch' | 'close' | 'minimise' | 'maximise' | 'restore' | 'list' | 'responding';
 
-export type ScreenOp = 'describe' | 'app' | 'read' | 'explain' | 'find';
+export type ScreenOp = 'describe' | 'app' | 'read' | 'explain' | 'find' | 'part' | 'explain-part';
 
 export type Route =
   /** Background: never touches the desktop. */
@@ -43,7 +43,7 @@ export type Route =
   | { place: 'desktop'; do: 'press'; keys: string }
   | { place: 'desktop'; do: 'scroll'; direction: 'up' | 'down' }
   | { place: 'screen'; do: ScreenOp; target?: string }
-  | { place: 'feed'; do: 'open' | 'close' | 'pause' | 'resume'; of?: string }
+  | { place: 'feed'; do: 'open' | 'close' | 'pause' | 'resume' | 'choose' | 'whole'; of?: string }
   /** Both places fit and the wrong one would interrupt. */
   | { place: 'ask'; question: string; inside: Route; desktop: Route };
 
@@ -233,6 +233,11 @@ function screen(text: string): Route | null {
   if (/^(?:stop|close|end|hide|turn off|shut)\b.*\b(?:screen|live) ?(?:feed|view|preview|share)\b|^stop (?:showing|watching) (?:me )?my screen$/.test(t)) return { place: 'feed', do: 'close' };
   if (/^(?:pause|freeze)\b.*\b(?:screen|live|feed)\b/.test(t)) return { place: 'feed', do: 'pause' };
   if (/^(?:resume|unpause|continue)\b.*\b(?:screen|live|feed)\b/.test(t)) return { place: 'feed', do: 'resume' };
+  const part = '(?:(?:this|that|the) (?:chosen |selected )?(?:part|bit|area|region|section|box)|(?:what|the (?:part|bit|area)|the box) i (?:chose|picked|selected|marked|drew|circled))(?: of (?:my|the) screen)?';
+  if (/^(?:let me |i want to |can i )?(?:choose|select|pick|mark|circle|draw a box (?:on|around)|crop) (?:a |an |some |one |another )?(?:part|bit|area|region|section|piece|something)?(?: ?(?:of|on|from) )?(?:my|the) screen$|^(?:let me )?(?:choose|select|pick) (?:a|another) (?:part|area|region)(?: of it)?$/.test(t)) return { place: 'feed', do: 'choose' };
+  if (/^(?:show (?:me )?|watch |go back to )(?:all of (?:it|my screen)|the whole (?:screen|thing))(?: again)?$/.test(t)) return { place: 'feed', do: 'whole' };
+  if (new RegExp(`^(?:read|copy)(?: me| out)? (?:the (?:words|text) in )?${part}(?: to me| out)?$|^what does ${part} say$`).test(t)) return { place: 'screen', do: 'part' };
+  if (new RegExp(`^(?:explain|translate|summari[sz]e|help me with|solve|answer) (?:what(?:'s| is) in )?${part}(?! of\\b)(?: .*)?$|^what(?:'s| is| does) (?:in )?${part}(?: mean| about)?$`).test(t)) return { place: 'screen', do: 'explain-part' };
   const feed = /^(?:show|give|bring up|open|start|display|let me see)(?: me)?(?: up)? (?:a |the |my )?(?:live )?(?:(?:screen|desktop|monitor)(?: (?:live )?(?:feed|view|preview))?|live (?:screen )?(?:feed|view|preview))(?: (?:of|for) (.+))?(?: live)?$/.exec(t);
   if (feed) return { place: 'feed', do: 'open', ...(feed[1] ? { of: feed[1] } : {}) };
   const monitor = /^(?:show|give|bring up)(?: me)? (?:my |the )?(second|third|first|other|left|right|main) (?:screen|monitor)$/.exec(t);

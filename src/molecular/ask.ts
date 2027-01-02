@@ -760,7 +760,7 @@ export class ChemistryDesk {
       if (!done) return saved.state.trouble ?? 'I could not compare those two.';
       const { pair, comparison } = this.#lab.state;
       if (pair !== null) { pair.play(); return sayPair(pair, aloud); }
-      return comparison === null ? 'They are side by side.' : sayComparison(comparison, aloud);
+      return comparison === null ? 'They are side by side.' : sayComparison(comparison, aloud, this.#lab.level);
     }
     if (it.do === 'jot' || it.do === 'notes') {
       const one = it.which === null ? list.find(({ id }) => id === current) : saved.find(it.which)[0];
@@ -904,7 +904,7 @@ export class ChemistryDesk {
     const side = this.#side(text);
     if (side !== null) {
       this.#bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
-      return sayComparison(await this.#lab.compare(side.names), aloud);
+      return sayComparison(await this.#lab.compare(side.names), aloud, this.#lab.level);
     }
     const it = asked(text);
     if (it === null) return null;

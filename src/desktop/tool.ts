@@ -50,11 +50,14 @@ export function desktopTool(options: DesktopToolOptions): VictorTool {
   const isOpen = async (name: string) => desktop !== null && findWindow(await desktop.windows(), name).among.length > 0;
 
   /** A window's words, agreed to, and a model's answer about them. */
-  const explain = async (question: string, talk: string): Promise<VictorResponse> => {
+  const explain = async (question: string, talk: string, part = false): Promise<VictorResponse> => {
     if (desktop === null) return refusal(NO_DESKTOP);
-    const seen = await options.run('screen.read', {}, talk);
+    const seen = await options.run(part ? 'screen.part' : 'screen.read', {}, talk);
     if (seen.status !== 'ok') return reply(seen);
-    const found = seen.data as { words: string; app: string; title: string } | undefined;
+    const had = seen.data as { words: string; app?: string; title?: string } | undefined;
+    // Nothing was chosen yet, and he has just asked for it.
+    if (part && had === undefined) return { text: seen.message, handled: true };
+    const found = had === undefined ? undefined : { words: had.words, title: had.title ?? 'the part you chose', app: had.app ?? 'your screen' };
     if (found === undefined || found.words === '') return { text: seen.message, handled: false, failure: 'NOT_FOUND' };
     const model = options.model();
     if (model === null) return refusal('There is no model to explain it with. Add a key in Settings.');
@@ -99,6 +102,8 @@ export function desktopTool(options: DesktopToolOptions): VictorTool {
         }
         if (to.do === 'describe') return run('screen.describe');
         if (to.do === 'read') return run('screen.read').then(plainWords);
+        if (to.do === 'part') return run('screen.part').then(plainWords);
+        if (to.do === 'explain-part') return explain(text, talk, true);
         if (to.do === 'find') return run('screen.find', { target: to.target ?? '' });
         if (to.target === 'research') {
           const window = await desktop.active();

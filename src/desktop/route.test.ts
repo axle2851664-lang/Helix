@@ -109,6 +109,15 @@ describe('hands', () => {
 });
 
 /** Everything Victor already did must still reach what did it. */
+describe('a part of the screen', () => {
+  it.each(['choose a part of my screen', 'let me pick an area on the screen', 'select something on my screen', 'choose another part'])('is chosen: %s', (text) => expect(route(text, {})).toEqual({ place: 'feed', do: 'choose' }));
+  it.each(['read this part', 'read me the part i chose', 'what does this part say', 'copy the text in the box', 'what does the area i selected say'])('is read: %s', (text) => expect(route(text, {})).toEqual({ place: 'screen', do: 'part' }));
+  it.each(['explain this part', 'translate the part i chose into french', 'what is in this box', 'what does this part mean', 'solve this part'])('is explained: %s', (text) => expect(route(text, {})).toEqual({ place: 'screen', do: 'explain-part' }));
+  it.each(['show me the whole screen', 'show all of it again'])('is let go of: %s', (text) => expect(route(text, {})).toEqual({ place: 'feed', do: 'whole' }));
+  it.each(['which part of the song is best', 'read part two of the book', 'choose a part for my pc', 'explain the part of the brain that sleeps'])('is not: %s', (text) => expect(route(text, {})?.place ?? null).not.toBe('feed'));
+  it('and a part of something else is not one of the screen', () => expect(route('explain the part of the brain that sleeps', {})).toBeNull());
+});
+
 describe('leaves alone what is not its business', () => {
   it.each([
     'what time is it', 'close it', 'my chrome is really slow', 'how do I open a new tab in Chrome?', 'why is my screen black',

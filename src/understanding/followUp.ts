@@ -1,5 +1,5 @@
 import type { ChatMessage } from '../ai/types.js';
-import { readUrl } from '../desktop/route.js';
+import { readUrl, route } from '../desktop/route.js';
 import type { Recent } from './recent.js';
 
 /**
@@ -29,10 +29,16 @@ const ORDERS =
 const NEVER =
   /^(?:(?:ok|okay|yeah|and|also|now|then|so|please|victor|can you|could you|will you|would you|just)[,\s]+)*(?:send|e-?mail|text|call|message|reply|forward|delete|remove|erase|trash|buy|pay|order|post|publish|transfer|install|uninstall|submit)\b/i;
 
+/** "This part" is the one they drew a box around, whatever has been said. */
+function ofAPart(text: string): boolean {
+  const to = route(text, {});
+  return (to?.place === 'screen' && (to.do === 'part' || to.do === 'explain-part')) || (to?.place === 'feed' && (to.do === 'choose' || to.do === 'whole'));
+}
+
 /** Whether this can only be understood with what came before. */
 export function leansBack(text: string, recent: Recent, wouldAct: boolean): boolean {
   const words = text.trim().split(/\s+/).length;
-  if (words > 25 || NEVER.test(text)) return false;
+  if (words > 25 || NEVER.test(text) || ofAPart(text)) return false;
   // Talk goes to the model with the conversation anyway. This is for what
   // would otherwise be carried out word for word.
   if (REFERS.test(text) && (wouldAct || ORDERS.test(text))) return true;

@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { EventBus } from '../core/EventBus.js';
 import { conversation } from '../core/talkHarness.js';
 import { ChemistryDesk, comparing } from './ask.js';
-import { compare, comparisonInWords, degrees, sayComparison, type Comparison } from './compare.js';
+import { atLevel, compare, comparisonInWords, degrees, sayComparison, type Comparison } from './compare.js';
+import { LEVELS, type Level } from './levels.js';
 import { Lab, type Subject } from './Lab.js';
 import { countAtoms, readSdf, type Molecule } from './molecule.js';
 import { MORE } from './samples.js';
@@ -138,5 +139,38 @@ describe('asked in conversation', () => {
     for (const text of ['compare my two files', 'what is the difference between an atom and an ion', 'gold vs bitcoin', 'compare these two']) await t.say(text);
     expect(t.lab.state.comparison).toBeNull();
     expect(t.screens).toEqual([]);
+  });
+});
+
+describe('a comparison, at each level', () => {
+  const whole = of('glucose', 'benzene');
+  const whats = (level: Level) => atLevel(whole, level).rows.map((one) => one.what);
+  it('tells more at each, and never takes back what it told before', () => {
+    const plainly: Record<string, string> = { 'Turns to liquid': 'Melts', 'Turns to gas': 'Boils', 'What holds it together': 'Held together by' };
+    const [a, b, c, d] = LEVELS.map((level) => whats(level).map((one) => plainly[one] ?? one)) as [string[], string[], string[], string[]];
+    for (const [less, more] of [[a, b], [b, c], [c, d]] as const) { expect(more.length).toBeGreaterThan(less.length); expect(less.filter((one) => !more.includes(one))).toEqual([]); }
+    expect(d).toEqual(whole.rows.map((one) => one.what));
+  });
+  it('is careful at all of them', () => { for (const level of LEVELS) expect(whats(level).includes('Take care')).toBe(whole.rows.some((one) => one.what === 'Take care')); });
+  it('says what there is more of, and where', () => {
+    expect(atLevel(whole, 'simple').more).toMatchObject({ at: 'educational' });
+    expect(atLevel(whole, 'educational').more).toMatchObject({ at: 'advanced' });
+    expect(atLevel(whole, 'technical').more).toBeNull();
+    const { more } = atLevel(whole, 'advanced');
+    expect(whats('technical').length - whats('advanced').length).toBe(more?.lines);
+  });
+  it('counts as chemists do', () => {
+    expect(row(whole, 'Electrons')).toEqual(['96', '42']);
+    expect(row(whole, 'Hydrogen bonds it can give')).toEqual(['5', '0']);
+    expect(row(whole, 'Hydrogen bonds it can take')).toEqual(['6', '0']);
+    expect(row(whole, 'Rings and multiple bonds')).toEqual(['1', '4']);
+    expect(row(of('caffeine', 'ethanol'), 'Rings and multiple bonds')).toEqual(['6', '0']);
+    expect(row(of('water', 'ethanol'), 'Rings and multiple bonds')).toEqual([null, '0']);
+  });
+  it('gives the plain reasons to whoever wants it simple', () => {
+    const it2 = of('water', 'methane');
+    expect(atLevel(it2, 'simple').reasons.length).toBeLessThanOrEqual(2);
+    expect(atLevel(it2, 'simple').reasons[0]).toMatch(/boils/);
+    expect(sayComparison(it2, false, 'simple').length).toBeLessThanOrEqual(sayComparison(it2, false, 'technical').length);
   });
 });

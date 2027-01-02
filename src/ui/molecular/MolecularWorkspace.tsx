@@ -33,6 +33,7 @@ import { askedFor } from '../../molecular/mix/Mix.js';
 import { YardPanel, YardStage } from './YardStage.js';
 import { ReactionStage } from './ReactionStage.js';
 import { SimulationPanel, SimulationStage } from './SimulationStage.js';
+import { atLevel } from '../../molecular/compare.js';
 import { ComparisonStage } from './ComparisonStage.js';
 import { askedOfMoment } from '../../molecular/aware/moment.js';
 import { comparing, electronsOf, playbackAsked, explaining, toSimulate } from '../../molecular/ask.js';
@@ -159,7 +160,7 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
       {real === null || !life || world || mixing ? null : <RealStage play={real} inset={360} insetRight={answered ? ROOM : 0} still={reduceMotion} />}
       {reaction === null || life || cannot !== null ? null : <ReactionStage insetRight={answered ? ROOM : 0} play={reaction.play} style={style} labels={moleculeLabels} still={reduceMotion} onFail={setCannot} view={view} />}
       {simulation === null || life || cannot !== null ? null : <SimulationStage key={simulation.run.plan.world.at.length + simulation.run.plan.guest.name + simulation.run.plan.medium.name} insetRight={answered ? ROOM : 0} onAgain={() => lab.again()} run={simulation.run} style={style} labels={moleculeLabels} onLabels={counted} spinning={spinning} still={reduceMotion} view={view} onFail={setCannot} />}
-      {comparison === null || world || cannot !== null ? null : <ComparisonStage it={comparison} style={chosenStyle} labels={moleculeLabels} spinning={spinning} still={reduceMotion} handles={views} onOpen={open} onFail={setCannot} />}
+      {comparison === null || world || cannot !== null ? null : <ComparisonStage it={comparison} level={level} onLevel={(one) => lab.setLevel(one)} style={chosenStyle} labels={moleculeLabels} spinning={spinning} still={reduceMotion} handles={views} onOpen={open} onFail={setCannot} />}
       {cannot === null ? null : <p className="hx-mol__empty" role="alert">{cannot} What is known about it is still here. <button type="button" className="hx-btn" onClick={() => setCannot(null)}>Try again</button></p>}
       {subject !== null && molecule === null && !world ? <p className="hx-mol__empty">{subject.trouble}</p> : null}
 
@@ -189,7 +190,7 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
             <TestBox lab={lab} focus={!world} auto={!world} />
           </section>
         )}
-        {subject === null && reaction === null && simulation === null && real === null && trial === null && yard === null && mix === null ? null : <LevelPicker level={level} onLevel={(one) => lab.setLevel(one)} />}
+        {subject === null && reaction === null && simulation === null && real === null && trial === null && yard === null && mix === null && comparison === null ? null : <LevelPicker level={level} onLevel={(one) => lab.setLevel(one)} />}
         {combination === null || world ? null : (
           <section className="hx-mol__panel" aria-label="What they can make">
             <h2>{combination.elements[0].name} and {combination.elements[1].name}</h2>
@@ -200,7 +201,7 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
           <section className="hx-mol__panel" aria-label="In short">
             <h2>{comparison.subjects.map((one) => one.title).join(' and ')}</h2>
             {comparison.held === null ? null : <p className="hx-mol__warn">{comparison.held}</p>}
-            {comparison.reasons.map((one) => <p key={one} className="hx-mol__text">{one}</p>)}
+            {atLevel(comparison, level).reasons.map((one) => <p key={one} className="hx-mol__text">{one}</p>)}
             {comparison.reasons.length === 0 ? <p className="hx-mol__note">I have nothing to add to the table.</p> : <From source={{ origin: 'theory', name: 'worked out from the structures and measurements' }} />}
             {comparison.subjects.some((one) => one.facts === null) ? <p className="hx-mol__note" role="status">Asking PubChem for more{'\u2026'}</p> : null}
             {comparison.subjects.map((one) => (one.trouble === undefined ? null : <p key={one.title} className="hx-mol__note">{one.title}: {one.trouble}</p>))}

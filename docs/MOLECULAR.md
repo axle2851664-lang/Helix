@@ -422,8 +422,16 @@ the galaxy, makes a new canvas and draws all of it again, with less asked of the
 card from the second time. After five in two minutes it says so, with **Try
 again**. Every view gives the card back when it is put away.
 
+## Comparisons, at your level
+
+A comparison has the same four levels as an explanation (`atLevel` in `compare.ts`). Simple
+has what things are, what holds them together and what they are for, in plain words.
+Educational adds bonds, shape and groups, Advanced symmetry and hydrogen bonds, and
+Technical electrons, rings and multiple bonds. What is so does not change with the level,
+and neither does what to be careful of. A button says how many more lines there are, and at
+which level.
+
 ## Not built yet
 
-Comparisons that follow the level, and the larger tools
-(RDKit, Psi4, ASE), which would have to be installed. Only what is under **Where
+The larger tools (RDKit, Psi4, ASE), which would have to be installed. Only what is under **Where
 the electrons are** is a quantum calculation. The models themselves are not.

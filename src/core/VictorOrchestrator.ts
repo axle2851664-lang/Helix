@@ -3943,7 +3943,9 @@ ${lines}${more}`,
       matches: (request) => (this.#paint === undefined ? generationIntent(request.text) !== null || editIntent(request.text) : this.#paint.matches(request.text)),
       unavailableReason: () => null,
       execute: async (request) => {
-        const text = this.#paint === undefined ? 'I cannot make pictures in this build, sir.' : await this.#paint.answer(request.text);
+        // Not handled, and never passed on to be answered with a picture of something like it.
+        if (this.#paint === undefined) return { text: 'I cannot make pictures in this build, sir.', handled: false, failure: 'PROVIDER_NOT_CONFIGURED' };
+        const text = await this.#paint.answer(request.text);
         return text === null ? null : { text, handled: true };
       },
     };

@@ -577,6 +577,11 @@ export class Desktop {
     return this.port.ocr({ kind: 'window', window: window.id }, await this.#never()).catch(() => []);
   }
 
+  /** The words in a part of the screen, read from a picture of it on this computer. What may not be looked at is covered first. */
+  async part(area: Target): Promise<string> {
+    return (await this.port.ocr(area, await this.#never())).map((line) => line.text).join('\n').trim();
+  }
+
   /** The words in a window: the ones Windows gives, or else from its picture. */
   async words(window: OpenWindow): Promise<string> {
     const said = await this.read(window).catch((error: unknown) => {

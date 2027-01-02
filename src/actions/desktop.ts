@@ -231,6 +231,18 @@ export function desktopActions(options: DesktopActionOptions): ActionDefinition[
       },
     },
     {
+      ...base, id: 'screen.part', label: 'Read a chosen part of the screen', permission: 'SCREEN_VIEW',
+      summary: 'Read the words in the part of the screen that the person drew a box around in the live view.',
+      parameters: {}, describe: () => 'Read the part of your screen that you chose.', discloses: () => 'the words in the part of your screen that you chose',
+      run: async () => {
+        const { target } = feed.state;
+        if (target.kind !== 'region') { feed.choose(); return { message: 'Draw a box around it on the picture of your screen, and then ask me again.' }; }
+        looked();
+        const words = await desktop.part(target);
+        return { message: words === '' ? 'I could not read any words in that part.' : asSeen('the text in the part of the screen that was chosen', words), data: { words } };
+      },
+    },
+    {
       ...base, id: 'screen.find', label: 'Find something on the screen', permission: 'SCREEN_VIEW', summary: 'Say where a button, icon or field is in the window in use.',
       parameters: { target: text('What to find, by name.', true, 200) }, describe: (params) => `Look for "${readString(params, 'target')}" on your screen.`,
       discloses: () => 'where one thing is on your screen',
@@ -254,13 +266,15 @@ export function desktopActions(options: DesktopActionOptions): ActionDefinition[
     {
       ...base, id: 'screen.feed', label: 'Show a live view of the screen', permission: 'SCREEN_VIEW',
       summary: 'Open, pause, resume or close a live view of the screen inside Victor. Only the person sees it.',
-      parameters: { do: choice('What to do.', ['open', 'pause', 'resume', 'close']), of: text('Which monitor or window. Left out, the main monitor.', false, 120) },
-      describe: (params) => ({ open: 'Show you a live view of your screen.', close: 'Close the live view.', pause: 'Pause the live view.', resume: 'Carry on with the live view.' })[readString(params, 'do')] ?? '',
+      parameters: { do: choice('What to do. Choose lets the person draw a box around a part of it, and whole goes back to all of it.', ['open', 'pause', 'resume', 'close', 'choose', 'whole']), of: text('Which monitor or window. Left out, the main monitor.', false, 120) },
+      describe: (params) => ({ open: 'Show you a live view of your screen.', close: 'Close the live view.', pause: 'Pause the live view.', resume: 'Carry on with the live view.', choose: 'Let you choose a part of your screen.', whole: 'Show all of the screen again.' })[readString(params, 'do')] ?? '',
       run: async (params) => {
         const what = readString(params, 'do');
         if (what === 'close') { feed.close(); return { message: 'The live view is closed.' }; }
         if (what === 'pause') { feed.pause(); return { message: 'The live view is paused.' }; }
         if (what === 'resume') { feed.resume(); return { message: 'The live view is running again.' }; }
+        if (what === 'choose') { feed.choose(); return { message: 'Draw a box around the part you mean, on the picture of your screen.' }; }
+        if (what === 'whole') { feed.whole(); return { message: 'That is all of it again.' }; }
         const target = await feedTarget(desktop, maybe(params, 'of'));
         feed.open(target.target);
         return { message: `This is ${target.name}, live. Say stop the feed, or close the panel, to end it.` };

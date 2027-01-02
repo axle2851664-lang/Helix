@@ -4,6 +4,7 @@ import { groupsIn } from './groups.js';
 import { countAtoms, formulaOf, massOf, readFormula, type Molecule, type Source } from './molecule.js';
 import type { Subject } from './Lab.js';
 import { SAMPLES } from './samples.js';
+import { depthOf, LEVELS, type Level } from './levels.js';
 import { laidOver, sharedPart, type Shared } from './shared.js';
 import { GENERAL, MEASURED, wellKnown, type WellKnown } from './wellKnown.js';
 
@@ -73,6 +74,16 @@ const bondsIn = (molecule: Molecule): string => {
 };
 const orders = (molecule: Molecule) => ['single', 'double', 'triple'].flatMap((name, i) => { const n = molecule.bonds.filter((bond) => bond.order === i + 1).length; return n === 0 ? [] : [`${n} ${name}`]; }).join(', ');
 
+const gives = (molecule: Molecule): number => { const on = (i: number) => ['N', 'O', 'F'].includes(molecule.atoms[i]?.symbol ?? ''); return molecule.bonds.filter(({ a, b }) => (molecule.atoms[a]?.symbol === 'H' && on(b)) || (molecule.atoms[b]?.symbol === 'H' && on(a))).length; };
+/** How many rings, and bonds beyond the first, it has between them. Only where the rule for it holds: a neutral molecule of these. */
+function unsaturation(molecule: Molecule): number | null {
+  const n = countAtoms(molecule.atoms.map((atom) => atom.symbol));
+  const of = (...all: string[]) => all.reduce((sum, one) => sum + (n.get(one) ?? 0), 0);
+  if (of('C') === 0 || of('C', 'H', 'N', 'O', 'S', 'F', 'Cl', 'Br', 'I') !== molecule.atoms.length || molecule.atoms.some((atom) => atom.charge !== 0)) return null;
+  const all = of('C') + 1 + (of('N') - of('H', 'F', 'Cl', 'Br', 'I')) / 2;
+  return Number.isInteger(all) && all >= 0 ? all : null;
+}
+
 function rowsOf(subjects: readonly Subject[], held: boolean): Row[] {
   const facts = subjects.map((one) => { const common = commonOf(one); return { ...one, common }; });
   type One = (typeof facts)[number];
@@ -99,6 +110,12 @@ function rowsOf(subjects: readonly Subject[], held: boolean): Row[] {
     make('Groups', (one) => { const it = chemical(one); return cell(it === null ? null : [...countAtoms(groupsIn(it).map((group) => group.name))].map(([name, n]) => (n === 1 ? name : `${n} ${name}s`)).join(', ') || 'none', RULES); }),
     make('Held together by', (one) => { const force = one.molecule === null || one.molecule.protein === true || one.element?.kind === 'Noble gas' ? (one.element?.kind === 'Noble gas' ? 'dispersion' : null) : forceIn(one.molecule); return cell(force === null ? null : FORCES[force], RULES); }),
   ];
+  all.push(
+    make('Electrons', (one) => { const it = chemical(one); return cell(it === null ? null : it.atoms.reduce((sum, atom) => sum + (bySymbol(atom.symbol)?.z ?? Number.NaN) - atom.charge, 0) || null, RULES); }),
+    make('Hydrogen bonds it can give', (one) => { const it = chemical(one); return cell(it === null ? null : gives(it), { origin: 'theory', name: 'hydrogens on N, O or F' }); }),
+    make('Hydrogen bonds it can take', (one) => { const it = chemical(one); return cell(it === null ? null : it.atoms.filter((atom) => ['N', 'O', 'F'].includes(atom.symbol) && atom.charge <= 0).length, { origin: 'theory', name: 'N, O and F, counted as Lipinski did' }); }),
+    make('Rings and multiple bonds', (one) => { const it = chemical(one); return cell(it === null ? null : unsaturation(it), { origin: 'theory', name: 'degree of unsaturation, from the formula' }); }),
+  );
   if (!held) all.push(
     make('Melts', (one) => (one.element !== null ? cell(celsius(one.element.melt), TABLE) : cell(degree(one.common?.melts), MEASURED) ?? reported(one, 'Melting Point'))),
     make('Boils', (one) => (one.element !== null ? cell(celsius(one.element.boil), TABLE) : cell(degree(one.common?.boils), MEASURED) ?? reported(one, 'Boiling Point'))),
@@ -184,6 +201,32 @@ export function compare(subjects: readonly Subject[]): Comparison {
   };
 }
 
+/** The first level at which each is worth being told. What is not here is for all of them. */
+const FROM: Readonly<Record<string, Level>> = {
+  'Molar mass': 'educational', Kind: 'educational', Shells: 'educational', 'Valence electrons': 'educational', Electronegativity: 'educational', Bonding: 'educational', Bonds: 'educational', Shape: 'educational', Polar: 'educational', Groups: 'educational',
+  'To take an electron': 'advanced', Symmetry: 'advanced', 'Oil over water': 'advanced', 'Hydrogen bonds it can give': 'advanced', 'Hydrogen bonds it can take': 'advanced',
+  Electrons: 'technical', 'Rings and multiple bonds': 'technical',
+};
+/** Said more plainly to whoever asked for that. */
+const PLAINLY: Readonly<Record<string, string>> = { Melts: 'Turns to liquid', Boils: 'Turns to gas', 'Held together by': 'What holds it together' };
+/** Of the reasons, those about how it is built, which need some chemistry to be of any use. */
+const BUILT = /\bshares? \d|leaving hydrogens out|formula|electronegativ|symmetr|isomer|in common/i;
+export interface Levelled { readonly rows: readonly Row[]; readonly reasons: readonly string[]; /** How many more there are further up, and where they begin. */ readonly more: { readonly lines: number; readonly at: Level } | null }
+/**
+ * As much of it as the level calls for. What is so does not change with the level, only how
+ * much is told, and how much is not told is said. Being careful of it is told at all of them.
+ */
+export function atLevel(it: Comparison, level: Level): Levelled {
+  const depth = depthOf(level);
+  const from = (row: Row) => depthOf(FROM[row.what] ?? 'simple');
+  const rows = it.rows.filter((row) => from(row) <= depth).map((row) => (depth > 1 || PLAINLY[row.what] === undefined ? row : { ...row, what: PLAINLY[row.what] as string }));
+  const plain = it.reasons.filter((one) => !BUILT.test(one));
+  const reasons = depth > 1 ? it.reasons : (plain.length > 0 ? plain : it.reasons).slice(0, 2);
+  const left = it.rows.filter((row) => from(row) > depth);
+  const next = left.length === 0 ? null : LEVELS[Math.min(...left.map(from)) - 1] ?? null;
+  return { rows, reasons, more: next === null ? null : { lines: left.filter((row) => from(row) === depthOf(next)).length, at: next } };
+}
+
 export function comparisonInWords({ subjects, rows, reasons, held }: Comparison): string {
   return [
     `Compared: ${subjects.map((one) => one.title).join(' | ')}`,
@@ -192,10 +235,12 @@ export function comparisonInWords({ subjects, rows, reasons, held }: Comparison)
   ].join('\n');
 }
 /** A few sentences. The table on the screen has the rest. */
-export function sayComparison(it: Comparison, aloud = false): string {
+export function sayComparison(whole: Comparison, aloud = false, level: Level = 'educational'): string {
+  const depth = depthOf(level);
+  const it = { ...whole, reasons: atLevel(whole, level).reasons };
   const names = it.subjects.map(low);
   const differ = (what: string) => { const row = it.rows.find((one) => one.what === what); return row?.differs === true && row.cells.every((one) => one !== null) ? row.cells.map((one, i) => `${names[i]} ${what === 'Boils' ? 'boils at' : what === 'Polar' ? 'is' : 'weighs'} ${what === 'Polar' ? (one?.text === 'yes' ? 'polar' : 'not polar') : one?.text}`).join(', ') : null; };
-  const lines = [...it.reasons.slice(0, it.subjects.length === 2 ? 3 : 4), ...(it.reasons.some((one) => / boils /.test(one)) ? [] : [differ('Boils')]), differ('Polar')].flatMap((one) => (one === null ? [] : [/[.?!]$/.test(one) ? capital(one) : `${capital(one)}.`]));
+  const lines = [...it.reasons.slice(0, it.subjects.length === 2 ? 2 + Math.min(depth, 3) - 1 : 4), ...(it.reasons.some((one) => / boils /.test(one)) ? [] : [differ('Boils')]), ...(depth > 1 ? [differ('Polar')] : [])].flatMap((one) => (one === null ? [] : [/[.?!]$/.test(one) ? capital(one) : `${capital(one)}.`]));
   const text = `${lines.length === 0 ? `${capital(names.join(' and '))} are side by side on the screen.` : lines.join(aloud ? ' ' : '\n\n')}${it.held === null ? '' : ` ${it.held}`}`;
   return aloud ? text.replace(/\u2212/g, 'minus ').replace(/\s*\u00b0C/g, ' degrees').replace(/ g\/mol/g, '').replace(/Those are lit up\. ?/g, '').replace(/\u2013/g, ' to ') : text;
 }
