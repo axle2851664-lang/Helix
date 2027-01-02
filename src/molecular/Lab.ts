@@ -6,6 +6,7 @@ import { Builder } from './build.js';
 import { Chebi, chebiFacts, type ChebiEntry } from './chebi.js';
 import { combine, withStanding, type Combination } from './combine.js';
 import { CannotSimulate, planFor } from './md/plan.js';
+import { howOf, type Ways } from './md/ways.js';
 import { Simulation } from './md/Simulation.js';
 import { chainNamed } from './polymers.js';
 import { find } from './substances.js';
@@ -116,6 +117,8 @@ const WHOLE = 2 * 1024 * 1024 - 8;
  * What is on the bench. A screen shows it, and Victor puts things on it, so
  * neither has to know about the other.
  */
+/** As much of it as a glass on a table can be. Nobody has one at a thousand atmospheres. */
+const glassOf = (how: Ways = {}) => ({ ...(how.celsius === undefined ? {} : { celsius: how.celsius }), ...(how.mixing === undefined ? {} : { mixing: how.mixing }), ...(how.grain === undefined ? {} : { grain: how.grain }) });
 export class Lab {
   readonly #pubchem: PubChem;
   readonly #transport: WebTransport;
@@ -234,11 +237,12 @@ export class Lab {
     }
   }
   /** The same two in the same box, from the beginning. */
-  again(): Simulation | null {
+  again(ways?: Ways): Simulation | null {
     const { simulation, real } = this.#state;
     if (simulation === null) return null;
     this.#turn += 1;
-    const run = this.#simulate(simulation.run.plan);
+    const { plan } = simulation.run;
+    const run = this.#simulate(ways === undefined ? plan : planFor(plan.guest, plan.medium, howOf(ways)));
     this.#set({ simulation: { ...simulation, run }, real, trial: this.#state.trial, yard: this.#state.yard, mix: this.#state.mix, scale: 'atoms', error: null });
     return run;
   }
@@ -462,7 +466,7 @@ export class Lab {
     if (turn !== this.#turn) return null;
     const mix = new Mix(asked, got.parts, got.took);
     const { ingredients: [a, b], ingredients } = asked;
-    const real = ingredients.length === 2 ? RealPlay.of(mended(a!.name) ?? a!.name, mended(b!.name) ?? b!.name, { grams: a!.amount, ml: b!.amount }) : null;
+    const real = ingredients.length === 2 ? RealPlay.of(mended(a!.name) ?? a!.name, mended(b!.name) ?? b!.name, { grams: a!.amount, ml: b!.amount, ...glassOf(asked.how) }) : null;
     this.#set({ ...AFRESH, mix, form: null, real, scale: 'mix' });
     mix.play();
     if (atoms) { void this.#atomsOf(mix); this.pull(); }
@@ -475,7 +479,7 @@ export class Lab {
     try {
       const places = { look: (name: string) => this.look(name), here: (name: string) => this.here(name), builder: this.#builder, ...(this.#standIn === undefined ? {} : { standIn: this.#standIn }) };
       const { guest, medium, left } = await asAtoms(mix.blend.parts, { smiles: (smiles, name) => this.#builder.molecule(smiles, name), find: async (name) => (await find(name, places)).substance });
-      const run = this.#simulate(planFor(guest, medium));
+      const run = this.#simulate(planFor(guest, medium, howOf(mix.asked.how)));
       if (this.#state.mix !== mix) { run.end(); return; }
       const { real, trial, yard, scale } = this.#state;
       this.#set({ simulation: { run, spelt: [], rule: null }, mix, real, trial, yard, scale, form: this.#state.form });
@@ -667,7 +671,7 @@ export class Lab {
    * Two things put in a box and left to move. Finding them can take a while;
    * after that it is on the screen, and goes on by itself.
    */
-  async simulate(put: string, into: string, rule: string | null = null, keep: RealPlay | null = null): Promise<{ run: Simulation; spelt: readonly string[] }> {
+  async simulate(put: string, into: string, rule: string | null = null, keep: RealPlay | null = null, ways: Ways = {}): Promise<{ run: Simulation; spelt: readonly string[] }> {
     const turn = (this.#turn += 1);
     this.#set({ looking: `${put} and ${into}, to simulate them`, error: null });
     try {
@@ -675,10 +679,10 @@ export class Lab {
       const [a, b] = await Promise.all([find(put, places), find(into, places)]);
       if (a.substance.name === b.substance.name) throw new CannotSimulate(`That is ${a.substance.name.toLowerCase()} twice.`);
       const spelt = [a.spelt, b.spelt].filter((one) => one !== null);
-      const run = this.#simulate(planFor(a.substance, b.substance));
+      const run = this.#simulate(planFor(a.substance, b.substance, howOf(ways)));
       if (turn !== this.#turn) run.end();
       else {
-        this.#set({ subject: null, reaction: null, comparison: null, change: null, combination: null, simulation: { run, spelt, rule }, looking: null, real: keep ?? RealPlay.of(mended(put) ?? put, mended(into) ?? into), scale: 'atoms' });
+        this.#set({ subject: null, reaction: null, comparison: null, change: null, combination: null, simulation: { run, spelt, rule }, looking: null, real: keep ?? RealPlay.of(mended(put) ?? put, mended(into) ?? into, glassOf(ways)), scale: 'atoms' });
         // At the same time, on another thread. Both are over in about a minute.
         this.pull();
       }

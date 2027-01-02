@@ -14,7 +14,6 @@ export type Room = readonly [left: number, top: number, wide: number, high: numb
 
 export function drawSky(on: CanvasRenderingContext2D, [left, top, wide, high]: Room, { wind, wet, sunny, celsius }: { wind: number; wet: boolean; sunny: boolean; celsius: number }, time: number, still: boolean): void {
   const ground = top + high;
-  const speed = wind / 3.6;
   /* ---- the sky, the sun, and the ground ---- */
   const sun: Point = [left + wide * 0.86, top + high * 0.16];
   // No further than to the nearest edge, or it would be seen to be cut off there.
@@ -26,6 +25,12 @@ export function drawSky(on: CanvasRenderingContext2D, [left, top, wide, high]: R
   on.strokeStyle = 'rgba(255,255,255,0.16)'; on.lineWidth = 1;
   on.beginPath(); on.moveTo(left, ground); on.lineTo(left + wide, ground); on.stroke();
 
+  drawAir(on, [left, top, wide, high], { wind, wet, celsius }, time, still);
+}
+/** What is in the air, which is also drawn over a picture that has a sky of its own. */
+export function drawAir(on: CanvasRenderingContext2D, [left, top, wide, high]: Room, { wind, wet, celsius }: { wind: number; wet: boolean; celsius: number }, time: number, still: boolean): void {
+  const ground = top + high;
+  const speed = wind / 3.6;
   /* ---- the wind, as fast as it is against how wide this is ---- */
   const streaks = wind < 1 ? 0 : Math.min(46, 8 + Math.round(wind / 4));
   on.lineCap = 'round';
@@ -124,7 +129,7 @@ function weight(on: CanvasRenderingContext2D, [x, y]: Point, load: number, high:
  * A piece of it between two grips, pulled. How much longer it gets is to scale, as
  * far as there is room for it, and beside it is how hard it pulls back.
  */
-export function drawStretch(on: CanvasRenderingContext2D, [left, top, wide, high]: Room, trial: Trial, time: number, still: boolean): void {
+export function drawStretch(on: CanvasRenderingContext2D, [left, top, wide, high]: Room, trial: Trial, time: number, still: boolean, bare = false): void {
   const { material, pulled } = trial;
   const now = trial.reading;
   const [most, end, stiff] = [likely(material.strength), likely(material.stretch), likely(material.stiff)];
@@ -133,6 +138,7 @@ export function drawStretch(on: CanvasRenderingContext2D, [left, top, wide, high
   const rest = Math.min(high * 0.4, (high * 0.8) / (1 + end / 100));
   const long = rest * (1 + (Math.min(1, pulled) * end) / 100);
   const head = top + high * 0.03;
+  if (!bare) {
   const grip = (y: number, up: boolean) => {
     const steel = on.createLinearGradient(middle - 46, 0, middle + 46, 0);
     steel.addColorStop(0, '#3b4048'); steel.addColorStop(0.4, '#a7afba'); steel.addColorStop(1, '#2e3238');
@@ -154,6 +160,7 @@ export function drawStretch(on: CanvasRenderingContext2D, [left, top, wide, high
     for (const way of [1, -1] as const) { const from = way === 1 ? head + 24 : head + 24 + long; on.beginPath(); on.moveTo(middle - 20, from); on.quadraticCurveTo(middle - 9, from + way * half * 0.5, middle - 5 + noise(way + 2, 1) * 6, from + way * half); on.lineTo(middle + 7, from + way * half * 0.93); on.quadraticCurveTo(middle + 9, from + way * half * 0.5, middle + 20, from); on.fill(); }
   }
   grip(head + 24, true); grip(head + 24 + long, false);
+  }
 
   /* ---- and how hard it pulls back, by how far it is stretched ---- */
   const [x0, y0, w, h] = [left + wide * 0.58, top + high * 0.78, wide * 0.36, high * 0.62];
@@ -171,7 +178,7 @@ export function drawStretch(on: CanvasRenderingContext2D, [left, top, wide, high
  * A piece of it that hangs from a beam, with the weight on its end. Beside it is how
  * much it takes: what to trust it with, and what a weak, a usual and the best piece go at.
  */
-export function drawHang(on: CanvasRenderingContext2D, [left, top, wide, high]: Room, trial: Trial, time: number, still: boolean): void {
+export function drawHang(on: CanvasRenderingContext2D, [left, top, wide, high]: Room, trial: Trial, time: number, still: boolean, /** Where the middle of the weight is, when it is drawn in 3D under this. */ bare: readonly [number, number] | null = null): void {
   const { material, how, hanging: it } = trial;
   const middle = left + wide * 0.27;
   const floor = top + high;
@@ -180,6 +187,9 @@ export function drawHang(on: CanvasRenderingContext2D, [left, top, wide, high]: 
   const long = rest * (1 + it.stretch / 100);
   const size = it.kilos <= 0 ? 0 : 13 + 23 * Math.sqrt(Math.min(1.2, it.used));
   const gone = still ? 9 : (performance.now() - trial.since) / 1_000;
+  if (bare !== null) {
+    if (it.kilos > 0) { on.fillStyle = '#f2eef0'; on.font = '600 14px Inter, system-ui, sans-serif'; on.textAlign = 'left'; on.textBaseline = 'middle'; on.fillText(onIt(trial), bare[0], bare[1]); on.textBaseline = 'alphabetic'; }
+  } else {
   const steel = on.createLinearGradient(0, top - 12, 0, top + 6);
   steel.addColorStop(0, '#a7afba'); steel.addColorStop(1, '#2e3238');
   on.fillStyle = steel; on.beginPath(); on.roundRect(middle - 90, top - 12, 180, 16, 4); on.fill();
@@ -213,6 +223,8 @@ export function drawHang(on: CanvasRenderingContext2D, [left, top, wide, high]: 
     const down = Math.min(floor - 10 - size * 1.5, head + long + 1_500 * gone * gone);
     on.beginPath(); on.moveTo(middle, down); on.quadraticCurveTo(middle + 16, down - half * 0.25, middle + 24 + wave * 0.3, Math.min(down + 8, down - half * 0.3 + gone * 60)); on.stroke();
     iron(down);
+  }
+
   }
 
   /* ---- how much it takes ---- */

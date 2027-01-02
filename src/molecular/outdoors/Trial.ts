@@ -2,6 +2,7 @@ import type { Molecule } from '../molecule.js';
 import { chainNamed, type Chain } from '../polymers.js';
 import { hanging, type Hanging } from './hang.js';
 import { likely, pullsBack, type Material } from './materials.js';
+import { PLACES, type PlaceId } from './places.js';
 import { ceilingOf, type Pulled, type PullFrame } from './pull.js';
 import type { FromPull, ToPull } from './pull.worker.js';
 import { BOUNDS, CALM, outlook, weathered, type Outlook, type Weather } from './weather.js';
@@ -109,6 +110,8 @@ export class Trial extends Told {
   filling = false;
   /** It was piled on, and not given as a figure. */
   roughly = false;
+  /** When what is on it was last changed. */
+  hungAt = 0;
   /** When it last snapped, or was made whole, for the weight to be seen to fall. */
   since = 0;
   pull: PullTest | null = null;
@@ -123,8 +126,8 @@ export class Trial extends Told {
   #moved(how: Partial<Weather>): void { const was = this.hanging.snapped; this.how = weathered({ ...this.how, ...how }); this.#out = null; this.#hanging = null; if (this.hanging.snapped !== was) this.since = performance.now(); this.tell(); }
   #hanging: Hanging | null = null;
   /** What the weight does to it. */
-  get hanging(): Hanging { return (this.#hanging ??= hanging(this.material, this.out, this.hung)); }
-  #weigh(kilos: number): void { const was = this.hanging.snapped; this.hung = Number.isFinite(kilos) ? Math.min(1e9, Math.max(0, kilos)) : 0; this.#hanging = null; if (this.hanging.snapped !== was) this.since = performance.now(); this.touched = true; this.tell(); }
+  get hanging(): Hanging { return (this.#hanging ??= hanging(this.material, this.out, this.hung, this.how)); }
+  #weigh(kilos: number): void { const was = this.hanging.snapped; if (kilos !== this.hung) this.hungAt = performance.now(); this.hung = Number.isFinite(kilos) ? Math.min(1e9, Math.max(0, kilos)) : 0; this.#hanging = null; if (this.hanging.snapped !== was) this.since = performance.now(); this.touched = true; this.tell(); }
   #filler: ReturnType<typeof setInterval> | undefined;
   #full(): void { clearInterval(this.#filler); this.filling = false; }
   /** So much on it, and no more. */
@@ -146,6 +149,8 @@ export class Trial extends Told {
     this.tell();
   }
   change(how: Partial<Weather>): void { this.pause(); this.#full(); this.touched = true; this.#moved(how); }
+  /** Somewhere else, and as it usually is there. */
+  move(id: PlaceId): void { const to = PLACES[id]; this.change({ place: id, celsius: to.celsius, wind: to.wind, wet: to.wet ?? false }); }
   look(view: Trial['view']): void { this.view = view; if (view !== 'hang') this.#full(); if (view !== 'stretch') this.#rest(); this.tell(); }
   #rest(): void { clearInterval(this.#stretcher); this.stretching = false; }
   #stretcher: ReturnType<typeof setInterval> | undefined;

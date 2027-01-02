@@ -17,6 +17,7 @@ import { FilesWorkspace } from '../knowledge/FilesWorkspace.js';
 import { StorageWorkspace } from '../storage/StorageWorkspace.js';
 import { EarthWorkspace } from '../earth/EarthWorkspace.js';
 import { ModelsWorkspace } from '../ai/ModelsWorkspace.js';
+import { PhotosWorkspace } from '../photos/PhotosWorkspace.js';
 import { CameraWorkspace } from '../camera/CameraWorkspace.js';
 import { SpatialWorkspace } from '../spatial/SpatialWorkspace.js';
 import { GraphWorkspace } from '../graph/GraphWorkspace.js';
@@ -72,6 +73,8 @@ export function WorkspaceView({
       return <NotepadWorkspace openNoteId={openNoteId} onClose={() => onNavigate('home')} />;
     case 'files':
       return <FilesWorkspace />;
+    case 'photos':
+      return <PhotosWorkspace />;
     case 'web-research':
       return <WebSearchWorkspace />;
     case 'coding':

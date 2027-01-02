@@ -1,3 +1,4 @@
+import { waysIn } from '../md/ways.js';
 import { likely, materialNamed } from '../outdoors/materials.js';
 import { NO_WANTS, type Form, type Meets, type Wants } from './blend.js';
 import { askedFor, MOST_INGREDIENTS, type Asked } from './Mix.js';
@@ -30,7 +31,8 @@ export function wantsIn(text: string): Partial<Wants> {
 const AND = /\s*(?:,|\+|&|\band\b|\bwith\b|\bplus\b)\s*(?:some |a bit of |a little |the |my )?/i;
 /** Put together by name, or only by what it is to be like. Null when it is for somebody else, such as two that react. */
 export function askedMix(text: string): Asked | null {
-  const said = tidy(text);
+  const { ways: how, rest } = waysIn(text);
+  const said = tidy(rest);
   if (said.length > 400) return null;
   if (/^(?:open |show |give me |bring up )?(?:the |an? )?(?:mix(?:ing|ture)?|blend(?:ing)?|recipe) ?(?:form|screen|button|option|tab)$|^(?:mix|blend|combine) (?:multiple |several |some |my |different |more )*(?:ingredients|things|chemicals|materials|substances)(?: together)?$|^make (?:a|my own|a new) (?:mix(?:ture)?|blend|recipe|material|substance)$/i.test(said)) return askedFor([]);
   const wants = wantsIn(said);
@@ -44,7 +46,7 @@ export function askedMix(text: string): Asked | null {
     // Two by themselves are a reaction, or a glass of something, and have answers of their own.
     if (grams.length < 2 || grams.length > MOST_INGREDIENTS || (grams.length === 2 && many === 0 && !weighed)) return null;
     const asked = askedFor(grams.map(([one]) => one), wants);
-    return { ...asked, ingredients: asked.ingredients.map((one, i) => ({ ...one, amount: grams[i]![1] ?? one.amount })) };
+    return { ...asked, ...(Object.keys(how).length === 0 ? {} : { how }), ingredients: asked.ingredients.map((one, i) => ({ ...one, amount: grams[i]![1] ?? one.amount })) };
   }
   const made = /^(?:make|create|invent|design|build|come up with|find|develop|i need|i want|give me|simulate)(?: me)? (?:an? |some |something|anything|the )/i.test(said) && /\b(?:something|material|substance|liquid|fluid|solution|mix(?:ture)?|blend|web(?:bing)?|glue|goo|stuff|chemical|thread|fibre|fiber)\b/i.test(said);
   return made && wants.becomes !== undefined ? askedFor([], wants) : null;

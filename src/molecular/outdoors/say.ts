@@ -1,3 +1,4 @@
+import { placeOf } from './places.js';
 import type { Moment } from '../aware/moment.js';
 import { lasting } from '../real/conditions.js';
 import { likely, MATERIALS, nearest, toughness, type Material } from './materials.js';
@@ -19,7 +20,7 @@ export const formOf = (it: Material, how: Weather) => FORM[it.form][how.thick <=
 const low = (name: string) => (/^[A-Z]{2,}|^(?:Kevlar|Dyneema)/.test(name) ? name : name.toLowerCase());
 const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 /** What is being done to it, as it would be said. */
-export const inWeather = (it: Material, how: Weather): string => `a ${size(how.thick)} ${formOf(it, how)}, ${metres(how.long)} long, ${how.wind < 1 ? 'in still air' : `in a ${num(how.wind)} km/h wind`}${how.load > 0 ? ` with ${weigh(how.load)} hung on it` : ''}${how.wet ? ', soaked' : ''}${Math.abs(how.celsius - 20) < 1 ? '' : `, at ${Math.round(how.celsius)} \u00b0C`}${how.months > 0 ? `, after ${months(how.months)} in strong sun` : ''}`;
+export const inWeather = (it: Material, how: Weather): string => `a ${size(how.thick)} ${formOf(it, how)}, ${metres(how.long)} long, ${placeOf(how).id === 'earth' ? '' : `${placeOf(how).where}, `}${placeOf(how).id === 'moon' ? 'with no air' : how.wind < 1 ? placeOf(how).id === 'sea' ? 'in still water' : 'in still air' : `in a ${num(how.wind)} km/h ${placeOf(how).flows.toLowerCase()}`}${how.load > 0 ? ` with ${weigh(how.load)} hung on it` : ''}${how.wet ? ', soaked' : ''}${Math.abs(how.celsius - 20) < 1 ? '' : `, at ${Math.round(how.celsius)} \u00b0C`}${how.months > 0 ? `, after ${months(how.months)} in strong sun` : ''}`;
 
 export function verdictOf(it: Material, how: Weather, out: Outlook = outlook(it, how)): string {
   const name = cap(low(it.name));
@@ -35,11 +36,11 @@ export function verdictOf(it: Material, how: Weather, out: Outlook = outlook(it,
 export function windOf(how: Weather, out: Outlook): string {
   const { wind, weight, swing, out: bow } = out.strung;
   const down = /snaps$|apart/.test(out.verdict) && out.verdict !== 'might snap';
-  const push = how.wind < 1 ? 'There is no wind on it.' : `The wind pushes on it with ${num(wind * how.long)} newtons in all, ${wind > weight ? `${num(wind / weight)} times its own weight` : 'less than its own weight'}, and ${swing > 70 && !down ? 'blows it out nearly flat' : swing > 20 ? `swings it out ${Math.round(swing)} degrees` : 'hardly swings it'}${down ? '' : swing > 20 ? `, ${metres(bow)} out of line` : `. It hangs ${metres(bow)} down at the middle`}.`;
-  const snaps = down ? '' : out.snapsAt === null ? ' No wind on Earth would snap it by itself. Chafing and knots would have it first.' : ` A steady wind of ${out.snapsAt[0] < 1 ? 'hardly anything' : `${num(out.snapsAt[0])}${out.snapsAt[1] >= 499 ? ' km/h' : ` to ${num(out.snapsAt[1])} km/h`}`}${out.snapsAt[1] >= 499 ? ' could be enough to snap a weak piece of it' : ' would snap it'}.`;
+  const push = how.wind < 1 || wind === 0 ? `There is no ${placeOf(how).flows.toLowerCase()} on it.` : `The ${placeOf(how).flows.toLowerCase()} pushes on it with ${num(wind * how.long)} newtons in all, ${wind > weight ? `${num(wind / weight)} times its own weight` : 'less than its own weight'}, and ${swing > 70 && !down ? 'blows it out nearly flat' : swing > 20 ? `swings it out ${Math.round(swing)} degrees` : 'hardly swings it'}${down ? '' : swing > 20 ? `, ${metres(bow)} out of line` : `. It hangs ${metres(bow)} down at the middle`}.`;
+  const snaps = down || placeOf(how).id === 'moon' ? '' : out.snapsAt === null ? ` No wind ${placeOf(how).id === 'earth' ? 'on Earth' : 'there'} would snap it by itself. Chafing and knots would have it first.` : ` A steady ${placeOf(how).flows.toLowerCase()} of ${out.snapsAt[0] < 1 ? 'hardly anything' : `${num(out.snapsAt[0])}${out.snapsAt[1] >= 499 ? ' km/h' : ` to ${num(out.snapsAt[1])} km/h`}`}${out.snapsAt[1] >= 499 ? ' could be enough to snap a weak piece of it' : ' would snap it'}.`;
   return `${push}${snaps}${out.hums !== null && out.hums > 20 && out.hums < 15_000 ? ` It would hum at about ${num(out.hums)} hertz.` : ''}`;
 }
-export const airOf = (how: Weather, out: Outlook): string => `Let go of, a piece of it falls at ${out.falls < 1 ? `${num(out.falls * 100)} cm` : `${num(out.falls)} m`} a second and no faster, held up by the air${out.falls < 0.3 ? '. It would drift off on any breeze' : ''}. ${how.thick < 1 ? 'Thin things have a lot of side for their weight, so air slows them most.' : 'Twice as thick, and it would fall about 1.5 times as fast.'}`;
+export const airOf = (how: Weather, out: Outlook): string => !Number.isFinite(out.falls) ? 'There is no air here, so nothing holds it up. Let go of, it falls as fast as a hammer would.' : `Let go of, a piece of it falls at ${out.falls < 1 ? `${num(out.falls * 100)} cm` : `${num(out.falls)} m`} a second and no faster, held up by the ${placeOf(how).id === 'sea' ? 'water' : 'air'}${out.falls < 0.3 ? '. It would drift off on any breeze' : ''}. ${how.thick < 1 ? 'Thin things have a lot of side for their weight, so air slows them most.' : 'Twice as thick, and it would fall about 1.5 times as fast.'}`;
 export function sunOf(it: Material, how: Weather, out: Outlook): string {
   const warm = out.skin - how.celsius;
   const skin = ` Noon sun warms it by ${warm < 1 ? 'less than a degree' : `about ${num(warm)} degrees`}.`;

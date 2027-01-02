@@ -4,10 +4,11 @@ import { num, press } from '../outdoors/say.js';
 import { likely } from '../outdoors/materials.js';
 import { Told } from '../outdoors/Trial.js';
 import { blend, capital, checks, forbidden, MEETS, NO_WANTS, scoreOf, type Blend, type Check, type Ingredient, type Meets, type Wants } from './blend.js';
+import { soundWays, type Ways } from '../md/ways.js';
 import { partsKept, type Part, type Taken } from './parts.js';
 
 /** What is asked before anything is run. Filled in by them, or begun by Victor from what they said. */
-export interface Asked { readonly ingredients: readonly Ingredient[]; readonly wants: Wants }
+export interface Asked { readonly ingredients: readonly Ingredient[]; readonly wants: Wants; /** How it is to be run, where it is not as usual. */ readonly how?: Ways }
 export const MOST_INGREDIENTS = 8;
 /** As much as is usually wanted of a thing: a solid is stirred into more of a liquid. */
 export function usual(name: string): number {
@@ -15,7 +16,7 @@ export function usual(name: string): number {
   if (it === null || typeof it === 'string') return 50;
   return it.parts.length > 1 || it.parts[0]!.kind === 'liquid' ? 100 : 10;
 }
-export const askedFor = (names: readonly string[], wants: Partial<Wants> = {}): Asked => ({ ingredients: names.slice(0, MOST_INGREDIENTS).map((name) => ({ name, amount: usual(name) })), wants: { ...NO_WANTS, ...wants } });
+export const askedFor = (names: readonly string[], wants: Partial<Wants> = {}, how?: Ways): Asked => ({ ...(how === undefined || Object.keys(how).length === 0 ? {} : { how }), ingredients: names.slice(0, MOST_INGREDIENTS).map((name) => ({ name, amount: usual(name) })), wants: { ...NO_WANTS, ...wants } });
 /** One that came out of storage, or from a model, if there is sense in it. */
 export function soundly(it: Asked): Asked | string {
   const ingredients = it.ingredients.map((one) => ({ name: one.name.trim(), amount: one.amount })).filter((one) => one.name !== '');
@@ -24,7 +25,8 @@ export function soundly(it: Asked): Asked | string {
   if (bad !== undefined) return `How much ${bad.name}? Give it in grams, more than nothing.`;
   if (new Set(ingredients.map((one) => one.name.toLowerCase())).size < ingredients.length) return 'The same ingredient is there twice. Put its amounts together.';
   if (it.wants.when !== null && it.wants.becomes === null) return 'Say what it should turn into.';
-  return { ingredients: ingredients.slice(0, MOST_INGREDIENTS), wants: { ...it.wants, thick: Math.min(20, Math.max(0.01, Number.isFinite(it.wants.thick) ? it.wants.thick : 1)) } };
+  const how = soundWays(it.how);
+  return { ...(how === undefined ? {} : { how }), ingredients: ingredients.slice(0, MOST_INGREDIENTS), wants: { ...it.wants, thick: Math.min(20, Math.max(0.01, Number.isFinite(it.wants.thick) ? it.wants.thick : 1)) } };
 }
 
 export interface Suggestion { readonly what: string; readonly why: string; readonly asked: Asked }

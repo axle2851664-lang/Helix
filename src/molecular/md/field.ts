@@ -2,15 +2,16 @@ import { groupsIn } from '../groups.js';
 import { angle as angleOf, bondLength } from '../geometry.js';
 import { bySymbol } from '../elements.js';
 import { neighbours, type Molecule } from '../molecule.js';
+import { oplsOf } from './opls.js';
 
 /**
  * How atoms push and pull, written as numbers.
  *
  * A classical force field: bonds are springs, charges attract and repel, and
- * everything else clings a little and will not overlap. The sizes and
- * stickiness are GAFF's and AMBER's, water is TIP3P, and the ions are Joung and
- * Cheatham's and Aqvist's, all of which were fitted to measurements. The charges
- * follow MMFF94's bond increments. **Bonds cannot break or form in it**, so it
+ * everything else clings a little and will not overlap. Water is SPC/E, the ions
+ * are Joung and Cheatham's for it, and whatever OPLS-AA has numbers for gets those
+ * (`opls.ts`): all of them were fitted to measurements. The rest has the sizes and
+ * stickiness of GAFF and AMBER, and charges that follow MMFF94's bond increments. **Bonds cannot break or form in it**, so it
  * says how things mix, stick and move, and never what they turn into.
  */
 export interface Topology {
@@ -20,6 +21,8 @@ export interface Topology {
   /** Half the distance at which two of them are happiest, and how deep that is (kcal/mol, as a square root). */
   readonly half: Float64Array;
   readonly deep: Float64Array;
+  /** 1 where the numbers are OPLS's, which puts two sizes together in a way of its own. */
+  readonly rule?: Uint8Array;
   /** i, j | force constant, length. */
   readonly bonds: { readonly of: Int32Array; readonly k: Float64Array; readonly at: Float64Array; /** What it takes to part them (kcal/mol), where they can be. Otherwise they are springs, and never break. */ readonly part?: Float64Array };
   /** i, middle, k | force constant, cosine. */
@@ -94,7 +97,7 @@ const SIZES: Readonly<Record<string, readonly [number, number]>> = {
   He: [1.434, 0.0203], Ne: [1.57, 0.0688], Ar: [1.91, 0.238], Kr: [2.04, 0.33], Xe: [2.27, 0.45],
 };
 const IONS: Readonly<Record<string, readonly [number, number]>> = {
-  'Li+': [1.025, 0.02799], 'Na+': [1.369, 0.08744], 'K+': [1.705, 0.19368], 'Rb+': [1.813, 0.32782], 'Cs+': [1.976, 0.40654], 'F-': [2.303, 0.00336], 'Cl-': [2.513, 0.03559], 'Br-': [2.608, 0.05866], 'I-': [2.86, 0.05368], 'Mg2+': [0.7926, 0.8947], 'Ca2+': [1.7131, 0.45979], 'Zn2+': [1.1, 0.0125],
+  'Li+': [0.791, 0.3367], 'Na+': [1.212, 0.3526], 'K+': [1.593, 0.4297], 'Rb+': [1.737, 0.4451], 'Cs+': [2.021, 0.0899], 'F-': [2.257, 0.0074], 'Cl-': [2.711, 0.0128], 'Br-': [2.751, 0.027], 'I-': [2.919, 0.0428], 'Mg2+': [0.7926, 0.8947], 'Ca2+': [1.7131, 0.45979], 'Zn2+': [1.1, 0.0125],
 };
 /** The gases, each fitted to how the gas itself behaves. */
 const GASES: Readonly<Record<string, readonly [number, number]>> = { H: [1.35, 0.0157], N: [1.858, 0.0715], O: [1.695, 0.0974], F: [1.6, 0.105], Cl: [1.9, 0.345], Br: [2.05, 0.5], I: [2.3, 0.75] };
@@ -108,15 +111,17 @@ export function topologyOf(molecule: Molecule): Topology {
   const near = neighbours(molecule);
   const kinds = kindsOf(molecule);
   const water = isWater(molecule);
-  const charge = water ? atoms.map((atom) => (atom.symbol === 'O' ? -0.834 : 0.417)) : chargesOf(molecule);
+  const fitted = water ? null : oplsOf(molecule);
+  const charge = water ? atoms.map((atom) => (atom.symbol === 'O' ? -0.8476 : 0.4238)) : fitted?.charge ?? chargesOf(molecule);
   const size = atoms.map((atom, i): readonly [number, number] => {
+    if (fitted !== null) return fitted.size[i] as readonly [number, number];
     const mine = near[i] ?? [];
     if (mine.length === 0) {
       const found = atom.charge === 0 ? SIZES[atom.symbol] : IONS[`${atom.symbol}${Math.abs(atom.charge) > 1 ? Math.abs(atom.charge) : ''}${atom.charge > 0 ? '+' : '-'}`];
       if (found !== undefined && (atom.charge !== 0 || /^(?:He|Ne|Ar|Kr|Xe)$/.test(atom.symbol))) return found;
       throw new NoNumbers(`I have no good numbers for how ${bySymbol(atom.symbol)?.name.toLowerCase() ?? atom.symbol}${atom.charge === 0 ? ' metal' : ' ions'} push and pull.`);
     }
-    if (water) return atom.symbol === 'O' ? [1.7683, 0.1521] : [0.2, 0];
+    if (water) return atom.symbol === 'O' ? [1.7767, 0.1553] : [0.2, 0];
     if (atoms.length === 2 && atoms[0]?.symbol === atoms[1]?.symbol) { const gas = GASES[atom.symbol]; if (gas !== undefined) return gas; }
     if (atom.symbol === 'H') { const on = kinds[mine[0] ?? 0] ?? 'C3'; return SIZES[`H-${on === 'NP' ? 'N' : on}`] ?? (SIZES.H as readonly [number, number]); }
     if (atom.symbol === 'O') return SIZES[mine.some((j) => atoms[j]?.symbol === 'H') ? 'OH' : mine.length === 2 ? 'OE' : 'O'] as readonly [number, number];
@@ -130,6 +135,7 @@ export function topologyOf(molecule: Molecule): Topology {
   atoms.forEach((atom, i) => {
     const on = near[i]?.[0];
     if (atom.symbol !== 'H' || on === undefined || atoms[on]?.symbol === 'H') return;
+    if (water) return;
     mass[i] = 3.024;
     mass[on] = (mass[on] ?? 12) - 2.016;
   });
@@ -138,10 +144,10 @@ export function topologyOf(molecule: Molecule): Topology {
     const [x, y] = [atoms[bond.a]?.symbol, atoms[bond.b]?.symbol];
     // Two hydrogens alone shake faster than a step can follow. Slowed, they meet things just the same.
     const k = water ? 450 : x === 'H' && y === 'H' ? 60 : x === 'H' || y === 'H' ? 350 : kinds[bond.a] === 'CA' && kinds[bond.b] === 'CA' ? 460 : [310, 560, 800][bond.order - 1] ?? 310;
-    return { of: [bond.a, bond.b], k, at: water ? 0.9572 : bondLength(molecule, bond) };
+    return { of: [bond.a, bond.b], k, at: water ? 1 : bondLength(molecule, bond) };
   });
   const corners = near.flatMap((mine, middle) => mine.flatMap((a, n) => mine.slice(n + 1).map((b) => {
-    const wide = water ? 104.52 : angleOf(molecule, a, middle, b);
+    const wide = water ? 109.47 : angleOf(molecule, a, middle, b);
     const cos = Math.cos((wide * Math.PI) / 180);
     const stiff = water ? 55 : atoms[a]?.symbol === 'H' && atoms[b]?.symbol === 'H' ? 35 : atoms[a]?.symbol === 'H' || atoms[b]?.symbol === 'H' ? 50 : 65;
     // In the cosine, which does not go wrong when the three are in a line.
@@ -159,9 +165,10 @@ export function topologyOf(molecule: Molecule): Topology {
     for (const i of left) for (const l of right) {
       if (i === l) continue;
       if (flat > 0) turns.push({ of: [i, a, b, l], v: flat / 2 / many, n: 2, sign: -1 });
-      else if (order === 1 && !['CA', 'CO', 'C2', 'C1'].includes(p) && !['CA', 'CO', 'C2', 'C1'].includes(q)) turns.push({ of: [i, a, b, l], v: 1.4 / many, n: 3, sign: 1 });
+      else if (fitted === null && order === 1 && !['CA', 'CO', 'C2', 'C1'].includes(p) && !['CA', 'CO', 'C2', 'C1'].includes(q)) turns.push({ of: [i, a, b, l], v: 1.4 / many, n: 3, sign: 1 });
     }
   }
+  for (const one of fitted?.turns ?? []) turns.push({ ...one, of: [...one.of] });
   near.forEach((mine, i) => { if (planar(i)) turns.push({ of: [mine[0] ?? 0, mine[1] ?? 0, i, mine[2] ?? 0], v: 4, n: 2, sign: -1 }); });
 
   const close = new Set<string>();
@@ -172,7 +179,7 @@ export function topologyOf(molecule: Molecule): Topology {
   for (const { a, b } of bonds) for (const i of near[a] ?? []) for (const l of near[b] ?? []) if (i !== b && l !== a && i !== l && !close.has(key(i, l))) third.add(key(i, l));
   const pairs = (set: Set<string>) => [...set].map((one) => one.split(',').map(Number) as unknown as readonly [number, number]);
   return {
-    symbols: atoms.map((atom) => atom.symbol), mass: Float64Array.from(mass), charge: Float64Array.from(charge), half: Float64Array.from(size, ([half]) => half), deep: Float64Array.from(size, ([, deep]) => Math.sqrt(deep)),
+    symbols: atoms.map((atom) => atom.symbol), mass: Float64Array.from(mass), charge: Float64Array.from(charge), half: Float64Array.from(size, ([half]) => half), deep: Float64Array.from(size, ([, deep]) => Math.sqrt(deep)), rule: new Uint8Array(atoms.length).fill(fitted === null && !water ? 0 : 1),
     bonds: { of: Int32Array.from(springs.flatMap((one) => one.of)), k: Float64Array.from(springs, (one) => one.k), at: Float64Array.from(springs, (one) => one.at) },
     angles: { of: Int32Array.from(corners.flatMap((one) => one.of)), k: Float64Array.from(corners, (one) => one.k), at: Float64Array.from(corners, (one) => one.at) },
     turns: { of: Int32Array.from(turns.flatMap((one) => one.of)), v: Float64Array.from(turns, (one) => one.v), n: Int32Array.from(turns, (one) => one.n), sign: Float64Array.from(turns, (one) => one.sign) },
@@ -188,7 +195,7 @@ export function joined(all: readonly Topology[]): Topology {
   const ints = (get: (one: Topology) => Int32Array) => Int32Array.from(all.flatMap((one, n) => [...get(one)].map((i) => i + (starts[n] ?? 0))));
   const pairs = (get: (one: Topology) => ReadonlyArray<readonly [number, number]>) => all.flatMap((one, n) => get(one).map(([i, j]) => [i + (starts[n] ?? 0), j + (starts[n] ?? 0)] as const));
   return {
-    symbols: all.flatMap((one) => one.symbols), mass: floats((one) => one.mass), charge: floats((one) => one.charge), half: floats((one) => one.half), deep: floats((one) => one.deep),
+    symbols: all.flatMap((one) => one.symbols), mass: floats((one) => one.mass), charge: floats((one) => one.charge), half: floats((one) => one.half), deep: floats((one) => one.deep), rule: Uint8Array.from(all.flatMap((one) => [...(one.rule ?? new Uint8Array(one.symbols.length))])),
     bonds: { of: ints((one) => one.bonds.of), k: floats((one) => one.bonds.k), at: floats((one) => one.bonds.at) }, angles: { of: ints((one) => one.angles.of), k: floats((one) => one.angles.k), at: floats((one) => one.angles.at) },
     turns: { of: ints((one) => one.turns.of), v: floats((one) => one.turns.v), n: Int32Array.from(all.flatMap((one) => [...one.turns.n])), sign: floats((one) => one.turns.sign) },
     apart: pairs((one) => one.apart), near: pairs((one) => one.near),

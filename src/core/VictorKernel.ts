@@ -128,6 +128,9 @@ import type { KeyStanding, Running } from '../understanding/running.js';
 import { CameraManager } from '../camera/CameraManager.js';
 import { visionActions } from '../actions/vision.js';
 import { VisionDesk } from '../vision/VisionDesk.js';
+import { Album } from '../photos/Album.js';
+import { PhotoDesk } from '../photos/PhotoDesk.js';
+import { photoActions } from '../actions/photos.js';
 import { prepare } from '../vision/prepare.js';
 import { cameraActions } from '../actions/camera.js';
 import { credentialActions } from '../actions/credentials.js';
@@ -218,6 +221,9 @@ export interface KernelServices {
   /** The molecule or element that is on the bench. */
   /** Pictures that he has been shown, and what is asked about them. */
   readonly vision: VisionDesk;
+  /** Their own pictures: when each was taken, and what is in it. */
+  readonly album: Album;
+  readonly photoDesk: PhotoDesk;
   /** What is on the Web Research screen. */
   readonly web: WebDesk;
   readonly research: WebResearch;
@@ -1142,6 +1148,32 @@ export class VictorKernel {
     });
     actions.registerAll(visionActions({ vision: () => vision, settings }));
 
+    const shellCall = platform.kind === 'tauri' && typeof window !== 'undefined' ? tauriInvoke() ?? undefined : undefined;
+    const photoRoots = () => parseFolders(settings.get('vaultFolders'));
+    const bytesOf = (given: unknown) => new Uint8Array(given instanceof ArrayBuffer ? given : Array.isArray(given) ? Uint8Array.from(given as number[]) : new ArrayBuffer(0));
+    const album = new Album({
+      store, logger: logger.child('photos'), vision: () => vision,
+      files: async () => { await fileCatalogue.refresh(); return fileCatalogue.state.files; },
+      eyes: shellCall === undefined ? null : {
+        heads: async (paths, each) => {
+          const all = bytesOf(await shellCall<unknown>('photo_heads', { paths, each, roots: photoRoots() }));
+          const view = new DataView(all.buffer);
+          let at = 0;
+          return paths.map(() => { const long = at + 4 <= all.length ? view.getUint32(at, true) : 0; const one = all.subarray(at + 4, at + 4 + long); at += 4 + long; return one; });
+        },
+        part: async (path, from, many) => bytesOf(await shellCall<unknown>('photo_part', { path, from, many, roots: photoRoots() })),
+        small: async (path, size) => new Blob([bytesOf(await shellCall<unknown>('photo_small', { path, size, roots: photoRoots() }))], { type: 'image/jpeg' }),
+      },
+    });
+    const photoDesk = new PhotoDesk(album, bus, async (many) => {
+      const who = await vision.who();
+      if ('reason' in who) return who.reason;
+      if (who.looker.local) return true;
+      const said = await runner.run('picture.sendMany', { many, to: who.looker.name });
+      return said.status === 'ok' ? true : said.status === 'refused' && said.reason === 'not-confirmed' ? 'All right. I have sent none of them, so I have not looked.' : said.message;
+    });
+    actions.registerAll(photoActions({ desk: photoDesk }));
+
     /**
      * The cache of what was said in earlier conversations.
      *
@@ -1245,6 +1277,7 @@ export class VictorKernel {
       running,
       stage,
       vision,
+      photos: photoDesk,
       chemistry: new ChemistryDesk(lab, bus, { experiments, filing, formFirst: () => settings.get('formFirst'), think: async (system, words) => (await ai.generate([{ role: 'system', content: system }, { role: 'user', content: words }], classify('explain why'))).text }),
       settings,
       conversations,
@@ -1820,6 +1853,8 @@ export class VictorKernel {
       stage,
       galaxy,
       vision,
+      album,
+      photoDesk,
       web,
       research,
       lab,

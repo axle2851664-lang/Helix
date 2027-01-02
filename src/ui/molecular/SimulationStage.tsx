@@ -7,6 +7,8 @@ import type { Simulation } from '../../molecular/md/Simulation.js';
 import { momentOfSimulation } from '../../molecular/aware/moment.js';
 import { MomentPanel } from './MomentPanel.js';
 import { From, Rows } from './panels.js';
+import { waysOf, type Ways } from '../../molecular/md/ways.js';
+import { WaysFields } from './WaysFields.js';
 import { MoleculeView, type MoleculeViewHandle, type Moving } from './MoleculeView.js';
 import type { Style } from './painter.js';
 
@@ -93,9 +95,10 @@ export function SimulationStage({ run, onAgain, insetRight, style, labels, onLab
   );
 }
 
-export function SimulationPanel({ run, depth, spelt, rule, onOpen }: { run: Simulation; depth: number; spelt: readonly string[]; rule: string | null; onOpen: (name: string) => void }) {
+export function SimulationPanel({ run, depth, spelt, rule, onOpen, onAgain }: { run: Simulation; depth: number; spelt: readonly string[]; rule: string | null; onOpen: (name: string) => void; onAgain: (ways: Ways) => void }) {
   useRun(run);
-  const { guest, medium, copies, notes, world } = run.plan;
+  const { guest, medium, copies, notes, world, how } = run.plan;
+  const [ways, setWays] = useState<Ways>(() => waysOf(how));
   const seen = run.shown?.seen;
   const finding = run.finding;
   // Twice a second is as often as anybody can read, while it runs. Held still, it is always of this frame.
@@ -106,27 +109,30 @@ export function SimulationPanel({ run, depth, spelt, rule, onOpen }: { run: Simu
       {spelt.length === 0 ? null : <p className="hx-mol__note">I took that as {spelt.join(' and ')}.</p>}
       {run.why === null ? null : <p className="hx-mol__warn" role="alert">It broke off: {run.why}</p>}
       {run.saved !== 'part' ? null : <p className="hx-mol__note">This was closed before it had finished, {(run.last?.seen.ps ?? 0).toFixed(1)} picoseconds in. It is kept as far as it got.</p>}
-      {finding === null ? <p className="hx-mol__text" role="status">{run.saved !== null ? 'It had not come to anything yet. Run it again to see it to the end.' : run.phase === 'settling' ? 'Putting them in a box and letting them find their places\u2026' : 'Every atom is being moved by the forces on it, about two femtoseconds at a time. What it all comes to is written here at the end.'}</p> : (
+      {finding === null ? <p className="hx-mol__text" role="status">{run.saved !== null ? 'It had not come to anything yet. Run it again to see it to the end.' : run.phase === 'settling' ? 'Putting them in a box and letting them find their places\u2026' : 'Every atom is being moved by the forces on it, 2.5 femtoseconds at a time. What it all comes to is written here at the end.'}</p> : (
         <>
           <p className="hx-mol__verdict" data-verdict={finding.how === 'takes no notice' ? 'none' : 'established'}>{finding.headline}</p>
           {finding.reasons.filter((one) => depth > 1 || !/kJ\/mol/.test(one)).map((one) => <p key={one} className="hx-mol__text">{one}</p>)}
-          <From source={{ origin: 'computed', name: 'counted from this simulation', note: 'Averages over the later part of it.' }} />
+          <From source={{ origin: 'computed', name: 'counted from this simulation', note: finding.figures.runs === undefined || finding.figures.runs < 2 ? 'Averages over the later part of it.' : `Averages over the later part of ${finding.figures.runs} runs, each begun differently.` }} />
         </>
       )}
       <MomentPanel moment={moment} depth={depth} onSeek={(ps) => run.seekTime(ps)} />
       {rule === null ? null : <><h3 className="hx-mol__head">By the rules of chemistry</h3><p className="hx-mol__text">{rule}</p></>}
       {depth < 2 ? null : <><h3 className="hx-mol__head">At this moment</h3>
       <Rows of={seen === undefined ? [] : [
-        ['Time', `${seen.ps.toFixed(1)} picoseconds`], ['Temperature', 'Kept at 25 \u00b0C'], ['Pull between them', `${Math.round(-seen.pull)} kJ/mol`], ['Hydrogen bonds', seen.links], [`${medium.name} touching`, `${seen.touching} of ${copies.medium}`],
+        ['Time', `${seen.ps.toFixed(1)} picoseconds`], ['Temperature', `Kept at ${Math.round(how.celsius)} \u00b0C`], ['Pressure', medium.state !== 'l' ? null : how.atm < 1.01 ? 'Ordinary air' : `${Math.round(how.atm).toLocaleString('en-GB')} atmospheres`], how.field > 0 ? ['Electric field', `${how.field} V/nm`] : null, ['Pull between them', `${Math.round(-seen.pull)} kJ/mol`], ['Hydrogen bonds', seen.links], [`${medium.name} touching`, `${seen.touching} of ${copies.medium}`],
         seen.together === null ? null : [guest.pieces.length > 1 ? 'Ions touching each ion' : 'Of its own touching each', things(seen.together)],
       ]} />
       </>}
       <h3 className="hx-mol__head">In the box</h3>
-      <Rows of={[[guest.name, `${copies.guest}${guest.pieces.length > 1 ? ` units, as ${world.guests} ions` : ''}`], [medium.name, copies.medium], ['Atoms', world.atoms.length], ['Box', `${(world.final / 10).toFixed(1)} nanometres across`]]} />
+      <Rows of={[[guest.name, `${copies.guest}${guest.pieces.length > 1 ? ` units, as ${world.guests} ions` : ''}`], [medium.name, copies.medium], ['Atoms', world.atoms.length], ['Box', `${((run.shown?.box ?? world.final) / 10).toFixed(2)} nanometres across`], finding?.figures.density == null || medium.density === null ? null : ['How dense it came out', `${finding.figures.density.toFixed(2)} g/cm\u00b3. ${medium.name} by itself is ${medium.density.toFixed(2)} in a laboratory, at room temperature.`]]} />
+      <h3 className="hx-mol__head">Run it another way</h3>
+      <WaysFields ways={ways} onChange={setWays} glass={false} />
+      <button type="button" className="hx-btn" onClick={() => onAgain(ways)}>Run it this way</button>
       <div className="hx-mol__groups">{[guest, medium].map((one) => <button key={one.name} type="button" className="hx-btn hx-btn--quiet" onClick={() => onOpen(one.name)}>{one.name}</button>)}</div>
       {[...guest.notes, ...medium.notes, ...notes].map((one) => <p key={one} className="hx-mol__note">{one}</p>)}
       <h3 className="hx-mol__head">What this is</h3>
-      <p className="hx-mol__note">Molecular dynamics with a classical force field (GAFF and AMBER sizes, TIP3P water, MMFF94-style charges). It shows how things mix, stick and move. It cannot show bonds breaking or forming, so it cannot find a reaction, and it covers trillionths of a second.</p>
+      <p className="hx-mol__note">Molecular dynamics, atom by atom, with {world.topology.rule?.every((one) => one === 1) === true ? 'the OPLS-AA force field, which was fitted to real liquids' : 'a general force field (GAFF and AMBER sizes, charges worked out from the bonds), since one fitted to real liquids has no numbers for everything in here'}{/^(?:water|ice)$/i.test(medium.name) || /^(?:water|ice)$/i.test(guest.name) ? ', and the SPC/E model of water' : ''}. It shows how things mix, stick and move. It cannot show bonds breaking or forming, so it cannot find a reaction, and it covers trillionths of a second.</p>
       <From source={{ origin: 'computed', name: 'worked out on this computer' }} />
     </>
   );

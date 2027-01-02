@@ -37,6 +37,7 @@ import type { PermissionManager } from '../security/PermissionManager.js';
 import type { Audience } from '../actions/action.js';
 import type { Desktop } from '../desktop/Desktop.js';
 import { pickPlace } from '../desktop/route.js';
+import type { PhotoDesk } from '../photos/PhotoDesk.js';
 import { askedOfCamera, leansOnPicture, WHAT, type VisionDesk } from '../vision/VisionDesk.js';
 import { desktopTool, researchTool } from '../desktop/tool.js';
 import { readUrl } from '../desktop/route.js';
@@ -323,6 +324,7 @@ export interface OrchestratorOptions {
   chemistry?: ChemistryDesk;
   /** Pictures. Absent means that he cannot be shown any. */
   vision?: VisionDesk;
+  photos?: PhotoDesk;
   /** Live web search. Absent means the research tool reports what is missing. */
   research?: WebResearch;
   /** The brain. Absent in tests that only exercise the tool routing. */
@@ -386,6 +388,7 @@ export class VictorOrchestrator {
   readonly #logger: Logger;
   readonly #ai: AIRouter | undefined;
   readonly #vision: VisionDesk | undefined;
+  readonly #photos: PhotoDesk | undefined;
   /** The picture last talked about in each conversation, and when. */
   readonly #lookedAt = new Map<string, { id: string; turn: number }>();
   readonly #research: WebResearch | undefined;
@@ -431,6 +434,7 @@ export class VictorOrchestrator {
     this.#ai = options.ai;
     this.#research = options.research;
     this.#vision = options.vision;
+    this.#photos = options.photos;
     this.#runner = options.runner;
     this.#agent = options.agent;
     this.#actions = options.actions;
@@ -483,6 +487,7 @@ export class VictorOrchestrator {
     this.registerTool(this.#imageTool());
     this.registerTool(this.#imageGenerationTool());
     this.registerTool(this.#chemistryTool());
+    this.registerTool(this.#photosTool());
     this.registerTool(this.#slangTool());
     this.registerTool(this.#researchTool());
     this.registerTool(this.#navigationTool());
@@ -4062,6 +4067,21 @@ ${lines}${more}`,
   }
 
   /** What a rule of chemistry settles is said at once. One that is to be explained goes on to the model. */
+  /** Their own pictures. Before chemistry, which has simulations to look at and no photographs. */
+  #photosTool(): VictorTool {
+    return {
+      name: 'photos',
+      description: 'Scan the pictures on this computer, say when each was taken, find some, or look at what is in them.',
+      priority: 436,
+      matches: (request) => this.#photos?.matches(request.text) === true,
+      unavailableReason: () => null,
+      execute: async (request) => {
+        const later = (said: string) => { void this.#conversations.appendMessage(request.conversationId, { role: 'victor', text: said }).catch(() => undefined); };
+        const text = await this.#photos?.answer(request.text, request.spoken === true, later) ?? null;
+        return text === null ? null : { text, handled: true };
+      },
+    };
+  }
   #chemistryTool(): VictorTool {
     return {
       name: 'chemistry',

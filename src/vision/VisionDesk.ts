@@ -1,5 +1,7 @@
 import { VictorError } from '../core/VictorError.js';
 import type { ChatMessage } from '../ai/types.js';
+import { sayPlace } from '../photos/near.js';
+import { factsOf, readBlob, sayTaken } from '../photos/taken.js';
 import type { Looker, Picture, WhoLooks } from './types.js';
 
 /**
@@ -22,6 +24,19 @@ export interface VisionOptions {
 }
 export interface Seen { readonly text: string; readonly by: Looker }
 interface Held { readonly picture: Picture; readonly said: Array<{ readonly q: string; readonly a: string }>; readonly agreed: Set<string> }
+/** Nobody was asked: it was written in the picture. */
+const HERE: Looker = { model: 'none', name: 'what is written in the picture itself', provider: 'none', local: true };
+/** Asked when, where or with what it was taken, and nothing else. Null when somebody has to look. */
+export function tellsOfTaking(question: string, { facts }: Pick<Picture, 'facts'>): string | null {
+  const said = question.trim().toLowerCase().replace(/\u2019/g, "'").replace(/[?.!]+$/, '').replace(/^(?:hey |ok(?:ay)? )?victor[, ]+/, '').replace(/^(?:please |can you |could you |do you know |tell me |find out |so |and )+/, '');
+  const IT = '(?:this|it|that|the)(?: (?:photo|picture|image|pic|shot))?';
+  const when = new RegExp(`^(?:when|what (?:date|day|year|month|time)|(?:the |what(?:'s| is) the )?date)(?: (?:was|is|did i take|of|that))* ?${IT}(?: (?:was )?(?:taken|shot|made|from|on))*$`).test(said) || /^(?:how old is|how long ago was) (?:this|it|that|the)\b.*$/.test(said) || /^what date (?:was it|is it)$/.test(said);
+  const where = new RegExp(`^where (?:was|is|did i take) ${IT}(?: (?:taken|shot|made|from))?$`).test(said);
+  const camera = new RegExp(`^(?:what|which) (?:camera|phone)(?: .*)?$`).test(said);
+  if (when) return `${sayTaken(facts?.taken ?? null)}${facts?.camera ? ` With ${/^[aeio]/i.test(facts.camera) ? 'an' : 'a'} ${facts.camera}.` : ''}`;
+  if (where && facts?.place) return `It was taken ${sayPlace(facts.place)}. That is from the picture itself, and I told nobody.`;
+  return camera && facts?.camera ? `A ${facts.camera}.` : null;
+}
 const KEPT = 12;
 const TURNS = 5;
 export const WHAT = 'What is in this picture?';
@@ -56,8 +71,8 @@ export class VisionDesk {
 
   /** Made ready to be looked at. It has gone nowhere yet. */
   async add(file: Blob, name: string): Promise<Picture> {
-    const made = await this.#options.prepare(file);
-    const picture: Picture = { id: `picture-${Date.now().toString(36)}-${this.#next++}`, name: name.trim() === '' ? 'Picture' : name.trim().slice(0, 120), ...made };
+    const [made, facts] = await Promise.all([this.#options.prepare(file), factsOf(readBlob(file), name, { modified: null }).catch(() => null)]);
+    const picture: Picture = { id: `picture-${Date.now().toString(36)}-${this.#next++}`, name: name.trim() === '' ? 'Picture' : name.trim().slice(0, 120), ...made, ...(facts === null ? {} : { facts }) };
     this.#held.set(picture.id, { picture, said: [], agreed: new Set() });
     for (const old of [...this.#held.keys()].slice(0, Math.max(0, this.#held.size - KEPT))) this.#held.delete(old);
     return picture;
@@ -69,15 +84,18 @@ export class VisionDesk {
   }
   drop(id: string): void { this.#held.delete(id); }
 
-  async ask(id: string, question: string): Promise<Seen> {
+  async ask(id: string, question: string, { agreed = false }: { /** It was asked about already, with others like it. */ agreed?: boolean } = {}): Promise<Seen> {
     const held = this.#held.get(id);
     if (held === undefined) throw new VictorError('NOT_FOUND', 'I no longer have that picture. They are only kept until I am closed. Give it to me again.', { technical: `no picture ${id}` });
+    // The picture itself says when and where, so nobody has to look at it for that.
+    const told = tellsOfTaking(question, held.picture);
+    if (told !== null) { held.said.push({ q: question.trim(), a: told }); return { text: told, by: HERE }; }
     const who = await this.#options.who();
     if ('reason' in who) throw new VictorError('CAPABILITY_UNAVAILABLE', who.reason, { technical: 'nothing can look at a picture' });
     const to = who.looker;
     const key = `${to.provider}/${to.model}`;
     // On this computer it goes nowhere, so there is nothing to agree to.
-    if (!to.local && !held.agreed.has(key)) {
+    if (!to.local && !agreed && !held.agreed.has(key)) {
       const said = await this.#options.agree(held.picture, to);
       if (said !== true) throw new VictorError('PERMISSION_DENIED', said, { technical: 'picture not agreed to' });
       held.agreed.add(key);
@@ -90,6 +108,7 @@ export class VisionDesk {
     const text = (await this.#options.look(to, messages)).trim();
     if (text === '') throw new VictorError('INTERNAL', `${to.name} looked at it and said nothing.`, { technical: 'empty answer' });
     held.said.push({ q, a: text });
-    return { text, by: to };
+    const taken = held.picture.facts?.taken ?? null;
+    return { text: !agreed && q === WHAT && taken !== null && taken.from !== 'file' ? `${text}\n\n${sayTaken(taken)}` : text, by: to };
   }
 }

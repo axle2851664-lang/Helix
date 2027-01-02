@@ -1,6 +1,7 @@
 import type { Atom, Bond, Molecule } from '../molecule.js';
 import { bySymbol } from '../elements.js';
-import { dice, Engine } from './engine.js';
+import { Core, LEAST } from './Core.js';
+import { dice } from './engine.js';
 import { joined, topologyOf, type Topology } from './field.js';
 
 /** What goes in the box: something, and what it is put into. */
@@ -104,19 +105,45 @@ export function fill(guest: Lot, medium: Lot, size: number, seed = 7): World {
   return { topology: joined(topologies), at: Float64Array.from(at), box, final: size, groups, guests, bonds, atoms };
 }
 
+/** How a box is kept, and for how long it is watched. */
+export interface How {
+  readonly celsius: number;
+  /** Ordinary air is 1. Under ten metres of water it is 2. */
+  readonly atm: number;
+  /** Of computing, and not of what is computed. */
+  readonly seconds: number;
+  /** How many others like it are run beside it, each begun differently. */
+  readonly beside: number;
+  /** How much of what is put in. */
+  readonly much: 'one' | 'some' | 'lots';
+  /** Volts on each nanometre, from one side to the other. */
+  readonly field: number;
+}
+export const USUAL: How = { celsius: 25, atm: 1, seconds: 55, beside: 2, much: 'some', field: 0 };
+export const LIMITS = { celsius: [-100, 400], atm: [1, 20_000], seconds: [10, 170], beside: [0, 3], field: [0, 2] } as const;
+export const kept = (given: Partial<How> = {}): How => {
+  const held = (key: keyof typeof LIMITS) => { const [least, most] = LIMITS[key]; const it = given[key] ?? USUAL[key]; return Number.isFinite(it) ? Math.min(most, Math.max(least, it)) : USUAL[key]; };
+  return { celsius: held('celsius'), atm: held('atm'), seconds: held('seconds'), beside: Math.round(held('beside')), much: given.much ?? 'some', field: held('field') };
+};
+
 /** Parted where they overlap, warmed, and closed up to the size it should be. `tick` is told how far on it is, 0 to 1. */
-export function* prepared(world: World, options: { kelvin?: number; seed?: number } = {}): Generator<number, Engine> {
-  const it = new Engine(world.topology, world.at, { box: world.box, ...options });
-  for (let i = 0; i < 8; i += 1) { it.settle(25); yield 0.04 * (i + 1); }
+export function* prepared(world: World, options: { kelvin?: number; seed?: number; /** It may find its own size, at this pressure. */ atm?: number; field?: number } = {}): Generator<number, Core> {
+  const final = Math.max(LEAST, world.final);
+  const it = new Core(world.topology, world.at, { box: Math.max(LEAST, world.box), groups: world.groups, ...options });
+  for (let i = 0; i < 6; i += 1) { it.settle(25); yield 0.04 * (i + 1); }
   it.warm();
-  for (let i = 0; i < 6; i += 1) { it.run(20, 0.05); yield 0.35 + 0.02 * i; }
-  const many = Math.ceil(Math.max(0, world.box / world.final - 1) / 0.01);
-  for (let i = 1; i <= many; i += 1) { it.resize(world.box * (world.final / world.box) ** (i / many), world.groups); it.settle(4); it.run(14, 0.05); yield 0.47 + (0.4 * i) / many; }
-  for (let i = 0; i < 10; i += 1) { it.run(25, 0.02); yield 0.88 + 0.012 * i; }
+  for (let i = 0; i < 4; i += 1) { it.run(20, 0.05); yield 0.24 + 0.03 * i; }
+  const from = it.box;
+  const many = Math.ceil(Math.max(0, from / final - 1) / 0.01);
+  for (let i = 1; i <= many; i += 1) { it.resize(from * (final / from) ** (i / many)); it.settle(4); it.run(12, 0.05); yield 0.36 + (0.34 * i) / many; }
+  it.settle(10);
+  it.warm();
+  for (let i = 0; i < 8; i += 1) { it.run(30, 0.01); yield 0.7 + 0.02 * i; }
+  if (options.atm !== undefined) for (let i = 0; i < 60; i += 1) { it.run(10, 0.005); it.breathe(options.atm); if (i % 5 === 4) yield 0.86 + 0.0023 * i; }
   it.time = 0;
   return it;
 }
-export function ready(world: World, options: { kelvin?: number; seed?: number } = {}): Engine {
+export function ready(world: World, options: { kelvin?: number; seed?: number; atm?: number } = {}): Core {
   const steps = prepared(world, options);
   for (;;) { const next = steps.next(); if (next.done === true) return next.value; }
 }

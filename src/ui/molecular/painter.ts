@@ -32,7 +32,53 @@ uniform float reach;
 vec3 seen(vec3 p) { vec3 q = p - target; return vec3(dot(q, right), dot(q, up), dot(q, back) - eye.x); }
 const float NEAR = 0.3, FAR = 3000.0;
 vec4 onto(vec3 v) { return vec4(v.x * ${FOCAL} * eye.z / eye.y - v.z * eye.w * 2.0 / eye.y, v.y * ${FOCAL}, -v.z * (FAR + NEAR) / (FAR - NEAR) - 2.0 * FAR * NEAR / (FAR - NEAR), -v.z); }`;
+/**
+ * How shut in each place is by what is round it, and whether something stands between it
+ * and the lamp: worked out from how far off everything that is seen is. Atoms that touch
+ * darken where they touch, and one throws a soft shadow on another. Their colours stay.
+ */
+const SHUT = `#version 300 es
+precision highp float;
+uniform highp sampler2D far_; uniform vec4 eye, pick; uniform float wide_;
+out vec4 ink;
+const float NEAR = 0.3, FAR = 3000.0;
+float off(vec2 uv) { return 2.0 * FAR * NEAR / ((FAR + NEAR) - (textureLod(far_, uv, 0.0).r * 2.0 - 1.0) * (FAR - NEAR)); }
+vec3 at(vec2 uv) { float z = off(uv); vec2 n = uv * 2.0 - 1.0; return vec3((n.x - 2.0 * eye.w / eye.y) * z * eye.y / (eye.z * ${FOCAL}), n.y * z / ${FOCAL}, -z); }
+vec2 spot(vec3 v) { return vec2(v.x * ${FOCAL} * eye.z / eye.y / -v.z + 2.0 * eye.w / eye.y, v.y * ${FOCAL} / -v.z) * 0.5 + 0.5; }
+void main() {
+  vec2 uv = gl_FragCoord.xy * pick.xy;
+  vec3 p = at(uv);
+  if (-p.z > 2000.0) { ink = vec4(1.0); return; }
+  vec3 l = p - at(uv - vec2(pick.x, 0.0)), r_ = at(uv + vec2(pick.x, 0.0)) - p, d = p - at(uv - vec2(0.0, pick.y)), u = at(uv + vec2(0.0, pick.y)) - p;
+  vec3 n = normalize(cross(abs(l.z) < abs(r_.z) ? l : r_, abs(d.z) < abs(u.z) ? d : u));
+  vec2 cell = mod(floor(gl_FragCoord.xy), 4.0);
+  float turn = fract(52.9829189 * fract(dot(cell, vec2(0.06711056, 0.00583715)))) * 6.2831853, sum = 0.0;
+  float size = wide_ * ${FOCAL} * 0.5 / -p.z;
+  for (int i = 0; i < 14; i++) {
+    float a = (float(i) + 0.5) / 14.0, by = turn + float(i) * 2.3999632;
+    vec3 v = at(uv + vec2(cos(by) * eye.z / eye.y, sin(by)) * size * a) - p;
+    float k = dot(v, v);
+    sum += max(0.0, dot(v, n) - 0.012 * -p.z * 0.1) / (k + 0.06) * step(k, wide_ * wide_ * 2.2);
+  }
+  float open = clamp(1.0 - sum * 2.0 * 0.85 / 14.0, 0.0, 1.0);
+  vec3 key = normalize(vec3(-0.45, 0.7, 0.62));
+  float lit = 1.0, go = (0.35 + 0.65 * fract(turn * 7.0)) * wide_ * 0.16;
+  for (int i = 0; i < 12; i++) { vec3 q = p + n * 0.05 + key * go; float ahead = -q.z - off(spot(q)); if (ahead > 0.06 && ahead < wide_ * 1.5) { lit = min(lit, smoothstep(0.0, 1.0, float(i) / 12.0)); } go += wide_ * 0.17; }
+  ink = vec4(open, mix(lit, 1.0, smoothstep(0.1, -0.2, dot(n, key))), 1.0, 1.0);
+}`;
+/** Evened out over the four by four that each is a part of, and not across an edge. */
+const EVEN = `#version 300 es
+precision highp float;
+uniform sampler2D from; uniform highp sampler2D far_; uniform vec4 pick;
+out vec4 ink;
+float off(vec2 uv) { return 1.0 / (1.0002 - textureLod(far_, uv, 0.0).r); }
+void main() {
+  vec2 uv = gl_FragCoord.xy * pick.xy; float here = off(uv), all = 0.0; vec2 sum = vec2(0.0);
+  for (int x = -2; x < 2; x++) for (int y = -2; y < 2; y++) { vec2 to = uv + (vec2(x, y) + 0.5) * pick.xy; float w = exp(-abs(off(to) - here) * 60.0 / here); sum += textureLod(from, to, 0.0).rg * w; all += w; }
+  ink = vec4(sum / max(all, 1e-4), 1.0, 1.0);
+}`;
 const LIGHT = `
+uniform sampler2D shut; uniform vec3 shutIn; // one over how wide and high, and how much of it
 /*
   Its colour is the table's, over nearly all of the face of it. Lit as a real ball
   would be, four fifths of it was some other colour: darker, greyer, or the white
@@ -43,13 +89,14 @@ vec3 lit(vec3 n, vec3 to, vec3 c, float state, float deep) {
   float round_ = smoothstep(-0.75, 0.2, dot(n, key));
   float shine = pow(max(0.0, dot(n, normalize(key + to))), 110.0);
   float edge = pow(1.0 - max(0.0, dot(n, to)), 2.6);
-  vec3 out_ = c * mix(0.56, 1.0, round_) * (1.0 - 0.34 * edge) + vec3(1.0) * shine * 0.5;
+  vec2 near = shutIn.z > 0.0 ? mix(vec2(1.0), texture(shut, gl_FragCoord.xy * shutIn.xy).rg, shutIn.z) : vec2(1.0);
+  vec3 out_ = c * mix(0.56, 1.0, round_) * (1.0 - 0.34 * edge) * mix(0.34, 1.0, near.x) * mix(0.62, 1.0, near.y) + vec3(1.0) * shine * 0.5 * near.y;
   // What it is all in is to be seen past. It is smaller and fainter, and its colours are the same ones.
   if (state > 2.5) out_ *= state > 3.5 ? 0.66 : 0.85;
   else if (state > 1.5) out_ *= 0.36;
   else if (state > 0.5) out_ += vec3(1.0, 0.16, 0.26) * edge * 1.3;
   float far = clamp((deep - eye.x + reach) / (2.0 * reach + 0.001), 0.0, 1.0);
-  return mix(out_, vec3(0.03, 0.018, 0.026), far * far * 0.2);
+  return mix(out_, vec3(0.03, 0.018, 0.026), far * far * (state > 2.5 ? 0.55 : 0.2));
 }
 float depthOf(float z) { return ((FAR + NEAR) / (FAR - NEAR) + 2.0 * FAR * NEAR / ((FAR - NEAR) * z)) * 0.5 + 0.5; }`;
 const ATOMS = `${COMMON}
@@ -210,6 +257,11 @@ export class Painter {
     this.#bonds = program(gl, BONDS, BONDS_INK);
     this.#room = program(gl, ROOM, ROOM_INK);
     this.#glass = program(gl, SKIN, SKIN_INK);
+    // A card that is none, but the computer pretending to be one, has enough to do.
+    const named = gl.getExtension('WEBGL_debug_renderer_info');
+    const card = named === null ? '' : String(gl.getParameter(named.UNMASKED_RENDERER_WEBGL));
+    const forced = typeof window !== 'undefined' && window.localStorage.getItem('victor.studio') === 'always';
+    if (!light && (forced || !/swiftshader|llvmpipe|basic render|software/i.test(card))) this.#deep = { shut: program(gl, ROOM, SHUT), even: program(gl, ROOM, EVEN), made: null };
     this.#square = this.#fill(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]));
     const tube: number[] = [];
     for (let i = 0; i <= 20; i += 1) { const by = (i / 20) * Math.PI * 2; tube.push(Math.cos(by), Math.sin(by), 0, Math.cos(by), Math.sin(by), 1); }
@@ -220,6 +272,20 @@ export class Painter {
     this.#point(this.#square, 0, 2, 0, 0, 0);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
+  }
+  /** What is drawn first, to know how near everything is to everything else. Half as fine as the picture. */
+  #deep: { readonly shut: ReturnType<typeof program>; readonly even: ReturnType<typeof program>; made: { readonly wide: number; readonly high: number; readonly far: WebGLTexture; readonly first: WebGLTexture; readonly last: WebGLTexture; readonly frames: readonly WebGLFramebuffer[] } | null } | null = null;
+  #rooms(wide: number, high: number) {
+    const gl = this.#gl;
+    const deep = this.#deep;
+    if (deep === null) return null;
+    if (deep.made !== null && deep.made.wide === wide && deep.made.high === high) return deep.made;
+    if (deep.made !== null) { [deep.made.far, deep.made.first, deep.made.last].forEach((one) => gl.deleteTexture(one)); deep.made.frames.forEach((one) => gl.deleteFramebuffer(one)); }
+    const texture = (inner: number, format: number, type: number) => { const it = gl.createTexture() as WebGLTexture; gl.bindTexture(gl.TEXTURE_2D, it); gl.texImage2D(gl.TEXTURE_2D, 0, inner, wide, high, 0, format, type, null); const soft = format === gl.DEPTH_COMPONENT ? gl.NEAREST : gl.LINEAR; for (const [key, to] of [[gl.TEXTURE_MIN_FILTER, soft], [gl.TEXTURE_MAG_FILTER, soft], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]] as const) gl.texParameteri(gl.TEXTURE_2D, key, to); return it; };
+    const [far, first, last] = [texture(gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT), texture(gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE), texture(gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE)];
+    const frames = [[last, far], [first, null], [last, null]].map(([ink, depth]) => { const it = gl.createFramebuffer() as WebGLFramebuffer; gl.bindFramebuffer(gl.FRAMEBUFFER, it); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, ink as WebGLTexture, 0); if (depth !== null) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth as WebGLTexture, 0); return it; });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return (deep.made = { wide, high, far, first, last, frames });
   }
   dispose(): void {
     giveBack(this.#gl);
@@ -320,6 +386,51 @@ export class Painter {
 
   paint({ eye, build, width, height, shift, reach, shown = 1 }: { eye: Eye; build: Build; width: number; height: number; shift: number; reach: number; /** How far the electrons have faded in. */ shown?: number }): void {
     const gl = this.#gl;
+    // A wire has nothing to throw a shadow with. Nor has anything a hundred times further off than it is wide.
+    const much = Math.min(1, Math.max(0, (Math.max(build[1], build[0] * 1.6) - 0.08) / 0.12));
+    const rooms = much > 0 && this.#atomList !== null ? this.#rooms(Math.max(1, gl.drawingBufferWidth >> 1), Math.max(1, gl.drawingBufferHeight >> 1)) : null;
+    let drawn: typeof rooms = null;
+    const use = (it: { it: WebGLProgram; at: (name: string) => WebGLUniformLocation | null }) => {
+      gl.useProgram(it.it);
+      ['right', 'up', 'back'].forEach((name, i) => gl.uniform3f(it.at(name), eye.turn[i * 3] ?? 0, eye.turn[i * 3 + 1] ?? 0, eye.turn[i * 3 + 2] ?? 0));
+      gl.uniform3f(it.at('target'), ...eye.target);
+      gl.uniform4f(it.at('eye'), eye.away, width, height, shift);
+      gl.uniform4f(it.at('build'), ...build);
+      gl.uniform1f(it.at('reach'), reach);
+      gl.uniform1i(it.at('shut'), 0);
+      gl.uniform3f(it.at('shutIn'), 1 / gl.drawingBufferWidth, 1 / gl.drawingBufferHeight, drawn === null ? 0 : much);
+    };
+    if (rooms !== null && this.#deep !== null && this.#atomList !== null) {
+      gl.disable(gl.BLEND);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.viewport(0, 0, rooms.wide, rooms.high);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, rooms.frames[0]!);
+      gl.depthMask(true);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      if (this.#bondList !== null && this.#bondList.count > 0) { use(this.#bonds); gl.bindVertexArray(this.#bondList.array); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, this.#tubeCount, this.#bondList.count); }
+      use(this.#atoms);
+      gl.uniform1f(this.#atoms.at('halo'), 0);
+      gl.bindVertexArray(this.#atomList.array);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.#atomList.count);
+      gl.disable(gl.DEPTH_TEST);
+      gl.depthMask(false);
+      gl.bindVertexArray(this.#roomArray);
+      for (const [it, frame] of [[this.#deep.shut, rooms.frames[1]!], [this.#deep.even, rooms.frames[2]!]] as const) {
+        gl.useProgram(it.it);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, rooms.far); gl.uniform1i(it.at('far_'), 1);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, it === this.#deep.even ? rooms.first : null); gl.uniform1i(it.at('from'), 0);
+        gl.uniform4f(it.at('eye'), eye.away, width, height, shift);
+        gl.uniform4f(it.at('pick'), 1 / rooms.wide, 1 / rooms.high, 0, 0);
+        gl.uniform1f(it.at('wide_'), 1.1 + 1.5 * build[0]);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, rooms.last);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.enable(gl.DEPTH_TEST);
+      drawn = rooms;
+    }
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
     gl.disable(gl.BLEND);
     gl.depthMask(false);
@@ -329,14 +440,6 @@ export class Painter {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.depthMask(true);
     gl.clear(gl.DEPTH_BUFFER_BIT);
-    const use = (it: { it: WebGLProgram; at: (name: string) => WebGLUniformLocation | null }) => {
-      gl.useProgram(it.it);
-      ['right', 'up', 'back'].forEach((name, i) => gl.uniform3f(it.at(name), eye.turn[i * 3] ?? 0, eye.turn[i * 3 + 1] ?? 0, eye.turn[i * 3 + 2] ?? 0));
-      gl.uniform3f(it.at('target'), ...eye.target);
-      gl.uniform4f(it.at('eye'), eye.away, width, height, shift);
-      gl.uniform4f(it.at('build'), ...build);
-      gl.uniform1f(it.at('reach'), reach);
-    };
     if (this.#bondList !== null && this.#bondList.count > 0) {
       use(this.#bonds);
       gl.bindVertexArray(this.#bondList.array);

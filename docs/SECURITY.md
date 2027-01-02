@@ -111,6 +111,20 @@ the camera on for it.
 - **Written nowhere.** It is held until Victor is closed. The history has its name.
 - With "Only a model on this computer", none leaves it, and he does not ask.
 
+### Your own pictures
+
+Photos looks through the folders that Victor has been given, and only reads.
+
+- **When and where** a picture was taken is read on this computer, from the start of the
+  file (`photos/taken.ts`), and the nearest city from a list that comes with Victor.
+  It is never looked up.
+- **How sure** is said: what the camera wrote, then the name, then the folder, and the
+  date of the file only as a guess.
+- **Understanding** them sends a small copy of each to the model that is in use, without
+  when or where. He asks first, and says how many and to whom. At most sixty at a time.
+- **What came of it** is kept with Victor's other things on this computer. The pictures
+  are not copied, and nothing is changed, moved or deleted.
+
 ## Victor working his own screens
 
 Victor can look at, press and fill in what is on his own screens (`self.look`,

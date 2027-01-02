@@ -142,7 +142,7 @@ export class Experiments {
     this.#store = store;
     this.#logger = logger;
     this.#now = now;
-    this.#replay = simulate ?? ((guest, medium, film) => Simulation.fromFilm(planFor(guest, medium), film));
+    this.#replay = simulate ?? ((guest, medium, film) => Simulation.fromFilm(planFor(guest, medium, film.how), film));
     this.ready = this.#load();
     lab.subscribe(() => this.#look());
   }

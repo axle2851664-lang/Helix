@@ -1,3 +1,5 @@
+import type { Facts } from '../photos/taken.js';
+
 /**
  * A picture that Victor has been given to look at.
  *
@@ -12,6 +14,8 @@ export interface Picture {
   readonly address: string;
   readonly width: number;
   readonly height: number;
+  /** When it was taken and where, read before that was left out of the one that is drawn. It stays here. */
+  readonly facts?: Facts;
   /** About how large it is on its way out. */
   readonly bytes: number;
 }

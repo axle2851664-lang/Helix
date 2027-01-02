@@ -1,3 +1,4 @@
+import { PLACES } from './outdoors/places.js';
 import { midway } from './md/plan.js';
 import type { EventBus } from '../core/EventBus.js';
 import { askedToChange, swap, whichAtom, type Change } from './change.js';
@@ -13,6 +14,7 @@ import { askedUse, followsUse, type UseAsked } from './uses/asking.js';
 import { askedReal, type RealAsked } from './real/asking.js';
 import type { RealPlay } from './real/RealPlay.js';
 import { askedMix } from './mix/asking.js';
+import { sayHow, waysIn, type Ways } from './md/ways.js';
 import { askedFor, sayMix, verdictOf as madeOf, type Asked as MixAsked } from './mix/Mix.js';
 import { partsKept } from './mix/parts.js';
 import { sayHang } from './outdoors/hang.js';
@@ -108,21 +110,22 @@ export function mixing(text: string): Mixing | null {
  * it. Null when it is something else, and when it really reacts, since a
  * reaction has a picture of its own.
  */
-export function toSimulate(text: string): (Mixing & { readonly rule: Reaction | null }) | null {
+export function toSimulate(said: string): (Mixing & { readonly rule: Reaction | null; /** How, where that was said too. */ readonly ways: Ways }) | null {
+  const { ways, rest: text } = waysIn(said);
   const plain = asked(text);
   if (plain !== null && 'react' in plain) {
     const [a, b] = plain.left;
     if (plain.right.length > 0 || a === undefined || b === undefined || plain.left.length !== 2) return null;
     const rule = react(plain.react, plain.left, []);
-    return rule.verdict === 'none' || rule.verdict === 'unknown' ? { put: a.name, into: b.name, plainly: false, rule } : null;
+    return rule.verdict === 'none' || rule.verdict === 'unknown' ? { put: a.name, into: b.name, plainly: false, rule, ways } : null;
   }
   const it = mixing(text);
   if (it === null || !(it.plainly || mended(it.put) !== null || mended(it.into) !== null)) return null;
   const [put, into] = [mended(it.put) ?? it.put, mended(it.into) ?? it.into];
   const [left, right] = [readSpecies(put), readSpecies(into)];
-  if (left === null || right === null) return { ...it, rule: null };
+  if (left === null || right === null) return { ...it, rule: null, ways };
   const rule = react(`${put} + ${into}`, [left, right], []);
-  return rule.verdict === 'none' || rule.verdict === 'unknown' ? { ...it, rule } : null;
+  return rule.verdict === 'none' || rule.verdict === 'unknown' ? { ...it, rule, ways } : null;
 }
 /** The names in it, or null. Whether they are of anything chemical is another matter. */
 export function comparing(text: string): string[] | null {
@@ -359,11 +362,11 @@ export class ChemistryDesk {
    * What is left when nothing reacts, or nobody can say: put it in a box and
    * watch. A real reaction has gone to its own picture before it gets here.
    */
-  async #simulated({ put, into, plainly, rule }: NonNullable<ReturnType<typeof toSimulate>>, aloud: boolean, later?: (text: string) => void): Promise<string | null> {
-    if (!aloud && this.#formFirst() && (partsKept(put) !== null || plainly)) { this.#form(askedFor([put, into])); return `Fill in the short form on the Molecular screen and press Start: how much of each, what it should be, and whether something should change it. I have put ${midway(put)} and ${midway(into)} in already, and you can add more.`; }
+  async #simulated({ put, into, plainly, rule, ways }: NonNullable<ReturnType<typeof toSimulate>>, aloud: boolean, later?: (text: string) => void): Promise<string | null> {
+    if (!aloud && this.#formFirst() && (partsKept(put) !== null || plainly)) { this.#form(askedFor([put, into], {}, ways)); return `Fill in the short form on the Molecular screen and press Start: how much of each, what it should be, and whether something should change it. I have put ${midway(put)} and ${midway(into)} in already, and you can add more.`; }
     let started: Awaited<ReturnType<Lab['simulate']>>;
     try {
-      started = await this.#lab.simulate(put, into, rule === null ? null : rule.why);
+      started = await this.#lab.simulate(put, into, rule === null ? null : rule.why, null, ways);
     } catch (error) {
       // "What happens if I drop my phone in water" is a question, and not one for this.
       if (!plainly && (mended(put) === null || mended(into) === null) && !(error instanceof Error && /too large|simulate mixing|gives? its hydrogen/.test(error.message))) return null;
@@ -377,8 +380,9 @@ export class ChemistryDesk {
     const { run, spelt } = started;
     void run.finished().then((finding) => { if (finding !== null || run.why !== null) later?.(`${saySimulation(run)}${this.#lab.state.simulation?.run === run ? this.#life(false) : ''}`); });
     const { guest, medium, copies } = run.plan;
-    const what = `I\u2019m simulating ${midway(guest.name)} in ${midway(medium.name)} now, atom by atom.`;
-    return [spelt.length === 0 ? '' : `I took that as ${list(spelt)}.`, rule === null ? '' : `${rule.kind === 'dissolving' || rule.verdict === 'none' ? 'No reaction by the usual rules.' : 'The usual rules do not say what these do.'} ${rule.verdict === 'none' ? rule.why : ''}`.trim(), what, aloud ? 'Watch the screen. It takes about a minute.' : `It is moving on the Molecular screen, ${copies.medium} of the one round ${copies.guest === 1 ? 'a piece' : copies.guest} of the other, and I\u2019ll write what it came to here in about a minute.`].filter((one) => one !== '').join(' ');
+    const how = sayHow(run.plan.how);
+    const what = `I\u2019m simulating ${midway(guest.name)} in ${midway(medium.name)} now, atom by atom${how === '' ? '' : `, at ${how}`}.`;
+    return [spelt.length === 0 ? '' : `I took that as ${list(spelt)}.`, rule === null ? '' : `${rule.kind === 'dissolving' || rule.verdict === 'none' ? 'No reaction by the usual rules.' : 'The usual rules do not say what these do.'} ${rule.verdict === 'none' ? rule.why : ''}`.trim(), what, aloud ? `Watch the screen. It takes ${run.plan.how.seconds > 100 ? 'about three minutes' : run.plan.how.seconds < 40 ? 'under a minute' : 'about a minute'}.` : `It is moving on the Molecular screen, ${copies.medium} of the one round ${copies.guest === 1 ? 'a piece' : copies.guest} of the other, and I\u2019ll write what it came to here in about a minute.`].filter((one) => one !== '').join(' ');
   }
   /** Meant as chemistry: what is open, or a name that is known. "Electrons in a wire" is for the model. */
   #cloud(text: string): ReturnType<typeof electronsOf> {
@@ -672,7 +676,9 @@ export class ChemistryDesk {
       if (why !== null) return why;
       show();
       const { trial, yard } = this.#lab.state;
-      return trial !== null ? sayTrial(trial, aloud) : yard !== null ? sayYard(yard, aloud) : null;
+      if (trial !== null && it.place !== undefined) trial.move(it.place);
+      const stays = it.place === undefined || it.place === 'sea' ? '' : `I can take a thread, a line or a weight ${PLACES[it.place].where}, and not this. So here it is on Earth.\n\n`;
+      return trial !== null ? sayTrial(trial, aloud) : yard !== null ? `${stays}${sayYard(yard, aloud)}` : null;
     }
     const { yard, mix, trial: before } = this.#lab.state;
     // "What about 200 g?", with weights hanging from it already.
@@ -684,7 +690,8 @@ export class ChemistryDesk {
     if (yard !== null && !weighs && 'name' in it && it.name === null) {
       if (it.do === 'pull') return `${yard.profile.name} is not something that can be pulled on.`;
       if (it.do === 'tell') {
-        const { wind, celsius, wet, load } = it.given;
+        const { wind, celsius, wet, load, place } = it.given;
+        if (place !== undefined && place !== 'sea' && place !== 'earth') return `I can take a thread, a line or a weight ${PLACES[place].where}, and not ${yard.profile.name.toLowerCase()}.`;
         const how = { ...(wind === undefined ? {} : { wind }), ...(celsius === undefined ? {} : { celsius }), ...(wet === undefined ? {} : { wet }), ...(load === undefined || yard.profile.kind === 'thing' ? {} : { amount: load * 1_000 }) };
         if (Object.keys(how).length > 0) yard.change(how);
       }
@@ -698,6 +705,7 @@ export class ChemistryDesk {
     const trial = this.#lab.outside(name, weighs || load === undefined ? given : { ...given, load });
     if (trial === null) return null;
     show();
+    if (!weighs && trial.view === 'hang' && it.do === 'tell' && given.place !== undefined) return sayHang(trial, aloud);
     if (weighs) { trial.pause(); trial.look('hang'); if (load !== undefined) { if (it.do === 'tell' && it.weighs === 'add') trial.add(load); else trial.hang(load); } return sayHang(trial, aloud); }
     if (it.do === 'improve') return sayTips(trial, aloud);
     if (it.do !== 'pull') { trial.look('outside'); return sayTrial(trial, aloud); }

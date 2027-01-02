@@ -1,3 +1,5 @@
+import type { Ways } from '../../molecular/md/ways.js';
+import { WaysFields } from './WaysFields.js';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Lab } from '../../molecular/Lab.js';
 import { capital, MEETS, takesSay, type Form, type Meets, type Wants } from '../../molecular/mix/blend.js';
@@ -6,6 +8,7 @@ import { lasting } from '../../molecular/real/conditions.js';
 import { num, press } from '../../molecular/outdoors/say.js';
 import type { SettingsManager } from '../../settings/SettingsManager.js';
 import { noise } from './outside.js';
+import { StudioCanvas, useStudio, type Under } from './studio/StudioCanvas.js';
 import { From } from './panels.js';
 
 const useMix = (mix: Mix) => useSyncExternalStore(mix.subscribe, () => mix.version);
@@ -22,6 +25,7 @@ export function MixForm({ lab, asked, settings }: { lab: Lab; asked: Asked; sett
   const row = (name = '', amount = ''): Row => ({ id: (next.current += 1), name, amount });
   const [rows, setRows] = useState<readonly Row[]>(() => { const all = asked.ingredients.map((one) => row(one.name, one.amount === usual(one.name) ? '' : String(Math.round(one.amount * 10) / 10))); while (all.length < 2) all.push(row()); return all; });
   const [wants, setWants] = useState<Wants>(asked.wants);
+  const [ways, setWays] = useState<Ways>(asked.how ?? {});
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState<string | null>(null);
   const box = useRef<HTMLFormElement>(null);
@@ -33,7 +37,7 @@ export function MixForm({ lab, asked, settings }: { lab: Lab; asked: Asked; sett
     if (busy) return;
     setBusy(true);
     setTrouble(null);
-    void lab.start({ ingredients: filled.map((one) => ({ name: one.name.trim(), amount: one.amount.trim() === '' ? usual(one.name) : Number(one.amount) })), wants }).then(setTrouble, () => setTrouble('That did not work. Try it again.')).finally(() => setBusy(false));
+    void lab.start({ ingredients: filled.map((one) => ({ name: one.name.trim(), amount: one.amount.trim() === '' ? usual(one.name) : Number(one.amount) })), wants, how: ways }).then(setTrouble, () => setTrouble('That did not work. Try it again.')).finally(() => setBusy(false));
   };
   const picked = <T,>(all: ReadonlyArray<readonly [string, T]>, now: T) => { const i = all.findIndex(([, one]) => JSON.stringify(one) === JSON.stringify(now)); return i === -1 ? 'own' : String(i); };
   return (
@@ -63,6 +67,7 @@ export function MixForm({ lab, asked, settings }: { lab: Lab; asked: Asked; sett
       <label><span>How stretchy</span><select className="hx-input" value={picked(STRETCHY, wants.stretch)} onChange={(event) => want({ stretch: STRETCHY[Number(event.target.value)]?.[1] ?? null })}>{picked(STRETCHY, wants.stretch) === 'own' ? <option value="own">{num(wants.stretch?.[0] ?? 0)}% or more</option> : null}{STRETCHY.map(([label], i) => <option key={label} value={i}>{label}</option>)}</select></label>
       <label><span>Thick, in mm</span><input className="hx-input" type="number" min={0.01} max={20} step="any" value={wants.thick} onChange={(event) => want({ thick: Number(event.target.value) })} /></label>
       <label className="hx-mol__mixcheck"><input type="checkbox" checked={wants.drawn} onChange={(event) => want({ drawn: event.target.checked })} /><span>Stretched out while it sets, as spun threads are</span></label>
+      <fieldset><legend>How it is run</legend><WaysFields ways={ways} onChange={setWays} /></fieldset>
       {trouble === null ? null : <p className="hx-mol__status hx-mol__status--bad" role="alert">{trouble}</p>}
       <div className="hx-mol__mixgo">
         <button type="submit" className="hx-btn hx-mol__start" disabled={busy || filled.length === 0}>{busy ? 'Finding out\u2026' : 'Start'}</button>
@@ -79,6 +84,9 @@ const middleOf = ([a, b]: readonly [number, number]) => Math.sqrt(a * b);
 export function MixStage({ mix, inset, insetRight: asked, still }: { mix: Mix; inset: number; insetRight: number; still: boolean }) {
   useMix(mix);
   const insetRight = Math.max(asked, SPHERE);
+  const studio = useStudio();
+  const under = useRef<Under | null>(null);
+  const [deep, setDeep] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const latest = useRef({ mix, inset, insetRight, still });
   latest.current = { mix, inset, insetRight, still };
@@ -94,13 +102,13 @@ export function MixStage({ mix, inset, insetRight: asked, still }: { mix: Mix; i
       wall += Math.min(60, now - before) / 1_000;
       before = now;
       const at = `${mine.name} ${mine.version}`;
-      if (calm && seen === at && size === key) return;
-      seen = at;
+      if (calm && seen === `${at} ${under.current !== null}` && size === key) return;
+      seen = `${at} ${under.current !== null}`;
       const sharp = Math.min(2, window.devicePixelRatio || 1);
       if (size !== key) { size = key; it.width = Math.round(it.clientWidth * sharp); it.height = Math.round(it.clientHeight * sharp); }
       on.setTransform(sharp, 0, 0, sharp, 0, 0);
       on.clearRect(0, 0, it.clientWidth, it.clientHeight);
-      drawMix(on, [from + 16, TOP, Math.max(200, it.clientWidth - from - to - 32), Math.max(150, it.clientHeight - TOP - 90)], mine, wall, calm);
+      drawMix(on, roomOf(it.clientWidth, it.clientHeight, from, to), mine, wall, calm, under.current !== null);
     };
     request = requestAnimationFrame(paint);
     return () => cancelAnimationFrame(request);
@@ -109,7 +117,8 @@ export function MixStage({ mix, inset, insetRight: asked, still }: { mix: Mix; i
   const change = blend.changes[meets];
   return (
     <>
-      <canvas ref={canvas} className="hx-galaxy__canvas" role="img" aria-label={`${verdictOf(mix)} ${MEETS[meets][0]}: ${change.why}`} />
+      {studio ? <StudioCanvas of={(motion) => (latest.current.mix.blend.start.form === 'gas' ? null : motion.mix(latest.current.mix))} moving={() => true} version={() => `${latest.current.mix.name} ${latest.current.mix.version}`} room={(w, h) => roomOf(w, h, latest.current.inset, latest.current.insetRight)} still={still} under={under} onOff={setDeep} /> : null}
+      <canvas ref={canvas} className={`hx-galaxy__canvas${deep ? ' hx-galaxy__canvas--over' : ''}`} role="img" aria-label={`${verdictOf(mix)} ${MEETS[meets][0]}: ${change.why}`} />
       <div className="hx-mol__pairhead" style={{ left: inset, right: insetRight }}>
         <p title={mix.name} style={{ paddingRight: Math.max(0, 370 - insetRight) }}>{mix.name}</p>
         <div className="hx-mol__play hx-mol__mixmeets" role="group" aria-label="What it meets">{ALL.map((one) => <button key={one} type="button" className="hx-btn hx-btn--quiet" aria-pressed={meets === one} onClick={() => mix.expose(one)}>{MEETS[one][0]}</button>)}</div>
@@ -126,7 +135,8 @@ export function MixStage({ mix, inset, insetRight: asked, still }: { mix: Mix; i
   );
 }
 /** A thread of it let out of a nozzle, or a block of it where it is no liquid, and what becomes of that. */
-function drawMix(on: CanvasRenderingContext2D, [left, top, wide, high]: readonly [number, number, number, number], mix: Mix, time: number, still: boolean): void {
+const roomOf = (width: number, height: number, from: number, to: number) => [from + 16, TOP, Math.max(200, width - from - to - 32), Math.max(150, height - TOP - 90)] as const;
+function drawMix(on: CanvasRenderingContext2D, [left, top, wide, high]: readonly [number, number, number, number], mix: Mix, time: number, still: boolean, /** The thing itself is drawn in 3D, under this. */ bare = false): void {
   const { blend, meets, part } = mix;
   const change = blend.changes[meets];
   const clock = still ? 0 : time;
@@ -141,7 +151,7 @@ function drawMix(on: CanvasRenderingContext2D, [left, top, wide, high]: readonly
   const wash = { air: '170,190,220', water: '70,130,220', heat: '255,110,50', cold: '170,215,255', light: '255,214,130' }[meets];
   const glow = on.createRadialGradient(middle, top + high * 0.5, 10, middle, top + high * 0.5, Math.min(wide, high) * 0.62);
   glow.addColorStop(0, `rgba(${wash},${meets === 'air' ? 0.05 : 0.2})`); glow.addColorStop(1, 'rgba(0,0,0,0)');
-  on.fillStyle = glow; on.fillRect(left, top - 20, wide, high + 40);
+  if (!bare) { on.fillStyle = glow; on.fillRect(left, top - 20, wide, high + 40); }
   for (let i = 0; i < 34; i += 1) {
     const go = (noise(i, 1) + clock * (0.08 + 0.1 * noise(i, 2))) % 1;
     const x = left + noise(i, 3) * wide;
@@ -149,6 +159,7 @@ function drawMix(on: CanvasRenderingContext2D, [left, top, wide, high]: readonly
     on.fillStyle = `rgba(${wash},${0.32 * Math.sin(go * Math.PI)})`;
     on.beginPath(); on.arc(meets === 'air' ? left + go * wide : x, meets === 'air' ? top + noise(i, 4) * high : y, meets === 'cold' ? 2.4 : 1.6, 0, Math.PI * 2); on.fill();
   }
+  if (bare) return;
   const mixed = (a: readonly number[], b: readonly number[], t: number) => a.map((one, i) => Math.round(one + ((b[i] as number) - one) * t)).join(',');
   const colour = mixed([150, 196, 246], [240, 228, 206], solid);
   if (blend.start.form === 'gas') { for (let i = 0; i < 60; i += 1) { const [x, y] = [middle + (noise(i, 5) - 0.5) * wide * 0.5 + Math.sin(clock + i) * 12, top + high * (0.2 + 0.6 * noise(i, 6)) + Math.cos(clock * 0.8 + i) * 12]; on.fillStyle = `rgba(210,222,246,${0.07 + 0.08 * noise(i, 7)})`; on.beginPath(); on.arc(x, y, 16 + noise(i, 8) * 22, 0, Math.PI * 2); on.fill(); } return; }

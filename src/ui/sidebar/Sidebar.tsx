@@ -18,6 +18,7 @@ const ICONS: Record<WorkspaceId, IconName> = {
   memory: 'brain',
   notepad: 'notepad',
   files: 'folder',
+  photos: 'image',
   inbox: 'send',
   outbox: 'paperclip',
   portable: 'drive',

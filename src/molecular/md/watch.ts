@@ -1,5 +1,7 @@
-import type { Engine } from './engine.js';
+/** What is looked at: a box of atoms, whatever moves them. */
+export interface Box { readonly n: number; readonly at: ArrayLike<number> & { subarray(from: number, to: number): ArrayLike<number> }; readonly box: number; readonly time: number; readonly kelvin: number; across(edge: number): { readonly charge: number; readonly cling: number } }
 import { motionOf } from '../aware/motion.js';
+import { bySymbol } from '../elements.js';
 import type { World } from './world.js';
 
 /** What can be counted while they move. Every figure in the answer comes from here. */
@@ -9,6 +11,10 @@ export interface Measure {
   readonly kelvin: number;
   /** Between what was put in and what it is in, in kJ/mol. Less than nothing is a pull. */
   readonly pull: number;
+  /** As much of that as is their charges. The rest is the clinging that everything has. */
+  readonly charge?: number;
+  /** Grams in a cubic centimetre of all that is in the box. Null where it is not a liquid. */
+  readonly density?: number | null;
   /** Hydrogen bonds from the one to the other. */
   readonly links: number;
   /** How many of the surroundings are touching. */
@@ -69,7 +75,9 @@ export class Watcher {
     return all;
   }
   #first: Float64Array | null = null;
-  look(engine: Engine): Measure {
+  /** All of it, in the units that a box of so many cubic angstroms is weighed in. */
+  #grams: number | null = null;
+  look(engine: Box, liquid = false): Measure {
     const { at, box } = engine;
     const { guests, groups } = this.#world;
     const edge = groups[guests - 1]?.[1] ?? 0;
@@ -93,11 +101,13 @@ export class Watcher {
     for (const pair of pairs) { held.add(Math.floor(pair / 10_000)); held.add(pair % 10_000); }
     const large = groups.slice(0, guests).filter(([from, to]) => to - from > 2);
     const bend = large.length === 0 ? 0 : large.reduce((sum, [from, to]) => sum + motionOf(this.#first as Float64Array, at, from, to, box).bend, 0) / large.length;
-    return { ps: engine.time / 1000, kelvin: engine.kelvin, pull: engine.between((i) => i < edge) * 4.184, links, touching: touching.size, together: guests > 1 ? (2 * pairs.size) / guests : null, lone: guests > 1 ? guests - held.size : null, bend };
+    const { charge, cling } = engine.across(edge);
+    this.#grams ??= this.#world.atoms.reduce((sum, one) => sum + (bySymbol(one.symbol)?.mass ?? 0), 0) / 0.602214;
+    return { ps: engine.time / 1000, kelvin: engine.kelvin, pull: (charge + cling) * 4.184, charge: charge * 4.184, density: liquid ? this.#grams / box ** 3 : null, links, touching: touching.size, together: guests > 1 ? (2 * pairs.size) / guests : null, lone: guests > 1 ? guests - held.size : null, bend };
   }
 }
 /** Where everything is, each thing whole, and all of it round the middle of what was put in. */
-export function frameOf(engine: Engine, world: World): Float32Array<ArrayBuffer> {
+export function frameOf(engine: Pick<Box, 'n' | 'at' | 'box'>, world: World): Float32Array<ArrayBuffer> {
   const { at, box } = engine;
   const out = new Float32Array(engine.n * 3);
   const middleOf = ([from, to]: readonly [number, number]) => [0, 1, 2].map((k) => { let sum = 0; for (let i = from; i < to; i += 1) sum += at[i * 3 + k] as number; return sum / (to - from); });
@@ -116,22 +126,35 @@ export interface Finding {
   readonly how: 'clings' | 'mixes' | 'partly' | 'left alone' | 'takes no notice' | 'pushed together' | 'comes apart' | 'holds together';
   readonly headline: string;
   readonly reasons: readonly string[];
-  readonly figures: { readonly pull: number; readonly links: number; readonly touching: number; readonly ps: number };
+  readonly figures: { readonly pull: number; readonly links: number; readonly touching: number; readonly ps: number; /** Give or take, from how far runs that began differently came out apart. Null where there was one. */ readonly give?: { readonly pull: number; readonly links: number; readonly touching: number } | null; readonly runs?: number; readonly density?: number | null };
 }
 /** What it came to, from the later part, when the start has been forgotten. */
-export function findingOf(seen: readonly Measure[], names: { guest: string; medium: string; mediumState: 's' | 'l' | 'g'; salt: boolean; guests: number; heavy: number; wet?: string; places: { guest: number; medium: number } }): Finding | null {
+export function findingOf(seen: readonly Measure[], names: { guest: string; medium: string; mediumState: 's' | 'l' | 'g'; salt: boolean; guests: number; heavy: number; wet?: string; /** How warm it was kept. */ celsius?: number; places: { guest: number; medium: number } }, others: ReadonlyArray<readonly Measure[]> = []): Finding | null {
   if (seen.length < 4) return null;
-  const late = seen.slice(Math.floor(seen.length * 0.4));
-  const early = seen.slice(0, Math.max(1, Math.floor(seen.length * 0.1)));
-  const [pull, links, touching] = [mean(late.map((one) => one.pull)), mean(late.map((one) => one.links)), mean(late.map((one) => one.touching))];
-  const [before, after] = [early, late.slice(-Math.ceil(late.length / 3))].map((part) => mean(part.map((one) => one.together ?? 0)));
+  /*
+    One run is one throw of the dice. Each of them is boiled down to its own averages,
+    and how far those lie apart is how well any of it is known.
+  */
+  const runs = [seen, ...others.filter((one) => one.length >= 4)].map((run) => {
+    const late = run.slice(Math.floor(run.length * 0.4));
+    const early = run.slice(0, Math.max(1, Math.floor(run.length * 0.1)));
+    const of = (part: readonly Measure[], get: (one: Measure) => number) => mean(part.map(get));
+    return { pull: of(late, (one) => one.pull), links: of(late, (one) => one.links), touching: of(late, (one) => one.touching), density: late.some((one) => one.density == null) ? null : of(late, (one) => one.density ?? 0), before: of(early, (one) => one.together ?? 0), after: of(late.slice(-Math.ceil(late.length / 3)), (one) => one.together ?? 0), late: late.length };
+  });
+  const all = (get: (one: (typeof runs)[number]) => number) => mean(runs.map(get));
+  const [pull, links, touching, before, after] = [all((one) => one.pull), all((one) => one.links), all((one) => one.touching), all((one) => one.before), all((one) => one.after)];
+  /** Twice the standard error, which nineteen in twenty would fall within. */
+  const apart = (get: (one: (typeof runs)[number]) => number) => { const middle = all(get); return 2 * Math.sqrt(runs.reduce((sum, one) => sum + (get(one) - middle) ** 2, 0) / Math.max(1, runs.length - 1) / runs.length); };
+  const give = runs.length < 2 ? null : { pull: apart((one) => one.pull), links: apart((one) => one.links), touching: apart((one) => one.touching) };
+  const density = runs.some((one) => one.density === null) ? null : all((one) => one.density ?? 0);
   const each = -pull / names.heavy;
   const { guest, medium } = names;
   const ps = seen.at(-1)?.ps ?? 0;
   const n = (value: number) => (value >= 10 ? Math.round(value).toString() : value.toFixed(1).replace(/\.0$/, ''));
-  const figures = { pull, links, touching, ps };
+  const figures = { pull, links, touching, ps, give, runs: runs.length, density };
+  const more = (value: number | undefined) => (value === undefined || value < 0.05 ? '' : `, give or take ${n(value)}`);
   const held = `On average ${n(touching)} ${medium} molecules were ${names.mediumState === 'g' ? 'within reach' : 'touching it'}${links >= 0.5 ? `, with ${n(links)} hydrogen bonds between them at any moment` : ', and there were no hydrogen bonds between them to speak of'}.`;
-  const hard = `The pull between them came to ${n(Math.abs(pull))} kJ/mol in all, or ${n(Math.max(0, each))} for each atom of ${guest} that is not hydrogen. Heat jostles them with about 2.5.`;
+  const hard = `The pull between them came to ${n(Math.abs(pull))} kJ/mol in all${more(give?.pull)}, or ${n(Math.max(0, each))} for each atom of ${guest} that is not hydrogen. Heat jostles them with about ${(8.314e-3 * ((names.celsius ?? 25) + 273.15)).toFixed(1)}.`;
   const out = (how: Finding['how'], headline: string, ...more: string[]): Finding => ({ how, headline, reasons: [held, hard, ...more.filter((one) => one !== '')], figures });
   const whole = names.wet !== undefined && medium === 'water' ? `This was only a few millionths of a millimetre of it. When a real amount goes into water, ${names.wet}.` : '';
   if (names.mediumState === 'g') return each < 1
@@ -139,8 +162,8 @@ export function findingOf(seen: readonly Measure[], names: { guest: string; medi
     : out('partly', `The ${medium} settles on the surface of the ${guest} for a while and lets go again.`);
   if (names.mediumState === 's') return out(each > 2 ? 'clings' : 'partly', `They ${each > 2 ? 'stick to' : 'only lightly touch'} each other where they meet.`);
   if (names.salt) {
-    const apart = before! > 0.5 && after! < before! * 0.75;
-    return apart ? out('comes apart', `The ${guest} begins to come apart. ${medium.charAt(0).toUpperCase()}${medium.slice(1)} gets between its ions and carries them off.`, `Each ion was touching ${n(before!)} others at the start and ${n(after!)} by the end.`, whole)
+    const apart = before > 0.5 && after < before * 0.75;
+    return apart ? out('comes apart', `The ${guest} begins to come apart. ${medium.charAt(0).toUpperCase()}${medium.slice(1)} gets between its ions and carries them off.`, `Each ion was touching ${n(before)} others at the start and ${n(after)} by the end.`, whole)
       : out('holds together', `The ${guest} held together for the time I could watch, with ${medium} pulling at its outside.`, `That is ${n(ps)} trillionths of a second. Real dissolving takes far longer than I can compute, so this does not show that it never dissolves.`, whole);
   }
   /*
@@ -150,7 +173,7 @@ export function findingOf(seen: readonly Measure[], names: { guest: string; medi
   */
   const Medium = `${medium.charAt(0).toUpperCase()}${medium.slice(1)}`;
   const share = links / names.heavy;
-  const crowd = names.guests > 2 && after! > before! + 0.4;
+  const crowd = names.guests > 2 && after > before + 0.4;
   if (names.places.medium === 0) {
     return names.places.guest / names.heavy > 0.3
       ? out('left alone', `The ${medium} lies against the ${guest} without taking hold of it.`, `The ${guest} is full of places that want a hydrogen bond, and ${medium} has none to give, so it would sooner stay with its own kind.`)

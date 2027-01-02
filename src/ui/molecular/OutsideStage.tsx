@@ -5,9 +5,11 @@ import { endsOf } from '../../molecular/outdoors/pull.js';
 import { hangSaid, HANG_SURE, heavy, onIt, stepsFor, thickFor } from '../../molecular/outdoors/hang.js';
 import { airOf, besideSilk, inWeather, months, num, press, pulledOf, rainOf, sunOf, sureOf, tipsFor, verdictOf, weigh, windOf } from '../../molecular/outdoors/say.js';
 import type { PullTest, Trial } from '../../molecular/outdoors/Trial.js';
+import { PLACE_IDS, placeOf, PLACES } from '../../molecular/outdoors/places.js';
 import { BOUNDS, type Weather } from '../../molecular/outdoors/weather.js';
 import { MoleculeView } from './MoleculeView.js';
-import { drawHang, drawOutside, drawStretch } from './outside.js';
+import { StudioCanvas, useStudio, type Under } from './studio/StudioCanvas.js';
+import { drawAir, drawHang, drawOutside, drawStretch } from './outside.js';
 import type { Style } from './painter.js';
 import { From } from './panels.js';
 
@@ -17,12 +19,17 @@ const NONE: readonly number[] = [];
 const SPHERE = 150;
 /** Under what is said of it. */
 const TOP = 266;
+/** Where what a weight weighs is written, when it is drawn in 3D: a little to the right of it. */
+function beside({ scene, where }: Under): readonly [number, number] { const [x, y, z, size] = scene.name === 'line' ? [...scene.numbers[3]!.slice(0, 3), scene.numbers[0]![3]] as [number, number, number, number] : scene.numbers[0]!; return where([x + size + 0.1, y - size * 1.2, z]); }
 /** As long as is ever let go by. */
 const YEARS = 120;
 
 export function OutsideStage({ trial, inset, insetRight: asked, still, style, onPull }: { trial: Trial; inset: number; insetRight: number; still: boolean; style: Style; onPull: () => void }) {
   useTrial(trial);
   const insetRight = Math.max(asked, SPHERE);
+  const studio = useStudio();
+  const under = useRef<Under | null>(null);
+  const [deep, setDeep] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const heading = useRef<HTMLDivElement>(null);
   const latest = useRef({ trial, inset, insetRight, still });
@@ -35,22 +42,28 @@ export function OutsideStage({ trial, inset, insetRight: asked, still, style, on
     const it = canvas.current;
     const on = it?.getContext('2d');
     if (!it || !on || pulling) return;
-    let [request, wall, before, seen, size] = [0, 0, performance.now(), -1, ''];
+    let [request, wall, before, seen, size, flat] = [0, 0, performance.now(), -1, '', true];
     const paint = (now: number) => {
       request = requestAnimationFrame(paint);
       const { trial: mine, inset: from, insetRight: to, still: calm } = latest.current;
       const key = `${it.clientWidth}x${it.clientHeight} ${from} ${to}`;
       wall += Math.min(60, now - before) / 1_000;
       before = now;
-      if (calm && seen === mine.version && size === key) return;
+      if (calm && seen === mine.version && size === key && flat === (under.current === null)) return;
       seen = mine.version;
+      flat = under.current === null;
       const sharp = Math.min(2, window.devicePixelRatio || 1);
       if (size !== key) { size = key; it.width = Math.round(it.clientWidth * sharp); it.height = Math.round(it.clientHeight * sharp); }
       on.setTransform(sharp, 0, 0, sharp, 0, 0);
       on.clearRect(0, 0, it.clientWidth, it.clientHeight);
       // In a narrow window the buttons take up more lines.
       const top = Math.max(TOP, (heading.current?.offsetTop ?? 0) + (heading.current?.offsetHeight ?? 0) + 30);
-      (mine.view === 'stretch' ? drawStretch : mine.view === 'hang' ? drawHang : drawOutside)(on, [from + 16, top, Math.max(200, it.clientWidth - from - to - 32), Math.max(150, it.clientHeight - top - 96)], mine, wall, calm);
+      const room = [from + 16, top, Math.max(200, it.clientWidth - from - to - 32), Math.max(150, it.clientHeight - top - 96)] as const;
+      const below = under.current;
+      if (mine.view === 'stretch') drawStretch(on, room, mine, wall, calm, below !== null);
+      else if (mine.view === 'hang') drawHang(on, room, mine, wall, calm, below === null ? null : beside(below));
+      else if (below === null) drawOutside(on, room, mine, wall, calm);
+      else { on.save(); on.beginPath(); on.rect(...room); on.clip(); if (placeOf(mine.how).id === 'earth') drawAir(on, room, mine.how, wall, calm); on.restore(); if (mine.how.load > 0) { const [x, y] = beside(below); on.fillStyle = '#f2eef0'; on.font = '600 14px Inter, system-ui, sans-serif'; on.textAlign = 'left'; on.fillText(heavy(mine.how.load), x, y); } }
     };
     request = requestAnimationFrame(paint);
     return () => cancelAnimationFrame(request);
@@ -60,7 +73,7 @@ export function OutsideStage({ trial, inset, insetRight: asked, still, style, on
   const shown = pull?.shown ?? null;
   return (
     <>
-      {pulling ? <Pulling pull={pull} inset={inset} insetRight={insetRight} still={still} style={style} /> : <canvas ref={canvas} className="hx-galaxy__canvas" role="img" aria-label={hangs ? hangSaid(trial) : `${said} ${inWeather(material, how)}.`} />}
+      {pulling ? <Pulling pull={pull} inset={inset} insetRight={insetRight} still={still} style={style} /> : <>{studio ? <StudioCanvas key={trial.view} of={(motion, passed) => (trial.view === 'hang' ? motion.hang(latest.current.trial, passed) : trial.view === 'stretch' ? motion.stretch(latest.current.trial) : motion.line(latest.current.trial, passed))} moving={() => { const { trial: mine } = latest.current; return mine.view === 'stretch' ? mine.stretching : mine.view === 'hang' ? mine.filling || performance.now() - Math.max(mine.since, mine.hungAt) < 6_000 : true; }} version={() => `${latest.current.trial.material.name} ${latest.current.trial.version}`} room={(w, h) => { const { inset: a, insetRight: b } = latest.current; const top = Math.max(TOP, (heading.current?.offsetTop ?? 0) + (heading.current?.offsetHeight ?? 0) + 12); const wide = Math.max(200, w - a - b - 32); return [a + 16, top, trial.view === 'outside' ? wide : wide * 0.56, Math.max(150, h - top - 70)]; }} still={still} under={under} onOff={setDeep} /> : null}<canvas ref={canvas} className={`hx-galaxy__canvas${deep ? ' hx-galaxy__canvas--over' : ''}`} role="img" aria-label={hangs ? hangSaid(trial) : `${said} ${inWeather(material, how)}.`} /></>}
       <div ref={heading} className="hx-mol__pairhead" style={{ left: inset, right: insetRight }}>
         <p style={{ paddingRight: Math.max(0, 370 - insetRight) }}>{pulling ? `One chain of ${trial.chain?.name.toLowerCase()}, pulled apart` : stretching ? `${material.name}, stretched` : hangs ? `${material.name}, with weights on it` : `${material.name}, outside`}</p>
         <strong className="hx-mol__clock" aria-live="off">{pulling ? shown === null ? '' : `${Math.max(0, shown.force).toFixed(1)} nN` : stretching ? trial.reading.snapped ? 'Snapped' : `${num(trial.reading.stretch)}% longer` : hangs ? on.gone ? 'Gone' : on.snapped ? 'Snapped' : on.kilos <= 0 ? 'No weight yet' : onIt(trial) : how.months < 0.05 ? 'New' : months(how.months)}</strong>
@@ -193,6 +206,17 @@ export function TestBox({ lab, focus = false, auto = false }: { lab: Lab; focus?
 }
 
 /** What it takes, and what would let it take what is on it. */
+/** Where it is. Going there sets the weather as it usually is there, and then that can be changed. */
+function Where({ trial }: { trial: Trial }) {
+  const at = placeOf(trial.how);
+  return (
+    <>
+      <h3 className="hx-mol__head">Where</h3>
+      <div className="hx-mol__groups" role="group" aria-label="Where it is tested">{PLACE_IDS.map((id) => <button key={id} type="button" className="hx-btn hx-btn--quiet" aria-pressed={at.id === id} onClick={() => trial.move(id)}>{PLACES[id].name}</button>)}</div>
+      <p className="hx-mol__note">{at.says}{at.id === 'earth' ? '' : ` ${at.gravity} metres a second every second, where the Earth\u2019s is 9.81.`}</p>
+    </>
+  );
+}
 function HangPanel({ trial }: { trial: Trial }) {
   const { material: it, how, hanging: on } = trial;
   const wider = on.kilos > on.safe ? thickFor(it, how, on.kilos) : null;
@@ -216,10 +240,11 @@ function HangPanel({ trial }: { trial: Trial }) {
           </ul>
         </>
       )}
-      <div className="hx-mol__groups" role="group" aria-label="Wet or dry">
+      <Where trial={trial} />
+      {placeOf(how).wet !== null ? null : <div className="hx-mol__groups" role="group" aria-label="Wet or dry">
         <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={!how.wet} onClick={() => trial.change({ wet: false })}>Dry</button>
         <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={how.wet} onClick={() => trial.change({ wet: true })}>Soaked</button>
-      </div>
+      </div>}
       <p className="hx-mol__evidence"><b>How sure: {it.read === undefined ? 'fair.' : 'rough.'}</b> {HANG_SURE}</p>
       <From source={{ origin: 'theory', name: 'strength ranges, and how thick it is' }} />
     </>
@@ -249,18 +274,19 @@ export function OutsidePanel({ trial, depth, onPull }: { trial: Trial; depth: nu
   return (
     <>
       <p className="hx-mol__verdict" data-verdict={bad ? 'refused' : out.verdict === 'might snap' ? 'none' : 'established'}>{verdictOf(it, how, out)}</p>
+      <Where trial={trial} />
       <h3 className="hx-mol__head">The line and its weather</h3>
       {slide('How thick', 'thick', 'mm', 3, 20)}
       {slide('How long', 'long', 'm', 2, 100)}
-      {slide('Wind', 'wind', 'km/h', 1, 300)}
+      {placeOf(how).id === 'moon' ? null : slide(placeOf(how).flows, 'wind', 'km/h', placeOf(how).id === 'sea' ? 2 : 1, placeOf(how).id === 'sea' ? 40 : placeOf(how).id === 'jupiter' ? 400 : 300)}
       {slide('Weight on it', 'load', 'kg', 2, Math.min(BOUNDS.load[1], Math.max(how.load, out.holds * 1.5, 1e-4)))}
       {slide('How warm', 'celsius', '\u00b0C')}
-      <div className="hx-mol__groups" role="group" aria-label="Rain">
+      {placeOf(how).id !== 'earth' ? null : <div className="hx-mol__groups" role="group" aria-label="Rain">
         <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={!how.wet} onClick={() => change({ wet: false })}>Dry</button>
         <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={how.wet} onClick={() => change({ wet: true })}>Soaked</button>
         <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={how.wind === 100} onClick={() => change({ wind: 100 })}>Storm</button>
         <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={how.wind === 160} onClick={() => change({ wind: 160 })}>Hurricane</button>
-      </div>
+      </div>}
       <h3 className="hx-mol__head">How strong it is</h3>
       <table className="hx-mol__pairtable"><tbody>
         <tr><th scope="row">Tensile strength</th><td>{press(it.strength)}</td></tr>

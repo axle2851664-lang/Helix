@@ -1,9 +1,9 @@
 import { likely, stretchedBy, type Material } from './materials.js';
+import { placeOf, pullOn, WEIGHTS } from './places.js';
 import { formOf, num, size, weigh } from './say.js';
 import type { Trial } from './Trial.js';
 import { BOUNDS, breaks, TIMES_SAFE, type Outlook, type Weather } from './weather.js';
 
-const G = 9.81;
 /** A short piece of it held at the top, with a weight on its lower end. */
 export interface Hanging {
   readonly kilos: number;
@@ -17,7 +17,8 @@ export interface Hanging {
   /** Melted, or come apart in the wet: there is nothing to hang anything from. */
   readonly gone: boolean;
 }
-export function hanging(it: Material, out: Outlook, kilos: number): Hanging {
+export function hanging(it: Material, out: Outlook, kilos: number, how: Pick<Weather, 'place' | 'celsius'> = { celsius: 20 }): Hanging {
+  const G = pullOn(placeOf(how), how.celsius, WEIGHTS);
   const [weak, most, best] = out.breaks.map((one) => one / G) as [number, number, number];
   const gone = out.left.all < 0.02;
   const used = kilos <= 0 ? 0 : most <= 0 ? Infinity : kilos / most;
@@ -34,7 +35,7 @@ export const heavy = (kg: number): string => { const [n, unit] = kg >= 1_000 ? [
 export const onIt = (trial: Trial): string => (trial.roughly ? weigh : heavy)(trial.hung);
 /** How thick it would have to be for even a weak piece to carry it five times over. Null where that is thicker than is tried here. */
 export function thickFor(it: Material, how: Weather, kilos: number): number | null {
-  const does = (thick: number) => breaks(it, { ...how, thick }, 'low') >= kilos * G * TIMES_SAFE;
+  const does = (thick: number) => breaks(it, { ...how, thick }, 'low') >= kilos * pullOn(placeOf(how), how.celsius, WEIGHTS) * TIMES_SAFE;
   const most: number = BOUNDS.thick[1];
   if (kilos <= 0 || !does(most)) return null;
   let [low, high] = [how.thick, most];

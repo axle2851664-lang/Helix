@@ -49,6 +49,7 @@ mod stamp;
 mod listen;
 mod tailscale;
 mod voice;
+mod photos;
 mod portable;
 mod vault;
 
@@ -333,6 +334,9 @@ pub fn run() {
             chrome::chrome_library,
             recycle::files_recycle,
             save::files_save,
+            photos::photo_heads,
+            photos::photo_part,
+            photos::photo_small,
             recycle::recycle_bin_open,
             env_file::env_file_report,
             desktop::desktop_windows,

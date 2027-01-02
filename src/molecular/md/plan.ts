@@ -1,6 +1,9 @@
+import { profileKept } from '../outdoors/stuffs.js';
+import { boilsAt } from './ways.js';
 import { concern } from '../safety.js';
 import { countAtoms, hill, type Molecule, type Source } from '../molecule.js';
-import { across, fill, massOfAll, type World } from './world.js';
+import { LEAST } from './Core.js';
+import { across, fill, kept, massOfAll, type How, type World } from './world.js';
 
 /** Something that can be put in the box: its shape, what state it is in, and how sure that is. */
 export type State = 's' | 'l' | 'g';
@@ -23,6 +26,8 @@ export interface Plan {
   readonly world: World;
   readonly copies: { readonly guest: number; readonly medium: number };
   readonly notes: readonly string[];
+  /** How warm, how hard pressed, and how long it is watched. */
+  readonly how: How;
 }
 /** In the middle of a sentence. PTFE and PVC are letters and stay large. */
 export const midway = (name: string): string => (/^[A-Z]{2,}\b/.test(name) ? name : name.toLowerCase());
@@ -61,13 +66,22 @@ const STRONG = /^(?:HCl|HBr|HI|HNO3|H2SO4)$/;
 const formula = (one: Substance) => hill(countAtoms(one.pieces.flatMap((each) => each.atoms.map((atom) => atom.symbol))));
 
 /** Who goes into what, how many of each, and how big a box. */
-export function planFor(put: Substance, into: Substance, seed = 7): Plan {
+export function planFor(put: Substance, into: Substance, given: Partial<How> = {}, seed = 7): Plan {
+  const how = kept(given);
   for (const one of [put, into]) {
     const what = concern(one.name, formula(one));
     if (what !== null) throw new CannotSimulate(`${one.name} is ${what}, so I will not simulate mixing it. I can tell you what it is and how people are kept safe from it.`);
     if (STRONG.test(formula(one).replace(/^ClH$/, 'HCl').replace(/^BrH$/, 'HBr').replace(/^HNO3$/, 'HNO3').replace(/^H2O4S$/, 'H2SO4'))) throw new CannotSimulate(`${one.name} works by giving its hydrogen away, which breaks a bond, and this kind of simulation cannot break bonds. Ask me what happens when it reacts instead.`);
   }
   const notes: string[] = [];
+  const warmth = (one: Substance) => {
+    const it = profileKept(one.name);
+    if (one.state !== 'l' || it === null || typeof it === 'string' || it.kind !== 'liquid') return;
+    const boils = it.boils === null ? Infinity : boilsAt(it.boils, how.atm);
+    if (how.celsius > boils + 3) notes.push(`At ${Math.round(how.celsius)} \u00b0C and this pressure ${one.name.toLowerCase()} would boil, which takes longer to begin than anything here is watched for. What is seen is the liquid, hotter than it would stay.`);
+    else if (it.melts !== null && how.celsius < it.melts - 3) notes.push(`At ${Math.round(how.celsius)} \u00b0C ${one.name.toLowerCase()} would freeze, which takes far longer than anything here is watched for. What is seen is the liquid, colder than it would stay.`);
+  };
+  warmth(into.state === 'l' ? into : put);
   // A solid is not something to be put into. Whatever flows goes round the other.
   const [guest, medium] = into.state === 's' && put.state !== 's' ? [into, put] : put.state === 'l' && into.state === 'g' ? [put, into] : [put, into];
   const guestAtoms = atomsIn(guest);
@@ -78,14 +92,16 @@ export function planFor(put: Substance, into: Substance, seed = 7): Plan {
   if (medium.state === 'l') {
     const density = medium.density ?? 1;
     if (medium.density === null) notes.push(`I do not have the density of ${medium.name.toLowerCase()}, so I took it as water\u2019s.`);
-    const size = Math.min(29, Math.max(21, wide + 2.5));
-    const copies = salt ? Math.max(2, Math.min(9, Math.floor(60 / guestAtoms))) : guest.state === 'g' ? 6 : guestAtoms <= 20 ? 10 : Math.max(1, Math.min(4, Math.floor(110 / guestAtoms)));
+    // Pressed hard it takes up less room, and it has to be let.
+    const size = Math.min(29, Math.max((LEAST + 0.3) * (1 + Math.min(0.12, how.atm / 60_000)), wide + 2.5));
+    const most = (usual: number) => (how.much === 'one' ? 1 : how.much === 'some' ? usual : Math.max(usual + 1, Math.min(Math.round(usual * 2.5), Math.floor(420 / guestAtoms))));
+    const copies = most(salt ? Math.max(2, Math.min(9, Math.floor(60 / guestAtoms))) : guest.state === 'g' ? 6 : guestAtoms <= 20 ? 10 : Math.max(1, Math.min(4, Math.floor(110 / guestAtoms))));
     const room = size ** 3 - (massOfAll(guest.pieces) * copies) / PER_ANGSTROM / 1.3;
     const many = Math.floor((density * room * PER_ANGSTROM) / massOfAll(medium.pieces));
     const fits = Math.max(4, Math.min(many, Math.floor(((atomsIn(medium) > 40 ? 1_500 : MOST_ATOMS) - guestAtoms * copies) / atomsIn(medium))));
     // As dense as it is, whatever came of rounding.
-    const final = Math.max(19, Math.cbrt((fits * massOfAll(medium.pieces)) / density / PER_ANGSTROM + size ** 3 - room));
-    return { guest, medium, copies: { guest: copies, medium: fits }, notes, world: fill({ pieces: guest.pieces, copies }, { pieces: medium.pieces, copies: fits }, final, seed) };
+    const final = Math.max(LEAST, Math.cbrt((fits * massOfAll(medium.pieces)) / density / PER_ANGSTROM + size ** 3 - room));
+    return { guest, medium, how, copies: { guest: copies, medium: fits }, notes, world: fill({ pieces: guest.pieces, copies }, { pieces: medium.pieces, copies: fits }, final, seed) };
   }
   if (medium.state === 'g') {
     const size = Math.min(38, Math.max(30, wide + 9));
@@ -93,9 +109,9 @@ export function planFor(put: Substance, into: Substance, seed = 7): Plan {
     const many = guest.state === 'g' ? 35 : Math.round((70 * size ** 3) / 30 ** 3);
     const bars = Math.round((((many * 1e30) / size ** 3) * 4.114e-21) / 1e5);
     notes.push(`At ordinary pressure a box this small would hold about one molecule of gas, so it is squeezed to roughly ${Math.round(bars / 10) * 10} times that, to have something to watch.`);
-    return { guest, medium, copies: { guest: copies, medium: many }, notes, world: fill({ pieces: guest.pieces, copies }, { pieces: medium.pieces, copies: many }, size, seed) };
+    return { guest, medium, how, copies: { guest: copies, medium: many }, notes, world: fill({ pieces: guest.pieces, copies }, { pieces: medium.pieces, copies: many }, size, seed) };
   }
   notes.push('Both are solids. Real grains only touch at their surfaces, so this lets a few molecules of each meet, with nothing else there.');
   const [a, b] = [guest, medium].map((one) => Math.max(1, Math.min(one.pieces.length > 1 ? 6 : 4, Math.floor(130 / atomsIn(one)))));
-  return { guest, medium, copies: { guest: a ?? 1, medium: b ?? 1 }, notes, world: fill({ pieces: guest.pieces, copies: a ?? 1 }, { pieces: medium.pieces, copies: b ?? 1 }, Math.max(26, Math.min(40, across(medium.pieces) + wide + 4)), seed) };
+  return { guest, medium, how, copies: { guest: a ?? 1, medium: b ?? 1 }, notes, world: fill({ pieces: guest.pieces, copies: a ?? 1 }, { pieces: medium.pieces, copies: b ?? 1 }, Math.max(26, Math.min(40, across(medium.pieces) + wide + 4)), seed) };
 }

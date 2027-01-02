@@ -173,6 +173,8 @@ export interface VictorEventMap {
    * and it still decides whether to.
    */
   WORKSPACE_REQUESTED: { workspace: string };
+  /** What the Photos screen is to be showing: words, as they would be typed there. */
+  PHOTOS_WANTED: { words: string };
   /** And for a conversation to be opened, for the same reason. */
   CONVERSATION_REQUESTED: { conversationId: string };
 

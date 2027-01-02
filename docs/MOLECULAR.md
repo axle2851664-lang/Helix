@@ -86,18 +86,35 @@ screen fills in the rest.
 "What happens when xanthan gum is put into hydrogen", "simulate salt in water",
 or type `oil in water`. `molecular/md/`.
 
-It is real molecular dynamics: every atom moved by the forces on it, about two
+It is real molecular dynamics: every atom moved by the forces on it, 2.5
 femtoseconds at a time, live on the screen, on this computer and in a thread of
-its own. About a minute, and never the whole three unless asked for more.
+its own. About a minute, or three when it is asked to be most accurate.
 
 - **Finding them.** Misspellings are mended (`spelling.ts`). Gums, starches,
   gelatin and plastics are chains with no structure on record, so a repeating
   unit is used (`polymers.ts`), whose sugars the tests take apart and compare
   with ChEBI. Then PubChem and ChEBI. A mixture such as honey is stood in for by
   its main part: the AI model gives only its name, and a database the structure.
-- **The physics.** GAFF and AMBER sizes, TIP3P water, Joung-Cheatham ions,
-  charges after MMFF94. Tested: forces against the slope of the energy, energy
-  kept over picoseconds, and water's molecules as far apart as measured.
+- **The physics.** `md/core/src/lib.rs`, in Rust, compiled for the browser.
+  OPLS-AA where it has numbers for every part of a molecule (`opls.ts`), since it
+  was fitted to real liquids; otherwise GAFF and AMBER sizes with charges after
+  MMFF94, and the panel says which. SPC/E water, held stiff, and ions fitted to it.
+  A liquid finds its own size at the pressure it is under. After a change to
+  `lib.rs` run `node src/molecular/md/core/build.mjs`; a test fails until you do.
+- **How near it comes**, from runs of 24 picoseconds at 25 °C and ordinary pressure,
+  against what has been measured. Density: water 0%, ethyl acetate 0, ethanol −1,
+  benzene −2, toluene −2, methanol −3, hexane −3, heptane −3, acetone +3, acetic
+  acid +4, glycerol −5, acetonitrile −7. The heat it takes to boil off: most within
+  5%, acetone, acetonitrile and ethyl acetate 14 to 16% out. Water spreads 15 to 40%
+  too fast, and glycerol far too fast.
+- **Done again beside it.** Where the computer has cores to spare, up to three more
+  are run unseen, each begun differently. What is said is the average, and how far
+  they lay apart is the give or take.
+- **How it is run** is chosen on the form, on the panel of one that was run, or in
+  words (`ways.ts`): "at 80 degrees", "at 500 atm", "at the bottom of the ocean",
+  "in an electric field", "lots of", "one molecule of", "as accurately as possible".
+  Past where a liquid would boil or freeze it says so, since neither can begin in
+  the time.
 - **The answer** is counted from the run: hydrogen bonds, contacts, pull. Not by
   the pull alone, which said that water holds on to oil. By whether the liquid
   can give a thing the hydrogen bonds it gives itself.
@@ -374,6 +391,28 @@ or is stable. That is said on the screen, in the reply, and in the facts a
 model is given. What follows is only what the structure settles: formula, mass,
 pull on electrons, hydrogen bonding, polarity, functional groups, shape at that
 atom, symmetry. **Put it back** undoes it.
+
+## How real it looks
+
+`ui/molecular/studio/`. The glass, the mix, the weights, the stretching machine and
+the weather are worked out for every point of the screen by the graphics card: rays
+bent by water and glass, light from two lamps or the sky, soft shadows, and a table
+that shines. What is in the scene comes from the same numbers as what is said of it.
+
+- **A line** is solved as it moves (`outdoors/rope.ts`): springs as stiff as the stuff
+  is, its own weight, and a wind that comes and goes. A test holds it to within 10%
+  of where the sums for a still one put it.
+- **Drag** to go round it, scroll to come closer, double-click to put it back.
+- **Only the picture**: threads are drawn thicker than they are, or a hair could not
+  be seen. Colours of things that have none on record are a guess.
+- It is drawn coarser where the card is slow, and flat, as before, where it is too
+  slow or cannot. **Lifelike 3D** in Settings, under Appearance, turns it off.
+- **Atoms** darken where they touch and shade one another. Their colours are the
+  table's, as they were.
+
+**Somewhere else** (`outdoors/places.ts`): a line or a weight can be tested on the Moon,
+Mars, Venus, in Jupiter's clouds or in the sea, with the pull, the air or water, and
+the sun that are there. How fast the sun fades things in those places is rough.
 
 ## When the graphics card drops the picture
 

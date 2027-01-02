@@ -1,4 +1,5 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { StudioCanvas, useStudio, type Under } from './studio/StudioCanvas.js';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { clock, inWords, lasting, LIMITS, type Conditions, type Grain, type Mixing } from '../../molecular/real/conditions.js';
 import { TRUST } from '../../molecular/real/estimate.js';
 import { CURVE, type RealPlay } from '../../molecular/real/RealPlay.js';
@@ -23,6 +24,9 @@ export function ScaleSwitch({ scale, has, onScale }: { scale: Scale | null; has:
 
 export function RealStage({ play, inset, insetRight, still }: { play: RealPlay; inset: number; insetRight: number; still: boolean }) {
   usePlay(play);
+  const studio = useStudio();
+  const under = useRef<Under | null>(null);
+  const [deep, setDeep] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const latest = useRef({ play, inset, insetRight, still });
   latest.current = { play, inset, insetRight, still };
@@ -42,6 +46,7 @@ export function RealStage({ play, inset, insetRight, still }: { play: RealPlay; 
     let before = performance.now();
     let seen = -1;
     let size = '';
+    let flat = true;
     const paint = (now: number) => {
       request = requestAnimationFrame(paint);
       const { play: mine, inset: from, insetRight: to, still: calm } = latest.current;
@@ -49,13 +54,15 @@ export function RealStage({ play, inset, insetRight, still }: { play: RealPlay; 
       const passed = Math.min(60, now - before) / 1_000;
       before = now;
       // Held, it stands still, as a photograph would.
-      if (!mine.playing && seen === mine.version && size === key) return;
+      if (!mine.playing && seen === mine.version && size === key && flat === (under.current === null)) return;
+      flat = under.current === null;
       if (mine.playing) wall += passed;
       seen = mine.version;
       const sharp = Math.min(2, window.devicePixelRatio || 1);
       if (size !== key) { size = key; it_.width = Math.round(it_.clientWidth * sharp); it_.height = Math.round(it_.clientHeight * sharp); }
       on.setTransform(sharp, 0, 0, sharp, 0, 0);
       on.clearRect(0, 0, it_.clientWidth, it_.clientHeight);
+      if (under.current !== null) return;
       const high = Math.max(160, Math.min(it_.clientHeight - TOP - 130, (it_.clientWidth - from - to) * 0.8, 560));
       drawGlass(on, from + (it_.clientWidth - from - to) / 2, TOP, high, { look: mine.it.look(mine.at), kind: mine.it.kind, colour: mine.it.colour, grains: mine.it.grains, wall, stirred: { still: 0.12, stirred: 2.2, shaken: 5 }[mine.it.how.mixing], still: calm });
     };
@@ -66,7 +73,8 @@ export function RealStage({ play, inset, insetRight, still }: { play: RealPlay; 
   const times = speed >= 100 ? Math.round(speed / 10 ** Math.floor(Math.log10(speed))) * 10 ** Math.floor(Math.log10(speed)) : Math.round(speed);
   return (
     <>
-      {drawn ? <canvas ref={canvas} className="hx-galaxy__canvas" role="img" aria-label={`${it.put} in ${it.into}, ${lasting(at)} in. ${it.stages.filter((one) => one.from <= at).at(-1)?.says ?? ''}`} /> : <p className="hx-mol__empty" style={{ left: inset + 30, right: insetRight + 30 }}>{it.takes === null && it.safety.length === 0 ? it.headline : it.safety.join(' ') || it.headline}</p>}
+      {drawn && studio ? <StudioCanvas of={(motion) => motion.glass(latest.current.play)} moving={() => latest.current.play.playing} version={() => `${latest.current.play.version}`} room={(w, h) => { const { inset: a, insetRight: b } = latest.current; return [a + 16, TOP - 10, Math.max(200, w - a - b - 32), Math.max(160, h - TOP - 70)]; }} still={still} under={under} onOff={setDeep} /> : null}
+      {drawn ? <canvas ref={canvas} className={`hx-galaxy__canvas${deep ? ' hx-galaxy__canvas--over' : ''}`} role="img" aria-label={`${it.put} in ${it.into}, ${lasting(at)} in. ${it.stages.filter((one) => one.from <= at).at(-1)?.says ?? ''}`} /> : <p className="hx-mol__empty" style={{ left: inset + 30, right: insetRight + 30 }}>{it.takes === null && it.safety.length === 0 ? it.headline : it.safety.join(' ') || it.headline}</p>}
       <div className="hx-mol__equation">
         <p>{it.put} in {it.into}, in real life</p>
         {!drawn ? null : (

@@ -150,6 +150,13 @@ export const SETTINGS_SCHEMA = {
     },
     default: 'local',
   },
+  studio: {
+    kind: 'boolean',
+    section: 'appearance',
+    label: 'Lifelike 3D for real-life simulations',
+    description: 'The glass, the mix, the weights and the weather are shown as they would look, with real light on them. Turned off, or on a graphics card that is too slow for it, they are drawn flat.',
+    default: true,
+  },
   formFirst: {
     kind: 'boolean',
     section: 'appearance',

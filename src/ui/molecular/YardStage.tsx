@@ -1,4 +1,6 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { StudioCanvas, useStudio, type Under } from './studio/StudioCanvas.js';
+import { drawAir } from './outside.js';
+import { useEffect, useRef, useSyncExternalStore, useState } from 'react';
 import { lasting } from '../../molecular/real/conditions.js';
 import { inAir, MOST, sureOfYard, UNIT, type Air, type Yard } from '../../molecular/outdoors/yard.js';
 import { From } from './panels.js';
@@ -12,6 +14,9 @@ const TOP = 266;
 export function YardStage({ yard, inset, insetRight: asked, still, onHang }: { yard: Yard; inset: number; insetRight: number; still: boolean; /** To what it dries to, with weights on it. Null where it never sets. */ onHang: (() => void) | null }) {
   useYard(yard);
   const insetRight = Math.max(asked, SPHERE);
+  const studio = useStudio();
+  const under = useRef<Under | null>(null);
+  const [deep, setDeep] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const latest = useRef({ yard, inset, insetRight, still });
   latest.current = { yard, inset, insetRight, still };
@@ -27,12 +32,14 @@ export function YardStage({ yard, inset, insetRight: asked, still, onHang }: { y
       wall += Math.min(60, now - before) / 1_000;
       before = now;
       const at = `${mine.profile.name} ${mine.version}`;
-      if (calm && seen === at && size === key) return;
-      seen = at;
+      if (calm && seen === `${at} ${under.current !== null}` && size === key) return;
+      seen = `${at} ${under.current !== null}`;
       const sharp = Math.min(2, window.devicePixelRatio || 1);
       if (size !== key) { size = key; it.width = Math.round(it.clientWidth * sharp); it.height = Math.round(it.clientHeight * sharp); }
       on.setTransform(sharp, 0, 0, sharp, 0, 0);
       on.clearRect(0, 0, it.clientWidth, it.clientHeight);
+      const below = under.current;
+      if (below !== null) { const room = [from + 16, TOP, Math.max(200, it.clientWidth - from - to - 32), Math.max(150, it.clientHeight - TOP - 96)] as const; on.save(); on.beginPath(); on.rect(...room); on.clip(); drawAir(on, room, mine.how, wall, calm); on.restore(); return; }
       drawYard(on, [from + 16, TOP, Math.max(200, it.clientWidth - from - to - 32), Math.max(150, it.clientHeight - TOP - 96)], mine, wall, calm);
     };
     request = requestAnimationFrame(paint);
@@ -42,7 +49,8 @@ export function YardStage({ yard, inset, insetRight: asked, still, onHang }: { y
   const timed = report.ends > 0;
   return (
     <>
-      <canvas ref={canvas} className="hx-galaxy__canvas" role="img" aria-label={`${report.verdict} ${inAir(profile, how)}.`} />
+      {studio && profile.kind !== 'thing' ? <StudioCanvas of={(motion) => motion.yard(latest.current.yard)} moving={() => latest.current.yard.playing || latest.current.yard.how.wind > 1 || latest.current.yard.how.wet} version={() => `${latest.current.yard.profile.name} ${latest.current.yard.version}`} room={(w, h) => { const { inset: a, insetRight: b } = latest.current; return [a + 16, TOP - 10, Math.max(200, w - a - b - 32), Math.max(150, h - TOP - 70)]; }} still={still} under={under} onOff={setDeep} /> : null}
+      <canvas ref={canvas} className={`hx-galaxy__canvas${deep ? ' hx-galaxy__canvas--over' : ''}`} role="img" aria-label={`${report.verdict} ${inAir(profile, how)}.`} />
       <div className="hx-mol__pairhead" style={{ left: inset, right: insetRight }}>
         <p style={{ paddingRight: Math.max(0, 370 - insetRight) }}>{profile.name}, outside</p>
         {!timed || profile.kind === 'thing' || profile.kind === 'gas' ? null : <strong className="hx-mol__clock" aria-live="off">{at <= 0 ? 'Now' : lasting(at)}</strong>}

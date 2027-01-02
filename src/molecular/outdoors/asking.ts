@@ -1,3 +1,4 @@
+import { placeIn, PLACES, type PlaceId } from './places.js';
 import { materialNamed } from './materials.js';
 import { profileKept } from './stuffs.js';
 import type { Weather } from './weather.js';
@@ -13,7 +14,7 @@ export type OutsideAsked =
   /** They want the test itself, and have not said of what. */
   | { readonly do: 'open' }
   /** Anything at all, in the words that were used. It may have to be looked up. */
-  | { readonly do: 'test'; readonly words: string }
+  | { readonly do: 'test'; readonly words: string; /** Where it was wanted, if not on Earth. Only a line and a weight can be taken there. */ readonly place?: PlaceId }
   /** One of their experiments, by what they call it. */
   | { readonly do: 'saved'; readonly name: string }
   /** Nothing kept here goes by that, and it is plainly a strength that is wanted. It can be looked up. */
@@ -24,12 +25,14 @@ const N = '(?<![\\w.])(-?\\d+(?:[.,]\\d+)?|half an?|a few|a couple of|an?|one|tw
 const number = (text: string) => COUNT[text.toLowerCase().replace(/^half an$/, 'half a')] ?? Number(text.replace(',', '.'));
 /** What weather and what size is said, and the words without it. */
 export function weatherIn(text: string): { readonly given: Partial<Weather>; readonly rest: string } {
-  let rest = ` ${text} `;
+  const at = placeIn(text);
+  let rest = ` ${at === null ? text : at.rest} `;
   const given: { -readonly [K in keyof Weather]?: Weather[K] } = {};
   const take = (form: string, use: (found: RegExpExecArray) => void) => { const found = new RegExp(form, 'i').exec(rest); if (found === null) return; use(found); rest = `${rest.slice(0, found.index)} ${rest.slice(found.index + found[0].length)}`; };
   // Of a word by itself: there is an "and" in sand.
   const IN = '(?:(?<![a-z])(?:and |with |in |at |under |against |during |to |of |through )*(?:an? |the )?)';
   const SPEED: Readonly<Record<string, number>> = { k: 1, mp: 1.609, m: 3.6, kn: 1.852 };
+  if (at !== null) { const to = PLACES[at.place]; Object.assign(given, { place: at.place, celsius: undefined, wet: to.wet ?? false }); }
   take(`${IN}(?:winds? of )?${N} ?(km/?h|kmph|kph|kilomet(?:re|er)s? (?:an|per) hour|mph|miles (?:an|per) hour|m/s|met(?:re|er)s (?:a|per) second|knots?)(?: winds?| gusts?| of wind)?\\b`, ([, n = '', unit = '']) => { const u = unit.toLowerCase(); given.wind = number(n) * (/^mp|^mil/.test(u) ? SPEED.mp! : /^m/.test(u) ? SPEED.m! : /^kn/.test(u) ? SPEED.kn! : 1); });
   const WINDS: ReadonlyArray<readonly [string, number]> = [['no wind|still air|calm(?: weather| day)?', 0], ['(?:light |gentle |sea )?breeze', 20], ['hurricanes?|typhoons?|cyclones?', 160], ['tornado(?:e?s)?', 320], ['(?:bad |big |heavy |strong |a )?(?:storms?|gales?)', 100], ['(?:strong|high|heavy|fierce) winds?', 75]];
   if (given.wind === undefined) for (const [words, speed] of WINDS) { const was = rest; take(`\\b${IN}(?:${words})\\b(?: winds?)?`, () => { given.wind = speed; }); if (was !== rest) break; }
@@ -42,6 +45,8 @@ export function weatherIn(text: string): { readonly given: Partial<Weather>; rea
   take(`(?:after|for|over|left|in|of)? ?${N} (days?|weeks?|months?|years?|decades?)(?: (?:outside|outdoors|of sun(?:light|shine)?|in the (?:hot |strong )?sun(?:light)?))?\\b`, ([, n = '', unit = '']) => { given.months = number(n) * (/^da/i.test(unit) ? 1 / 30.4 : /^w/i.test(unit) ? 7 / 30.4 : /^m/i.test(unit) ? 1 : /^y/i.test(unit) ? 12 : 120); });
   take(`\\b${IN}(?:wet|soaked|soaking|rain(?:s|y|ing)?|damp|underwater|sea ?water|water)\\b`, () => { given.wet = true; });
   take('\\b(?:dry|indoors|inside)\\b', () => { given.wet = false; });
+  // What was not said is as it usually is there.
+  if (at !== null) { const to = PLACES[at.place]; given.celsius ??= to.celsius; given.wind ??= to.wind; }
   return { given, rest: rest.replace(/\s+/g, ' ').trim() };
 }
 
@@ -94,6 +99,18 @@ const clean = (name: string) => name.replace(/^(?:the |my |some |an? |of |piece 
 
 /** `here` is whether the strength of something is on the screen or could be, and `open` whether it is that which is looked at. */
 export function askedOutside(text: string, here: boolean, open: boolean): OutsideAsked | null {
+  const at = placeIn(text);
+  // What "outside" can be said of, the Moon can. With nothing else said, what is open goes there.
+  if (at === null) return outsideOf(text, here, open);
+  const moved = /^(?:(?:(?:now|and|ok|okay|please|can you|could you|so)\b ?)*(?:put|take|move|try|test|do|run|hang|show|send|bring)?(?: me)?(?: (?:it|this|that|them|the (?:line|thread|test|weights?)))?(?: (?:again|there|back|up|instead))*|(?:what|how) (?:about|if)(?: (?:it|this|that) (?:is|was|were|hangs?))?|what (?:happens|would happen)(?: to (?:it|this|that))?|(?:how (?:much|many) )?(?:would|will|does|can) (?:it|this|that) hold)[?.! ]*$/i.test(at.rest);
+  const given = weatherIn(text).given;
+  if (moved) return here ? { do: 'tell', name: null, given } : null;
+  const it = outsideOf(text, here, open) ?? outsideOf(`${at.rest.replace(/[?.!\s]+$/, '')} outside`, here, open) ?? outsideOf(at.rest, here, open);
+  // "Is there water on Mars" is about Mars, whatever is open.
+  if (it === null || ('name' in it && it.name === null && !/\b(?:it|this|that|them|lines?|threads?|ropes?|w(?:ei|ie)ghts?|hold|hang)\b/i.test(at.rest))) return null;
+  return 'given' in it ? { ...it, given } : it.do === 'test' ? { ...it, words: it.words.replace(/ outside$/i, '') + (at.place === 'sea' ? ' in water' : ' outside'), ...(at.place === 'earth' ? {} : { place: at.place }) } : it;
+}
+function outsideOf(text: string, here: boolean, open: boolean): OutsideAsked | null {
   const said = tidy(text);
   if (said.length > 180) return null;
   const who = (words: string): string | null | undefined => { const name = clean(words); if (ONLY.test(words.trim()) || ONLY.test(name)) return here ? null : undefined; return materialNamed(name) === null ? undefined : name; };
@@ -144,6 +161,9 @@ export function askedOutside(text: string, here: boolean, open: boolean): Outsid
     const name = clean(bare);
     if (strength && /tensile|breaking/i.test(said) && /^[a-z0-9][a-z0-9 ,'()+-]{2,40}$/i.test(name) && name.split(' ').length <= 4 && !ONLY.test(name)) return { do: 'find', name, given };
   }
+  // "Test petrol outside", and anything else that there are figures for.
+  const plain = /^(?:test|try|put) (.+?) (?:outside|outdoors)$/i.exec(said)?.[1];
+  if (plain !== undefined && !ONLY.test(plain)) { const it = profileKept(clean(bared(weatherIn(plain).rest))); if (it !== null && typeof it === 'object') return { do: 'test', words: `${plain} outside` }; }
   // "What about in a storm?", "make it 5 mm thick", with one of them in front of them.
   if (open && has && /^(?:(?:and|what|how|if|about|make|set|try|put|leave|hang|add|use|when|with|i|you|we|it|it's|is|was|were|be|there|the|that|this|a|of|to|in|on|at|from|left|only|now|then|instead|line|wind|weight|weather|sun|thick|long|outside|outdoors|had|were|gets?|got|turn|up|down|blows?|for|while|and|same)\b[ ,]*)*$/i.test(rest)) return { do: 'tell', name: null, given };
   return null;

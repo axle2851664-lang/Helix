@@ -1,3 +1,4 @@
+import { waysIn, type Ways } from '../molecular/md/ways.js';
 import type { EventBus } from '../core/EventBus.js';
 import { comparisonInWords } from '../molecular/compare.js';
 import { sayOverview, sayUse } from '../molecular/uses/applications.js';
@@ -24,6 +25,9 @@ import type { ActionDefinition } from './action.js';
 import { optionalString, readString } from './action.js';
 import { VictorError } from '../core/VictorError.js';
 
+/** Said in words, as everything of a model's is, and read the way that theirs is. */
+const HOW = { type: 'string', required: false, maxLength: 160, description: 'How to run it, where that was said, in plain words: "at 80 degrees C, at 200 atm, most accurate". Also: in an electric field, lots of, a single molecule of, quick.' } as const;
+const waysSaid = (words: string | undefined): Ways => waysIn(words === undefined || /^(?:at|under|in|with)\b/i.test(words.trim()) ? words ?? '' : `at ${words}`).ways;
 /** Looking a molecule or an element up, and putting it on the screen in 3D. */
 export function chemistryActions({ lab, bus, experiments, filing, formFirst = () => false }: { lab: Lab; bus: EventBus; experiments?: Experiments; filing?: Filing; /** They want the form before a simulation. */ formFirst?: () => boolean }): ActionDefinition[] {
   const name = { type: 'string' as const, required: true, maxLength: 200, description: 'A compound, a formula, an element, or a protein as "pdb 1CRN". Only its name: "caffeine", "H2O", "sodium".' };
@@ -213,11 +217,12 @@ export function chemistryActions({ lab, bus, experiments, filing, formFirst = ()
       parameters: {
         ingredients: { type: 'string', required: true, maxLength: 400, description: 'Each with its grams, by semicolons: "rubber cement 100; acetone 10; heptane 20".' },
         like: { type: 'string', required: false, maxLength: 300, description: 'What it should be, in plain words: "starts liquid, turns solid in air, as strong as nylon, stretchy, 1 mm".' },
+        how: HOW,
       },
       describe: (params) => `Mix ${readString(params, 'ingredients')}.`,
       run: async (params) => {
         const ingredients = readString(params, 'ingredients').split(/\s*;\s*/).filter((one) => one !== '').map((one) => { const hit = /^(.*?)[\s:,]+(\d+(?:\.\d+)?) ?(?:g|grams?|ml|parts?|%)?$/i.exec(one.trim()); return hit === null ? { name: one.trim(), amount: usual(one.trim()) } : { name: hit[1]!.trim(), amount: Number(hit[2]) }; });
-        const asked = { ingredients, wants: { ...NO_WANTS, ...wantsIn(optionalString(params, 'like') ?? '') } };
+        const asked = { ingredients, wants: { ...NO_WANTS, ...wantsIn(optionalString(params, 'like') ?? '') }, how: waysSaid(optionalString(params, 'how')) };
         const told = await lab.forecast(asked);
         if (typeof told === 'string') return answer(told, 'It cannot be mixed. Say why. Do not offer a way round it where it is for safety.');
         bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
@@ -228,15 +233,15 @@ export function chemistryActions({ lab, bus, experiments, filing, formFirst = ()
     {
       ...base, id: 'chemistry.simulate', label: 'Simulate one thing in another', group: 'workspace',
       summary: 'Run a real molecular simulation of any one substance put into another, atom by atom, live on the Molecular screen, and give back what it came to. Takes about a minute. Use it for "what happens when X is put into Y" when it is not a known reaction, and for "simulate X in Y". Works for gums, plastics, foods and mixtures too.',
-      parameters: { put: { type: 'string', required: true, maxLength: 80, description: 'What is put in, such as "xanthan gum".' }, into: { type: 'string', required: true, maxLength: 80, description: 'What it is put into, such as "hydrogen".' } },
+      parameters: { put: { type: 'string', required: true, maxLength: 80, description: 'What is put in, such as "xanthan gum".' }, into: { type: 'string', required: true, maxLength: 80, description: 'What it is put into, such as "hydrogen".' }, how: HOW },
       describe: (params) => `Simulate ${readString(params, 'put')} in ${readString(params, 'into')}.`,
       run: async (params) => {
         if (formFirst()) {
-          lab.ask(askedFor([readString(params, 'put'), readString(params, 'into')]));
+          lab.ask(askedFor([readString(params, 'put'), readString(params, 'into')], {}, waysSaid(optionalString(params, 'how'))));
           bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
           return answer('Nothing has been run yet.', 'The form is open with both of them in it. Tell them to check how much of each, what it should be and what should change it, and to press Start. Do not say what came of it: it has not run.');
         }
-        const { run } = await lab.simulate(readString(params, 'put'), readString(params, 'into'));
+        const { run } = await lab.simulate(readString(params, 'put'), readString(params, 'into'), null, null, waysSaid(optionalString(params, 'how')));
         bus.emit('WORKSPACE_REQUESTED', { workspace: 'molecular' });
         await run.finished();
         const { guest, medium, notes } = run.plan;
