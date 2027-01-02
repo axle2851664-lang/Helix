@@ -275,10 +275,20 @@ export class SpatialDesk extends Told {
   async #busy<T>(what: string, work: () => Promise<T>): Promise<T> { this.busy = what; this.trouble = null; this.tell(); try { return await work(); } finally { this.busy = null; this.tell(); } }
 
   /** Make it first, by whoever makes such things, and then put it there. */
+  /** It is put there as soon as there is something to put, and swapped for the finer one where it stands, once that is done. */
+  #sharpen(): void {
+    const { solid } = this.#options;
+    const was = solid.solid;
+    void solid.finished.then(() => {
+      const now = solid.solid;
+      if (was === null || now === null || now === was || now.name !== was.name) return;
+      for (const one of this.scene.objects) if (one.live?.kind === 'solid' && one.live.solid === was) this.scene.renew(one.id, { ...one.live, solid: now });
+    });
+  }
   async #make(text: string, aloud: boolean, later?: (said: string) => void): Promise<string> {
     const { solid, paint, lab, chemistry } = this.#options;
     const design = solid.wanted(text);
-    if (design !== null) { await this.#busy(`Designing ${design.what}`, async () => { await solid.make(design.what); await solid.finished; }); const said = this.put(this.fromSolid()); this.#go(); return `${said}${solid.ready ? '' : ' I built it from simple shapes, so it is plain.'}`; }
+    if (design !== null) { await this.#busy(`Designing ${design.what}`, () => solid.make(design.what)); this.#sharpen(); const said = this.put(this.fromSolid()); this.#go(); return `${said}${solid.ready ? '' : ' I built it from simple shapes, so it is plain.'}`; }
     const picture = paint.wanted(text);
     if (picture !== null) {
       await this.#busy(`Drawing ${picture.what}`, async () => (picture.how === 'paint' && paint.cannotPaint === null ? paint.paint(picture.what) : paint.draw(picture.what)));

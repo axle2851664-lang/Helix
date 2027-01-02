@@ -1,5 +1,5 @@
 import { boundOf, camOf, LENS, RADIUS, spotOn, squaresFor, type Cam, type Pose, type Room, type Square, type V3 } from '../../earth/camera.js';
-import { metresIn, openView, placeIn, ROOF, standIn, WALL, type City, type Name } from '../../earth/city.js';
+import { metresIn, openView, placeIn, ROOF, standIn, TREE, WALL, type City, type Name } from '../../earth/city.js';
 import { MAPS, type MapKind } from '../../earth/EarthDesk.js';
 import { skyAt, smoothly } from '../../earth/light.js';
 import { CELLS, gridOf, highAt, partOf, shapeOf, SIDE, type Relief } from '../../earth/relief.js';
@@ -8,7 +8,8 @@ import { overhead } from '../../earth/sun.js';
 import { giveBack } from '../graphics/keepDrawing.js';
 import { checked, program, type Gl, type Program } from './gl.js';
 import { GroundAside } from './groundWork.js';
-import { groundAt, GROUND_INK, linesAt, LINES_INK, NO_INK, roofAt, ROOF_INK, ROOF_SHADE, SKY_AT, skyInk, wallAt, WALL_INK, WALL_SHADE } from './shaders.js';
+import { groundAt, GROUND_INK, linesAt, LINES_INK, NO_INK, roofAt, ROOF_INK, ROOF_SHADE, SKY_AT, skyInk, treeAt, TREE_INK, TREE_SHADE, wallAt, WALL_INK, WALL_SHADE } from './shaders.js';
+import { treeShape } from './tree.js';
 
 const log = (x: number): number => Math.log10(Math.max(1e-4, x));
 /** From one height to another, evenly for the eye: none at the first and all at the second. */
@@ -30,7 +31,7 @@ export interface Scene {
 interface Closes { gone: boolean; close(): void }
 interface Picture extends Closes { bitmap: ImageBitmap | null; texture: WebGLTexture | null }
 interface Hill extends Closes { readonly relief: Relief; texture: WebGLTexture | null }
-interface Town extends Closes { readonly city: City; since: number; walls: WebGLVertexArrayObject | null; roofs: WebGLVertexArrayObject | null; readonly buffers: WebGLBuffer[] }
+interface Town extends Closes { readonly city: City; since: number; walls: WebGLVertexArrayObject | null; roofs: WebGLVertexArrayObject | null; /** Near, and further off, where nobody can count their sides. */ trees: readonly WebGLVertexArrayObject[]; readonly buffers: WebGLBuffer[] }
 interface Paint { state: 'coming' | 'here' | 'none'; colour: WebGLTexture | null; what: WebGLTexture | null; bitmaps: readonly ImageBitmap[]; used: number; readonly town: Town }
 interface Shown { readonly picture: Picture; readonly key: string; readonly square: Square }
 interface Patch { readonly square: Square; readonly middle: V3; array: WebGLVertexArrayObject; buffer: WebGLBuffer; shape: string; first: Shown | null; second: Shown | null; since: number; used: number; paint: string | null; paintSince: number }
@@ -45,7 +46,8 @@ const FADE = 0.34;
 /** The Earth from space down to a street, drawn all the way by the same few lines. */
 export class World {
   readonly #gl: Gl;
-  readonly #sky: Program; readonly #ground: Program; readonly #wall: Program; readonly #roof: Program; readonly #lines: Program; readonly #wallShade: Program; readonly #roofShade: Program;
+  readonly #sky: Program; readonly #ground: Program; readonly #wall: Program; readonly #roof: Program; readonly #lines: Program; readonly #wallShade: Program; readonly #roofShade: Program; readonly #tree: Program; readonly #treeShade: Program;
+  readonly #shapes: ReadonlyArray<{ readonly corners: WebGLBuffer; readonly order: WebGLBuffer; readonly many: number }>;
   readonly #sheet: WebGLVertexArrayObject;
   readonly #corners: WebGLBuffer; readonly #order: WebGLBuffer; readonly #many: number;
   readonly #whole: readonly WebGLTexture[];
@@ -88,7 +90,10 @@ export class World {
     this.#lines = program(gl, linesAt(LENS), LINES_INK);
     this.#wallShade = program(gl, WALL_SHADE, NO_INK);
     this.#roofShade = program(gl, ROOF_SHADE, NO_INK);
-    checked(gl, [this.#sky, this.#ground, this.#wall, this.#roof, this.#lines, this.#wallShade, this.#roofShade]);
+    this.#tree = program(gl, treeAt(LENS), TREE_INK);
+    this.#treeShade = program(gl, TREE_SHADE, NO_INK);
+    checked(gl, [this.#sky, this.#ground, this.#wall, this.#roof, this.#lines, this.#wallShade, this.#roofShade, this.#tree, this.#treeShade]);
+    this.#shapes = [1, 0].map((fine) => { const { corners, order } = treeShape(fine); const [a, b] = [gl.createBuffer()!, gl.createBuffer()!]; gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, a); gl.bufferData(gl.ARRAY_BUFFER, corners, gl.STATIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, b); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, order, gl.STATIC_DRAW); return { corners: a, order: b, many: order.length }; });
     this.#sheet = gl.createVertexArray()!;
     gl.bindVertexArray(this.#sheet);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -143,7 +148,7 @@ export class World {
     this.#hills = new Squares<Hill>(fetch, async (blob, _, z, x, y) => { const relief = await aside.height(await blob.arrayBuffer(), { z, x, y }); const it: Hill = { relief, texture: null, gone: false, close: () => { it.gone = true; if (it.texture !== null) gl.deleteTexture(it.texture); it.texture = null; } }; return it; }, told, { atOnce: 6, most: 110 });
     this.#towns = new Squares<Town>(fetch, async (blob, _, z, x, y) => {
       const city = await aside.city(await blob.arrayBuffer(), { z, x, y }, this.#hillOver({ z, x, y })?.relief ?? null);
-      const it: Town = { city, since: -1, walls: null, roofs: null, buffers: [], gone: false, close: () => { it.gone = true; aside.forget({ z, x, y }); for (const one of it.buffers) gl.deleteBuffer(one); for (const one of [it.walls, it.roofs]) if (one !== null) gl.deleteVertexArray(one); for (const [key, paint] of this.#paints) if (paint.town === it) this.#dropPaint(key, paint); } };
+      const it: Town = { city, since: -1, walls: null, roofs: null, trees: [], buffers: [], gone: false, close: () => { it.gone = true; aside.forget({ z, x, y }); for (const one of it.buffers) gl.deleteBuffer(one); for (const one of [it.walls, it.roofs, ...it.trees]) if (one !== null) gl.deleteVertexArray(one); for (const [key, paint] of this.#paints) if (paint.town === it) this.#dropPaint(key, paint); } };
       return it;
     }, told, { atOnce: 3, most: 14 });
   }
@@ -233,6 +238,21 @@ export class World {
     gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.BYTE, true, 8, 4);
     buffer(city.roofOrder, gl.ELEMENT_ARRAY_BUFFER);
     gl.bindVertexArray(null);
+    if (city.trees.length > 0) {
+      buffer(city.trees);
+      const stood = it.buffers.at(-1)!;
+      it.trees = this.#shapes.map(({ corners, order }) => {
+        const array = gl.createVertexArray()!;
+        gl.bindVertexArray(array);
+        gl.bindBuffer(gl.ARRAY_BUFFER, corners);
+        gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, stood);
+        for (const [place, size, at] of [[1, 4, 0], [2, 1, 16]] as const) { gl.enableVertexAttribArray(place); gl.vertexAttribPointer(place, size, gl.FLOAT, false, TREE * 4, at); gl.vertexAttribDivisor(place, 1); }
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, order);
+        gl.bindVertexArray(null);
+        return array;
+      });
+    }
     return true;
   }
   #dropPaint(key: string, it: Paint): void { for (const one of [it.colour, it.what]) if (one !== null) this.#gl.deleteTexture(one); for (const one of it.bitmaps) one.close(); this.#paints.delete(key); }
@@ -490,6 +510,19 @@ export class World {
         } else { gl.bindVertexArray(town.walls); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, town.city.walls.length / WALL); }
       }
     }
+    if (standing.some((one) => one.trees.length > 0)) {
+      gl.useProgram(this.#tree.it);
+      common(this.#tree);
+      gl.uniform2f(this.#tree.at('reach'), ...reach);
+      const here = spotOn(pose.latitude, pose.longitude);
+      for (const town of standing) {
+        if (town.trees.length === 0) continue;
+        this.#standAt(this.#tree, town, cam.eye, grownOf(town));
+        const near = tall < 1.1 && Math.hypot(...less(boundOf(town.city.square).middle, here, RADIUS)) < 1.5 ? 0 : 1;
+        gl.bindVertexArray(town.trees[near]!);
+        gl.drawElementsInstanced(gl.TRIANGLES, this.#shapes[near]!.many, gl.UNSIGNED_SHORT, 0, town.city.trees.length / TREE);
+      }
+    }
     gl.useProgram(this.#sky.it);
     common(this.#sky);
     gl.uniform4f(this.#sky.at('view'), frame.middle, frame.high - frame.up, frame.half, scene.clouds ? nearness : 0);
@@ -589,11 +622,11 @@ export class World {
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(1.4, 3);
-    for (const [prog, which] of [[this.#wallShade, 'walls'], [this.#roofShade, 'roofs']] as const) {
+    for (const [prog, which] of [[this.#wallShade, 'walls'], [this.#roofShade, 'roofs'], [this.#treeShade, 'trees']] as const) {
       gl.useProgram(prog.it);
       gl.uniform3f(prog.at('eye'), ...out.from); gl.uniform3f(prog.at('shadeRight'), ...right); gl.uniform3f(prog.at('shadeUp'), ...up); gl.uniform3f(prog.at('sunward'), ...sun);
       gl.uniform1f(prog.at('wide'), wide); gl.uniform1f(prog.at('rise'), this.rise); gl.uniform2f(prog.at('reach'), ...reach);
-      for (const town of standing) { this.#standAt(prog, town, cam.eye, grownOf(town)); gl.bindVertexArray(town[which]); if (which === 'walls') gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, town.city.walls.length / WALL); else gl.drawElements(gl.TRIANGLES, town.city.roofOrder.length, gl.UNSIGNED_INT, 0); }
+      for (const town of standing) { this.#standAt(prog, town, cam.eye, grownOf(town)); if (which === 'trees') { if (town.trees.length === 0) continue; gl.bindVertexArray(town.trees[1]!); gl.drawElementsInstanced(gl.TRIANGLES, this.#shapes[1]!.many, gl.UNSIGNED_SHORT, 0, town.city.trees.length / TREE); continue; } gl.bindVertexArray(town[which]); if (which === 'walls') gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, town.city.walls.length / WALL); else gl.drawElements(gl.TRIANGLES, town.city.roofOrder.length, gl.UNSIGNED_INT, 0); }
     }
     gl.disable(gl.POLYGON_OFFSET_FILL);
     return out;

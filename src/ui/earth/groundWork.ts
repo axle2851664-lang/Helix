@@ -33,7 +33,7 @@ export class GroundWork {
         const city = cityOf(await unpacked(ask.bytes), ask.square, part === null ? undefined : (across, down) => highAt(ask.relief!, part.across + across * part.size, part.down + down * part.size));
         this.#towns.set(keyOf(ask.square), city.strokes);
         const given = { ...city, strokes: [] };
-        return [{ id, city: given }, [given.walls.buffer, given.wallInk.buffer, given.roofs.buffer, given.roofInk.buffer, given.roofOrder.buffer, ...given.roads.map((one) => one.line.buffer)]];
+        return [{ id, city: given }, [given.walls.buffer, given.wallInk.buffer, given.roofs.buffer, given.roofInk.buffer, given.roofOrder.buffer, given.trees.buffer, ...given.roads.map((one) => one.line.buffer)]];
       }
       if (ask.do === 'forget') { this.#towns.delete(keyOf(ask.square)); return [{ id, painted: null }, []]; }
       const by = 2 ** (ask.square.z - 14);

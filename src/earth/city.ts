@@ -18,6 +18,11 @@ export const KINDS = { house: 0, block: 1, tower: 2, hall: 3, shed: 4 } as const
 export const WALL = 10;
 /** Of a corner of a roof: east, north, how high, the ground. */
 export const ROOF = 4;
+/** Of a tree: east, north, the ground, how high it is, and a number of its own. Metres. */
+export const TREE = 5;
+/** No more of them than this in one square, and no nearer to one another than this, in metres: in a wood, in a park, among graves. */
+const MOST_TREES = 14_000;
+const APART: Readonly<Partial<Record<Look, number>>> = { wood: 8.5, park: 21, grave: 24, wet: 30, grass: 34 };
 export interface Name { readonly text: string; readonly what: 'street' | 'place' | 'sight' | 'water'; readonly east: number; readonly north: number; /** The smaller, the more it matters. */ readonly rank: number; readonly latitude: number; readonly longitude: number; /** The land there, in kilometres over the sea. */ readonly high: number }
 /** What is painted on the ground, in the square's own units of one to 4096. */
 export interface Stroke { readonly look: number; /** Metres. Nothing for an area. */ readonly wide: number; readonly parts: readonly Float32Array[]; readonly box: readonly [number, number, number, number]; /** What lies over what. */ readonly over: number }
@@ -26,6 +31,7 @@ export interface City {
   readonly square: Square;
   readonly walls: Float32Array; /** Colour of each, and what kind of house it is of. */ readonly wallInk: Uint8Array;
   readonly roofs: Float32Array; /** Colour and kind, and which way it faces. */ readonly roofInk: Uint8Array; readonly roofOrder: Uint32Array;
+  /** Where the map says that there is a wood or a park. Which tree stands where in it nobody has written down, and is from here. */ readonly trees: Float32Array;
   readonly strokes: readonly Stroke[];
   readonly roads: readonly Road[];
   readonly names: readonly Name[];
@@ -268,6 +274,8 @@ export function cityOf(bytes: Uint8Array, square: Square, ground: (across: numbe
   if (houses !== undefined) put('foot', 0, { type: 3, about: {}, parts: all.flatMap((one) => one.rings) }, 6, extent);
   strokes.sort((a, b) => a.over - b.over);
 
+  const trees = treesOf(strokes, square, scale * (extent / 4_096), ground, metres(4_096));
+
   /* ------------------------------------------------ what it is called ------------------------------------------------ */
   const names: Name[] = [];
   const said = new Set<string>();
@@ -297,9 +305,57 @@ export function cityOf(bytes: Uint8Array, square: Square, ground: (across: numbe
   }
   names.sort((a, b) => a.rank - b.rank);
   return {
-    square, walls: Float32Array.from(walls), wallInk: Uint8Array.from(wallInk), roofs: Float32Array.from(roofs), roofInk: Uint8Array.from(roofInk), roofOrder: Uint32Array.from(roofOrder),
+    square, walls: Float32Array.from(walls), wallInk: Uint8Array.from(wallInk), roofs: Float32Array.from(roofs), roofInk: Uint8Array.from(roofInk), roofOrder: Uint32Array.from(roofOrder), trees,
     strokes, roads, names: names.slice(0, 700), houses: all.length, guessed, top,
   };
+}
+/** The square in cells of a few metres, and which of them something is on already. */
+class Ground {
+  static readonly SIDE = 700;
+  readonly #on = new Uint8Array(Ground.SIDE * Ground.SIDE);
+  readonly #each = 4_096 / Ground.SIDE;
+  free(x: number, y: number): boolean { const [i, j] = [Math.floor(x / this.#each), Math.floor(y / this.#each)]; return i >= 0 && j >= 0 && i < Ground.SIDE && j < Ground.SIDE && this.#on[j * Ground.SIDE + i] === 0; }
+  take(x: number, y: number, round: number): void { const r = Math.max(0, round / this.#each); const [ci, cj] = [x / this.#each, y / this.#each]; for (let j = Math.max(0, Math.floor(cj - r)); j <= Math.min(Ground.SIDE - 1, Math.floor(cj + r)); j += 1) for (let i = Math.max(0, Math.floor(ci - r)); i <= Math.min(Ground.SIDE - 1, Math.floor(ci + r)); i += 1) this.#on[j * Ground.SIDE + i] = 1; }
+  line(part: Float32Array, wide: number): void { for (let i = 2; i < part.length; i += 2) { const [ax, ay, bx, by] = [part[i - 2]!, part[i - 1]!, part[i]!, part[i + 1]!]; const many = Math.min(4_000, Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / this.#each))); for (let k = 0; k <= many; k += 1) this.take(ax + ((bx - ax) * k) / many, ay + ((by - ay) * k) / many, wide / 2); } }
+  /** All that is inside a shape, row by row, holes and all. */
+  area(parts: readonly Float32Array[]): void {
+    const rows = new Map<number, number[]>();
+    for (const part of parts) for (let i = 0, j = part.length - 2; i < part.length; j = i, i += 2) {
+      const [ax, ay, bx, by] = [part[j]!, part[j + 1]!, part[i]!, part[i + 1]!];
+      if (ay === by) continue;
+      const [low, high] = [Math.min(ay, by), Math.max(ay, by)];
+      for (let row = Math.max(0, Math.ceil(low / this.#each - 0.5)); row < Ground.SIDE && (row + 0.5) * this.#each < high; row += 1) { const at = ax + (((row + 0.5) * this.#each - ay) / (by - ay)) * (bx - ax); const had = rows.get(row); if (had === undefined) rows.set(row, [at]); else had.push(at); }
+    }
+    for (const [row, all] of rows) { all.sort((a, b) => a - b); for (let k = 0; k + 1 < all.length; k += 2) for (let i = Math.max(0, Math.round(all[k]! / this.#each)); i < Math.min(Ground.SIDE, Math.round(all[k + 1]! / this.#each)); i += 1) this.#on[row * Ground.SIDE + i] = 1; }
+  }
+}
+const inShape = (parts: readonly Float32Array[], x: number, y: number): boolean => { let inside = false; for (const part of parts) for (let i = 0, j = part.length - 2; i < part.length; j = i, i += 2) { const [ay, by] = [part[i + 1]!, part[j + 1]!]; if (ay > y !== by > y && x < ((part[j]! - part[i]!) * (y - ay)) / (by - ay) + part[i]!) inside = !inside; } return inside; };
+/** `unit` is how many metres one of the square's own units is. */
+function treesOf(strokes: readonly Stroke[], { x, y }: Square, unit: number, ground: (across: number, down: number) => number, metre: (px: number, py: number) => readonly [number, number]): Float32Array {
+  const green = strokes.filter((one) => one.wide === 0 && APART[LOOKS[one.look]!] !== undefined);
+  if (green.length === 0) return new Float32Array(0);
+  // Nothing grows in a street, in the water, or through a roof.
+  const taken = new Ground();
+  for (const one of strokes) { const name = LOOKS[one.look]!; if (name === 'paved') continue; if (one.wide > 0) for (const part of one.parts) taken.line(part, (one.wide + 2.4) / unit); else if (name === 'water' || name === 'foot' || name === 'plaza' || name === 'pitch' || name === 'runway' || name === 'sand' || name === 'ice') { if (name === 'foot') for (const part of one.parts) { taken.area([part]); taken.line(part, 3 / unit); } else taken.area(one.parts); } }
+  const out: number[] = [];
+  // Woods first, if there is not room for all of them.
+  for (const one of [...green].sort((a, b) => APART[LOOKS[a.look]!]! - APART[LOOKS[b.look]!]!)) {
+    const name = LOOKS[one.look]!;
+    const apart = APART[name]! / unit;
+    const [x0, y0, x1, y1] = [Math.max(0, one.box[0]), Math.max(0, one.box[1]), Math.min(4_096, one.box[2]), Math.min(4_096, one.box[3])];
+    for (let j = Math.floor(y0 / apart); j * apart < y1; j += 1) for (let i = Math.floor(x0 / apart); i * apart < x1; i += 1) {
+      if (out.length / TREE >= MOST_TREES) return Float32Array.from(out);
+      const [a, b, c] = [chance(i + x * 31, j + y * 17), chance(j * 3 + x, i * 7 + y), chance(i * 5 + y, j * 11 + x)];
+      // On a lawn they stand in twos and threes, with room between.
+      if (name !== 'wood' && chance(Math.floor(i / 4) + x, Math.floor(j / 4) + y * 3) < 0.38) continue;
+      const [px, py] = [(i + 0.1 + a * 0.8) * apart, (j + 0.1 + b * 0.8) * apart];
+      if (px < 0 || py < 0 || px >= 4_096 || py >= 4_096 || !taken.free(px, py) || !inShape(one.parts, px, py)) continue;
+      const p = metre(px, py);
+      out.push(p[0], p[1], ground(px / 4_096, py / 4_096), (name === 'wood' ? 10 : 7.5) + c * (name === 'wood' ? 9 : 6.5), Math.floor(a * 97) + b);
+      if (name !== 'wood') taken.take(px, py, 3.5 / unit);
+    }
+  }
+  return Float32Array.from(out);
 }
 /** How far one can see from there along a street before there is a house in the way, in metres. */
 export function openView(walls: Float32Array, east: number, north: number, heading: number, most = 400): number {

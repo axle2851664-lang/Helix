@@ -295,6 +295,12 @@ export class SpatialScene {
     this.#change(id, { turn: (object.turn ?? 0) + round, tilt: Math.max(-1.5, Math.min(1.5, (object.tilt ?? 0) + over)) });
     this.#notify();
   }
+  /** The same thing in another form, where it stands and as large and as turned as it is. */
+  renew(id: string, live: Live): void {
+    if (this.get(id)?.live === undefined) return;
+    this.#change(id, { live });
+    this.#notify();
+  }
   spin(id: string, on: boolean): void {
     if (this.get(id) === undefined) return;
     this.#change(id, { spinning: on });

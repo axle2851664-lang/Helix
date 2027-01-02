@@ -24,3 +24,6 @@ describe('a piece of ground to draw', () => {
   });
   it('hangs down all round its edge, and every corner is there', () => { const { corners, order } = gridOf(); expect(corners.length / 3).toBe((CELLS + 3) ** 2); expect(Math.max(...order)).toBe(corners.length / 3 - 1); let hanging = 0; for (let i = 2; i < corners.length; i += 3) hanging += corners[i]!; expect(hanging).toBe((CELLS + 2) * 4); });
 });
+describe('a tree', () => {
+  it.each([[0, 20, 4], [1, 80, 6]])('of %i has its crown over its trunk, and every corner it names', async (fine, faces, sides) => { const { treeShape } = await import('../ui/earth/tree.js'); const { corners, order } = treeShape(fine); expect(order.length / 3).toBe(faces + sides * 2); expect(Math.max(...order)).toBe(corners.length / 4 - 1); let [low, high] = [9, -9]; for (let i = 0; i < corners.length; i += 4) if (corners[i + 3] === 1) { low = Math.min(low, corners[i + 2]!); high = Math.max(high, corners[i + 2]!); } expect(low).toBeGreaterThan(0.3); expect(high).toBeGreaterThan(0.9); expect(high).toBeLessThanOrEqual(1.0001); });
+});

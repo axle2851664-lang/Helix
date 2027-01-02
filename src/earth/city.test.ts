@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cityOf, indoors, KINDS, LOOKS, metresIn, nearestRoad, openView, placeIn, standIn, ROOF, WALL, within } from './city.js';
+import { cityOf, indoors, KINDS, LOOKS, metresIn, nearestRoad, openView, placeIn, standIn, TREE, ROOF, WALL, within } from './city.js';
 import { BrokenSquare, layersOf, outlines, turnOf, unpacked } from './vector.js';
 import { written } from './written.test-help.js';
 
@@ -78,6 +78,29 @@ describe('a town', () => {
     expect(openView(it2.walls, at.east, at.north, at.heading)).toBeGreaterThan(100);
     expect(Math.abs(((standIn(it2, x, y, 80)!.heading - 90 + 540) % 360) - 180)).toBeLessThan(5);
     expect(Math.abs(((standIn(it2, x, y, 280)!.heading - 270 + 540) % 360) - 180)).toBeLessThan(5);
+  });
+  it('trees grow in a wood, closer than in a park, and not in the street, the pond or the house', () => {
+    const area = (x: number, y: number, size: number) => [[x, y, x + size, y, x + size, y + size, x, y + size]];
+    const it2 = cityOf(written([
+      { name: 'landcover', features: [{ type: 3, about: { class: 'wood' }, parts: area(0, 0, 1000) }, { type: 3, about: { class: 'grass', subclass: 'park' }, parts: area(2000, 2000, 1000) }] },
+      { name: 'water', features: [{ type: 3, about: { class: 'lake' }, parts: area(200, 200, 200) }] },
+      { name: 'transportation', features: [{ type: 2, about: { class: 'primary' }, parts: [[0, 600, 1000, 600]] }] },
+      { name: 'building', features: [house(700, 700, 150)] },
+    ]), SQUARE, () => 40);
+    const all = Array.from({ length: it2.trees.length / TREE }, (_, i) => [...it2.trees.subarray(i * TREE, i * TREE + TREE)]);
+    const unit = 1607 / 4096;
+    const at = (x: number, y: number) => [(x - 2048) * unit, (2048 - y) * unit] as const;
+    const within_ = (x: number, y: number, size: number, more = 0) => { const [a, b] = [at(x, y), at(x + size, y + size)]; return all.filter(([e, n]) => e! > a[0] - more && e! < b[0] + more && n! < a[1] + more && n! > b[1] - more).length; };
+    expect(within_(0, 0, 1000)).toBeGreaterThan(600);
+    expect(within_(2000, 2000, 1000)).toBeGreaterThan(40);
+    expect(within_(2000, 2000, 1000)).toBeLessThan(within_(0, 0, 1000) / 3);
+    expect(within_(1200, 1200, 700)).toBe(0);
+    expect(within_(215, 215, 170)).toBe(0);
+    expect(within_(705, 705, 140)).toBe(0);
+    expect(within_(0, 592, 16)).toBe(0);
+    for (const [, , land, high] of all) { expect(land).toBe(40); expect(high).toBeGreaterThan(5); expect(high).toBeLessThan(21); }
+    // They stand where they stood the last time.
+    expect(city([]).trees.length).toBe(0);
   });
   it('a name is as it is called there, where nobody has written it in English', () => { const it2 = city([], [{ name: 'poi', features: [{ type: 1, about: { class: 'museum', name: '\u7267\u7530\u5546\u5e97', name_en: '\u7267\u7530\u5546\u5e97', 'name:latin': 'mu tian shang dian', rank: 3 }, parts: [[100, 100]] }] }]); expect(it2.names[0]!.text).toBe('\u7267\u7530\u5546\u5e97'); });
   it('a place and where in the square it is are turned into one another', () => { const at = placeIn(SQUARE, 321, -210); const back = metresIn(SQUARE, at.latitude, at.longitude); expect(back[0]).toBeCloseTo(321, 6); expect(back[1]).toBeCloseTo(-210, 6); expect(turnOf([0, 0, 1, 0, 1, 1, 0, 1])).toBe(1); });

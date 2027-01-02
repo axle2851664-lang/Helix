@@ -29,6 +29,9 @@ down so that the ground goes by at an even pace).
   drawn as high as its neighbours. The line at the bottom says how many of those there are.
   Windows, colours and shop fronts are made up. `city.ts` and `vector.ts` read and build
   them, on a thread of their own (`groundWork.ts`), so the window never stands still.
+- **Trees** stand where the map has a wood, a park or a churchyard, close together in the one
+  and with room between them in the others, and never in a street, a pond or a house. That
+  there are trees is known. Which stands where is not, and is made up.
 - **They are not photographs.** Pictures taken in the street belong to Google and a few
   others, and need an account that is paid for. Victor never spends money, so there are none.
 - On a computer that cannot keep up, fewer points are drawn while it moves, and all of them

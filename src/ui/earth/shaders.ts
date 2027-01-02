@@ -172,7 +172,9 @@ void main() {
 /** Where a thing is on the picture, from where it is to the eye. */
 const PLACE = (lens: number) => `
 uniform vec3 right, up, back; uniform vec4 frame; uniform vec2 deepness;
-vec4 placed(vec3 q) { float deep = -dot(q, back); return vec4(dot(q, right) * ${lens} * frame.z + frame.x * deep, dot(q, up) * ${lens} * frame.w + frame.y * deep, ((deepness.y + deepness.x) * deep - 2.0 * deepness.y * deepness.x) / (deepness.y - deepness.x), deep); }`;
+vec4 placed(vec3 q) { float deep = -dot(q, back); return vec4(dot(q, right) * ${lens} * frame.z + frame.x * deep, dot(q, up) * ${lens} * frame.w + frame.y * deep, ((deepness.y + deepness.x) * deep - 2.0 * deepness.y * deepness.x) / (deepness.y - deepness.x), deep); }
+/** The same place, and as if it were so many kilometres nearer when it comes to what hides what. In the map one wall often lies on another, and then it has to be one of them. */
+vec4 nearer(vec3 q, float by) { vec4 p = placed(q); float deep = max(deepness.x, p.w - by); p.z = ((deepness.y + deepness.x) * deep - 2.0 * deepness.y * deepness.x) / (deepness.y - deepness.x) / deep * p.w; return p; }`;
 export const groundAt = (lens: number): string => `${HEAD}
 layout(location=0) in vec4 at; layout(location=1) in vec3 grid;
 uniform vec3 from, middle; uniform float rise, hang; uniform bool fine;
@@ -308,7 +310,7 @@ ${PLACE(lens)}
 ${STAND}
 void main() {
   int k = gl_VertexID; vec2 q = (k & 1) == 0 ? ends.xy : ends.zw; float z = (k < 2 ? rises.y : rises.z) - rises.x;
-  rel = stand(q, rises.x, z); gl_Position = placed(rel);
+  rel = stand(q, rises.x, z); gl_Position = nearer(rel, (fract(front.y * 0.6180339) * 0.06 + (rises.y > rises.x ? 0.07 : 0.0)) * 0.001);
   vec2 along = ends.zw - ends.xy; float l = length(along); vec2 out_ = vec2(-along.y, along.x) / max(l, 1e-4);
   normal = E_ * out_.x + N_ * out_.y;
   on = vec2(rises.w + ((k & 1) == 0 ? 0.0 : l), z); tint = pow(colour.rgb, vec3(2.2));
@@ -392,7 +394,7 @@ ${AIR}
 ${PLACE(lens)}
 ${STAND}
 void main() {
-  rel = stand(at.xy, at.w, at.z - at.w); gl_Position = placed(rel); on = at.xy; kind = floor(colour.a * 255.0 + 0.5);
+  rel = stand(at.xy, at.w, at.z - at.w); gl_Position = nearer(rel, fract(dot(colour.rgb, vec3(91.7, 37.1, 53.9)) + at.z * 0.37) * 0.00008); on = at.xy; kind = floor(colour.a * 255.0 + 0.5);
   normal = E_ * facing.x + N_ * facing.y + U_ * facing.z; tint = pow(colour.rgb, vec3(2.2));
   float far = length(rel); air(rel / far, far, 5, glow, through);
 }`;
@@ -415,6 +417,53 @@ void main() {
   vec3 direct = E * sunThrough(0.05, c), light = direct * 0.3183 * max(0.0, dot(n, sun)) * clear + skyLight(c) * mix(0.72, 1.0, max(0.0, dot(n, top)));
   ink = vec4(tone(colour * light * through + glow), 1.0);
 }`;
+/** A tree: one shape for all of them, and each turned, stretched and dented in a way of its own. */
+const GROWN = `
+layout(location=0) in vec4 corner; layout(location=1) in vec4 at; layout(location=2) in float own; // of the one shape, and whether it is leaves; where it stands, and how high it is
+float lump(vec3 p) { vec3 q = p * 2.7 + own * 13.7; return sin(q.x * 1.7 + q.z) * sin(q.y * 1.9 - q.x) * 0.5 + sin(q.z * 2.3 + q.y * 1.3) * 0.3; }
+vec3 grown(out vec3 facing) {
+  float turn = own * 2.7, s = sin(turn), c = cos(turn), wide = at.w * (0.27 + 0.11 * fract(own * 7.31));
+  vec3 p = corner.xyz, n = corner.w > 0.5 ? normalize(vec3(p.xy, (p.z - 0.62) * 2.4)) : vec3(normalize(p.xy), 0.0);
+  if (corner.w > 0.5) p += n * vec3(1.0, 1.0, 0.36) * lump(p) * 0.26;
+  facing = vec3(n.x * c - n.y * s, n.x * s + n.y * c, n.z);
+  return vec3((p.x * c - p.y * s) * wide, (p.x * s + p.y * c) * wide, p.z * at.w);
+}`;
+export const treeAt = (lens: number): string => `${HEAD}
+${GROWN}
+out vec3 rel, normal, glow, through, leaf; flat out vec2 which;
+${AIR}
+${PLACE(lens)}
+${STAND}
+void main() {
+  vec3 n, p = grown(n); rel = stand(at.xy + p.xy, at.z, p.z); gl_Position = placed(rel);
+  normal = E_ * n.x + N_ * n.y + U_ * n.z; leaf = p; which = vec2(fract(own * 3.77), corner.w);
+  float far = length(rel); air(rel / far, far, 4, glow, through);
+}`;
+export const TREE_INK = `${HEAD}
+in vec3 rel, normal, glow, through, leaf; flat in vec2 which;
+out vec4 ink;
+uniform float lamps;
+${AIR}
+${TONE}
+${SHADE}
+void main() {
+  vec3 n = normalize(normal), d = normalize(rel); float c = dot(top, sun), px = length(fwidth(leaf)), deep = 1.0;
+  vec3 colour = vec3(0.075, 0.055, 0.040);
+  if (which.y > 0.5) {
+    float fine = smoothstep(0.9, 0.15, px), f = noise(leaf * 1.5 + which.x * 50.0), g = noise(leaf * 4.3 + which.x * 90.0);
+    // Its edge is leaves and not a line, where it is near enough for that to be seen.
+    if (mix(f, g, 0.45) < (1.0 - smoothstep(0.0, 0.62, abs(dot(n, d)))) * 0.72 * fine) discard;
+    colour = mix(mix(vec3(0.034, 0.066, 0.016), vec3(0.082, 0.112, 0.026), which.x), vec3(0.050, 0.070, 0.028), step(0.82, fract(which.x * 9.0)));
+    deep = mix(1.0, 0.42 + 0.95 * mix(f, g, 0.5), 0.35 + 0.65 * fine) * mix(0.55, 1.12, smoothstep(0.0, 9.0, leaf.z));
+    n = normalize(n + (vec3(f, g, f * g * 2.0) - 0.5) * 0.9 * fine);
+  }
+  float clear = sunny(rel, normalize(normal)), nl = dot(n, sun);
+  // Light goes through leaves, and some of it comes out on this side.
+  float lit = which.y > 0.5 ? max(0.0, nl * 0.72 + 0.28) + pow(max(0.0, dot(d, sun)), 5.0) * 0.55 : max(0.0, nl);
+  vec3 seen = colour * deep * (E * sunThrough(0.05, c) * 0.3183 * lit * mix(0.16, 1.0, clear) + skyLight(c) * (0.62 + 0.38 * n.z));
+  seen += colour * vec3(1.0, 0.60, 0.28) * smoothstep(0.03, -0.09, c) * lamps * 0.8 * exp(-max(0.0, leaf.z) / 5.0);
+  ink = vec4(tone(seen * through + glow), 1.0);
+}`;
 /** The same houses from where the sun is, to know what stands in the way of it. */
 const SUNWARD = `uniform vec3 eye, shadeRight, shadeUp, sunward; uniform float wide;
 vec4 thrown(vec3 q) { vec3 s = q - eye; return vec4(dot(s, shadeRight) / wide, dot(s, shadeUp) / wide, -dot(s, sunward) / wide, 1.0); }`;
@@ -428,6 +477,11 @@ layout(location=0) in vec4 at;
 ${STAND}
 ${SUNWARD}
 void main() { gl_Position = thrown(stand(at.xy, at.w, at.z - at.w)); }`;
+export const TREE_SHADE = `${HEAD}
+${GROWN}
+${STAND}
+${SUNWARD}
+void main() { vec3 n, p = grown(n); gl_Position = thrown(stand(at.xy + p.xy * 0.9, at.z, p.z)); }`;
 export const NO_INK = `#version 300 es
 precision mediump float; void main() {}`;
 

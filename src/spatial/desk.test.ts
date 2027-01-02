@@ -19,7 +19,7 @@ function still(plan: unknown) {
 }
 type Still = ReturnType<typeof still>;
 
-const make = async () => {
+const make = async (fineWhen: Promise<void> = Promise.resolve()) => {
   const bus = new EventBus();
   const went: string[] = [];
   bus.on('WORKSPACE_REQUESTED', ({ workspace }) => went.push(workspace));
@@ -28,7 +28,7 @@ const make = async () => {
   const files: Array<{ name: string; data: Uint8Array; mimeType: string; kind: string }> = [];
   const shelf = { find: async (name: string) => files.filter((one) => one.name.toLowerCase().includes(name.toLowerCase())).map((one) => ({ asset: { id: one.name, fileName: one.name, mimeType: one.mimeType, kind: one.kind }, project: { id: 'p' } })), files: async () => [], data: async ({ asset }: { asset: { fileName: string } }) => files.find((one) => one.name === asset.fileName)!.data };
   const think = vi.fn(async () => '{"name":"Box","parts":[{"shape":"box","size":[20,30,40],"at":[0,15,0]}]}');
-  const solid = new SolidDesk({ bus, shelf: shelf as never, toComputer: (async () => '') as never, think, build: async (recipe) => build(recipe, 20), substance: (name) => lab.here(name) !== null });
+  const solid = new SolidDesk({ bus, shelf: shelf as never, toComputer: (async () => '') as never, think, build: async (recipe, fine) => { if (fine !== undefined) await fineWhen; return build(recipe, 20); }, substance: (name) => lab.here(name) !== null });
   const paint = { now: null, wanted: () => null, cannotPaint: 'no', matches: () => false };
   const chemistry = new ChemistryDesk(lab, bus, { formFirst: () => false });
   const removed: string[] = [];
@@ -39,6 +39,28 @@ let t: Awaited<ReturnType<typeof make>>;
 beforeEach(async () => { t = await make(); });
 const labels = () => t.desk.scene.objects.map((one) => one.label);
 const say = async (text: string) => (t.desk.matches(text) ? t.desk.answer(text) : null);
+
+describe('a thing that is made for the stage', () => {
+  it('is there as soon as it can be seen, and gets finer where it stands', async () => {
+    let go: () => void = () => undefined;
+    const t = await make(new Promise<void>((done) => { go = done; }));
+    await t.desk.answer('make a 3d skull in spatial');
+    const first = t.desk.scene.objects[0]!;
+    expect(t.solid.finer).toBe(0);
+    expect(first.live?.kind).toBe('solid');
+    t.desk.scene.move(first.id, 0.3, 0.4);
+    const moved = t.desk.scene.objects[0]!;
+    go();
+    await t.solid.finished;
+    await new Promise((done) => setTimeout(done, 0));
+    const now = t.desk.scene.objects[0]!;
+    expect(t.solid.finer).toBe(1);
+    expect(now.live).toMatchObject({ kind: 'solid' });
+    expect(now.live?.kind === 'solid' && now.live.solid === t.solid.solid).toBe(true);
+    expect(now.live).not.toBe(first.live);
+    expect([now.id, now.x, now.y, now.scale]).toEqual([moved.id, moved.x, moved.y, moved.scale]);
+  }, 30_000);
+});
 
 describe('putting things in Spatial', () => {
   it('a molecule by its name, from any screen, and it goes there', async () => { expect(await say('put benzene in Spatial')).toMatch(/Benzene is in Spatial/); expect(labels()).toEqual(['Benzene']); expect(t.went).toEqual(['spatial']); expect(t.desk.scene.objects[0]?.live?.kind).toBe('molecule'); });
