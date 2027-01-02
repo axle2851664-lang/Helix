@@ -208,7 +208,8 @@ describe('a follow-up said in full', () => {
     const t = await conversation(model({ 'search for his wife': 'Search for the wife of Emmanuel Macron' }));
     await t.say('who is the president of France');
     await t.say('search for his wife');
-    expect(t.searched).toEqual(['the wife of Emmanuel Macron']);
+    // The first is a question that only the web can answer, so he looks at once.
+    expect(t.searched.map((one) => one.replace(/ \w+ 20\d\d$/, ''))).toEqual(['who is the president of France', 'the wife of Emmanuel Macron']);
   });
 
   it.each(['what time is it', 'send it', 'hello', LAPTOPS, 'close Chrome', 'open the notepad', 'create a note called Ideas'])(
@@ -243,7 +244,11 @@ describe('what the model is given to answer with', () => {
     await t.say('which of those has the best battery life for long flights to Japan');
     const sent = t.asked.at(-1) ?? [];
     expect(sent[0]?.content).toContain('WHAT YOU CAN DO');
-    expect(sent[0]?.content).toMatch(/It is \w+day, /);
+    // What changes every minute stands after what is the same each time, which the service need not read again.
+    expect(sent[0]?.content).not.toMatch(/It is \w+day, /);
+    expect(sent.at(-3)).toMatchObject({ role: 'user', content: expect.stringMatching(/It is \w+day, /) });
+    expect(sent.at(-2)?.role).toBe('assistant');
+    expect(sent.at(-1)?.content).toBe('which of those has the best battery life for long flights to Japan');
     // Page titles are other people's words, so never where its orders are.
     expect(sent[0]?.content).not.toContain('one.example');
     expect(sent.find((message) => message.role === 'user' && message.content.includes('https://one.example/page'))).toBeDefined();

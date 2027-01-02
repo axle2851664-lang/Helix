@@ -66,7 +66,7 @@ export function connectAgent(options: ConnectOptions): Agent {
       const all = registry.list();
       return options.background === true ? all.filter((action) => action.group !== 'desktop') : all;
     },
-    generate: (request) => router.generate(request.messages, AGENT_REQUIREMENT, request.tools),
+    generate: (request) => router.generate(request.messages, AGENT_REQUIREMENT, request.tools, { effort: 'medium' }),
     act: (actionId, params) => {
       // Not offering it is not refusing it: a model can name what it was not given.
       if (options.background === true && registry.get(actionId)?.group === 'desktop') {

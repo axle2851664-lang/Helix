@@ -1,3 +1,5 @@
+import type { Effort } from './effort.js';
+
 /**
  * Models and the infrastructure that runs them.
  *
@@ -87,6 +89,8 @@ export interface ToolCallRequest {
 /** One piece of a streamed reply, mirroring the shell's own tagged events. */
 export type StreamEvent =
   | { kind: 'chunk'; text: string }
+  /** All of it at the end, in the form of a reply that came at once. */
+  | { kind: 'whole'; reply: unknown }
   | { kind: 'done'; model: string }
   | { kind: 'failed'; message: string };
 
@@ -97,7 +101,7 @@ export interface GenerateRequest {
   temperature?: number;
   maxOutputTokens?: number;
   /** How hard to think first, for a model that does and can be told. Left out, it is the model's own. */
-  effort?: 'low' | 'medium' | 'high';
+  effort?: Effort;
   signal?: AbortSignal;
   /**
    * Actions the model may call, as JSON Schema function definitions. Omitted
@@ -110,6 +114,8 @@ export interface GenerateRequest {
 export interface TokenUsage {
   inputTokens: number | null;
   outputTokens: number | null;
+  /** How many of those it was given it still had from before, where that is said. */
+  cachedTokens?: number | null;
 }
 
 export interface GenerateResult {
@@ -127,6 +133,8 @@ export interface GenerateResult {
   usage: TokenUsage;
   /** Why generation stopped, as the provider reported it. Null when unstated. */
   stopReason: string | null;
+  /** How hard it was told to think, in the end. Left out where it was not told. */
+  effort?: Effort;
 }
 
 export interface ProviderConfiguration {

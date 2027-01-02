@@ -1,3 +1,4 @@
+import type { Effort } from './effort.js';
 import { OpenAICompatibleProvider } from './OpenAICompatibleProvider.js';
 
 /**
@@ -54,6 +55,19 @@ export class MistralProvider extends OpenAICompatibleProvider {
 
   protected override thinks(model: string): boolean {
     return thinksFirst(model);
+  }
+
+  /** Large 4 takes three of them, and Small 4 and Medium 3.5 think or do not. Of the family of 5 Mistral says nothing, so it is asked as it is and believed when it refuses. */
+  protected override effortFor(model: string, effort: Effort): Effort {
+    if (/^mistral-large-(?:4|latest)/i.test(model)) return effort === 'none' ? 'low' : effort;
+    if (/^mistral-(?:small-(?:4|26|latest)|medium-(?:3-[5-9]|latest))/i.test(model)) return effort === 'none' || effort === 'low' ? 'none' : 'high';
+    return effort;
+  }
+
+  /** The same for every question while he runs, so that what they all begin with is read once and remembered. It is a number drawn at the start and says nothing of anybody. */
+  readonly #together = `victor-${Math.random().toString(36).slice(2, 12)}`;
+  protected override besides(): Record<string, unknown> {
+    return { prompt_cache_key: this.#together };
   }
 
   protected override acceptsTemperature(model: string): boolean {

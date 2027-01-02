@@ -486,7 +486,7 @@ export class OllamaProvider implements InferenceProvider {
             onChunk(event.text);
           } else if (event.kind === 'done') {
             if (event.model !== '') model = event.model;
-          } else {
+          } else if (event.kind === 'failed') {
             failure = event.message;
           }
         },

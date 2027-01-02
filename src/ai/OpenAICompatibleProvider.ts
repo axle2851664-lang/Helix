@@ -8,7 +8,9 @@ import type {
   ProviderConfiguration,
   ToolCallRequest,
 } from './types.js';
+import { nextEffort, type Effort } from './effort.js';
 import { MODEL_REGISTRY } from './registry.js';
+import { canStream } from './transport.js';
 
 /**
  * The shape several providers share.
@@ -40,7 +42,7 @@ interface ChatCompletionResponse {
     delta?: { content?: unknown };
     finish_reason?: unknown;
   }>;
-  usage?: { prompt_tokens?: unknown; completion_tokens?: unknown };
+  usage?: { prompt_tokens?: unknown; completion_tokens?: unknown; prompt_tokens_details?: { cached_tokens?: unknown } | null } | null;
   model?: unknown;
 }
 
@@ -277,16 +279,42 @@ export abstract class OpenAICompatibleProvider implements InferenceProvider {
   protected thinks(_model: string): boolean {
     return false;
   }
-  /** Those that have refused to be told how hard to think. They are not told again. */
-  readonly #untold = new Set<string>();
+  /** How hard a model can be told to think, where it is known that it takes only some of these. */
+  protected effortFor(_model: string, effort: Effort): Effort {
+    return effort;
+  }
+  /** What else goes with a request of this provider's. */
+  protected besides(): Record<string, unknown> {
+    return {};
+  }
+  /** What has been refused: a model, and how hard it was told to think. It is not told so again. */
+  readonly #refused = new Set<string>(remembered());
 
-  async #ask(request: GenerateRequest, room: number, effort: GenerateRequest['effort']): Promise<ChatCompletionResponse> {
-    const told = effort !== undefined && this.thinks(request.model) && !this.#untold.has(request.model);
-    try {
-      return (await this.#transport.request({
-        providerId: this.id,
-        path: CHAT_PATH,
-        body: {
+  /** It has refused what else goes with it, so that is left out. */
+  #alone = false;
+  /** What to leave out after it said no: what it named, or else the thinking first and the rest after. Nothing, when there is nothing left to leave out. */
+  #leaveOut(error: unknown, model: string, told: Effort | undefined): boolean {
+    if (!refuses(error)) return false;
+    const named = Object.keys(this.besides()).some((one) => (error instanceof Error ? error.message : String(error)).includes(one));
+    if (told !== undefined && !named) { this.#refuse(model, told); return true; }
+    if (this.#alone || Object.keys(this.besides()).length === 0) return false;
+    this.#alone = true;
+    return true;
+  }
+  #refuse(model: string, effort: Effort): void {
+    this.#refused.add(`${model} ${effort}`);
+    try { localStorage.setItem(REFUSED, JSON.stringify([...this.#refused].slice(-24))); } catch { /* Then it is found out again next time. */ }
+  }
+  /** The nearest to it that has not been refused, or nothing at all. */
+  #told(model: string, effort: Effort | undefined): Effort | undefined {
+    if (effort === undefined || !this.thinks(model)) return undefined;
+    let to: Effort | undefined = this.effortFor(model, effort);
+    while (to !== undefined && this.#refused.has(`${model} ${to}`)) to = nextEffort(to);
+    return to;
+  }
+
+  #body(request: GenerateRequest, room: number, effort: Effort | undefined, stream: boolean): Record<string, unknown> {
+    return {
           // Never defaulted here. A provider that substituted its own model
           // would make the status panel a lie.
           model: request.model,
@@ -303,18 +331,53 @@ export abstract class OpenAICompatibleProvider implements InferenceProvider {
             parameter is the difference between an answer and a 400.
           */
           ...(request.temperature !== undefined && this.acceptsTemperature(request.model) ? { temperature: request.temperature } : {}),
-          ...(told ? { reasoning_effort: effort } : {}),
+          ...(effort !== undefined ? { reasoning_effort: effort } : {}),
+          ...(this.#alone ? {} : this.besides()),
           // The setting is how long an answer may be. What it thinks first is besides that.
           ...(request.maxOutputTokens !== undefined ? { [this.maxTokensParam]: request.maxOutputTokens + room } : {}),
-          stream: false,
-        },
+          stream,
+    };
+  }
+
+  async #ask(request: GenerateRequest, room: number, effort: Effort | undefined): Promise<ChatCompletionResponse> {
+    const told = this.#told(request.model, effort);
+    try {
+      return (await this.#transport.request({
+        providerId: this.id,
+        path: CHAT_PATH,
+        body: this.#body(request, room, told, false),
         ...(request.signal ? { signal: request.signal } : {}),
       })) as ChatCompletionResponse;
     } catch (error) {
       // Not every one of them can be told. One that cannot says so, and is asked without.
-      if (!told || !/\b(?:400|422)\b|reasoning/i.test(error instanceof Error ? error.message : String(error))) throw error;
-      this.#untold.add(request.model);
-      return this.#ask(request, room, undefined);
+      if (!this.#leaveOut(error, request.model, told)) throw error;
+      return this.#ask(request, room, effort);
+    }
+  }
+
+  /** The same, with the words handed on as they are written. */
+  async #askAloud(request: GenerateRequest, room: number, effort: Effort | undefined, onChunk: (text: string) => void): Promise<ChatCompletionResponse> {
+    const transport = this.#transport;
+    if (!canStream(transport)) throw new NotAloud();
+    const told = this.#told(request.model, effort);
+    let begun = false;
+    try {
+      return await new Promise<ChatCompletionResponse>((done, failed) => {
+        let over = false;
+        const end = (what: () => void) => { if (over) return; over = true; what(); };
+        transport.streamChat({
+          providerId: this.id,
+          path: CHAT_PATH,
+          body: this.#body(request, room, told, true),
+          onEvent: (event) => {
+            if (event.kind === 'chunk') { if (!over && event.text !== '') { begun = true; onChunk(event.text); } } else if (event.kind === 'whole') end(() => done(event.reply as ChatCompletionResponse)); else if (event.kind === 'failed') end(() => failed(new Error(event.message)));
+          },
+          // The last of it can come a little after the shell says that it is finished.
+        }).then(() => { setTimeout(() => end(() => failed(new Error(`${this.name} stopped before the end of its reply.`))), 2_000); }, (error: unknown) => end(() => failed(error instanceof Error ? error : new Error(String(error)))));
+      });
+    } catch (error) {
+      if (!begun && this.#leaveOut(error, request.model, told)) return this.#askAloud(request, room, effort, onChunk);
+      throw error;
     }
   }
 
@@ -324,7 +387,12 @@ export abstract class OpenAICompatibleProvider implements InferenceProvider {
       throw new Error(configuration.reason ?? `${this.name} inference is not configured.`);
     }
 
-    let response = await this.#ask(request, this.thinks(request.model) ? THINKING_ROOM : 0, request.effort);
+    return this.#answer(request, await this.#ask(request, this.thinks(request.model) ? THINKING_ROOM : 0, request.effort));
+  }
+
+  /** What is in a reply, however it came. */
+  async #answer(request: GenerateRequest, given: ChatCompletionResponse): Promise<GenerateResult> {
+    let response = given;
     /*
       It can think until there is no length left and never write a word. That is not
       a refusal and not a fault, so it is asked once more, to think less and with more room.
@@ -352,26 +420,48 @@ export abstract class OpenAICompatibleProvider implements InferenceProvider {
       usage: {
         inputTokens: asNumber(response.usage?.prompt_tokens),
         outputTokens: asNumber(response.usage?.completion_tokens),
+        ...((kept) => (kept === null ? {} : { cachedTokens: kept }))(asNumber(response.usage?.prompt_tokens_details?.cached_tokens)),
       },
       stopReason: typeof choice?.finish_reason === 'string' ? choice.finish_reason : null,
+      ...((told) => (told === undefined ? {} : { effort: told }))(this.#told(request.model, request.effort)),
     };
   }
 
   /**
-   * Streaming.
+   * The same, with the words handed on as they are written.
    *
-   * Server-sent events cannot be read through a request/response transport, so
-   * until the shell grows a streaming channel this runs the non-streaming path
-   * and delivers the text in one piece. The caller sees a correct result and a
-   * single chunk rather than a fabricated typing effect - a fake stream would
-   * be a lie about latency.
+   * It used to be one request for the whole of it and one piece at the end, since the shell
+   * could not read a service's events. It can now. Where it cannot, in a browser, it is
+   * still that, and no typing is pretended.
    */
   async stream(
     request: GenerateRequest,
     onChunk: (text: string) => void,
   ): Promise<GenerateResult> {
-    const result = await this.generate(request);
-    if (result.text !== '') onChunk(result.text);
+    const configuration = this.isConfigured();
+    if (!configuration.configured) throw new Error(configuration.reason ?? `${this.name} inference is not configured.`);
+    let begun = '';
+    let response: ChatCompletionResponse;
+    try {
+      response = await this.#askAloud(request, this.thinks(request.model) ? THINKING_ROOM : 0, request.effort, (text) => { begun += text; onChunk(text); });
+    } catch (error) {
+      // A refusal is a refusal however it is asked. Anything else that went wrong on the way is asked once more, whole.
+      if (begun === '' && !(error instanceof NotAloud) && /\breturned (?:4\d\d)\b/.test(error instanceof Error ? error.message : '')) throw error;
+      const whole = await this.generate(request);
+      if (begun === '' && whole.text !== '') onChunk(whole.text);
+      return whole;
+    }
+    const result = await this.#answer(request, response);
+    if (begun === '' && result.text !== '') onChunk(result.text);
     return result;
   }
+}
+
+/** There is nothing here to hear it through. */
+class NotAloud extends Error {}
+/** It was asked in a way that it does not take, which is not the same as being unable to answer. */
+const refuses = (error: unknown): boolean => /\breturned (?:400|422)\b|\b(?:400|422)\b.{0,40}\b(?:invalid|unprocessable|bad request|extra|unknown)|reasoning[_ ]effort/i.test(error instanceof Error ? error.message : String(error));
+const REFUSED = 'victor.effort.refused';
+function remembered(): string[] {
+  try { const had: unknown = JSON.parse(localStorage.getItem(REFUSED) ?? '[]'); return Array.isArray(had) ? had.filter((one): one is string => typeof one === 'string').slice(-24) : []; } catch { return []; }
 }

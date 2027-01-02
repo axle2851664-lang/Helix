@@ -24,7 +24,7 @@ interface ComposerProps {
 }
 
 export function Composer({ value, onChange, onSubmit, busy, autoFocus }: ComposerProps) {
-  const { voice, vision } = useVictor();
+  const { voice, vision, ready } = useVictor();
   const [picture, setPicture] = useState<Picture | null>(null);
   const [opening, setOpening] = useState(false);
   const file = useRef<HTMLInputElement>(null);
@@ -145,7 +145,7 @@ export function Composer({ value, onChange, onSubmit, busy, autoFocus }: Compose
           value={value}
           rows={1}
           autoFocus={autoFocus ?? false}
-          onChange={(event) => onChange(event.target.value)}
+          onChange={(event) => { onChange(event.target.value); ready.for(event.target.value); }}
           onKeyDown={onKeyDown}
           onPaste={(event) => { const one = imageIn(event.clipboardData.files); if (one === undefined) return; event.preventDefault(); void give(one); }}
           aria-label="Ask Victor anything"

@@ -88,7 +88,9 @@ import { reportStatus } from '../status/StatusReporter.js';
 import { fileActions } from '../actions/files.js';
 import { FileCatalogueStore } from '../vault/FileCatalogueStore.js';
 import { connectAgent } from '../agent/connect.js';
+import { howHardToRead } from '../ai/effort.js';
 import { SYSTEM_PROMPT } from '../persona/systemPrompt.js';
+import { Ready } from './Ready.js';
 import { OllamaProvider } from '../ai/OllamaProvider.js';
 import { GeminiProvider } from '../ai/GeminiProvider.js';
 import { DocsProvider } from '../integrations/google/DocsProvider.js';
@@ -246,6 +248,8 @@ export interface KernelServices {
   readonly saveMade: ToComputer;
   /** A piece of somebody's map. Null where nothing outside may be asked. */
   readonly mapSquares: Fetch | null;
+  /** What can be got ready while a question is still being typed. */
+  readonly ready: Ready;
   /** What is on the Web Research screen. */
   readonly web: WebDesk;
   readonly research: WebResearch;
@@ -1098,7 +1102,7 @@ export class VictorKernel {
       // In a turn of its own, under the question. Web text never sits where a model looks for orders.
       think: async (system, evidence, question) => (await activity.track('thinking', () => ai.generate([
         { role: 'system', content: `${system}\nIt is ${new Date().toDateString()}.` }, { role: 'user', content: evidence }, { role: 'user', content: question },
-      ], classify(question)), { label: 'Writing...', detail: question })).text,
+      ], classify(question), undefined, { effort: howHardToRead(question) }), { label: 'Writing...', detail: question })).text,
       each: () => (thinksHere() ? 2_000 : undefined),
     });
     elementRegistry.use(settings.get('elementColours'));
@@ -1114,12 +1118,12 @@ export class VictorKernel {
         const said = await ai.generate([
           { role: 'system', content: 'You name chemicals. You are given the name of a material or mixture. Reply with the common name of the ONE pure chemical compound that best stands for it at the scale of molecules, as PubChem would list it. Reply with only that name and nothing else. If it is not a chemical material at all, such as a phone, a person or a file, reply NONE.' },
           { role: 'user', content: name },
-        ], classify(''));
+        ], classify(''), undefined, { effort: 'none' });
         const words = said.text.trim().split('\n')[0]?.replace(/[."*]/g, '').trim() ?? '';
         return words === '' || /^none$/i.test(words) || words.length > 60 ? null : words;
       },
       // For what nobody has measured. Only numbers are taken from it, and it is shown as a guess.
-      guess: async (name) => (await ai.generate([{ role: 'system', content: GUESS }, { role: 'user', content: name.slice(0, 80) }], classify(''))).text,
+      guess: async (name) => (await ai.generate([{ role: 'system', content: GUESS }, { role: 'user', content: name.slice(0, 80) }], classify(''), undefined, { effort: 'low' })).text,
     });
     const experiments = new Experiments({ lab, store, logger: logger.child('experiments'), ...(typeof localStorage === 'undefined' ? {} : { pocket: { read: () => localStorage.getItem('victor.experiment'), write: (text: string | null) => (text === null ? localStorage.removeItem('victor.experiment') : localStorage.setItem('victor.experiment', text)) } }) });
     bus.on('victor:shutdown', () => void experiments.settled());
@@ -1203,6 +1207,15 @@ export class VictorKernel {
     });
     actions.registerAll(photoActions({ desk: photoDesk }));
     const mapSquares: Fetch | null = shellCall === undefined ? null : async (kind, z, x, y, date) => new Blob([bytesOf(await shellCall<unknown>('map_square', { kind, z, x, y, date }))]);
+    const ready = new Ready({
+      invoke: shellCall === undefined ? null : (command, args) => shellCall(command, args),
+      service: () => { const { provider } = ai.describeSelection(classify('')); return provider === null || provider.location === 'local' ? null : provider.id; },
+      searches: () => searching !== null && !searching.hasKeyFor('api.tavily.com'),
+      still: () => gaming.easy,
+    });
+    // On a call the question is being said, and that is as good as typed.
+    let hearing = false;
+    voice.subscribe((state) => { const now = state.micLive && state.state !== 'speaking'; if (now && !hearing) ready.for(null); hearing = now; });
     const earthDesk = new EarthDesk({
       bus, maps: mapSquares !== null, home: { get: () => settings.get('homeTown'), set: (town) => { void settings.set('homeTown', town); } },
       ask: platform.kind === 'tauri' ? async (url) => webTransport.fetch(url) : null,
@@ -1247,7 +1260,7 @@ export class VictorKernel {
       },
     });
     actions.registerAll(paintActions({ desk: () => paintDesk }));
-    const chemistryDesk = new ChemistryDesk(lab, bus, { experiments, filing, formFirst: () => settings.get('formFirst'), think: async (system, words) => (await ai.generate([{ role: 'system', content: system }, { role: 'user', content: words }], classify('explain why'))).text });
+    const chemistryDesk = new ChemistryDesk(lab, bus, { experiments, filing, formFirst: () => settings.get('formFirst'), think: async (system, words) => (await ai.generate([{ role: 'system', content: system }, { role: 'user', content: words }], classify('explain why'), undefined, { effort: 'low' })).text });
     const spatialDesk: SpatialDesk = new SpatialDesk({
       bus, stage, lab, solid: solidDesk, paint: paintDesk, shelf, results: imageResults, chemistry: chemistryDesk, still: () => settings.get('reduceMotion'),
       // By the same question as in the menu that a palm opens. He cannot take something off without it.
@@ -1946,6 +1959,7 @@ export class VictorKernel {
       spatialDesk,
       saveMade,
       mapSquares,
+      ready,
       web,
       research,
       lab,

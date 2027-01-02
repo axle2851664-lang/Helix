@@ -28,7 +28,7 @@ import { VictorOrchestrator, type OrchestratorOptions } from './VictorOrchestrat
  * permissions and search, with stand-ins for the model, the web and the
  * desktop. `think` is the model, given everything it was sent.
  */
-export async function conversation(think: (messages: readonly ChatMessage[], tools: readonly unknown[]) => { text?: string; toolCalls?: Array<{ name: string; arguments: unknown }> } = () => ({ text: 'Noted.' }), also: Partial<Pick<OrchestratorOptions, 'running' | 'stage' | 'recall' | 'chemistry' | 'vision' | 'photos' | 'earth' | 'solid' | 'paint' | 'spatial'>> & { local?: boolean; recalls?: boolean } = {}) {
+export async function conversation(think: (messages: readonly ChatMessage[], tools: readonly unknown[]) => { text?: string; toolCalls?: Array<{ name: string; arguments: unknown }> } = () => ({ text: 'Noted.' }), also: Partial<Pick<OrchestratorOptions, 'running' | 'stage' | 'recall' | 'chemistry' | 'vision' | 'photos' | 'earth' | 'solid' | 'paint' | 'spatial' | 'bus'>> & { local?: boolean; recalls?: boolean } = {}) {
   const store = new MemoryKeyValueStore();
   const logger = new Logger('test', { level: 'ERROR', sinks: [] });
   const settings = new SettingsManager({ store, logger });
@@ -61,9 +61,12 @@ export async function conversation(think: (messages: readonly ChatMessage[], too
 
   /** Every request the model was sent, newest last. */
   const asked: Array<readonly ChatMessage[]> = [];
+  /** And how hard it was told to think about each, and what it was given to do it with. */
+  const hows: Array<{ readonly effort: string | undefined; readonly tools: readonly string[] }> = [];
   let call = 0;
-  const generate = async (messages: readonly ChatMessage[], _requirement: unknown, tools: readonly unknown[] = []) => {
+  const generate = async (messages: readonly ChatMessage[], _requirement: unknown, tools: readonly unknown[] = [], how: { readonly effort?: string } = {}) => {
     asked.push(messages);
+    hows.push({ effort: how.effort, tools: tools.map((one) => (one as { function: { name: string } }).function.name) });
     const reply = think(messages, tools);
     return {
       text: reply.text ?? '', model: 'test', requestedModel: 'test', inferenceProvider: 'test', substituted: false, attempts: [],
@@ -71,12 +74,12 @@ export async function conversation(think: (messages: readonly ChatMessage[], too
       usage: { inputTokens: null, outputTokens: null },
     };
   };
-  const ai = { generate, stream: async (m: never, r: unknown, _emit: unknown, t: never) => generate(m, r, t), describeSelection: () => ({ model: { id: 'test', name: 'Mistral 5 Flash' }, provider: also.local === true ? { id: 'ollama', name: 'Ollama', location: 'local' } : { id: 'mistral', name: 'Mistral', location: 'cloud' } }) } as unknown as AIRouter;
+  const ai = { generate, stream: async (m: never, r: unknown, emit: (text: string) => void, t: never, how: never) => { const said = await generate(m, r, t, how); for (const word of said.text.match(/\S+\s*/g) ?? []) emit(word); return said; }, describeSelection: () => ({ model: { id: 'test', name: 'Mistral 5 Flash' }, provider: also.local === true ? { id: 'ollama', name: 'Ollama', location: 'local' } : { id: 'mistral', name: 'Mistral', location: 'cloud' } }) } as unknown as AIRouter;
 
   const make = () => new VictorOrchestrator({
     settings, conversations, activity: new ActivityManager(), projects, memory, notepad, knowledge, logger, permissions,
     desktop, openInside: async (url) => void opened.push(url), research, ai, runner, actions: registry,
-    ...(also.running === undefined ? {} : { running: also.running }), ...(also.stage === undefined ? {} : { stage: also.stage }),
+    ...(also.bus === undefined ? {} : { bus: also.bus }), ...(also.running === undefined ? {} : { running: also.running }), ...(also.stage === undefined ? {} : { stage: also.stage }),
     ...(also.chemistry === undefined ? {} : { chemistry: also.chemistry }), ...(also.vision === undefined ? {} : { vision: also.vision }), ...(also.photos === undefined ? {} : { photos: also.photos }), ...(also.earth === undefined ? {} : { earth: also.earth }), ...(also.solid === undefined ? {} : { solid: also.solid }), ...(also.paint === undefined ? {} : { paint: also.paint }), ...(also.spatial === undefined ? {} : { spatial: also.spatial }),
     ...(also.recalls === true ? { recall: new Recall({ conversations }) } : {}),
   });
@@ -85,5 +88,5 @@ export async function conversation(think: (messages: readonly ChatMessage[], too
   const say = (text: string, spoken = false, picture?: string) => victor.submit({ text, conversationId: id, spoken, ...(picture === undefined ? {} : { picture }) });
   /** Closed and opened again: only what was stored is left. */
   const restart = () => { victor = make(); };
-  return { say, restart, id, fake, desktop, searched, opened, asked, questions, conversations, settings, notepad, memory };
+  return { say, restart, id, fake, desktop, searched, opened, asked, hows, questions, conversations, settings, notepad, memory };
 }

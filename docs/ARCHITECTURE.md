@@ -188,6 +188,8 @@ Consequences carried into the roadmap:
 | 11 | StorageManager, portable packaging, Tauri shell | **Complete**, without a Mac build: [PORTABLE.md](PORTABLE.md) |
 | 12 | Security review, testing, optimisation | **Complete**: [SECURITY.md](SECURITY.md#the-review) |
 
+How long an answer takes, and what was done about it: [SPEED.md](SPEED.md).
+
 Complete means built, and tested where it is written. What can only be seen on the computer it
 is for has its own list, in [REQUESTED.md](REQUESTED.md#the-real-desktop-to-check-on-the-real-computer).
 

@@ -405,9 +405,20 @@ because later ones lean on earlier ones.
     "explain this part". On a second monitor as well, and on one scaled to 125% or 150%:
     the box has to end up round what was inside it.
 11. Earth, 3D and pictures. Maps, weather and earthquakes have only been asked of
-    stand-ins, as has Mistral for designing, drawing and painting.
+    stand-ins, as has Mistral for designing, drawing and painting. On the Earth: scroll from
+    the globe all the way down into a street and out again, in a town and in the mountains.
+    It should never stop or jump, and the houses should come up by themselves. The towns
+    were real ones (Paris, Tokyo, Amsterdam, Barcelona, from MapLibre's samples); the
+    satellite pictures and the hills were made up, since their makers cannot be reached
+    from where this was written.
 12. Take It With You, after one `npm run tauri:build`. On another computer: double-click
     Start Victor, see your notes, close him, and look for anything he left behind.
+
+13. How quickly he answers. Say "hello", then "who won the match last night", and after each
+    "how long did that take?". The words should appear as they are written. If he says that
+    Flash answered without having been told how hard to think, Mistral has refused to be
+    told, and it thinks for as long as it likes: that is the one thing that could keep it
+    slow, and it is worth knowing. See [SPEED.md](SPEED.md).
 
 Not built: recognising a picture with no words on it, saving files from Victor's own
 browser, and a Chrome extension.

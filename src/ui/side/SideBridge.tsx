@@ -32,7 +32,7 @@ export function SideBridge({ turn, call, conversationId, note, consent, onSay, o
   onSay: (text: string) => void;
   onNew: () => void;
 }) {
-  const { conversations, activity, desktop, voice } = useVictor();
+  const { conversations, activity, desktop, voice, ready } = useVictor();
   const { theme, reduceMotion } = useSettings(['theme', 'reduceMotion']);
 
   const [messages, setMessages] = useState<readonly ConversationMessage[]>([]);
@@ -99,6 +99,7 @@ export function SideBridge({ turn, call, conversationId, note, consent, onSay, o
     switch (ask.do) {
       case 'hello':
         open.current = true;
+        ready.for(null);
         // What he was asking goes to the side chat with them.
         call.end({ keepQuestion: true });
         return tell();

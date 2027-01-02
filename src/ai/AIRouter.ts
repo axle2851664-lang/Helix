@@ -1,5 +1,6 @@
 import { ModelRegistry } from './registry.js';
 import { replyTokenCap } from './speed.js';
+import type { Effort } from './effort.js';
 import type {
   Capability,
   ChatMessage,
@@ -312,7 +313,7 @@ export class AIRouter {
     requirement: Requirement = { capabilities: ['chat'], reason: 'An ordinary request.' },
     tools?: readonly unknown[],
     /** For work that is longer than talk: how long the answer may be at the least, and how hard to think about it. */
-    how: { readonly atLeast?: number; readonly effort?: 'low' | 'medium' | 'high' } = {},
+    how: { readonly atLeast?: number; readonly effort?: Effort } = {},
   ): Promise<RoutedResult> {
     const candidates = this.plan(requirement);
 
@@ -468,10 +469,10 @@ export class AIRouter {
   /**
    * Run a request, handing back each piece as it arrives.
    *
-   * Deliberately simpler than `generate`: it uses the first candidate and
-   * does not fall through to a second on failure. A fallback mid-stream would
-   * mean text from one model already on screen and text from another
-   * appended to it, which reads as one answer and is two.
+   * It does not fall through to a second model once there is text. A fallback
+   * mid-stream would mean text from one model already on screen and text from
+   * another appended to it, which reads as one answer and is two. Before the
+   * first word it does, as `generate` does.
    *
    * Providers that cannot stream hand back the whole reply in one piece, so
    * callers need no branch of their own.
@@ -481,26 +482,39 @@ export class AIRouter {
     requirement: Requirement,
     onChunk: (text: string) => void,
     tools?: readonly unknown[],
+    how: { readonly atLeast?: number; readonly effort?: Effort } = {},
   ): Promise<RoutedResult> {
     const candidates = this.plan(requirement);
     const first = candidates[0];
     if (!first) throw new Error(this.#nothingAvailableReason());
 
-    const result = await first.provider.stream(
-      {
-        model: first.model.id,
-        messages,
-        ...(tools && tools.length > 0 ? { tools } : {}),
-        ...(this.#options.temperature !== undefined
-          ? { temperature: this.#options.temperature }
-          : {}),
-        maxOutputTokens: replyTokenCap(
-          this.#options.maxOutputTokens,
-          first.provider.location === 'local',
-        ),
-      },
-      onChunk,
-    );
+    let begun = false;
+    let result: GenerateResult;
+    try {
+      result = await first.provider.stream(
+        {
+          model: first.model.id,
+          messages,
+          ...(tools && tools.length > 0 ? { tools } : {}),
+          ...(this.#options.temperature !== undefined
+            ? { temperature: this.#options.temperature }
+            : {}),
+          maxOutputTokens: Math.max(how.atLeast ?? 0, replyTokenCap(
+            this.#options.maxOutputTokens,
+            first.provider.location === 'local',
+          )),
+          ...(how.effort === undefined ? {} : { effort: how.effort }),
+        },
+        (text) => { begun = true; onChunk(text); },
+      );
+    } catch (error) {
+      // Nothing of it was seen yet, so another may still answer, as for any other request.
+      // One on this computer that is not running says so, as it always has.
+      if (begun || candidates.length < 2 || first.provider.location === 'local') throw error;
+      const other = await this.generate(messages, requirement, tools, how);
+      if (other.text !== '') onChunk(other.text);
+      return other;
+    }
 
     return {
       ...result,

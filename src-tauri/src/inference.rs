@@ -15,6 +15,8 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::sync::OnceLock;
+use std::time::Duration;
 
 /// How long any one inference request may take before it is abandoned.
 ///
@@ -22,6 +24,56 @@ use std::collections::HashMap;
 /// be the thing that gives up first, because it is the thing that can explain
 /// itself to the user.
 const INFERENCE_TIMEOUT_SECS: u64 = 240;
+
+/// One client for all of it, so that the line to a service stays open from one question to
+/// the next. To begin anew each time is a look at the address book and two or three trips
+/// there and back before the first word of the question has gone.
+fn client() -> Result<&'static reqwest::Client, InferenceError> {
+    static OPEN: OnceLock<reqwest::Client> = OnceLock::new();
+    if let Some(had) = OPEN.get() { return Ok(had); }
+    let made = reqwest::Client::builder()
+        // A key goes where it belongs and is not carried on to wherever it is sent next.
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(15))
+        .pool_idle_timeout(Duration::from_secs(100))
+        .tcp_keepalive(Duration::from_secs(30))
+        .tcp_nodelay(true)
+        .build()
+        .map_err(|error| InferenceError::from(format!("Could not build an HTTP client: {error}")))?;
+    Ok(OPEN.get_or_init(|| made))
+}
+/// Sends it, and once more when the line turned out to have been hung up in the meantime.
+/// That is seen only when it is spoken into, and it is nobody's failure.
+async fn sent(make: impl Fn() -> reqwest::RequestBuilder) -> Result<reqwest::Response, reqwest::Error> {
+    match make().send().await {
+        Err(error) if error.is_request() && !error.is_timeout() && !error.is_connect() => make().send().await,
+        other => other,
+    }
+}
+/// What goes with a request to say whose it is.
+fn credentials(provider: &ProviderSpec, key: &str) -> HashMap<&'static str, String> {
+    let mut headers = HashMap::new();
+    match provider.auth {
+        AuthStyle::Bearer => { headers.insert("authorization", format!("Bearer {key}")); }
+        AuthStyle::XApiKey => { headers.insert("x-api-key", key.to_string()); headers.insert("anthropic-version", "2023-06-01".to_string()); }
+        // In the header rather than as ?key=, so the credential never appears in a URL that
+        // might be logged or reported back.
+        AuthStyle::GoogleApiKey => { headers.insert("x-goog-api-key", key.to_string()); }
+        // Nothing to attach. A service on the loopback interface is not authenticated and
+        // should not be handed a credential it never asked for.
+        AuthStyle::None => {}
+    }
+    headers
+}
+/// The line to a service opened before there is anything to say, while the question is still
+/// being typed. Nothing goes with it: no key, no words.
+#[tauri::command]
+pub async fn inference_warm(provider: String) -> bool {
+    let Some(provider) = spec(&provider) else { return false };
+    if matches!(provider.auth, AuthStyle::None) || key_for(provider).is_none() { return false; }
+    let Ok(client) = client() else { return false };
+    client.head(provider.base_url).timeout(Duration::from_secs(8)).send().await.is_ok()
+}
 
 /// A provider Victor knows how to reach.
 struct ProviderSpec {
@@ -187,45 +239,16 @@ pub async fn inference_request(
     // chosen. The front end gives up a little sooner and says why; this is
     // the wall behind that, so an abandoned request cannot be left running
     // against the runtime for ever.
-    let client = reqwest::Client::builder()
-        // A key goes where it belongs and is not carried on to wherever it is sent next.
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(std::time::Duration::from_secs(INFERENCE_TIMEOUT_SECS))
-        .build()
-        .map_err(|error| InferenceError::from(format!("Could not build an HTTP client: {error}")))?;
-
-    let builder = match request.body {
-        Some(ref body) => client.post(&url).json(body),
-        None => client.get(&url),
-    };
-
-    let mut headers = HashMap::new();
-    match provider.auth {
-        AuthStyle::Bearer => {
-            headers.insert("authorization", format!("Bearer {key}"));
-        }
-        AuthStyle::XApiKey => {
-            headers.insert("x-api-key", key.clone());
-            headers.insert("anthropic-version", "2023-06-01".to_string());
-        }
-        AuthStyle::GoogleApiKey => {
-            // In the header rather than as ?key=, so the credential never
-            // appears in a URL that might be logged or reported back.
-            headers.insert("x-goog-api-key", key.clone());
-        }
-        // Nothing to attach. A local service on the loopback interface is not
-        // authenticated and should not be handed a credential it never asked
-        // for.
-        AuthStyle::None => {}
-    }
-
-    let mut builder = builder;
-    for (name, value) in headers {
-        builder = builder.header(name, value);
-    }
-
-    let response = builder
-        .send()
+    let client = client()?;
+    let headers = credentials(provider, &key);
+    let response = sent(|| {
+        let mut builder = match request.body {
+            Some(ref body) => client.post(&url).json(body),
+            None => client.get(&url),
+        };
+        for (name, value) in &headers { builder = builder.header(*name, value); }
+        builder.timeout(Duration::from_secs(INFERENCE_TIMEOUT_SECS))
+    })
         .await
         .map_err(|error| {
             InferenceError::from(if local {
@@ -270,6 +293,8 @@ pub async fn inference_request(
 pub enum StreamEvent {
     /// Text to append. Never the whole reply so far - only what is new.
     Chunk { text: String },
+    /// All of it, in the form of a reply that came at once, with whatever it wants done.
+    Whole { reply: serde_json::Value },
     /// The reply is complete. Carries the model, which can differ from the
     /// one asked for if the runtime substituted.
     Done { model: String },
@@ -337,10 +362,9 @@ fn drain_events(buffer: &mut String, model: &mut String) -> Vec<StreamEvent> {
 /// first words appear in about a second - the reply takes exactly as long
 /// either way, but only one of them feels like the machine is working.
 ///
-/// Local providers only, and that is not an arbitrary restriction. Streaming
-/// keeps a connection open for the length of a generation, and the loopback
-/// interface is the one place where that carries no credential and reaches
-/// nothing outside this machine.
+/// It was for the model on this computer alone, and everything from a service came in one
+/// piece after all of it had been written. Both come as they are written now. A service's
+/// key is attached here as it is for any other request, and never goes to the page.
 ///
 /// Errors go down the channel rather than being returned, because a stream
 /// can fail after it has begun - by which point the command has already
@@ -353,11 +377,14 @@ pub async fn inference_stream(
     let provider = spec(&request.provider)
         .ok_or_else(|| InferenceError::from(format!("Unknown provider: {}", request.provider)))?;
 
-    if !matches!(provider.auth, AuthStyle::None) {
-        return Err(InferenceError::from(
-            "Streaming is only available from a local runtime on this machine.".to_string(),
-        ));
+    let local = matches!(provider.auth, AuthStyle::None);
+    // The others write their events in ways of their own, which nobody here reads.
+    if !local && !matches!(provider.auth, AuthStyle::Bearer) {
+        return Err(InferenceError::from(format!("{} gives its replies whole.", provider.id)));
     }
+    let key = key_for(provider).ok_or_else(|| {
+        InferenceError::from(format!("{} inference is not configured. Set {} in the environment.", provider.id, provider.env_var))
+    })?;
 
     if !request.path.starts_with(provider.path_prefix) || request.path.contains("..") {
         return Err(InferenceError::from(format!(
@@ -367,33 +394,31 @@ pub async fn inference_stream(
     }
 
     let url = format!("{}{}", provider.base_url, request.path);
-    let client = reqwest::Client::builder()
-        // A key goes where it belongs and is not carried on to wherever it is sent next.
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(std::time::Duration::from_secs(INFERENCE_TIMEOUT_SECS))
-        .build()
-        .map_err(|error| InferenceError::from(format!("Could not build an HTTP client: {error}")))?;
-
+    let client = client()?;
+    let headers = credentials(provider, &key);
     let body = request.body.unwrap_or(serde_json::Value::Null);
-    let response = client
-        .post(&url)
-        .json(&body)
-        .send()
+    let response = sent(|| {
+        let mut builder = client.post(&url).json(&body);
+        for (name, value) in &headers { builder = builder.header(*name, value); }
+        builder.timeout(Duration::from_secs(INFERENCE_TIMEOUT_SECS))
+    })
         .await
-        .map_err(|error| InferenceError::from(format!("Could not reach the local AI service: {error}")))?;
+        .map_err(|error| InferenceError::from(if local { format!("Could not reach the local AI service: {error}") } else { format!("Could not reach {}: {error}", provider.id) }))?;
 
     if !response.status().is_success() {
-        return Err(InferenceError::from(format!(
-            "The local AI service answered {}.",
-            response.status()
-        )));
+        let status = response.status().as_u16();
+        if local { return Err(InferenceError::from(format!("The local AI service answered {status}."))); }
+        let text = response.text().await.unwrap_or_default();
+        return Err(InferenceError::from(format!("{} returned {status}: {}", provider.id, text.chars().take(400).collect::<String>())));
     }
+    if !local { return events_of(response, provider.id, &on_event).await; }
 
     // Ollama streams newline-delimited JSON, and a chunk boundary can land in
     // the middle of a line - so lines are assembled from the buffer rather
     // than assumed to arrive whole. Parsing a half-line would drop tokens
     // silently, which is the kind of bug that looks like a bad model.
     let mut stream = response;
+    let mut lines = crate::reply::Lines::default();
     let mut buffer = String::new();
     let mut model = String::new();
 
@@ -409,7 +434,8 @@ pub async fn inference_stream(
             }
         };
 
-        buffer.push_str(&String::from_utf8_lossy(&chunk));
+        // A letter of two bytes can be cut in the middle as well, so it is whole lines that are read.
+        for line in lines.take(&chunk) { buffer.push_str(&line); buffer.push('\n'); }
 
         for event in drain_events(&mut buffer, &mut model) {
             let finished = matches!(event, StreamEvent::Done { .. });
@@ -424,6 +450,26 @@ pub async fn inference_stream(
     // real and already shown, so this completes rather than failing - but it
     // says the model it saw, never a guess.
     let _ = on_event.send(StreamEvent::Done { model });
+    Ok(())
+}
+
+/// A service's reply, as it writes it.
+async fn events_of(mut response: reqwest::Response, who: &str, on_event: &tauri::ipc::Channel<StreamEvent>) -> Result<(), InferenceError> {
+    let mut lines = crate::reply::Lines::default();
+    let mut reply = crate::reply::Reply::default();
+    while !reply.over {
+        let (all, ended) = match response.chunk().await {
+            Ok(Some(bytes)) => (lines.take(&bytes), false),
+            Ok(None) => (vec![lines.rest()], true),
+            Err(error) => { let _ = on_event.send(StreamEvent::Failed { message: format!("The reply stopped early: {error}") }); return Ok(()); }
+        };
+        for line in all { if let Some(text) = reply.line(&line) { let _ = on_event.send(StreamEvent::Chunk { text }); } }
+        if ended { break; }
+    }
+    let last = if let Some(why) = &reply.failed { StreamEvent::Failed { message: format!("{who} stopped: {why}") } }
+        else if !reply.any() { StreamEvent::Failed { message: format!("{who} ended its reply before it began.") } }
+        else { StreamEvent::Whole { reply: reply.whole() } };
+    let _ = on_event.send(last);
     Ok(())
 }
 

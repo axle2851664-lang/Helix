@@ -34,6 +34,7 @@ mod display;
 mod desktop;
 mod dock;
 mod recycle;
+mod reply;
 mod save;
 mod screen;
 mod env_file;
@@ -321,6 +322,7 @@ pub fn run() {
             inference::configured_inference_providers,
             inference::inference_request,
             inference::inference_stream,
+            inference::inference_warm,
             google::google_status,
             google::google_connect,
             google::google_disconnect,
@@ -362,6 +364,7 @@ pub fn run() {
             desktop::desktop_open,
             browser::browser_open,
             browser::browser_search,
+            browser::browser_warm,
             desktop::desktop_chrome,
             frame::frame_minimise,
             frame::frame_maximise,
