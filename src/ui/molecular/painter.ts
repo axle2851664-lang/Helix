@@ -232,6 +232,11 @@ function sideOf(molecule: Molecule, near: readonly number[][], a: number, b: num
   return [1, 0, 0];
 }
 
+interface Atoms { array: WebGLVertexArrayObject; buffers: WebGLBuffer[]; state: WebGLBuffer; count: number }
+interface Bonds extends Atoms { which: number[] }
+/** One molecule, as the card has it. */
+export interface Aside { readonly atoms: Atoms | null; readonly bonds: Bonds | null; readonly atomData: Float32Array<ArrayBuffer>; readonly bondData: Float32Array<ArrayBuffer>; readonly ends: number[] }
+
 export class Painter {
   readonly #gl: Gl;
   readonly #atoms;
@@ -243,14 +248,17 @@ export class Painter {
   readonly #tube: WebGLBuffer;
   readonly #tubeCount: number;
   readonly #roomArray: WebGLVertexArrayObject;
-  #atomList: { array: WebGLVertexArrayObject; buffers: WebGLBuffer[]; state: WebGLBuffer; count: number } | null = null;
-  #bondList: { array: WebGLVertexArrayObject; buffers: WebGLBuffer[]; state: WebGLBuffer; count: number; which: number[] } | null = null;
+  #atomList: Atoms | null = null;
+  #bondList: Bonds | null = null;
   #atomData = new Float32Array(0);
   #bondData = new Float32Array(0);
   #ends: number[] = [];
 
-  constructor(canvas: HTMLCanvasElement, light = false) {
-    const gl = canvas.getContext('webgl2', { alpha: false, antialias: !light, powerPreference: light ? 'default' : 'high-performance' });
+  /** `bare` is with nothing behind it, to be laid over something else. */
+  readonly #bare: boolean;
+  constructor(canvas: HTMLCanvasElement, light = false, bare = false) {
+    this.#bare = bare;
+    const gl = canvas.getContext('webgl2', { alpha: bare, antialias: !light, powerPreference: light ? 'default' : 'high-performance' });
     if (gl === null) throw new Error('This computer\u2019s graphics cannot draw in 3D here.');
     this.#gl = gl;
     this.#atoms = program(gl, ATOMS, ATOMS_INK);
@@ -340,6 +348,17 @@ export class Painter {
     gl.bindVertexArray(null);
   }
 
+  /** What is loaded, set aside so that something else can be, and taken up again. One card, and as many molecules as there are. */
+  aside(): Aside {
+    const it = { atoms: this.#atomList, bonds: this.#bondList, atomData: this.#atomData, bondData: this.#bondData, ends: this.#ends };
+    [this.#atomList, this.#bondList, this.#atomData, this.#bondData, this.#ends] = [null, null, new Float32Array(0), new Float32Array(0), []];
+    return it;
+  }
+  /** It is not wanted any more. */
+  forget(aside: Aside): void { const gl = this.#gl; for (const old of [aside.atoms, aside.bonds]) if (old !== null) { gl.deleteVertexArray(old.array); [...old.buffers, old.state].forEach((one) => gl.deleteBuffer(one)); } }
+  take(aside: Aside): void {
+    [this.#atomList, this.#bondList, this.#atomData, this.#bondData, this.#ends] = [aside.atoms, aside.bonds, aside.atomData, aside.bondData, aside.ends];
+  }
   /** Something to be seen through, round the atoms. Null takes it away. */
   wrap(skin: Skin | null): void {
     const gl = this.#gl;
@@ -434,10 +453,12 @@ export class Painter {
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
     gl.disable(gl.BLEND);
     gl.depthMask(false);
-    gl.useProgram(this.#room.it);
-    gl.uniform2f(this.#room.at('room'), width / height, (shift * 2) / width);
-    gl.bindVertexArray(this.#roomArray);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (this.#bare) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); } else {
+      gl.useProgram(this.#room.it);
+      gl.uniform2f(this.#room.at('room'), width / height, (shift * 2) / width);
+      gl.bindVertexArray(this.#roomArray);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
     gl.depthMask(true);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     if (this.#bondList !== null && this.#bondList.count > 0) {

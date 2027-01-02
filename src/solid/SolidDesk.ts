@@ -153,7 +153,17 @@ export class SolidDesk extends Told {
     return `Kept as ${asset.fileName}, in ${project.name} in Victor\u2019s Files.`;
   }
 
+  /** One that is kept, by its name, without going to look at it. False where there is none. */
+  async fetch(name: string): Promise<boolean> {
+    const here = await this.#options.shelf.find(name);
+    const one = here.find(({ asset }) => kindOf(asset.fileName) !== null);
+    if (one !== undefined) { const beside = await Promise.all((await this.#options.shelf.files(one.project)).filter(({ asset }) => asset.id !== one.asset.id && /\.(?:mtl|bin|png|jpe?g)$/i.test(asset.fileName)).slice(0, 12).map(async (each) => ({ name: each.asset.fileName, bytes: await this.#options.shelf.data(each) }))); await this.openFiles([{ name: one.asset.fileName, bytes: await this.#options.shelf.data(one) }, ...beside]); const kept = one.asset.metadata?.['recipe']; if (kept !== undefined) { const recipe = readRecipe(JSON.stringify(kept)); if (typeof recipe !== 'string') this.recipe = recipe; } }
+    else { const found = await this.#options.find?.(name) ?? null; if (found === null) return false; await this.openFiles([found, ...[...found.beside].map(([name, bytes]) => ({ name, bytes }))]); }
+    return true;
+  }
   #asked(text: string): SolidAsked | null { const it = askedSolid(text, this.showing && this.solid !== null); return it?.do === 'make' && it.moving === true && this.#options.substance?.(it.what) === true ? null : it; }
+  /** What is to be designed, where that is what was asked. */
+  wanted(text: string): { readonly what: string; readonly moving: boolean } | null { const it = this.#asked(text); return it?.do === 'make' ? { what: it.what, moving: it.moving === true } : null; }
   matches(text: string): boolean { return this.#asked(text) !== null; }
   async answer(text: string, aloud = false): Promise<string | null> { const it = this.#asked(text); if (it === null) return null; const said = await this.does(it); return said === null || !aloud ? said : said.replace(/\*\*/g, '').replace(/cm\u00b3/g, 'cubic centimetres').replace(/(\d) mm\b/g, '$1 millimetres').replace(/(\d) cm\b/g, '$1 centimetres').replace(/(\d) kg\b/g, '$1 kilos').replace(/(\d) g\b/g, '$1 grams'); }
   async does(it: SolidAsked): Promise<string | null> {
@@ -166,10 +176,7 @@ export class SolidDesk extends Told {
         return `Here is **${solid.name}**. ${this.sayBig().replace(/^\*\*.*?\*\* is/, 'It is')} ${this.ready ? 'This is a design that I keep, built from simple shapes: right in its proportions, and no scan of a real one.' : `I built it from ${this.recipe?.parts.length ?? 0} simple shapes, so it is plain.`} Tell me what to change, such as \u201cmake the walls thicker\u201d or \u201c12 cm tall\u201d, or say \u201csave it as an STL\u201d to print it. Nothing has tested how strong it is.`;
       }
       if (it.do === 'show') {
-        const here = await this.#options.shelf.find(it.name);
-        const one = here.find(({ asset }) => kindOf(asset.fileName) !== null);
-        if (one !== undefined) { const beside = await Promise.all((await this.#options.shelf.files(one.project)).filter(({ asset }) => asset.id !== one.asset.id && /\.(?:mtl|bin|png|jpe?g)$/i.test(asset.fileName)).slice(0, 12).map(async (each) => ({ name: each.asset.fileName, bytes: await this.#options.shelf.data(each) }))); await this.openFiles([{ name: one.asset.fileName, bytes: await this.#options.shelf.data(one) }, ...beside]); const kept = one.asset.metadata?.['recipe']; if (kept !== undefined) { const recipe = readRecipe(JSON.stringify(kept)); if (typeof recipe !== 'string') this.recipe = recipe; } }
-        else { const found = await this.#options.find?.(it.name) ?? null; if (found === null) return `I found no ${it.name} in Victor\u2019s Files or in the folders you have given me.`; await this.openFiles([found, ...[...found.beside].map(([name, bytes]) => ({ name, bytes }))]); }
+        if (!(await this.fetch(it.name))) return `I found no ${it.name} in Victor\u2019s Files or in the folders you have given me.`;
         this.#open();
         return [this.sayBig(), ...this.solid!.notes].join(' ');
       }

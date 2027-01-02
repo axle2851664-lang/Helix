@@ -1,16 +1,18 @@
 import { VictorError } from '../core/VictorError.js';
 import type { SpatialObject, SpatialScene } from '../spatial/SpatialScene.js';
+import { canPlay, pause, play, playing } from '../spatial/live.js';
+import type { StageAsked, Where } from '../spatial/ask.js';
+import type { SpatialDesk } from '../spatial/SpatialDesk.js';
 import type { ActionDefinition } from './action.js';
 import { readString } from './action.js';
 
 /**
  * What can be done to an object on the spatial stage (spec 4, 5, 12).
  *
- * These are bound to one scene, so they are registered when the spatial
- * workspace opens and removed when it closes. That is what lets the palm-out
- * menu ask the registry "what applies to this?" rather than carrying its own
- * hardcoded list - which is the specification's rule that only compatible
- * actions are shown, made true rather than asserted.
+ * These are bound to the one scene that there is, which stays when the screen is
+ * left. The palm-out menu asks the registry "what applies to this?" rather than
+ * carrying its own hardcoded list - which is the specification's rule that only
+ * compatible actions are shown, made true rather than asserted.
  *
  * The specification's menu also names Open, Close, Minimize, Pin, Share, Save,
  * Rename, Send to Victor and Export. None of those is here, because none of
@@ -38,7 +40,11 @@ const objectIdParam = {
   },
 };
 
-export function spatialActions(scene: SpatialScene): ActionDefinition[] {
+/** What only some of them can have done to them is not offered for the others. */
+export const fits = (action: ActionDefinition, object: SpatialObject): boolean => (action.id === 'spatial.openSource' ? object.sourceUrl !== undefined : action.id === 'spatial.play' ? canPlay(object.live) : true);
+const alone = (scene: SpatialScene) => ({ toggle: (id: string) => { const live = scene.get(id)?.live; if (live === undefined) return false; if (playing(live)) pause(live); else play(live); return playing(live); } });
+
+export function spatialActions(scene: SpatialScene, hooks: { readonly toggle: (id: string) => boolean } = alone(scene)): ActionDefinition[] {
   const nameOf = (id: string): string => scene.get(id)?.label ?? 'that object';
 
   return [
@@ -141,6 +147,44 @@ export function spatialActions(scene: SpatialScene): ActionDefinition[] {
     },
 
     {
+      id: 'spatial.sendToBack',
+      label: 'Send to back',
+      group: 'workspace',
+      summary: 'Put an object behind all of the others.',
+      parameters: objectIdParam,
+      permission: null,
+      confirmation: 'none',
+      reversible: true,
+      appliesTo: ['spatial-object'],
+      describe: (params) => `Send "${nameOf(readString(params, 'objectId'))}" all the way to the back.`,
+      run: async (params) => {
+        const id = readString(params, 'objectId');
+        const object = objectOr404(scene, id);
+        scene.sendToBack(id);
+        return { message: `"${object.label}" is at the back.` };
+      },
+    },
+
+    {
+      id: 'spatial.play',
+      label: 'Play or pause',
+      group: 'workspace',
+      summary: 'Set a simulation on the stage going, or hold it still.',
+      parameters: objectIdParam,
+      permission: null,
+      confirmation: 'none',
+      reversible: true,
+      appliesTo: ['spatial-object'],
+      describe: (params) => `Play or pause "${nameOf(readString(params, 'objectId'))}".`,
+      run: async (params) => {
+        const object = objectOr404(scene, readString(params, 'objectId'));
+        if (!canPlay(object.live)) throw new VictorError('VALIDATION_FAILED', 'There is nothing in that to play.');
+        const goes = hooks.toggle(object.id);
+        return { message: goes ? `"${object.label}" is going.` : `"${object.label}" is paused.` };
+      },
+    },
+
+    {
       id: 'spatial.resetSize',
       label: 'Reset size',
       group: 'workspace',
@@ -155,19 +199,59 @@ export function spatialActions(scene: SpatialScene): ActionDefinition[] {
       run: async (params) => {
         const id = readString(params, 'objectId');
         const object = objectOr404(scene, id);
-        scene.setScale(id, 1);
-        scene.setRotation(id, 0);
+        scene.resetSize(id);
         return { message: `"${object.label}" is back to its natural size.` };
       },
     },
   ];
 }
 
-/** The ids above, for unregistering when the spatial workspace closes. */
+/** The whole stage, for a model that is asked to put something on it or to do something to what is there. */
+export function stageActions(desk: () => SpatialDesk): ActionDefinition[] {
+  return [
+    {
+      id: 'spatial.clear', label: 'Clear the stage', group: 'workspace', summary: 'Take everything off the stage in Spatial.', parameters: {}, permission: null,
+      confirmation: 'destructive', reversible: false, appliesTo: [],
+      describe: () => { const many = desk().scene.objects.length; return `Take ${many === 1 ? 'the one thing' : `all ${many} things`} off the stage. No file is deleted.`; },
+      run: async () => { const many = desk().scene.objects.length; desk().scene.clear(); return { message: many === 0 ? 'There was nothing on the stage.' : 'The stage is empty.' }; },
+    },
+    {
+      id: 'spatial.work', label: 'Work on the Spatial stage', group: 'workspace', permission: 'FILES_READ', confirmation: 'none', reversible: true, appliesTo: [],
+      summary: 'The Spatial screen, where 3D models, molecules, simulations and pictures stand in front of the camera and are moved by hand. "put" puts something there: a molecule by its name, a 3D model or picture from Files, or what is open on the 3D, Molecular or Pictures screen. "make" designs, draws or simulates something first and then puts it there. "smaller" and "bigger" go by steps of 15, 30, 45 and 60 per cent of its original size. "size" makes it exactly so many per cent of that. "back" and "front" send it all the way, "layer back" and "layer forward" one layer. Also "turn", "spin", "still", "move", "play", "pause", "again", "remove", "copy", "reset", and "list".',
+      parameters: {
+        do: { type: 'string', required: true, options: ['put', 'make', 'smaller', 'bigger', 'size', 'reset', 'back', 'front', 'layer back', 'layer forward', 'turn', 'spin', 'still', 'move', 'play', 'pause', 'again', 'remove', 'copy', 'list'], description: 'What to do.' },
+        what: { type: 'string', required: false, maxLength: 300, description: 'For "put": the name of what to put there, or "this" for what is open now. For "make": a whole sentence, such as "make a 3D mug" or "simulate salt in water". For all others: the name of the thing on the stage, left out for the selected one.' },
+        percent: { type: 'number', required: false, description: 'For "size": how large, in per cent of its original size. For "turn": how many degrees.' },
+        where: { type: 'string', required: false, options: ['left', 'right', 'up', 'down', 'middle', 'top left', 'top right', 'bottom left', 'bottom right'], description: 'For "move".' },
+      },
+      describe: (params) => `${{ put: 'Put in Spatial', make: 'Make, and put in Spatial', remove: 'Take off the stage' }[readString(params, 'do')] ?? 'Change what is in Spatial'}${typeof params['what'] === 'string' && params['what'] !== '' ? `: ${params['what']}` : ''}.`,
+      run: async (params) => {
+        const what = readString(params, 'do');
+        const name = typeof params['what'] === 'string' ? params['what'] : '';
+        const much = typeof params['percent'] === 'number' ? params['percent'] : null;
+        const stage = desk();
+        if (what === 'list') return { message: stage.scene.objects.length === 0 ? 'Nothing is on the stage.' : await stage.does({ kind: 'order' }) };
+        if (what === 'put') return { message: await stage.does({ kind: 'put', what: name === '' ? 'this' : name, make: false, plainly: true }) };
+        if (what === 'make') return { message: name === '' ? 'Say what to make, in "what".' : await stage.does({ kind: 'put', what: name, make: true, plainly: true }) };
+        if (stage.scene.objects.length === 0) return { message: 'Nothing is on the stage.' };
+        if (what === 'size' && (much === null || much <= 0)) return { message: 'Say how large, in "percent".' };
+        const it: StageAsked = what === 'smaller' ? { do: 'size', way: -1 } : what === 'bigger' ? { do: 'size', way: 1 } : what === 'size' ? { do: 'times', by: (much ?? 100) / 100 } : what === 'reset' ? { do: 'reset' }
+          : what === 'back' || what === 'front' ? { do: 'layer', to: what } : what === 'layer back' ? { do: 'shift', way: -1 } : what === 'layer forward' ? { do: 'shift', way: 1 }
+          : what === 'turn' ? { do: 'turn', round: ((much ?? 45) * Math.PI) / 180, over: 0, flat: ((much ?? 45) * Math.PI) / 180 } : what === 'spin' || what === 'still' ? { do: 'spin', on: what === 'spin' }
+          : what === 'move' ? { do: 'move', to: (typeof params['where'] === 'string' ? params['where'] : 'middle') as Where, some: false } : what === 'play' ? { do: 'play' } : what === 'pause' ? { do: 'pause' } : what === 'again' ? { do: 'again' } : what === 'copy' ? { do: 'copy' } : { do: 'remove' };
+        return { message: await stage.does({ kind: 'one', all: [{ it, what: name }] }) };
+      },
+    },
+  ];
+}
+
+/** What the menu that a palm opens can hold. */
 export const SPATIAL_ACTION_IDS: readonly string[] = [
   'spatial.duplicate',
   'spatial.delete',
   'spatial.openSource',
   'spatial.bringToFront',
+  'spatial.sendToBack',
+  'spatial.play',
   'spatial.resetSize',
 ];

@@ -107,7 +107,7 @@ function program(gl: Gl, vertex: string, fragment: string) {
   const had = new Map<string, WebGLUniformLocation | null>();
   return { it, at: (name: string) => { if (!had.has(name)) had.set(name, gl.getUniformLocation(it, name)); return had.get(name) ?? null; } };
 }
-interface Held { readonly piece: Piece; readonly array: WebGLVertexArrayObject; readonly count: number; readonly kind: number; readonly made: WebGLBuffer[]; lines: { readonly array: WebGLVertexArrayObject; readonly count: number } | null; picture: WebGLTexture | null }
+interface Held { readonly piece: Piece; readonly array: WebGLVertexArrayObject; readonly count: number; readonly kind: number; readonly made: WebGLBuffer[]; lines: { readonly array: WebGLVertexArrayObject; readonly count: number } | null; picture: WebGLTexture | null; gone?: boolean }
 const CLAY: Skin = { name: 'Clay', tint: [0.56, 0.47, 0.43], metal: 0, rough: 0.7, through: 0 };
 const SEEN: Skin = { name: 'Glass', tint: [0.55, 0.62, 0.70], metal: 0, rough: 0.12, through: 0.8 };
 const LAMPS = 2_048;
@@ -121,8 +121,13 @@ export class SolidView {
   readonly #under: WebGLFramebuffer;
   #held: Held[] = [];
   readonly #told: () => void;
-  constructor(canvas: HTMLCanvasElement, told: () => void) {
-    const gl = canvas.getContext('webgl2', { alpha: false, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
+  /** With nothing behind it and no floor, to be laid over something else. */
+  readonly #bare: boolean;
+  /** All that the card has, each by what it is of. */
+  readonly #shelf = new Map<Solid, Held[]>();
+  constructor(canvas: HTMLCanvasElement, told: () => void, bare = false) {
+    this.#bare = bare;
+    const gl = canvas.getContext('webgl2', { alpha: bare, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
     if (gl === null) throw new Error('This computer\u2019s graphics cannot draw in 3D here.');
     this.#gl = gl;
     this.#told = told;
@@ -148,9 +153,23 @@ export class SolidView {
   }
   dispose(): void { giveBack(this.#gl); }
   #put(data: Float32Array<ArrayBuffer>, at: number, wide: number): WebGLBuffer { const gl = this.#gl; const it = gl.createBuffer()!; gl.bindBuffer(gl.ARRAY_BUFFER, it); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, wide, gl.FLOAT, false, 0, 0); return it; }
-  load(solid: Solid): void {
+  /** Several are kept, and this is the one to paint now. */
+  use(solid: Solid): void {
+    const had = this.#shelf.get(solid);
+    if (had !== undefined) { this.#held = had; return; }
+    this.#held = [];
+    this.load(solid);
+    this.#shelf.set(solid, this.#held);
+  }
+  /** All but these are let go of. */
+  keepOnly(these: ReadonlySet<Solid>): void { for (const [solid, held] of this.#shelf) if (!these.has(solid)) { this.#shelf.delete(solid); this.#drop(held); if (this.#held === held) this.#held = []; } }
+  #drop(all: readonly Held[]): void {
     const gl = this.#gl;
-    for (const old of this.#held) { gl.deleteVertexArray(old.array); old.made.forEach((one) => gl.deleteBuffer(one)); if (old.lines !== null) gl.deleteVertexArray(old.lines.array); if (old.picture !== null) gl.deleteTexture(old.picture); }
+    for (const old of all) { old.gone = true; gl.deleteVertexArray(old.array); old.made.forEach((one) => gl.deleteBuffer(one)); if (old.lines !== null) gl.deleteVertexArray(old.lines.array); if (old.picture !== null) gl.deleteTexture(old.picture); }
+  }
+  load(solid: Solid): void {
+    this.#drop(this.#held);
+    const gl = this.#gl;
     this.#held = solid.pieces.map((piece) => {
       const array = gl.createVertexArray()!;
       gl.bindVertexArray(array);
@@ -161,7 +180,7 @@ export class SolidView {
       gl.bindVertexArray(null);
       const held: Held = { piece, array, count: piece.faces.length, kind: gl.UNSIGNED_INT, made: [...made, faces], lines: null, picture: null };
       if (piece.skin.picture !== undefined && piece.wrap !== null) void createImageBitmap(piece.skin.picture).then((image) => {
-        if (gl.isContextLost() || !this.#held.includes(held)) return;
+        if (gl.isContextLost() || held.gone === true) return;
         held.picture = gl.createTexture()!;
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, held.picture);
@@ -221,6 +240,7 @@ export class SolidView {
     gl.disable(gl.POLYGON_OFFSET_FILL);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, frame.wide, frame.high);
+    gl.clearColor(0, 0, 0, this.#bare ? 0 : 1);
     gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.#far);
@@ -229,7 +249,7 @@ export class SolidView {
     gl.uniform1f(this.#room.at('grid'), how.grid);
     gl.depthMask(false);
     gl.bindVertexArray(this.#square);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (!this.#bare) gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.depthMask(true);
     light(this.#thing);
     gl.uniform1i(this.#thing.at('picture'), 1);

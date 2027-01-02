@@ -4,6 +4,7 @@ import { conversation } from '../../core/talkHarness.js';
 import { Logger } from '../../core/Logger.js';
 import { MemoryKeyValueStore } from '../../storage/KeyValueStore.js';
 import { ChemistryDesk } from '../ask.js';
+import { askedFor } from '../mix/Mix.js';
 import { Lab } from '../Lab.js';
 import type { FromSim } from '../md/sim.worker.js';
 import { Simulation } from '../md/Simulation.js';
@@ -140,6 +141,15 @@ describe('which is opened', () => {
     lab.change(0, 'S');
     await experiments.settled();
     expect(titles(experiments)).toHaveLength(1);
+  });
+  it('does not sweep away a form that was asked for before the screen was there', async () => {
+    // "Simulate salt in water", as the first thing that is said. The screen opens after the form, and puts something out on an empty bench.
+    const { lab, experiments } = opened();
+    const form = askedFor(['salt', 'water']);
+    lab.ask(form);
+    await experiments.reopen();
+    expect(lab.state.form).toBe(form);
+    expect(lab.state.subject).toBeNull();
   });
   it('does not keep the caffeine when something else is looked up from there', async () => {
     const { lab, experiments } = opened();

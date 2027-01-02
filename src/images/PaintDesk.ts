@@ -104,6 +104,8 @@ export class PaintDesk extends Told {
     if (made !== null) return { what: made.prompt, how: /\b(?:photo\w*|paint\w*|realistic|photorealistic|render(?:ed)?|like a photo)\b/i.test(text) ? 'paint' : 'draw' };
     return editIntent(text) ? { cannot: true } : null;
   }
+  /** What is to be made, where that is what was asked. */
+  wanted(text: string): { readonly what: string; readonly how: How } | null { const it = this.#asked(text); return it !== null && 'what' in it && it.what !== '' ? it : null; }
   matches(text: string): boolean { return this.#asked(text) !== null; }
   async answer(text: string): Promise<string | null> {
     const it = this.#asked(text);

@@ -159,10 +159,31 @@ export class Lab {
     this.#heard.add(hear);
     return () => { this.#heard.delete(hear); };
   };
+  /** What is shown somewhere else as well, and goes on there when the bench goes on to something else. */
+  readonly #held = new Map<object, number>();
+  /** Kept going for as long as it is held. What is given back ends it, unless it is on the bench. */
+  hold(it: { end(): void }): () => void {
+    this.#held.set(it, (this.#held.get(it) ?? 0) + 1);
+    let over = false;
+    return () => {
+      if (over) return;
+      over = true;
+      const left = (this.#held.get(it) ?? 1) - 1;
+      if (left > 0) { this.#held.set(it, left); return; }
+      this.#held.delete(it);
+      if (!this.has(it)) it.end();
+    };
+  }
+  /** Whether it is on the bench now. */
+  has(it: object): boolean {
+    const { simulation, reaction, real, trial, yard, mix, pair } = this.#state;
+    return [simulation?.run, reaction?.play, real, trial, yard, mix, pair].includes(it as never);
+  }
+  #end(it: { end(): void } | null | undefined): void { if (it != null && !this.#held.has(it)) it.end(); }
   #set(next: Partial<LabState>) {
     // It would go on computing with nobody looking.
     const old = this.#state.simulation;
-    if (old !== null && ('subject' in next || 'simulation' in next) && next.simulation?.run !== old.run) { old.run.end(); next = { simulation: null, ...next }; }
+    if (old !== null && ('subject' in next || 'simulation' in next) && next.simulation?.run !== old.run) { this.#end(old.run); next = { simulation: null, ...next }; }
     // One thing asked for at another depth is not a wish about the next.
     if ('looking' in next && next.looking !== null && !('level' in next)) next = { level: null, ...next };
     // It is of those two things, and of nothing that is opened after.
@@ -178,14 +199,14 @@ export class Lab {
     // Something else is on the bench now. It is not of that mix, and the form was for what is no longer wanted.
     if (moves && !('mix' in next)) next = { ...next, mix: null };
     if (moves && !('form' in next)) next = { ...next, form: null };
-    if ('mix' in next && next.mix !== this.#state.mix) this.#state.mix?.end();
+    if ('mix' in next && next.mix !== this.#state.mix) this.#end(this.#state.mix);
     if (!('trial' in next) && !('yard' in next) && ['mix', 'subject', 'reaction', 'simulation', 'real', 'comparison', 'combination', 'pair'].some((one) => one in next)) { const now = { ...this.#state, ...next }; const trial = this.#trialFor(now); next = { ...next, trial, yard: trial === null ? this.#yardFor(now) : null }; }
-    if ('yard' in next && next.yard !== this.#state.yard) this.#state.yard?.end();
-    if ('trial' in next && next.trial !== this.#state.trial) this.#state.trial?.end();
-    if ('pair' in next && next.pair !== this.#state.pair) this.#state.pair?.end();
-    if ('real' in next && next.real !== this.#state.real) this.#state.real?.end();
+    if ('yard' in next && next.yard !== this.#state.yard) this.#end(this.#state.yard);
+    if ('trial' in next && next.trial !== this.#state.trial) this.#end(this.#state.trial);
+    if ('pair' in next && next.pair !== this.#state.pair) this.#end(this.#state.pair);
+    if ('real' in next && next.real !== this.#state.real) this.#end(this.#state.real);
     const cloud = this.#state.electrons;
-    if ('reaction' in next && next.reaction?.play !== this.#state.reaction?.play) this.#state.reaction?.play.end();
+    if ('reaction' in next && next.reaction?.play !== this.#state.reaction?.play) this.#end(this.#state.reaction?.play);
     this.#state = { ...this.#state, ...next };
     // They are the electrons of one molecule in one shape. Of another they would be a lie.
     if (cloud !== null && (this.#state.electrons !== cloud || this.#shown() !== cloud.molecule)) {
@@ -215,8 +236,9 @@ export class Lab {
   get turn(): number { return this.#turn; }
   /** Nothing is on it, and nothing is on its way. */
   get empty(): boolean {
-    const { subject, reaction, comparison, combination, simulation, real, pair, trial, yard, mix, looking } = this.#state;
-    return [mix, subject, reaction, comparison, combination, simulation, real, pair, trial, yard, looking].every((one) => one === null);
+    // A form that is being filled in is something, and was swept away by what is put out on an empty bench.
+    const { subject, reaction, comparison, combination, simulation, real, pair, trial, yard, mix, form, looking } = this.#state;
+    return [mix, subject, reaction, comparison, combination, simulation, real, pair, trial, yard, form, looking].every((one) => one === null);
   }
   /** Put away. Whatever was still being looked up is no longer wanted. */
   clear(): void {

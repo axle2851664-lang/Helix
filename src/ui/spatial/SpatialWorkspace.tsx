@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Icon } from '../components/Icon.js';
-import { useVictor } from '../VictorProvider.js';
+import { useSettings, useVictor } from '../VictorProvider.js';
 import { toUserMessage } from '../../core/VictorError.js';
-import { SpatialScene } from '../../spatial/SpatialScene.js';
 import { GestureController } from '../../spatial/GestureController.js';
 import { GestureBridge } from '../../spatial/GestureBridge.js';
 import type { PanelLayout } from '../../windows/PanelLayout.js';
@@ -15,7 +14,7 @@ import { toClient } from './aim.js';
 import { onStage } from './fit.js';
 import { HandOverlay } from './HandOverlay.js';
 import { SpatialStage } from './SpatialStage.js';
-import { spatialActions, SPATIAL_ACTION_IDS } from '../../actions/spatial.js';
+import { ChosenBar, LayersPanel, PutPanel } from './StagePanels.js';
 import type { CameraSnapshot } from '../../camera/CameraManager.js';
 import type { ProjectSummary } from '../../projects/types.js';
 import type { ActionDefinition } from '../../actions/action.js';
@@ -50,43 +49,30 @@ export function SpatialWorkspace({
   panelLayout?: PanelLayout;
   turn: Turn;
 }) {
-  const { camera, projects, logger, bus, actions, runner, imageResults, stage, voice } = useVictor();
+  const { camera, projects, logger, bus, actions, runner, spatialDesk: desk, voice } = useVictor();
+  const { reduceMotion } = useSettings(['reduceMotion']);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const providerRef = useRef<MediaPipeGestureProvider | null>(null);
 
-  // One scene and controller for the lifetime of the workspace.
-  const scene = useMemo(() => new SpatialScene(bus), [bus]);
+  // The stage stays as it is when this screen is left: most of what is put on it comes from others.
+  const { scene } = desk;
+  useSyncExternalStore(desk.subscribe, () => desk.version);
   /** From the camera's picture to the stage, whatever shape each of them is. */
   const toStage = useCallback((point: { x: number; y: number }) => {
     const video = videoRef.current;
     return onStage(point, { width: video?.videoWidth ?? 0, height: video?.videoHeight ?? 0 }, scene.layout);
   }, [scene]);
-  // So that he can say what is on it while it is open.
-  useEffect(() => stage.show(scene), [stage, scene]);
+  // So that he can say what is on it while it is open, and nothing goes on when it is not.
+  useEffect(() => desk.show(), [desk]);
   const controller = useMemo(() => new GestureController({ scene, toStage }), [scene, toStage]);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const overlay = useRef<HandOverlay | null>(null);
 
-  /**
-   * The stage's actions exist only while the stage does, because they hold
-   * this scene. Registering them centrally rather than keeping a private list
-   * is what lets the palm-out menu - and anything else that asks the registry
-   * what applies to an object - see them without knowing about this file.
-   */
-  const [objectActions, setObjectActions] = useState<readonly ActionDefinition[]>([]);
-
-  useEffect(() => {
-    actions.registerAll(spatialActions(scene));
-    // Read back rather than using the list we just built: what the menu shows
-    // is whatever the registry says applies, so an action registered anywhere
-    // else appears here too.
-    setObjectActions(actions.forTarget('spatial-object'));
-    return () => {
-      actions.unregisterAll(SPATIAL_ACTION_IDS);
-      setObjectActions([]);
-    };
-  }, [actions, scene]);
+  /** What the menu that a palm opens can hold, as the registry has it. */
+  const objectActions = useMemo<readonly ActionDefinition[]>(() => actions.forTarget('spatial-object'), [actions]);
+  const [putting, setPutting] = useState(false);
+  const [layers, setLayers] = useState(true);
 
   const [cameraState, setCameraState] = useState<CameraSnapshot>(() => camera.snapshot);
   const [tracking, setTracking] = useState(false);
@@ -281,39 +267,6 @@ export function SpatialWorkspace({
     }
   };
 
-  /**
-   * Put the last image search onto the stage.
-   *
-   * Reuses the scene, the pinch gesture and the palm-out menu exactly as a
-   * project's images do - an image result is a spatial object like any other,
-   * which is what stops this being a second spatial system. The source page is
-   * kept on the object so the menu can offer to open it.
-   */
-  const placeSearchResults = () => {
-    const outcome = imageResults.outcome;
-    if (!outcome || outcome.results.length === 0) {
-      say('There are no image results to place. Search for some first.');
-      return;
-    }
-
-    let index = 0;
-    // Thumbnails, not full files: a stage of full-resolution images is tens of
-    // megabytes and stutters when dragged.
-    for (const result of outcome.results.slice(0, 12)) {
-      scene.add({
-        label: result.title,
-        x: 0.2 + (index % 4) * 0.2,
-        y: 0.25 + Math.floor(index / 4) * 0.25,
-        scale: 1,
-        rotation: 0,
-        src: result.thumbnailUrl,
-        sourceUrl: result.sourceUrl,
-      });
-      index += 1;
-    }
-    say(`${index} placed on the stage. Pinch to move them.`);
-  };
-
   /** Put a project's images onto the stage so there is something to grab. */
   const loadProject = async (projectId: string) => {
     const assets = await projects.listAssets(projectId);
@@ -364,6 +317,8 @@ export function SpatialWorkspace({
   return (
     <div className="hx-spatial">
       <SpatialStage
+        desk={desk}
+        still={reduceMotion}
         scene={scene}
         controller={controller}
         videoRef={videoRef}
@@ -439,11 +394,12 @@ export function SpatialWorkspace({
           <h2 className="hx-panel__title">How to use it</h2>
           <ul className="hx-list">
             <li><strong>Pinch</strong> thumb and finger over something to pick it up, and open them to put it down. The ring shows where a pinch will take hold.</li>
-            <li><strong>Pinch with both hands</strong> to resize, turn and move what is selected.</li>
+            <li><strong>Pinch with both hands</strong> to resize, turn and move what is selected, as large as you like.</li>
             <li><strong>Hold an open palm</strong> over something for its menu, and <strong>point</strong> at an item to press it. Delete asks first.</li>
-            <li><strong>Two fingers together</strong>, turned, turn what is selected. <strong>Double pinch</strong> makes it bigger.</li>
+            <li><strong>Two fingers together</strong>, turned, turn what is selected. Something in 3D goes round, so that you see its other side. <strong>Double pinch</strong> makes it bigger.</li>
             <li><strong>Hold a fist</strong> to pause, and again to go on. <strong>Hold a palm</strong> to the camera, over nothing, for the navigation.</li>
-            <li><strong>Mouse:</strong> drag to move, right-click for the menu, with or without the camera.</li>
+            <li><strong>Mouse:</strong> drag to move, the wheel for its size, Shift and drag to turn what is in 3D, right-click for the menu.</li>
+            <li><strong>Say it:</strong> &ldquo;put it in the back&rdquo;, &ldquo;make it smaller&rdquo;, &ldquo;bring the skull to the front&rdquo;, &ldquo;turn it around&rdquo;, &ldquo;pause the simulation&rdquo;. Said again, smaller goes 15, 30, 45 and 60%.</li>
           </ul>
           <p className="hx-settings__note">
             Best about an arm&rsquo;s length away, with light on your hands and not behind them. The
@@ -452,6 +408,11 @@ export function SpatialWorkspace({
         </section>
       )}
 
+      {layers ? <LayersPanel /> : null}
+      {putting ? <PutPanel projects={projectList} onProject={(id) => void loadProject(id)} onClose={() => setPutting(false)} /> : null}
+
+      <div className="hx-spatial__bars">
+      <ChosenBar />
       <div className="hx-spatial__bar" role="toolbar" aria-label="Spatial">
         <button type="button" className="hx-btn" disabled={loadingModel} onClick={() => void toggleTracking()}>
           <Icon name="gesture" size={15} />
@@ -461,37 +422,22 @@ export function SpatialWorkspace({
           {cameraState.live ? 'Turn off camera' : 'Camera only'}
         </button>
         <span className="hx-spatial__gap" aria-hidden="true" />
-        <button type="button" className="hx-btn hx-btn--quiet" onClick={placeSearchResults}>
-          <Icon name="image" size={15} /> Place image results
+        <button type="button" className="hx-btn" aria-pressed={putting} title="3D models, molecules, simulations and pictures" onClick={() => setPutting((on) => !on)}>
+          <Icon name="plus" size={15} /> Put something in
         </button>
-        {projectList.length > 0 && (
-          <select
-            className="hx-select hx-select--inline"
-            defaultValue=""
-            aria-label="Load a project onto the stage"
-            onChange={(event) => {
-              if (event.target.value) void loadProject(event.target.value);
-              event.target.value = '';
-            }}
-          >
-            <option value="">Place a project&rsquo;s images&hellip;</option>
-            {projectList.map((project) => (
-              <option key={project.id} value={project.id}>
-                {project.name}
-              </option>
-            ))}
-          </select>
-        )}
         <button
           type="button"
           className="hx-btn hx-btn--quiet"
-          onClick={() => scene.add({ label: `Test object ${scene.objects.filter((object) => object.test === true).length + 1}`, test: true, x: 0.5, y: 0.5, scale: 1, rotation: 0 })}
+          onClick={() => desk.test()}
         >
           <Icon name="plus" size={15} /> Add test object
         </button>
         <span className="hx-spatial__gap" aria-hidden="true" />
         <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={showNumbers} onClick={() => setShowNumbers((on) => !on)}>
           Numbers
+        </button>
+        <button type="button" className="hx-btn hx-btn--quiet" aria-pressed={layers} title="What is in front of what" onClick={() => setLayers((on) => !on)}>
+          Layers
         </button>
         <button
           type="button"
@@ -514,6 +460,7 @@ export function SpatialWorkspace({
         <button type="button" className="hx-btn" aria-pressed={fullScreen} onClick={() => toggleFullScreen(!fullScreen)}>
           <Icon name="panel" size={15} /> {fullScreen ? 'Leave full screen' : 'Full screen'}
         </button>
+      </div>
       </div>
     </div>
   );

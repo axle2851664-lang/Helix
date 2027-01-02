@@ -1,3 +1,4 @@
+import type { SpatialDesk } from '../spatial/SpatialDesk.js';
 import { aboutStage, stageNote, type Stage } from '../spatial/stage.js';
 import { ON_A_SERVICE, ON_THIS_COMPUTER, thatFit, type Room } from '../understanding/fits.js';
 import { aboutBrain, aboutKeys, asksWhatHeRunsOn, runningNote, type Brain, type Running } from '../understanding/running.js';
@@ -331,6 +332,8 @@ export interface OrchestratorOptions {
   earth?: EarthDesk;
   solid?: SolidDesk;
   paint?: PaintDesk;
+  /** What is on the stage in Spatial, and what is done to it. */
+  spatial?: SpatialDesk;
   /** Live web search. Absent means the research tool reports what is missing. */
   research?: WebResearch;
   /** The brain. Absent in tests that only exercise the tool routing. */
@@ -398,6 +401,7 @@ export class VictorOrchestrator {
   readonly #earth: EarthDesk | undefined;
   readonly #solid: SolidDesk | undefined;
   readonly #paint: PaintDesk | undefined;
+  readonly #spatial: SpatialDesk | undefined;
   /** The picture last talked about in each conversation, and when. */
   readonly #lookedAt = new Map<string, { id: string; turn: number }>();
   readonly #research: WebResearch | undefined;
@@ -447,6 +451,7 @@ export class VictorOrchestrator {
     this.#earth = options.earth;
     this.#solid = options.solid;
     this.#paint = options.paint;
+    this.#spatial = options.spatial;
     this.#runner = options.runner;
     this.#agent = options.agent;
     this.#actions = options.actions;
@@ -497,6 +502,7 @@ export class VictorOrchestrator {
     this.registerTool(this.#calendarTool());
     this.registerTool(this.#docsTool());
     this.registerTool(this.#imageTool());
+    this.registerTool(this.#spatialTool());
     this.registerTool(this.#imageGenerationTool());
     this.registerTool(this.#chemistryTool());
     this.registerTool(this.#photosTool());
@@ -788,6 +794,14 @@ export class VictorOrchestrator {
     const { recent } = state;
     let text = request.text;
 
+    /*
+      "Make it smaller", with a molecule on the stage in Spatial. That is what they are
+      looking at, so what is on any other screen is not what "it" means.
+    */
+    if (!recent.waiting && this.#spatial?.matches(text) === true) {
+      const answer = await this.#tools.find((tool) => tool.name === 'spatial')?.execute(request);
+      if (answer != null) { recent.acted(answer.text.trim().endsWith('?')); return [answer, 'spatial']; }
+    }
     /*
       "Show it in real life", with a glass of salt water on the screen. What "it"
       is has been settled already, so nothing else is offered it, and no model is
@@ -4014,6 +4028,21 @@ ${lines}${more}`,
   }
 
   /** What a rule of chemistry settles is said at once. One that is to be explained goes on to the model. */
+  /** The stage. Before everything that would take "pause it" or "make it smaller" to be about another screen. */
+  #spatialTool(): VictorTool {
+    return {
+      name: 'spatial',
+      description: 'Put 3D models, molecules, simulations and pictures on the stage in Spatial, and size, layer, turn, move, play and remove them.',
+      priority: 957,
+      matches: (request) => this.#spatial?.matches(request.text) === true,
+      unavailableReason: () => null,
+      execute: async (request) => {
+        const later = (said: string) => { void this.#conversations.appendMessage(request.conversationId, { role: 'victor', text: said }).catch(() => undefined); };
+        const text = await this.#spatial?.answer(request.text, request.spoken === true, later) ?? null;
+        return text === null ? null : { text, handled: true };
+      },
+    };
+  }
   /** Things in 3D. Before chemistry, which has models of its own and is asked for by name. */
   #solidTool(): VictorTool {
     return {

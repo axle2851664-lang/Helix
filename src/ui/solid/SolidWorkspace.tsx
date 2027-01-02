@@ -148,7 +148,7 @@ async function lightsOf(file: Blob): Promise<Lights> {
 
 const STYLES: ReadonlyArray<readonly [Style, string]> = [['real', 'Its own'], ['clay', 'Clay'], ['wire', 'Wires'], ['glass', 'See through']];
 export function SolidWorkspace() {
-  const { solidDesk: desk, settings } = useVictor();
+  const { solidDesk: desk, settings, spatialDesk } = useVictor();
   useSyncExternalStore(desk.subscribe, () => desk.version);
   const [words, setWords] = useState('');
   const [said, setSaid] = useState<string | null>(null);
@@ -201,6 +201,7 @@ export function SolidWorkspace() {
             {solid.motions.length === 0 ? null : <><h3 className="hx-mol__head">Movement</h3><div className="hx-mol__groups" role="group" aria-label="Movement"><button type="button" className="hx-btn hx-btn--quiet" onClick={() => { desk.playing = !desk.playing; desk.nudge(); }}>{desk.playing ? 'Hold' : 'Play'}</button>{solid.motions.length < 2 ? null : solid.motions.slice(0, 12).map((one, i) => <button key={one.name + String(i)} type="button" className="hx-btn hx-btn--quiet" aria-pressed={desk.motion === i} onClick={() => { desk.motion = i; desk.nudge(); }}>{one.name}</button>)}</div></>}
             <h3 className="hx-mol__head">Keep it</h3>
             <div className="hx-mol__groups" role="group" aria-label="Keep it">
+              <button type="button" className="hx-btn" title="To move it about with your hands, over the camera" onClick={() => does(spatialDesk.send('solid'))}>Put in Spatial</button>
               <button type="button" className="hx-btn hx-btn--quiet" onClick={() => does(desk.save('glb'))}>Add to Files</button>
               <button type="button" className="hx-btn hx-btn--quiet" title="For a printer. In millimetres, without colours" onClick={() => does(desk.save('stl', 'computer'))}>Save as STL</button>
               <button type="button" className="hx-btn hx-btn--quiet" title="With its colours" onClick={() => does(desk.save('glb', 'computer'))}>Save as GLB</button>

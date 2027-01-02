@@ -21,7 +21,7 @@ function Small({ file, onOpen }: { file: Shelved; onOpen: () => void }) {
 }
 
 export function PaintWorkspace() {
-  const { paintDesk: desk, settings, shelf, solidDesk, bus } = useVictor();
+  const { paintDesk: desk, settings, shelf, solidDesk, bus, spatialDesk } = useVictor();
   useSyncExternalStore(desk.subscribe, () => desk.version);
   const [words, setWords] = useState('');
   const [said, setSaid] = useState<string | null>(null);
@@ -77,6 +77,7 @@ export function PaintWorkspace() {
             <label className="hx-solid__set"><span>Shape</span><select className="hx-input" value={String(SHAPED.findIndex(([, one]) => one === edit.shape))} onChange={(event) => set({ shape: SHAPED[Number(event.target.value)]?.[1] ?? null })}>{SHAPED.map(([name], i) => <option key={name} value={i}>{name}</option>)}</select></label>
             <div className="hx-photos__acts" role="group" aria-label="Keep it">
               <button type="button" className="hx-btn" onClick={() => does(desk.save('computer'))}>Save on this computer</button>
+              <button type="button" className="hx-btn hx-btn--quiet" title="To move it about with your hands, over the camera" onClick={() => does(spatialDesk.send('paint'))}>Put in Spatial</button>
               <button type="button" className="hx-btn hx-btn--quiet" disabled={desk.untouched && now.file !== null} title={desk.untouched && now.file !== null ? 'It is there already' : 'As it is now'} onClick={() => does(desk.save('files'))}>Add to Files</button>
               <button type="button" className="hx-btn hx-btn--quiet" title="Stood up by how light it is, in Victor 3D" onClick={() => { const points = desk.points(); if (points === null) return; const by = Math.min(1, 170 / Math.max(points.wide, points.high)); const [wide, high] = [Math.max(8, Math.round(points.wide * by)), Math.max(8, Math.round(points.high * by))]; solidDesk.relief(now.name, { wide, high, light: Float32Array.from({ length: wide * high }, (_, i) => { const at = (Math.min(points.high - 1, Math.round(Math.floor(i / wide) / by)) * points.wide + Math.min(points.wide - 1, Math.round((i % wide) / by))) * 4; return (points.data[at]! * 0.299 + points.data[at + 1]! * 0.587 + points.data[at + 2]! * 0.114) / 255; }) }); bus.emit('WORKSPACE_REQUESTED', { workspace: 'solid' }); }}>Make it a relief</button>
             </div>

@@ -1,5 +1,5 @@
 import { midway } from '../../molecular/md/plan.js';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { bySymbol } from '../../molecular/elements.js';
 import { labelsFor, type LabelMode } from '../../molecular/labels.js';
 import type { Molecule } from '../../molecular/molecule.js';
@@ -9,6 +9,7 @@ import { MomentPanel } from './MomentPanel.js';
 import { From, Rows } from './panels.js';
 import { waysOf, type Ways } from '../../molecular/md/ways.js';
 import { WaysFields } from './WaysFields.js';
+import { boxOf } from './boxOf.js';
 import { MoleculeView, type MoleculeViewHandle, type Moving } from './MoleculeView.js';
 import type { Style } from './painter.js';
 
@@ -18,38 +19,11 @@ const things = (n: number) => (n >= 10 ? Math.round(n).toString() : n.toFixed(1)
 
 /** What is in the box, and where each of it is by now. The caller has to hear the run for itself. */
 export function useBox(run: Simulation, around: boolean, still: boolean): { molecule: Molecule; moving: Moving; front: number } {
-  const { world, guest, medium } = run.plan;
-  const shown = useRef<{ now: Float32Array; box: number; was: number } | null>(null);
-  const target = useRef<{ at: Float32Array; box: number } | null>(null);
-  const front = world.groups[world.guests - 1]?.[1] ?? 0;
-  const count = around ? world.atoms.length : front;
-  const molecule = useMemo<Molecule>(() => ({ name: `${guest.name} in ${midway(medium.name)}`, shape: guest.source, atoms: world.atoms.slice(0, count).map((atom, i) => ({ ...atom, x: world.at[i * 3] ?? 0, y: world.at[i * 3 + 1] ?? 0, z: world.at[i * 3 + 2] ?? 0 })), bonds: world.bonds.filter((bond) => bond.a < count) }), [world, count, guest, medium]);
-  target.current = run.shown;
-  useEffect(() => { shown.current = null; }, [count]);
-  const moving = useMemo<Moving>(() => ({
-    front, crowd: medium.state === 'l',
-    box: () => shown.current?.box ?? world.final,
-    next: (now) => {
-      const to = target.current;
-      if (to === null) return null;
-      const had = shown.current;
-      if (had === null) { shown.current = { now: to.at.slice(0, count * 3), box: to.box, was: now }; return shown.current.now; }
-      const by = still ? 1 : 1 - Math.exp(-Math.min(80, now - had.was) / 70);
-      had.was = now;
-      had.box = to.box;
-      let most = 0;
-      for (const [from, end] of world.groups) {
-        if (from >= count) break;
-        // Half way across at once is not movement: it went out at one side of
-        // the box and in at the other. A molecule does so as a whole, or it
-        // would be drawn stretched from the one side to the other.
-        const jumped = [0, 1, 2].some((k) => Math.abs((to.at[from * 3 + k] ?? 0) - (had.now[from * 3 + k] ?? 0)) > to.box * 0.45);
-        for (let k = from * 3; k < end * 3; k += 1) { const d = (to.at[k] ?? 0) - (had.now[k] ?? 0); most = Math.max(most, Math.abs(d)); had.now[k] = (had.now[k] ?? 0) + (jumped ? d : d * by); }
-      }
-      return most < 0.004 ? null : had.now;
-    },
-  }), [front, count, still, world, medium]);
-  return { molecule, moving, front };
+  const { world } = run.plan;
+  const count = around ? world.atoms.length : world.groups[world.guests - 1]?.[1] ?? 0;
+  const calm = useRef(still);
+  calm.current = still;
+  return useMemo(() => boxOf(run, count, () => calm.current), [run, count, still]);
 }
 
 /** The box, alive. It eases from one frame to the next, since they come slower than the screen is painted. */

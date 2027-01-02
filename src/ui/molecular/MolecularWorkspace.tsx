@@ -56,7 +56,9 @@ const MANY = 250;
  * the side and where each thing is known from beside it.
  */
 export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conversationId: string | null }) {
-  const { lab, settings, experiments, filing, bus } = useVictor();
+  const { lab, settings, experiments, filing, bus, spatialDesk } = useVictor();
+  /** What is on the bench and could stand in Spatial, to be moved about by hand. */
+  const [sent, setSent] = useState<string | null>(null);
   const { rows } = useSyncExternalStore(filing.subscribe, () => filing.state);
   const { reduceMotion, moleculeLabels } = useSettings(['reduceMotion', 'chemistryLevel', 'moleculeLabels']);
   useSyncExternalStore(elementRegistry.subscribe, () => elementRegistry.version);
@@ -176,6 +178,8 @@ export function MolecularWorkspace({ turn, conversationId }: { turn: Turn; conve
         </form>
         {form !== null || rows === null ? null : <FilingSheet filing={filing} onFiles={() => bus.emit('WORKSPACE_REQUESTED', { workspace: 'files' })} />}
         {form !== null || rows !== null ? null : <div className="hx-mol__two"><button type="button" className="hx-btn hx-mol__mixbutton" title="Put in as many ingredients as you like, and say what it should be" onClick={() => { setListing(false); setTable(false); setTesting(false); lab.askFromBench(); }}>Mix ingredients</button><button type="button" className="hx-btn hx-mol__mixbutton" title="Put your experiments into Files, each under a name that you give it" onClick={() => { setListing(false); setTable(false); setTesting(false); void filing.open(); }}>Add to Files</button></div>}
+        {form !== null || rows !== null ? null : <button type="button" className="hx-btn hx-mol__mixbutton" disabled={spatialDesk.fromLab().length === 0} title={spatialDesk.fromLab().length === 0 ? 'Put something on the bench first' : 'To move it about with your hands, over the camera. A simulation goes on running there'} onClick={() => void spatialDesk.send('lab').then(setSent)}>Put in Spatial</button>}
+        {sent === null ? null : <p className="hx-mol__note" role="status">{sent}</p>}
         {form === null ? null : <MixForm key={JSON.stringify(form)} lab={lab} asked={form} settings={settings} />}
         {looking === null ? null : <p className="hx-mol__status" role="status">Looking up {looking}{'\u2026'}</p>}
         {error === null ? null : <p className="hx-mol__status hx-mol__status--bad" role="alert">{error}</p>}

@@ -1,9 +1,21 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../components/Icon.js';
 import type { GestureController, ControllerState } from '../../spatial/GestureController.js';
 import { objectSize, type SpatialObject, type SpatialScene } from '../../spatial/SpatialScene.js';
 import type { ActionDefinition } from '../../actions/action.js';
+import type { SpatialDesk } from '../../spatial/SpatialDesk.js';
+import { canTurn } from '../../spatial/live.js';
+import { fits } from '../../actions/spatial.js';
 import { AimDwell, boxAt, toClient } from './aim.js';
+import { LiveScene, SCENE_HIGH } from './LiveScene.js';
+import { StageArtist } from './StageArtist.js';
+
+/** One that the artist draws on, for as long as it is there. */
+function LiveCanvas({ id, label, artist }: { id: string; label: string; artist: StageArtist }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => (canvas.current === null ? undefined : artist.attach(id, canvas.current)), [id, artist]);
+  return <canvas ref={canvas} className="hx-obj__live" role="img" aria-label={label} />;
+}
 
 /**
  * The spatial stage: objects laid over the camera view.
@@ -30,6 +42,9 @@ import { AimDwell, boxAt, toClient } from './aim.js';
  */
 
 interface SpatialStageProps {
+  desk: SpatialDesk;
+  /** They would rather nothing moved by itself. */
+  still: boolean;
   scene: SpatialScene;
   controller: GestureController;
   /** Live camera element to show behind the objects, when running. */
@@ -58,6 +73,8 @@ interface SpatialStageProps {
 }
 
 export function SpatialStage({
+  desk,
+  still,
   scene,
   controller,
   videoRef,
@@ -70,6 +87,11 @@ export function SpatialStage({
 }: SpatialStageProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const [objectPx, setObjectPx] = useState(scene.layout.object);
+  const calm = useRef(still);
+  calm.current = still;
+  const [cannot, setCannot] = useState<string | null>(null);
+  const artist = useMemo(() => new StageArtist(scene, () => calm.current, setCannot), [scene]);
+  useEffect(() => artist.start(), [artist]);
 
   // The scene is told how big it is drawn, so that what is picked up is what is
   // under the hand and not something of a size decided somewhere else.
@@ -94,6 +116,9 @@ export function SpatialStage({
   const [control, setControl] = useState<ControllerState>(controller.state);
   const [mouseDragId, setMouseDragId] = useState<string | null>(null);
   const mouseOffset = useRef({ x: 0, y: 0 });
+  /** Being turned round by the mouse, and where that was last. */
+  const [turning, setTurning] = useState<string | null>(null);
+  const turnedAt = useRef({ x: 0, y: 0 });
 
   useEffect(() => {
     const sync = () => {
@@ -148,13 +173,40 @@ export function SpatialStage({
     };
   }, [mouseDragId, scene, toNormalised]);
 
-  const startMouseDrag = (event: React.PointerEvent, object: SpatialObject) => {
+  useEffect(() => {
+    if (turning === null) return;
+    const onMove = (event: PointerEvent) => { scene.turnBy(turning, (event.clientX - turnedAt.current.x) * 0.01, (event.clientY - turnedAt.current.y) * 0.008); turnedAt.current = { x: event.clientX, y: event.clientY }; };
+    const onUp = () => setTurning(null);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); };
+  }, [turning, scene]);
+
+  // Any size, as with both hands. Not by React, which cannot keep the page from scrolling.
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (stage === null) return;
+    const onWheel = (event: WheelEvent) => {
+      const under = scene.hitTest(toNormalised(event), 0) ?? scene.selected;
+      if (under === null) return;
+      event.preventDefault();
+      scene.setScale(under.id, under.scale * Math.exp(-Math.max(-120, Math.min(120, event.deltaY)) * 0.0016));
+    };
+    stage.addEventListener('wheel', onWheel, { passive: false });
+    return () => stage.removeEventListener('wheel', onWheel);
+  }, [scene, toNormalised]);
+
+  /** What is really under the mouse. A molecule has no corners, and what is seen beside it is what is meant. */
+  const under = (event: { clientX: number; clientY: number }, object: SpatialObject): SpatialObject => scene.hitTest(toNormalised(event), 0) ?? object;
+  const startMouseDrag = (event: React.PointerEvent, over: SpatialObject) => {
     if (event.button !== 0) return;
     event.preventDefault();
+    const object = under(event, over);
+    if (event.shiftKey && object.live !== undefined && canTurn(object.live)) { scene.select(object.id); scene.spin(object.id, false); turnedAt.current = { x: event.clientX, y: event.clientY }; controller.dismissMenu(); setTurning(object.id); return; }
     const point = toNormalised(event);
     mouseOffset.current = { x: object.x - point.x, y: object.y - point.y };
     scene.select(object.id);
-    scene.bringToFront(object.id);
+    scene.lift(object.id);
     controller.dismissMenu();
     setMouseDragId(object.id);
   };
@@ -241,8 +293,8 @@ export function SpatialStage({
       {objects.length === 0 && (
         <div className="hx-stage__empty">
           <Icon name="image" size={26} />
-          <p>No objects on the stage.</p>
-          <p className="hx-muted">Add one with the buttons below, or place a project&rsquo;s images.</p>
+          <p>Nothing is on the stage.</p>
+          <p className="hx-muted">Press &ldquo;Put something in&rdquo; below, or tell me: &ldquo;put benzene in Spatial&rdquo;, &ldquo;make a 3D skull in Spatial&rdquo;.</p>
         </div>
       )}
 
@@ -255,22 +307,29 @@ export function SpatialStage({
           <div
             key={object.id}
             className={`hx-obj${isSelected ? ' hx-obj--selected' : ''}${
-              isDragging ? ' hx-obj--dragging' : ''
-            }${object.id === highlightedId ? ' hx-obj--pointed' : ''}`}
+              isDragging || turning === object.id ? ' hx-obj--dragging' : ''
+            }${desk.glides === object.id ? ' hx-obj--glides' : ''}${object.id === highlightedId ? ' hx-obj--pointed' : ''}`}
             style={{
+              width: `calc(var(--hx-obj) * ${object.wide ?? 1})`,
+              ['--hx-s' as string]: String(object.scale),
               left: `${object.x * 100}%`,
               top: `${object.y * 100}%`,
               transform: `translate(-50%, -50%) scale(${object.scale}) rotate(${object.rotation}rad)`,
             }}
+            onPointerEnter={() => { desk.pointed = object.id; }}
+            onPointerLeave={() => { if (desk.pointed === object.id) desk.pointed = null; }}
             onPointerDown={(event) => startMouseDrag(event, object)}
             onContextMenu={(event) => {
               // Right-click is the mouse equivalent of holding a palm over it.
               event.preventDefault();
-              scene.select(object.id);
-              controller.openMenuFor(object.id);
+              const meant = under(event, object);
+              scene.select(meant.id);
+              controller.openMenuFor(meant.id);
             }}
           >
-            {object.src ? (
+            {object.live !== undefined ? (
+              object.live.kind === 'world' ? <div className="hx-obj__window"><LiveScene live={object.live} still={still} fit={objectPx / SCENE_HIGH} /></div> : <LiveCanvas id={object.id} label={object.label} artist={artist} />
+            ) : object.src ? (
               <img className="hx-obj__image" src={object.src} alt={object.label} draggable={false} />
             ) : (
               <div className="hx-obj__placeholder">{object.test === true ? 'For practice' : object.label}</div>
@@ -288,6 +347,7 @@ export function SpatialStage({
         );
       })}
 
+      {cannot === null ? null : <p className="hx-stage__cannot" role="alert">{cannot} Pictures can still be put here.</p>}
       <canvas ref={overlayRef} className="hx-stage__hands" aria-hidden="true" />
 
       {menu && menuObject && (
@@ -306,7 +366,7 @@ export function SpatialStage({
             <p className="hx-objmenu__empty">Nothing can be done to this yet.</p>
           )}
 
-          {actions.map((action) => (
+          {actions.filter((action) => fits(action, menuObject)).map((action) => (
             <button
               key={action.id}
               type="button"

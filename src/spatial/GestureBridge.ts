@@ -1,3 +1,4 @@
+import { canTurn } from './live.js';
 import { GestureStability, type GestureEvent, type GestureTuning } from '../gestures/stability.js';
 import { isClosed } from '../gestures/measure.js';
 import type { GestureFrame } from '../gestures/types.js';
@@ -111,6 +112,9 @@ interface Manipulation {
 
 /** Thumb and finger this close, in palms, may be on their way to something. */
 const REACHING = 1.1;
+
+/** A wrist goes a quarter of the way round, and a thing has a back. */
+const ROUND = 1.8;
 
 /** This much before it counts, so that doing one does not do the other. */
 const SIZING_FROM = 0.05;
@@ -418,7 +422,8 @@ export class GestureBridge {
     // Mirrored preview means a clockwise wrist reads as anticlockwise in
     // the landmarks, the same reversal the swipe handler makes.
     const delta = this.#mirrored ? -turn.delta : turn.delta;
-    this.#scene.setRotation(selected.id, selected.rotation + delta);
+    // What is in 3D is turned round, to see the other side of it. Both hands turn it where it lies.
+    if (selected.live !== undefined && canTurn(selected.live)) { this.#scene.spin(selected.id, false); this.#scene.turnBy(selected.id, delta * ROUND); } else this.#scene.setRotation(selected.id, selected.rotation + delta);
     this.#handlers.onGesture?.(turn);
   }
 

@@ -1,3 +1,4 @@
+import { inFull, sort } from './live.js';
 import type { SpatialObject, SpatialScene } from './SpatialScene.js';
 
 /**
@@ -47,6 +48,8 @@ const TEST = 'a test object: a blank square for practising picking up, moving, t
 
 export function describeObject(object: SpatialObject): string {
   if (object.test === true) return TEST;
+  // What it is doing now, from the very object that is drawn. What is not in it is not known.
+  if (object.live !== undefined) return sort(object.live);
   if (object.sourceUrl !== undefined) return 'a picture from an image search';
   if (object.projectId !== undefined) return 'a picture from one of your projects';
   return object.src === undefined ? 'a blank object' : 'a picture';
@@ -61,8 +64,9 @@ export function stageNote(stage: Stage | undefined): string {
   const { objects, selected } = stage;
   if (objects.length === 0) return 'The Spatial screen is open, where things are moved about by hand in front of the camera. Nothing is on it.';
   return [
-    'The Spatial screen is open, where things are moved about by hand in front of the camera. On it:',
+    'The Spatial screen is open, where things are moved about by hand in front of the camera. On it, from the back to the front:',
     ...objects.slice(0, 20).map((object) => `- "${object.label.slice(0, 120)}" (${object.id})${object.id === selected?.id ? ', selected now' : ''}: ${describeObject(object)}.`),
+    ...(selected?.live === undefined ? [] : [`About "${selected.label.slice(0, 120)}", at this moment: ${inFull(selected.live, selected.label)}`]),
   ].join('\n');
 }
 
@@ -102,6 +106,8 @@ export function aboutStage(text: string, stage: Stage | undefined): string | nul
   const practice = tests.length === 0 ? '' : tests.length === 1
     ? `${tests[0]?.label ?? 'One'} is ${TEST}.`
     : `${count(tests.length)} ${real.length === 0 ? 'objects, and all of them are' : 'of them are'} test objects: blank squares for practising picking up, moving, turning and resizing. They are not real things and there is nothing behind them.`;
-  const rest = real.length === 0 ? '' : `${real.length === 1 ? 'There is' : 'There are'} ${real.length === 1 ? 'a picture' : `${count(real.length).toLowerCase()} pictures`} on the stage: ${real.slice(0, 6).map((object) => object.label).join(', ')}${real.length > 6 ? ' and more' : ''}.`;
+  const pictures = real.every((object) => object.live === undefined);
+  const rest = real.length === 0 ? '' : pictures ? `${real.length === 1 ? 'There is' : 'There are'} ${real.length === 1 ? 'a picture' : `${count(real.length).toLowerCase()} pictures`} on the stage: ${real.slice(0, 6).map((object) => object.label).join(', ')}${real.length > 6 ? ' and more' : ''}.`
+    : real.length === 1 ? `On the stage is ${real[0]?.label ?? 'something'}: ${describeObject(real[0] as SpatialObject)}.` : `There are ${count(real.length).toLowerCase()} things on the stage. ${real.slice(0, 6).map((object) => `${object.label} is ${describeObject(object)}`).join('. ')}${real.length > 6 ? '. And more' : ''}.`;
   return [rest, practice].filter((part) => part !== '').join(' ');
 }

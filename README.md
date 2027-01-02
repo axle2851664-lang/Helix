@@ -122,5 +122,5 @@ npm run verify
 - [STORAGE.md](docs/STORAGE.md) — the storage ceiling and its real constraints
 - [SECURITY.md](docs/SECURITY.md) — permissions, secrets, sensor indicators
 - [PROVIDERS.md](docs/PROVIDERS.md) — local / cloud / hybrid provider model
-- [PICTURES.md](docs/PICTURES.md), [VICTOR-3D.md](docs/VICTOR-3D.md), [EARTH.md](docs/EARTH.md), [MOLECULAR.md](docs/MOLECULAR.md), [GALAXY.md](docs/GALAXY.md) — the large screens, one each
+- [SPATIAL.md](docs/SPATIAL.md), [PICTURES.md](docs/PICTURES.md), [VICTOR-3D.md](docs/VICTOR-3D.md), [EARTH.md](docs/EARTH.md), [MOLECULAR.md](docs/MOLECULAR.md), [GALAXY.md](docs/GALAXY.md) — the large screens, one each
 - [DEVELOPMENT.md](docs/DEVELOPMENT.md) — conventions, testing, troubleshooting

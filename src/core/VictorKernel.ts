@@ -126,6 +126,8 @@ import { LocalVoice } from '../voice/LocalVoice.js';
 import { voiceSwapped } from '../voice/standing.js';
 import { Stage } from '../spatial/stage.js';
 import { buildAside } from '../solid/buildAside.js';
+import { SpatialDesk } from '../spatial/SpatialDesk.js';
+import { spatialActions, stageActions } from '../actions/spatial.js';
 import type { KeyStanding, Running } from '../understanding/running.js';
 import { CameraManager } from '../camera/CameraManager.js';
 import { visionActions } from '../actions/vision.js';
@@ -238,6 +240,8 @@ export interface KernelServices {
   readonly earthDesk: EarthDesk;
   readonly solidDesk: SolidDesk;
   readonly paintDesk: PaintDesk;
+  /** The stage in Spatial, and all that can be put on it. */
+  readonly spatialDesk: SpatialDesk;
   /** Puts something that was made where they can get at it. */
   readonly saveMade: ToComputer;
   /** A piece of somebody's map. Null where nothing outside may be asked. */
@@ -1243,6 +1247,14 @@ export class VictorKernel {
       },
     });
     actions.registerAll(paintActions({ desk: () => paintDesk }));
+    const chemistryDesk = new ChemistryDesk(lab, bus, { experiments, filing, formFirst: () => settings.get('formFirst'), think: async (system, words) => (await ai.generate([{ role: 'system', content: system }, { role: 'user', content: words }], classify('explain why'))).text });
+    const spatialDesk: SpatialDesk = new SpatialDesk({
+      bus, stage, lab, solid: solidDesk, paint: paintDesk, shelf, results: imageResults, chemistry: chemistryDesk, still: () => settings.get('reduceMotion'),
+      // By the same question as in the menu that a palm opens. He cannot take something off without it.
+      remove: async (id) => { const said = await runner.run('spatial.delete', { objectId: id }); return said.status === 'refused' ? 'All right, it stays.' : said.message; },
+      clear: async () => { const said = await runner.run('spatial.clear', {}); return said.status === 'refused' ? 'All right, everything stays.' : said.message; },
+    });
+    actions.registerAll([...spatialActions(spatialDesk.scene, { toggle: (id) => spatialDesk.toggle(id) }), ...stageActions(() => spatialDesk)]);
 
     /**
      * The cache of what was said in earlier conversations.
@@ -1351,7 +1363,7 @@ export class VictorKernel {
       earth: earthDesk,
       solid: solidDesk,
       paint: paintDesk,
-      chemistry: new ChemistryDesk(lab, bus, { experiments, filing, formFirst: () => settings.get('formFirst'), think: async (system, words) => (await ai.generate([{ role: 'system', content: system }, { role: 'user', content: words }], classify('explain why'))).text }),
+      chemistry: chemistryDesk, spatial: spatialDesk,
       settings,
       conversations,
       activity,
@@ -1931,6 +1943,7 @@ export class VictorKernel {
       earthDesk,
       solidDesk,
       paintDesk,
+      spatialDesk,
       saveMade,
       mapSquares,
       web,

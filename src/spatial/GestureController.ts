@@ -161,7 +161,7 @@ export class GestureController {
           // the fingers the instant it is picked up.
           this.#grabOffset = { x: hit.x - point.x, y: hit.y - point.y };
           this.#scene.select(hit.id);
-          this.#scene.bringToFront(hit.id);
+          this.#scene.lift(hit.id);
           this.#mode = 'dragging';
           // Starting a drag dismisses any open menu.
           this.#menu = null;
