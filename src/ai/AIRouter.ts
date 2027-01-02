@@ -311,6 +311,8 @@ export class AIRouter {
     messages: readonly ChatMessage[],
     requirement: Requirement = { capabilities: ['chat'], reason: 'An ordinary request.' },
     tools?: readonly unknown[],
+    /** For work that is longer than talk: how long the answer may be at the least, and how hard to think about it. */
+    how: { readonly atLeast?: number; readonly effort?: 'low' | 'medium' | 'high' } = {},
   ): Promise<RoutedResult> {
     const candidates = this.plan(requirement);
 
@@ -340,10 +342,11 @@ export class AIRouter {
           // conversation never needed. Long-form callers that want the full
           // budget - the coding workspace, for one - ask the provider
           // directly and are unaffected.
-          maxOutputTokens: replyTokenCap(
+          maxOutputTokens: Math.max(how.atLeast ?? 0, replyTokenCap(
             this.#options.maxOutputTokens,
             candidate.provider.location === 'local',
-          ),
+          )),
+          ...(how.effort === undefined ? {} : { effort: how.effort }),
         });
 
         attempts.push({

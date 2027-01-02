@@ -96,6 +96,8 @@ export interface GenerateRequest {
   messages: readonly ChatMessage[];
   temperature?: number;
   maxOutputTokens?: number;
+  /** How hard to think first, for a model that does and can be told. Left out, it is the model's own. */
+  effort?: 'low' | 'medium' | 'high';
   signal?: AbortSignal;
   /**
    * Actions the model may call, as JSON Schema function definitions. Omitted

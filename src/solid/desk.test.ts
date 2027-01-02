@@ -24,6 +24,13 @@ describe('what was asked about a thing in 3D', () => {
     for (const said of ['what time is it', 'what is the weather', 'tell me a joke', 'open my files']) expect(askedSolid(said, true), said).toBeNull();
   });
 });
+describe('a 3D simulation, image or the like of a thing', () => {
+  it.each([['give me a 3d simulation of a skull', 'a skull'], ['Victor, show me a realistic 3D simulation of a human skull', 'a human skull'], ['make a 3D image of a dog', 'a dog'], ['I want a 3D picture of a castle', 'a castle'], ['create a three dimensional render of a chess piece', 'a chess piece'], ['3d simulation of a heart', 'a heart']])('%s', (said, what) => expect(askedSolid(said, false)).toMatchObject({ do: 'make', what }));
+  it('goes round by itself where it was to be a simulation', () => { expect(askedSolid('give me a 3d simulation of a skull', false)).toMatchObject({ moving: true }); expect(askedSolid('give me a 3d picture of a skull', false)).not.toHaveProperty('moving'); });
+  it.each(['give me a 3D simulation of salt in water', 'show me a 3D simulation of sodium and chlorine', 'make a 3D simulation of a benzene molecule', 'simulate salt in water', 'show me a 3D image of the earth', 'run a simulation of the reaction'])('is chemistry, or the globe: %s', (said) => expect(askedSolid(said, false)).toBeNull());
+  it('of a substance is for the chemistry', () => { const bus = new EventBus(); const desk = new SolidDesk({ bus, shelf: {} as never, toComputer: (async () => '') as never, think: async () => '', substance: (name) => name === 'water' }); expect(desk.matches('give me a 3d simulation of water')).toBe(false); expect(desk.matches('give me a 3d simulation of a skull')).toBe(true); });
+});
+
 describe('making and keeping them', () => {
   it('makes what was designed, and says what it is and what it is not', async () => {
     const { it: one, opened, asked } = desk();
@@ -64,3 +71,16 @@ describe('making and keeping them', () => {
   it('knows its materials by the names people use', () => { expect(stuffNamed('aluminum')?.id).toBe('aluminium'); expect(stuffNamed('wood')?.id).toBe('oak'); expect(stuffNamed('cheese')).toBeNull(); });
 });
 it('puts a picture with pictures, and only in a folder that was given', () => { const all = ['C:\\Users\\a\\Documents', 'C:\\Users\\a\\Pictures']; expect(folderFor('a.png', all)).toBe(all[1]); expect(folderFor('a.stl', all)).toBe(all[0]); expect(folderFor('a.stl', [])).toBeNull(); void vi; });
+
+describe('a design that is kept', () => {
+  it.each(['a skull', 'a human skull', 'a realistic skull', 'skull'])('is there without a model being asked: %s', async (what) => { const { it: one, asked } = desk(); const solid = await one.make(what); expect(solid.name).toBe('Human skull'); expect(asked).toEqual([]); });
+  it('is closed, and as large as one is', async () => { const { it: one } = desk(); await one.make('a skull'); expect(one.size!.open).toBe(0); const [wide, tall, deep] = one.sides!; expect(wide).toBeGreaterThan(130); expect(wide).toBeLessThan(165); expect(tall).toBeGreaterThan(190); expect(tall).toBeLessThan(225); expect(deep).toBeGreaterThan(170); expect(deep).toBeLessThan(205); });
+  it('but anything more is designed', async () => { const { it: one, asked } = desk(); await one.make('a skull with horns'); expect(asked).toHaveLength(1); });
+  it('goes round when a simulation of it was asked for, and says what it is', async () => { const { it: one, asked, opened } = desk(); const said = await one.answer('give me a 3d simulation of a skull'); expect(one.spinning).toBe(true); expect(opened).toEqual(['solid']); expect(asked).toEqual([]); expect(said).toMatch(/design that I keep/); });
+});
+
+it('says in plain words why a design did not come', async () => {
+  const fail = (why: string) => new SolidDesk({ bus: new EventBus(), shelf: {} as never, toComputer: (async () => '') as never, think: async () => { throw new Error(why); } });
+  expect(await fail('No inference provider could answer. mistral-5-flash on mistral: Mistral thought for the whole length of its answer and wrote nothing, twice.').answer('make me a 3D dog')).toMatch(/^Mistral thought about it until it had no room left/);
+  expect(await fail('No inference provider could answer. mistral-5-flash on mistral: mistral returned 429: too many').answer('make me a 3D dog')).toBe('I could not design that just now. mistral-5-flash on mistral: mistral returned 429: too many');
+});

@@ -36,6 +36,12 @@ export function controlsItsOwnTemperature(model: string): boolean {
   return /^mistral-5(?![0-9])/i.test(model.trim());
 }
 
+/**
+ * Whether it thinks before it answers. Large 4 does so as hard as it can unless it is told
+ * otherwise, by Mistral's own page, and the family of 5 is governed by it as well.
+ */
+export const thinksFirst = (model: string): boolean => controlsItsOwnTemperature(model) || /^(?:mistral-(?:large-4|large-latest|medium-3-[5-9]|medium-latest|small-4|small-26|small-latest)|magistral)(?![0-9])/i.test(model.trim());
+
 export class MistralProvider extends OpenAICompatibleProvider {
   readonly id = 'mistral';
   readonly name = 'Mistral';
@@ -44,6 +50,10 @@ export class MistralProvider extends OpenAICompatibleProvider {
   /** The address by itself, and not an object with it inside. */
   protected override pictureOnTheWire(address: string): unknown {
     return address;
+  }
+
+  protected override thinks(model: string): boolean {
+    return thinksFirst(model);
   }
 
   protected override acceptsTemperature(model: string): boolean {

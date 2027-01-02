@@ -23,3 +23,20 @@
   written under a name that it is not.
 
 Not built: finding thin walls and overhangs, and slicing for a printer.
+
+## When a design did not come
+
+"No inference provider could answer ... a response with no text in it" was the answer to
+"give me a 3D simulation of a skull". Mistral's models think before they write, and what
+they think is taken out of the length that an answer is allowed. That was 4,096 tokens for
+both, so a skull was thought about until there was nothing left to write it with. Now there
+is room to think besides the answer, a design is asked for with a middling amount of
+thought, and where nothing but thought comes back it is asked once more, to think less
+(`OpenAICompatibleProvider.ts`). The same held for drawings and for long answers.
+
+- **Eggs and mirrors.** A ball can be an egg, and any part can be there again on the other
+  side. Heads, bones and animals could hardly be made without.
+- **Kept designs** (`ready.ts`). A skull is there at once, with no model asked. It was made
+  and looked at by hand, is right in its proportions, and is no scan of a real one.
+- It is put together on a thread of its own, and only the parts that are near to a place are
+  looked at there: two seconds for a skull, and not twelve with the window standing still.

@@ -1,3 +1,4 @@
+import { askedSolid } from '../solid/SolidDesk.js';
 import type { EventBus } from '../core/EventBus.js';
 import { VictorError } from '../core/VictorError.js';
 import { Told } from '../molecular/outdoors/Trial.js';
@@ -98,7 +99,8 @@ export class PaintDesk extends Told {
 
   #asked(text: string): { readonly what: string; readonly how: How } | { readonly edit: NonNullable<ReturnType<typeof askedEdit>> } | { readonly save: 'files' | 'computer' } | { readonly cannot: true } | null {
     if (this.showing && this.now !== null) { const edit = askedEdit(text, this.edit); if (edit !== null) return { edit }; const save = /^(?:please )?(?:save|download|export|keep) (?:it|this|that|the (?:picture|image|drawing|painting))(?: (?:to|on|in) (?:my )?(computer|pc|pictures|files))?[.!]?$/i.exec(text.trim()); if (save !== null) return { save: /computer|pc|pictures/i.test(save[1] ?? '') ? 'computer' : 'files' }; }
-    const made = generationIntent(text);
+    // "A 3D picture of a skull" is for the screen that has things to be looked at from all sides.
+    const made = askedSolid(text, false)?.do === 'make' ? null : generationIntent(text);
     if (made !== null) return { what: made.prompt, how: /\b(?:photo\w*|paint\w*|realistic|photorealistic|render(?:ed)?|like a photo)\b/i.test(text) ? 'paint' : 'draw' };
     return editIntent(text) ? { cannot: true } : null;
   }

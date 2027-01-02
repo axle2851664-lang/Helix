@@ -6,6 +6,7 @@ import type { ToComputer } from '../projects/keepMade.js';
 import { measure, type Measured } from './measure.js';
 import { KINDS, kindOf, openSolid } from './open.js';
 import { build, HOW, readRecipe, type Recipe } from './recipe.js';
+import { kept } from './ready.js';
 import { relief, type Lights, type ReliefHow } from './relief.js';
 import { asGlb, asStl } from './save.js';
 import { CannotOpen, type Skin, type Solid } from './solid.js';
@@ -24,7 +25,7 @@ export type Style = 'real' | 'clay' | 'wire' | 'glass';
 export interface Cut { readonly axis: 0 | 1 | 2; /** How far along, 0 to 1. What is past it is not there. */ readonly at: number }
 
 export type SolidAsked =
-  | { readonly do: 'open' } | { readonly do: 'show'; readonly name: string } | { readonly do: 'make'; readonly what: string } | { readonly do: 'change'; readonly what: string } | { readonly do: 'size'; readonly mm: number; readonly axis: 0 | 1 | 2 | null } | { readonly do: 'big' }
+  | { readonly do: 'open' } | { readonly do: 'show'; readonly name: string } | { readonly do: 'make'; readonly what: string; /** A "simulation" of it was asked for. Of a substance, that is for the chemistry. */ readonly moving?: true } | { readonly do: 'change'; readonly what: string } | { readonly do: 'size'; readonly mm: number; readonly axis: 0 | 1 | 2 | null } | { readonly do: 'big' }
   | { readonly do: 'weigh'; readonly stuff: string | null } | { readonly do: 'stuff'; readonly stuff: string } | { readonly do: 'style'; readonly style: Style } | { readonly do: 'cut'; readonly on: boolean } | { readonly do: 'spin'; readonly on: boolean } | { readonly do: 'save'; readonly kind: 'stl' | 'glb' } | { readonly do: 'print' };
 const tidy = (text: string) => text.trim().replace(/\u2019/g, "'").replace(/[?.!]+$/, '').replace(/^(?:hey |ok(?:ay)? )?victor[, ]+/i, '').replace(/^(?:please |can you |could you |will you |would you |now |and |so |ok |okay |i want you to |i want to |i'd like (?:you )?to |let's )+/i, '').replace(/,? (?:please|for me|now)$/i, '').replace(/\s+/g, ' ').trim();
 const FILE = new RegExp(`([^"\u201c\u201d\\\\/:*?<>|]+\\.(?:${KINDS.join('|')}))`, 'i');
@@ -33,6 +34,9 @@ const IT = '(?:it|this|that|the (?:model|thing|object|part|print))';
 /** What was asked about a thing in 3D. `open` is whether one is on the screen. */
 export function askedSolid(text: string, open: boolean): SolidAsked | null {
   const said = tidy(text);
+  // "Give me a 3D simulation of a skull" is a thing to be looked at from all sides. Of a molecule, or of one thing put into another, it is chemistry.
+  const seen = new RegExp("^(?:(?:make|create|design|build|generate|model|give|draw|sculpt|show|get|run|render|do|want|need|i (?:want|need)|let me see)(?: me| us)? )?(?:to see )?(?:an? |some |the )?(?:(?:realistic|new|simple|detailed|good|nice|full|proper|moving|rotating|spinning|live) )*(?:3-?d|three[- ]dimensional)(?: (?:realistic|moving|rotating|spinning|live|detailed))* (simulation|sim|image|picture|photo|render(?:ing)?|visuali[sz]ation|hologram|animation|graphic|scan)s? (?:of|for|showing) (.+)$", 'i').exec(said);
+  if (seen !== null && said.length < 600 && !/\b(?:molecul|atoms?\b|chemical|galaxy|reaction|crystal|(?:the )?(?:earth|globe)$)/i.test(seen[2]!) && !(/^(?:sim|anim)/i.test(seen[1]!) && /\b(?:in|into|with|plus|and|meets?|meeting|dissolving|reacting|mixed|when|burning|melting|freezing)\b|\+/i.test(seen[2]!))) return { do: 'make', what: seen[2]!, ...(/^(?:sim|anim|holo)/i.test(seen[1]!) ? { moving: true as const } : {}) };
   if (said.length > 600 || /\b(?:molecul|atom|chemical|simulat|galaxy)/i.test(said)) return null;
   const is = (form: string) => new RegExp(`^${form}$`, 'i').exec(said);
   if (is('(?:open|show(?: me)?|go to|bring up|launch|start) (?:the |my |victor )?3-?d(?: (?:viewer|screen|models?|view|page|workspace))?') !== null) return { do: 'open' };
@@ -63,12 +67,14 @@ export function askedSolid(text: string, open: boolean): SolidAsked | null {
 
 const long = (mm: number) => (mm >= 1_000 ? `${num(mm / 1_000)} m` : mm >= 100 ? `${num(mm / 10)} cm` : `${mm >= 10 ? Math.round(mm * 10) / 10 : Number(mm.toPrecision(2))} mm`);
 const weight = (g: number) => (g >= 1e6 ? `${num(g / 1e6)} tonnes` : g >= 1_000 ? `${num(g / 1_000)} kg` : `${num(g)} g`);
-export interface SolidOptions { readonly bus: EventBus; readonly shelf: Shelf; readonly toComputer: ToComputer; /** One question to the model that is in use. */ readonly think: (system: string, words: string) => Promise<string>; /** On this computer, by its name. */ readonly find?: (name: string) => Promise<{ readonly name: string; readonly bytes: Uint8Array; readonly beside: ReadonlyMap<string, Uint8Array> } | null> }
+export interface SolidOptions { /** Somewhere else than where the window is drawn, which takes a second or two. */ readonly build?: (recipe: Recipe) => Promise<Solid>; /** Whether it is a substance, which has a molecule to be simulated and no shape. */ readonly substance?: (name: string) => boolean; readonly bus: EventBus; readonly shelf: Shelf; readonly toComputer: ToComputer; /** One question to the model that is in use. */ readonly think: (system: string, words: string) => Promise<string>; /** On this computer, by its name. */ readonly find?: (name: string) => Promise<{ readonly name: string; readonly bytes: Uint8Array; readonly beside: ReadonlyMap<string, Uint8Array> } | null> }
 /** One thing in 3D: what it is, how large, of what, and how it is looked at. */
 export class SolidDesk extends Told {
   solid: Solid | null = null;
   size: Measured | null = null;
   recipe: Recipe | null = null;
+  /** It was a design that is kept here, and not one that a model has just made. */
+  ready = false;
   /** Millimetres in one of its own units, as somebody chose. */
   mm: number | null = null;
   style: Style = 'real';
@@ -105,12 +111,16 @@ export class SolidDesk extends Told {
   async make(what: string, from: Recipe | null = null): Promise<Solid> {
     return this.#busy(from === null ? `Designing ${what}` : 'Changing it', async () => {
       const ask = from === null ? `Design this: ${what}` : `Here is an object:\n${JSON.stringify(from)}\nChange it like this, and give the whole object back: ${what}`;
-      let made = readRecipe(await this.#options.think(HOW, ask));
-      if (typeof made === 'string') made = readRecipe(await this.#options.think(HOW, `${ask}\n\nYour last answer could not be used. ${made} Answer with the JSON object only.`));
+      const ready = from === null ? kept(what) : null;
+      // What went wrong is said in their words, and not by the names of each model that was tried.
+      const think = async (words: string) => { try { return await this.#options.think(HOW, words); } catch (error) { const why = error instanceof Error ? error.message : String(error); throw new CannotOpen(/thought for the whole length|no text in it/.test(why) ? 'Mistral thought about it until it had no room left to answer, more than once. Try it again, or ask for something simpler first and then change it.' : `I could not design that just now. ${why.replace(/^No inference provider could answer\. /, '')}`); } };
+      let made: Recipe | string = ready ?? readRecipe(await think(ask));
+      this.ready = ready !== null;
+      if (typeof made === 'string') made = readRecipe(await think(`${ask}\n\nYour last answer could not be used. ${made} Answer with the JSON object only.`));
       if (typeof made === 'string') throw new CannotOpen(`I could not make that. ${made}`);
       // The screen is let draw once that it is busy, since building takes a moment.
       await new Promise((done) => { setTimeout(done, 30); });
-      const solid = build(made);
+      const solid = await (this.#options.build ?? build)(made);
       this.put(solid, made);
       return solid;
     });
@@ -143,15 +153,17 @@ export class SolidDesk extends Told {
     return `Kept as ${asset.fileName}, in ${project.name} in Victor\u2019s Files.`;
   }
 
-  matches(text: string): boolean { const it = askedSolid(text, this.showing && this.solid !== null); return it !== null; }
-  async answer(text: string, aloud = false): Promise<string | null> { const it = askedSolid(text, this.showing && this.solid !== null); if (it === null) return null; const said = await this.does(it); return said === null || !aloud ? said : said.replace(/\*\*/g, '').replace(/cm\u00b3/g, 'cubic centimetres').replace(/(\d) mm\b/g, '$1 millimetres').replace(/(\d) cm\b/g, '$1 centimetres').replace(/(\d) kg\b/g, '$1 kilos').replace(/(\d) g\b/g, '$1 grams'); }
+  #asked(text: string): SolidAsked | null { const it = askedSolid(text, this.showing && this.solid !== null); return it?.do === 'make' && it.moving === true && this.#options.substance?.(it.what) === true ? null : it; }
+  matches(text: string): boolean { return this.#asked(text) !== null; }
+  async answer(text: string, aloud = false): Promise<string | null> { const it = this.#asked(text); if (it === null) return null; const said = await this.does(it); return said === null || !aloud ? said : said.replace(/\*\*/g, '').replace(/cm\u00b3/g, 'cubic centimetres').replace(/(\d) mm\b/g, '$1 millimetres').replace(/(\d) cm\b/g, '$1 centimetres').replace(/(\d) kg\b/g, '$1 kilos').replace(/(\d) g\b/g, '$1 grams'); }
   async does(it: SolidAsked): Promise<string | null> {
     try {
       if (it.do === 'open') { this.#open(); return 'The 3D screen is open. Drop a GLB, OBJ, STL or PLY file on it, or tell me what to make.'; }
       if (it.do === 'make') {
         this.#open();
         const solid = await this.make(it.what);
-        return `Here is **${solid.name}**. ${this.sayBig().replace(/^\*\*.*?\*\* is/, 'It is')} I built it from ${this.recipe?.parts.length ?? 0} simple shapes, so it is plain. Tell me what to change, such as \u201cmake the walls thicker\u201d or \u201c12 cm tall\u201d, or say \u201csave it as an STL\u201d to print it. Nothing has tested how strong it is.`;
+        if (it.moving === true) { this.spinning = true; this.tell(); }
+        return `Here is **${solid.name}**. ${this.sayBig().replace(/^\*\*.*?\*\* is/, 'It is')} ${this.ready ? 'This is a design that I keep, built from simple shapes: right in its proportions, and no scan of a real one.' : `I built it from ${this.recipe?.parts.length ?? 0} simple shapes, so it is plain.`} Tell me what to change, such as \u201cmake the walls thicker\u201d or \u201c12 cm tall\u201d, or say \u201csave it as an STL\u201d to print it. Nothing has tested how strong it is.`;
       }
       if (it.do === 'show') {
         const here = await this.#options.shelf.find(it.name);

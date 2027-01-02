@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readAnswer } from './OpenAICompatibleProvider.js';
+import { readAnswer, THINKING_ROOM } from './OpenAICompatibleProvider.js';
 import { MistralProvider } from './MistralProvider.js';
 import type { InferenceTransport } from './types.js';
 
@@ -124,4 +124,35 @@ describe('the whole way through the provider', () => {
     });
     expect(result.text).toBe('plain');
   });
+});
+
+/**
+ * "Give me a 3D skull", and what came back was nothing but thought: with four thousand
+ * tokens for both, it never got as far as writing.
+ */
+describe('a model that thinks for the whole of its answer', () => {
+  const THOUGHT = { choices: [{ message: { content: [{ type: 'thinking', thinking: [{ type: 'text', text: 'A skull has a cranium and' }] }] }, finish_reason: 'length' }] };
+  const ANSWER = { choices: [{ message: { content: REASONED }, finish_reason: 'stop' }] };
+  const mistral = (answers: Array<unknown | Error>) => {
+    const sent: Array<Record<string, unknown>> = [];
+    const provider = new MistralProvider({ transport: { id: 'spy', unavailableReason: () => null, hasCredential: () => true, request: async ({ body }: { body: Record<string, unknown> }) => { sent.push(body); const one = answers.shift(); if (one instanceof Error) throw one; return one; } } as unknown as InferenceTransport });
+    return { sent, ask: (model = 'mistral-5-flash', more = {}) => provider.generate({ model, messages: [{ role: 'user', content: 'a skull' }], maxOutputTokens: 4096, ...more }) };
+  };
+  it('has room to think besides what it may write', async () => { const { sent, ask } = mistral([ANSWER]); await ask(); expect(sent[0]!['max_tokens']).toBe(4096 + THINKING_ROOM); expect(sent[0]).not.toHaveProperty('reasoning_effort'); });
+  it('is asked once more, to think less and with more room', async () => {
+    const { sent, ask } = mistral([THOUGHT, ANSWER]);
+    expect((await ask()).text).toBe('Yes, that works.');
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toMatchObject({ reasoning_effort: 'low', max_tokens: 4096 + THINKING_ROOM * 2 });
+  });
+  it('and where there was no thinking to be seen, only the end of the length', async () => { const { sent, ask } = mistral([{ choices: [{ message: { content: null }, finish_reason: 'length' }] }, ANSWER]); expect((await ask('mistral-large-4-0')).text).toBe('Yes, that works.'); expect(sent).toHaveLength(2); });
+  it('says what happened when it does it twice', async () => { const { sent, ask } = mistral([THOUGHT, THOUGHT]); await expect(ask()).rejects.toThrow(/thought for the whole length/); expect(sent).toHaveLength(2); });
+  it('is asked without it where it may not be told how hard to think, and is not told again', async () => {
+    const { sent, ask } = mistral([new Error('mistral returned 400: reasoning_effort is not supported'), ANSWER, ANSWER]);
+    await ask('mistral-5-flash', { effort: 'medium' });
+    await ask('mistral-5-flash', { effort: 'medium' });
+    expect(sent.map((one) => one['reasoning_effort'])).toEqual(['medium', undefined, undefined]);
+  });
+  it('but any other refusal is a refusal', async () => { const { sent, ask } = mistral([new Error('mistral returned 401: no key')]); await expect(ask('mistral-5-flash', { effort: 'medium' })).rejects.toThrow('401'); expect(sent).toHaveLength(1); });
+  it('leaves the others as they were', async () => { const { sent, ask } = mistral([ANSWER, { choices: [{ message: { content: null }, finish_reason: 'length' }] }]); await ask('codestral-latest', { effort: 'low' }); expect(sent[0]).toMatchObject({ max_tokens: 4096 }); expect(sent[0]).not.toHaveProperty('reasoning_effort'); await expect(ask('codestral-latest')).rejects.toThrow('"length"'); expect(sent).toHaveLength(2); });
 });

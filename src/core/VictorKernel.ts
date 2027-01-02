@@ -125,6 +125,7 @@ import { KokoroVoice } from '../voice/kokoro/KokoroVoice.js';
 import { LocalVoice } from '../voice/LocalVoice.js';
 import { voiceSwapped } from '../voice/standing.js';
 import { Stage } from '../spatial/stage.js';
+import { buildAside } from '../solid/buildAside.js';
 import type { KeyStanding, Running } from '../understanding/running.js';
 import { CameraManager } from '../camera/CameraManager.js';
 import { visionActions } from '../actions/vision.js';
@@ -1205,9 +1206,12 @@ export class VictorKernel {
     });
     actions.registerAll(earthActions({ desk: earthDesk }));
     const saveMade = toComputer(shellCall === undefined ? null : shellCall as never, () => parseFolders(settings.get('vaultFolders')));
-    const askOnce = async (system: string, words: string) => (await activity.track('thinking', () => ai.generate([{ role: 'system', content: system }, { role: 'user', content: words }], classify('explain why')))).text;
+    // A design or a drawing is written out part by part, which is longer than any reply, and is
+    // better for a little thought than for a great deal of it.
+    const LONG_WORK = { atLeast: 12_000, effort: 'medium' } as const;
+    const askOnce = async (system: string, words: string) => (await activity.track('thinking', () => ai.generate([{ role: 'system', content: system }, { role: 'user', content: words }], classify('explain why'), undefined, LONG_WORK))).text;
     const solidDesk = new SolidDesk({
-      bus, shelf, toComputer: saveMade, think: askOnce,
+      bus, shelf, toComputer: saveMade, think: askOnce, build: buildAside, substance: (name) => lab.here(name) !== null,
       ...(shellCall === undefined ? {} : { find: async (name: string) => {
         await fileCatalogue.refresh();
         const wanted = name.trim().toLowerCase();

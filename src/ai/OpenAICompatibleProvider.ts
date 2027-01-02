@@ -92,6 +92,20 @@ export function readAnswer(content: unknown): string | null {
   return text === '' ? null : text;
 }
 
+/**
+ * What a model may think, besides what it may write. Mistral counts the one as part of the
+ * other, and with room for only four thousand in all, anything that took some thought came
+ * back as nothing but thought. Only what is used of it is paid for.
+ */
+export const THINKING_ROOM = 16_000;
+/** It came to the end of the length it was allowed, or only thought, and there is no answer in it. */
+function wroteNothing(response: ChatCompletionResponse): boolean {
+  const choice = response.choices?.[0];
+  const content = choice?.message?.content;
+  if ((readAnswer(content) ?? '').trim() !== '' || readToolCalls(choice?.message?.tool_calls).length > 0) return false;
+  return choice?.finish_reason === 'length' || choice?.finish_reason === 'model_length' || (Array.isArray(content) && content.some((chunk) => (chunk as { type?: unknown } | null)?.type === 'thinking'));
+}
+
 function asNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
@@ -259,41 +273,63 @@ export abstract class OpenAICompatibleProvider implements InferenceProvider {
     return (await this.getAvailableModels()).find((model) => model.id === modelId);
   }
 
+  /** Whether this model thinks first, and what it thinks is taken out of the length it is allowed. */
+  protected thinks(_model: string): boolean {
+    return false;
+  }
+  /** Those that have refused to be told how hard to think. They are not told again. */
+  readonly #untold = new Set<string>();
+
+  async #ask(request: GenerateRequest, room: number, effort: GenerateRequest['effort']): Promise<ChatCompletionResponse> {
+    const told = effort !== undefined && this.thinks(request.model) && !this.#untold.has(request.model);
+    try {
+      return (await this.#transport.request({
+        providerId: this.id,
+        path: CHAT_PATH,
+        body: {
+          // Never defaulted here. A provider that substituted its own model
+          // would make the status panel a lie.
+          model: request.model,
+          messages: request.messages.filter((message) => !isBlank(message)).map((message) => wireMessage(message, (address) => this.pictureOnTheWire(address))),
+          // Omitted rather than sent empty: some providers refuse a request
+          // that declares tools and offers none.
+          ...(request.tools && request.tools.length > 0 ? { tools: request.tools } : {}),
+          /*
+            Sent only where the model takes it.
+
+            Not every OpenAI-compatible model accepts `temperature`. A model
+            whose sampling is governed by a reasoning-effort setting rejects
+            the whole request rather than ignoring the field, so one extra
+            parameter is the difference between an answer and a 400.
+          */
+          ...(request.temperature !== undefined && this.acceptsTemperature(request.model) ? { temperature: request.temperature } : {}),
+          ...(told ? { reasoning_effort: effort } : {}),
+          // The setting is how long an answer may be. What it thinks first is besides that.
+          ...(request.maxOutputTokens !== undefined ? { [this.maxTokensParam]: request.maxOutputTokens + room } : {}),
+          stream: false,
+        },
+        ...(request.signal ? { signal: request.signal } : {}),
+      })) as ChatCompletionResponse;
+    } catch (error) {
+      // Not every one of them can be told. One that cannot says so, and is asked without.
+      if (!told || !/\b(?:400|422)\b|reasoning/i.test(error instanceof Error ? error.message : String(error))) throw error;
+      this.#untold.add(request.model);
+      return this.#ask(request, room, undefined);
+    }
+  }
+
   async generate(request: GenerateRequest): Promise<GenerateResult> {
     const configuration = this.isConfigured();
     if (!configuration.configured) {
       throw new Error(configuration.reason ?? `${this.name} inference is not configured.`);
     }
 
-    const response = (await this.#transport.request({
-      providerId: this.id,
-      path: CHAT_PATH,
-      body: {
-        // Never defaulted here. A provider that substituted its own model
-        // would make the status panel a lie.
-        model: request.model,
-        messages: request.messages.filter((message) => !isBlank(message)).map((message) => wireMessage(message, (address) => this.pictureOnTheWire(address))),
-        // Omitted rather than sent empty: some providers refuse a request
-        // that declares tools and offers none.
-        ...(request.tools && request.tools.length > 0 ? { tools: request.tools } : {}),
-        /*
-          Sent only where the model takes it.
-
-          Not every OpenAI-compatible model accepts `temperature`. A model
-          whose sampling is governed by a reasoning-effort setting rejects
-          the whole request rather than ignoring the field, so one extra
-          parameter is the difference between an answer and a 400.
-        */
-        ...(request.temperature !== undefined && this.acceptsTemperature(request.model)
-          ? { temperature: request.temperature }
-          : {}),
-        ...(request.maxOutputTokens !== undefined
-          ? { [this.maxTokensParam]: request.maxOutputTokens }
-          : {}),
-        stream: false,
-      },
-      ...(request.signal ? { signal: request.signal } : {}),
-    })) as ChatCompletionResponse;
+    let response = await this.#ask(request, this.thinks(request.model) ? THINKING_ROOM : 0, request.effort);
+    /*
+      It can think until there is no length left and never write a word. That is not
+      a refusal and not a fault, so it is asked once more, to think less and with more room.
+    */
+    if (this.thinks(request.model) && wroteNothing(response)) response = await this.#ask(request, THINKING_ROOM * 2, 'low');
 
     const choice = response.choices?.[0];
     const content = readAnswer(choice?.message?.content);
@@ -301,8 +337,9 @@ export abstract class OpenAICompatibleProvider implements InferenceProvider {
 
     // A model that is calling a tool usually returns no text at all, so an
     // absent `content` is only a failure when nothing was proposed either.
-    if (typeof content !== 'string' && toolCalls.length === 0) {
-      throw new Error(`${this.name} returned a response with no text in it.`);
+    const nothing = this.thinks(request.model) && wroteNothing(response);
+    if ((typeof content !== 'string' || nothing) && toolCalls.length === 0) {
+      throw new Error(nothing ? `${this.name} thought for the whole length of its answer and wrote nothing, twice.` : `${this.name} returned a response with no text in it.${typeof choice?.finish_reason === 'string' ? ` It stopped because of "${choice.finish_reason}".` : ''}`);
     }
 
     return {
