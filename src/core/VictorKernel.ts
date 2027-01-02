@@ -67,6 +67,7 @@ import { pinDecision } from '../ai/pinLarge.js';
 import { KnowledgeIndex } from '../knowledge/KnowledgeIndex.js';
 import { StorageManager } from '../storage/StorageManager.js';
 import { BackupManager } from '../backup/BackupManager.js';
+import { bringAlong } from '../portable/fromStick.js';
 import { OutboundManager } from '../outbound/OutboundManager.js';
 import { GmailTransport } from '../outbound/GmailTransport.js';
 import { VoiceManager } from '../voice/VoiceManager.js';
@@ -548,6 +549,13 @@ export class VictorKernel {
     // an imported file rather than being exempt for being Victor's own.
     const backup = new BackupManager({ store, settings, logger, budget: storage });
     storage.setBackups(backup);
+    // From a disk that is carried about, the first time: what was put on it comes along.
+    if (platform.kind === 'tauri' && typeof window !== 'undefined') {
+      const call = tauriInvoke();
+      const brought = call === null ? null : await bringAlong({ call, store, restore: (archive) => backup.restore(archive) }).catch((error: unknown) => { logger.warn('What was brought on the disk could not be read', { error: error instanceof Error ? error.message : String(error) }); return null; });
+      // Everything that has been read so far was read before it was there.
+      if (brought !== null && brought > 0) window.location.reload();
+    }
 
     const camera = new CameraManager({ platform, settings, logger, bus });
 

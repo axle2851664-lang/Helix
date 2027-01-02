@@ -1,7 +1,6 @@
 # Portable Mode
 
-> **Phase 1 status:** `PathManager` is **not yet implemented** (phase 2). The
-> build is already configured for portability; the path layer follows.
+Built. Not yet tried with a real stick, since none can be plugged in where it is written.
 
 ## The requirement
 
@@ -17,51 +16,55 @@ anywhere in source, config or documentation as a functional path.
 asset paths would break both a moved portable drive and the Tauri WebView. Do not
 change it without understanding both consequences.
 
-## PathManager (phase 2)
+## What goes on the disk
 
-A single module owns every path resolution:
-
-```
-getAppPath()      getDataPath()     getModelPath()
-getProjectPath()  getMemoryPath()   getCachePath()
-getTempPath()     getConfigPath()   getLogPath()
-```
-
-Rules:
-
-- All paths derive from the application's own resolved location at runtime.
-- Nothing is stored as an absolute path in any persisted file. Project
-  references, model registrations and memory records store **paths relative to
-  the Victor root**, so relocation is transparent.
-- Portable Mode is explicitly configurable, not inferred silently.
-
-## Target layout
+**Take It With You**, in the list on the left. You tick what goes, and what it would mean
+to lose each thing is beside it (`src/portable/plan.ts`).
 
 ```
 Victor/
-├── Victor.exe
-├── Core/       ├── Models/    ├── Memory/
-├── Projects/   ├── Knowledge/ ├── Generated/
-├── Cache/      ├── Temp/      ├── Config/
-├── Logs/       └── Backups/
+├── Start Victor.cmd      double-click on Windows
+├── start-victor.sh       on Linux or a Mac
+├── app/
+│   ├── windows-x64/      one for each kind of computer that has put
+│   └── linux-x64/        its own there. None replaces another
+├── data.victor.json      what you ticked
+├── home/                 what he keeps, once he has been started from here
+└── what-is-here.txt      for whoever finds it. Written last, so a folder
+                          that has it is a finished copy
 ```
 
-## Removable-media handling (phase 2 / phase 10)
+- **The program** is copied from a list of what belongs to it (`portable.rs`): the program,
+  its DLLs and its `resources`. The whole folder used to be copied, and that had two
+  faults. A file of keys beside the program would have gone with it. And under
+  `npm run tauri:dev` the folder is many gigabytes of half-built parts, with a program in
+  it that cannot run without the computer it was built on. That one is now refused, with
+  what to do: `npm run tauri:build`, once.
+- **It is copied on a thread of its own**, with how far it has got. The window used to stop
+  answering for as long as it took.
+- **Make it safe to take out** has Windows let go of the disk, if nothing has it open.
 
-Flash storage has limited write endurance and is slower than an internal SSD, so
-when Victor detects it is running from removable media it must reduce write
-volume: batched writes, controlled caching, log rotation, and temp cleanup.
+## On somebody else's computer
 
-**Safe Eject** must, in order: stop AI processes → finish pending writes → close
-databases → stop camera and microphone → release file handles → flush.
+`stick.rs`. Victor knows that he is running from a disk by where his program is and by the
+note beside it. Then:
 
-## Not yet verifiable
+- What he keeps, and what the browser inside him keeps, goes in `home/` on the disk.
+- What was brought comes along by itself the first time, where there is nothing of yours
+  there yet (`fromStick.ts`).
+- Keys that are typed in are remembered until he is closed, and written nowhere.
+- He does not sign in to Google, and does not start with Windows.
+- He says what computer it is, and how large a model of its own it could run.
 
-No removable drive is currently attached to the development machine. `G:` is a
-Google Drive mount, not removable media — and being FAT32, it is unsuitable for
-Victor data regardless (see [STORAGE.md](STORAGE.md)).
+## What cannot be
 
-Portable Mode will therefore be built and unit-tested against a simulated root,
-but **drive-letter-change behaviour cannot be verified end-to-end until real
-removable hardware is available.** That verification is an explicit outstanding
-item, not an assumed pass.
+- **It does not start by being plugged in.** Windows stopped that in 2011, because of a
+  worm that spread so. You double-click one thing.
+- **It is not signed**, so Windows and a Mac may warn about it.
+- **A Mac build** needs a Mac to make it. The starter looks for one, should there ever be.
+
+## Not tried
+
+Starting from a real stick, letting go of one, and the finished build itself: only the
+parts of them that do not need Windows have been run. Each was tested on its own, with a
+pretend disk.

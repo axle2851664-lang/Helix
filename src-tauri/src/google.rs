@@ -123,6 +123,10 @@ struct StoredTokens {
 
 /// Where the token file lives. Under the user's own roaming AppData.
 fn token_path() -> Result<PathBuf, String> {
+    // It would open the mailbox for whoever finds the disk, or whoever has this computer next.
+    if crate::stick::home().is_some() {
+        return Err("Victor does not sign in to Google while he is running from a disk.".into());
+    }
     let base = std::env::var("APPDATA")
         .or_else(|_| std::env::var("HOME"))
         .map_err(|_| "Cannot locate an application data directory.".to_string())?;

@@ -89,6 +89,8 @@ windows = { version = "0.58", features = [
   "Win32_UI_Shell",
   # Whether a drive is one with a Recycle Bin. See recycle.rs.
   "Win32_Storage_FileSystem",
+  # Letting go of a disk that is to be taken out.
+  "Win32_System_IO",
   "Win32_UI_Shell_Common",
   "Win32_UI_Shell_PropertiesSystem",
   # Moving the mouse and pressing keys, and the emergency stop. See hands.rs.

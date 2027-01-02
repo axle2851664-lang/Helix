@@ -1,3 +1,4 @@
+import { localFor, sayMachine, type Machine, type Stick } from '../../portable/fromStick.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '../components/Icon.js';
 import { useVictor } from '../VictorProvider.js';
@@ -73,6 +74,12 @@ export function PortableWorkspace() {
     }
   }, []);
 
+  const [program, setProgram] = useState<{ build: string; bytes: number; built: number | null; why: string | null } | null>(null);
+  const [machine, setMachine] = useState<Machine | null>(null);
+  const [stick, setStick] = useState<Stick | null>(null);
+  const [part, setPart] = useState<number | null>(null);
+  const [written, setWritten] = useState(false);
+
   const latest = useRef(look);
   latest.current = look;
   useEffect(() => {
@@ -83,8 +90,25 @@ export function PortableWorkspace() {
 
   const plan = planPortable({
     selected: [...selected],
+    ...(program === null || program.why !== null ? {} : { sizes: { app: program.bytes } }),
     freeBytes: drive?.freeBytes ?? null,
   });
+
+  useEffect(() => {
+    const invoke = tauriInvoke();
+    if (invoke === null) return;
+    void invoke<typeof program>('portable_program').then(setProgram, () => undefined);
+    void invoke<Machine>('machine_about').then(setMachine, () => undefined);
+    void invoke<Stick | null>('stick_home').then(setStick, () => undefined);
+  }, []);
+  // How far it has got, asked for while it is being written.
+  useEffect(() => {
+    if (!busy) { setPart(null); return; }
+    const invoke = tauriInvoke();
+    const clock = setInterval(() => void invoke?.<[number, number]>('portable_progress').then(([done, all]) => setPart(all > 0 ? Math.min(1, done / all) : null), () => undefined), 400);
+    return () => clearInterval(clock);
+  }, [busy]);
+  const letGo = () => { const invoke = tauriInvoke(); if (invoke === null || drive === null) return; setProblem(null); void invoke<void>('stick_eject', { mountPoint: drive.mountPoint }).then(() => { setOutcome(`${drive.name} can be taken out now.`); setWritten(false); void look(); }, (error: unknown) => setProblem(error instanceof Error ? error.message : String(error))); };
 
   const write = useCallback(async () => {
     const invoke = tauriInvoke();
@@ -118,6 +142,7 @@ export function PortableWorkspace() {
         manifest: manifestText(plan, new Date()),
       });
 
+      setWritten(true);
       setOutcome(
         `Written to ${result.folder} - ${formatBytes(result.bytesWritten)}. There is a note in that folder saying what is there and what is not.`,
       );
@@ -153,6 +178,18 @@ export function PortableWorkspace() {
 
   return (
     <div className="hx-page">
+      {stick === null ? null : (
+        <section className="hx-panel">
+          <h2 className="hx-panel__title">Running from {stick.folder}</h2>
+          <p className="hx-muted">What he keeps is kept there, and nothing is left on this computer. Keys are only remembered until he is closed, and he does not sign in to Google from a disk. Close Victor before you take it out.</p>
+        </section>
+      )}
+      {machine === null ? null : (
+        <section className="hx-panel">
+          <h2 className="hx-panel__title">This computer</h2>
+          <p className="hx-muted">{sayMachine(machine)} {localFor(machine)}</p>
+        </section>
+      )}
       <section className="hx-panel">
         <div className="hx-portable__bar">
           <h2 className="hx-panel__title">Which disk?</h2>
@@ -184,7 +221,7 @@ export function PortableWorkspace() {
                     <span className="hx-muted">
                       {formatBytes(entry.freeBytes)} free of {formatBytes(entry.totalBytes)}
                       {entry.hasVictor
-                        ? ' · already has a Victor folder, which will be replaced'
+                        ? ' · already has a Victor folder. What is there for other kinds of computer stays'
                         : ''}
                     </span>
                   </span>
@@ -227,12 +264,14 @@ export function PortableWorkspace() {
                 <input
                   type="checkbox"
                   checked={selected.has(item.id)}
+                  disabled={item.id === 'app' && program?.why != null && !selected.has('app')}
                   onChange={() => toggle(item.id)}
                 />
                 <span>
                   <strong>{item.label}</strong>
                   <br />
-                  <span className="hx-muted">{item.detail}</span>
+                  <span className="hx-muted">{item.detail}{item.id === 'app' && program !== null ? program.why !== null ? '' : ` The one for ${program.build}, ${formatBytes(program.bytes)}${program.built === null ? '' : `, built on ${new Date(program.built).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`}. Others go beside it, from other computers.` : ''}</span>
+                  {item.id === 'app' && program?.why != null ? <><br /><span className="hx-portable__warn">{program.why}</span></> : null}
                   {item.ifLost !== null && (
                     <>
                       <br />
@@ -278,12 +317,14 @@ export function PortableWorkspace() {
         <button
           type="button"
           className="hx-btn"
-          disabled={busy || drive === null || plan.problem !== null}
+          disabled={busy || drive === null || plan.problem !== null || (selected.has('app') && program?.why != null)}
           onClick={() => void write()}
         >
           <Icon name="drive" size={15} />
-          {busy ? 'Writing...' : drive ? `Write to ${drive.name}` : 'Choose a disk first'}
+          {busy ? part === null ? 'Writing...' : `Writing, ${Math.round(part * 100)}%` : drive ? `Write to ${drive.name}` : 'Choose a disk first'}
         </button>
+        {busy && part !== null ? <progress max={1} value={part} aria-label="How much is written" /> : null}
+        {written && !busy ? <button type="button" className="hx-btn hx-btn--quiet" onClick={letGo}>Make it safe to take out</button> : null}
       </section>
 
       <NeverCopied />

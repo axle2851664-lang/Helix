@@ -1,8 +1,6 @@
 # Victor Storage
 
-> **Phase 1 status:** `StorageManager` is **not yet implemented** (phase 2). This
-> document records the design and, importantly, the measured constraints it must
-> respect.
+Built: `src/storage/StorageManager.ts`, `budget.ts` and `pressure.ts`, and the Storage screen.
 
 ## The ceiling, and what it really means here
 

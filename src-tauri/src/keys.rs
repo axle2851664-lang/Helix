@@ -204,6 +204,14 @@ pub fn save_key(name: String, value: String) -> Result<String, KeyError> {
         return Err(KeyError::from("A key cannot contain a line break.".to_string()));
     }
 
+    // On somebody else's computer, or on a disk that can be lost, it is only remembered until he is closed.
+    if crate::stick::home().is_some() {
+        if let Ok(mut slot) = OVERLAY.lock() {
+            slot.get_or_insert_with(HashMap::new).insert(name, value);
+        }
+        return Ok("nowhere: only until Victor is closed, since he is running from a disk".to_string());
+    }
+
     let path = target().ok_or_else(|| {
         KeyError::from("Victor could not work out where to save this.".to_string())
     })?;
@@ -236,7 +244,7 @@ pub fn forget_key(name: String) -> Result<(), KeyError> {
         }
     }
 
-    if let Some(path) = target() {
+    if let Some(path) = target().filter(|_| crate::stick::home().is_none()) {
         if let Ok(existing) = std::fs::read_to_string(&path) {
             // An empty assignment rather than a deleted line, so the file
             // keeps its shape and still documents which keys exist.

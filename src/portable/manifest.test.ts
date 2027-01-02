@@ -45,7 +45,7 @@ describe('the note left on the disk', () => {
   });
 
   it('tells the reader what to do with it, differently for app and data', () => {
-    expect(manifestText(planPortable({ selected: ['app'] }), when)).toContain('run Victor from there');
+    expect(manifestText(planPortable({ selected: ['app'] }), when)).toContain('double-click "Start Victor"');
     expect(manifestText(planPortable({ selected: ['memory'] }), when)).toContain(
       'Install Victor on the other machine first',
     );

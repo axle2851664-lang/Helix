@@ -231,6 +231,9 @@ pub fn autostart_status() -> AutostartStatus {
 /// because it fails silently every morning.
 #[tauri::command]
 pub fn autostart_enable() -> Result<AutostartStatus, String> {
+    if crate::stick::home().is_some() {
+        return Err("Victor is running from a disk, which will not be here the next time this computer starts.".into());
+    }
     let command = command_line().ok_or_else(|| {
         "Victor cannot work out where his own program file is, so there is \
          nothing to register."

@@ -1,3 +1,4 @@
+import { tauriInvoke } from '../../platform/TauriPlatform.js';
 import { useCallback, useEffect, useState } from 'react';
 import { Icon } from '../components/Icon.js';
 import { BackupPanel } from './BackupPanel.js';
@@ -26,6 +27,21 @@ const PRESSURE_TONE = {
   critical: 'warn',
   full: 'warn',
 } as const;
+
+/** Pieces of map that were fetched for the Earth screen, which are files of the shell's own and not in the list above. */
+function KeptMaps() {
+  const [bytes, setBytes] = useState<number | null>(null);
+  const ask = useCallback((clear: boolean) => { const call = tauriInvoke(); if (call !== null) void call<number>('map_kept', { clear }).then(setBytes, () => undefined); }, []);
+  useEffect(() => ask(false), [ask]);
+  if (bytes === null) return null;
+  return (
+    <section className="hx-panel">
+      <h2 className="hx-panel__title">Maps</h2>
+      <p className="hx-muted">{bytes === 0 ? 'No maps are kept just now.' : `${formatBytes(bytes)} of streets and satellite pictures, kept so that they are not asked for again within the week. Never more than 300 MB.`}</p>
+      {bytes === 0 ? null : <button type="button" className="hx-btn hx-btn--quiet" onClick={() => ask(true)}>Remove the maps</button>}
+    </section>
+  );
+}
 
 export function StorageWorkspace() {
   const { storage, paths, store, backup, projects, knowledge, memory } = useVictor();
@@ -173,6 +189,8 @@ export function StorageWorkspace() {
           to it, so they are marked as approximate rather than presented as measurements.
         </p>
       </section>
+
+      <KeptMaps />
 
       <section className="hx-panel">
         <h2 className="hx-panel__title">What could be freed</h2>

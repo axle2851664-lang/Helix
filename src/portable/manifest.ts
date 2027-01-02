@@ -51,10 +51,10 @@ export function manifestText(plan: PortablePlan, when: Date): string {
     '',
     'HOW TO USE IT',
     plan.carriesApp
-      ? '  Open the "app" folder and run Victor from there. It needs nothing installed.'
+      ? '  On Windows, double-click "Start Victor". On Linux or a Mac, run start-victor.sh. It looks at the\n  computer and starts the Victor that is for it, if there is one here. Nothing has to be installed.\n  Windows or a Mac may warn that it does not know who made it, since it is not signed.\n  He keeps what he keeps on this disk, and leaves nothing on the computer.'
       : '  This copy holds data only. Install Victor on the other machine first.',
     plan.include.some((item) => item.id !== 'app')
-      ? '  Then use Settings > Storage > Restore, and choose data.victor.json from this folder.'
+      ? plan.carriesApp ? '  Your things come along by themselves the first time he is started from here.' : '  Then use Settings > Storage > Restore, and choose data.victor.json from this folder.'
       : '',
     '',
     '  You will need to sign in to Google again on the other machine. That is on purpose:',

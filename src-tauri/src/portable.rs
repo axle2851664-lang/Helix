@@ -19,7 +19,9 @@
 //!     and no parameter that could name it. That is not a rule it checks; it
 //!     is a capability it does not have.
 
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::Serialize;
 use sysinfo::Disks;
@@ -95,48 +97,93 @@ pub fn portable_drives() -> Vec<RemovableDrive> {
 /// Compared against the live list rather than sniffed from the path. A path
 /// test would be a guess about drive letters, and a wrong guess here writes
 /// Victor somewhere it was never meant to go.
-fn is_removable(mount: &str) -> bool {
+pub fn is_removable(mount: &str) -> bool {
     portable_drives()
         .iter()
         .any(|drive| drive.mount_point.eq_ignore_ascii_case(mount))
 }
 
-/// Copy a directory, entry by entry.
+/// What is a part of the program, and goes with it.
 ///
-/// Depth-first and explicit rather than recursive-with-symlink-following:
-/// following a link out of the install directory would copy whatever it
-/// points at onto a disk the user is about to carry out of the building.
-fn copy_tree(from: &Path, to: &Path) -> Result<u64, String> {
-    std::fs::create_dir_all(to).map_err(|error| format!("Cannot create {to:?}: {error}"))?;
+/// A list of what may go, and not of what may not. The folder that a program is in can
+/// have a file of keys beside it, which is where Victor looks for them, and everything
+/// that was made on the way to building him: many gigabytes, none of it any use on
+/// another computer. Copying the whole of it took all of that along.
+fn belongs(name: &str, program: &str) -> bool {
+    let name = name.to_lowercase();
+    name == program.to_lowercase() || name.ends_with(".dll") || name == "resources" || name == "licence.txt" || name == "license.txt"
+}
+/// The program that can be carried: the one that is running, or where that is the one for
+/// developing, which cannot run without its own computer, the finished one beside it.
+fn program(running: &Path, developing: bool) -> Result<PathBuf, String> {
+    if !developing { return Ok(running.to_path_buf()); }
+    let name = running.file_name().ok_or("The running program has no name.")?;
+    let finished = running.parent().and_then(Path::parent).map(|target| target.join("release").join(name)).filter(|path| path.is_file());
+    finished.ok_or_else(|| "The Victor that is running is the one for developing, and it only works on this computer. Build a finished one once, with: npm run tauri:build. Then come back here.".to_string())
+}
+/// How far it is, for whoever is watching: bytes done, and bytes in all.
+static DONE: AtomicU64 = AtomicU64::new(0);
+static ALL: AtomicU64 = AtomicU64::new(0);
 
-    let mut written = 0u64;
-    let entries =
-        std::fs::read_dir(from).map_err(|error| format!("Cannot read {from:?}: {error}"))?;
-
-    for entry in entries {
-        let entry = entry.map_err(|error| format!("Cannot read an entry: {error}"))?;
-        let kind = entry
-            .file_type()
-            .map_err(|error| format!("Cannot inspect {:?}: {error}", entry.path()))?;
-
-        // Symlinks are skipped, never followed. See above.
-        if kind.is_symlink() {
-            continue;
-        }
-
-        let source = entry.path();
-        let target = to.join(entry.file_name());
-
-        if kind.is_dir() {
-            written += copy_tree(&source, &target)?;
-        } else {
-            written += std::fs::copy(&source, &target)
-                .map_err(|error| format!("Cannot copy {source:?}: {error}"))?;
-        }
+fn size_of(path: &Path) -> u64 {
+    let Ok(about) = path.symlink_metadata() else { return 0 };
+    if about.is_symlink() { 0 } else if about.is_dir() { std::fs::read_dir(path).into_iter().flatten().flatten().map(|one| size_of(&one.path())).sum() } else { about.len() }
+}
+/// Links are left out and never followed: what one points at could be anything on the computer.
+fn copy_one(from: &Path, to: &Path) -> Result<u64, String> {
+    let about = from.symlink_metadata().map_err(|error| format!("Cannot read {from:?}: {error}"))?;
+    if about.is_symlink() { return Ok(0); }
+    if about.is_dir() {
+        std::fs::create_dir_all(to).map_err(|error| format!("Cannot create {to:?}: {error}"))?;
+        let mut written = 0;
+        for one in std::fs::read_dir(from).map_err(|error| format!("Cannot read {from:?}: {error}"))?.flatten() { written += copy_one(&one.path(), &to.join(one.file_name()))?; }
+        return Ok(written);
     }
-
+    let mut source = std::fs::File::open(from).map_err(|error| format!("Cannot read {from:?}: {error}"))?;
+    let mut target = std::fs::File::create(to).map_err(|error| format!("Cannot write {to:?}: {error}"))?;
+    let mut piece = vec![0u8; 1 << 20];
+    let mut written = 0u64;
+    loop {
+        let many = source.read(&mut piece).map_err(|error| format!("Cannot read {from:?}: {error}"))?;
+        if many == 0 { break; }
+        target.write_all(&piece[..many]).map_err(|error| format!("The disk stopped taking it: {error}"))?;
+        written += many as u64;
+        DONE.fetch_add(many as u64, Ordering::Relaxed);
+    }
+    // On the disk itself, and not only on its way there, so that it can be taken out.
+    target.sync_all().map_err(|error| format!("The disk stopped taking it: {error}"))?;
     Ok(written)
 }
+fn write_small(path: &Path, text: &str) -> Result<u64, String> {
+    let mut file = std::fs::File::create(path).map_err(|error| format!("Cannot write {path:?}: {error}"))?;
+    file.write_all(text.as_bytes()).and_then(|_| file.sync_all()).map_err(|error| format!("The disk stopped taking it: {error}"))?;
+    Ok(text.len() as u64)
+}
+
+/// Whether there is a program to take along, and how large it is.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Carried { pub build: String, pub bytes: u64, /// When it was built, in milliseconds.
+    pub built: Option<u64>, /// Why there is none.
+    pub why: Option<String> }
+#[tauri::command]
+pub async fn portable_program() -> Carried {
+    let build = crate::stick::this_build();
+    let other = build.clone();
+    crate::offload::off_thread_or(move || {
+        let found = std::env::current_exe().map_err(|error| error.to_string()).and_then(|running| program(&running, cfg!(debug_assertions)));
+        match found {
+            Ok(path) => Carried { build, bytes: parts(&path).iter().map(|one| size_of(one)).sum(), built: path.metadata().ok().and_then(|about| about.modified().ok()).and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok()).map(|at| at.as_millis() as u64), why: None },
+            Err(why) => Carried { build, bytes: 0, built: None, why: Some(why) },
+        }
+    }, Carried { build: other, bytes: 0, built: None, why: Some("I could not look for it.".into()) }).await
+}
+fn parts(program: &Path) -> Vec<PathBuf> {
+    let name = program.file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_default();
+    program.parent().and_then(|folder| std::fs::read_dir(folder).ok()).into_iter().flatten().flatten().filter(|one| belongs(&one.file_name().to_string_lossy(), &name)).map(|one| one.path()).collect()
+}
+#[tauri::command]
+pub fn portable_progress() -> (u64, u64) { (DONE.load(Ordering::Relaxed), ALL.load(Ordering::Relaxed)) }
 
 /// What was written, reported back so the interface can say so exactly.
 #[derive(Serialize)]
@@ -154,68 +201,85 @@ pub struct PortableResult {
 /// this command does not build it, read the store, or know what is in it. The
 /// manifest is written last, so a folder containing one always contains a
 /// finished copy.
+///
+/// On a thread of its own. A few hundred megabytes onto a slow disk takes minutes, and for
+/// all of them the window did not answer.
 #[tauri::command]
-pub fn portable_write(
-    mount_point: String,
-    data: Option<String>,
-    include_app: bool,
-    manifest: String,
-) -> Result<PortableResult, String> {
-    if !is_removable(&mount_point) {
-        return Err(format!(
-            "{mount_point} is not a removable disk. Victor only writes a portable copy to a disk \
-             you can take with you, so a copy can never be written over your real installation."
-        ));
-    }
-
-    if data.is_none() && !include_app {
-        return Err("Nothing was selected, so there is nothing to write.".into());
-    }
-
-    let mount = PathBuf::from(&mount_point);
-    let (root, data_path, manifest_path) = layout(&mount);
-
-    std::fs::create_dir_all(&root).map_err(|error| format!("Cannot create {root:?}: {error}"))?;
-
-    let mut bytes_written = 0u64;
-    let mut wrote_app = false;
-
-    if include_app {
-        let source = std::env::current_exe()
-            .map_err(|error| format!("Cannot locate the running program: {error}"))?
-            .parent()
-            .ok_or("The running program has no containing folder.")?
-            .to_path_buf();
-
-        bytes_written += copy_tree(&source, &root.join("app"))?;
-        wrote_app = true;
-    }
-
-    let wrote_data = match &data {
-        Some(text) => {
-            std::fs::write(&data_path, text)
-                .map_err(|error| format!("Cannot write {data_path:?}: {error}"))?;
-            bytes_written += text.len() as u64;
-            true
+pub async fn portable_write(mount_point: String, data: Option<String>, include_app: bool, manifest: String) -> Result<PortableResult, String> {
+    crate::offload::off_thread(move || {
+        if !is_removable(&mount_point) {
+            return Err(format!("{mount_point} is not a removable disk. Victor only writes a portable copy to a disk you can take with you, so a copy can never be written over your real installation."));
         }
-        None => false,
-    };
-
-    // Last, deliberately: a folder with a manifest is a finished copy.
-    std::fs::write(&manifest_path, manifest)
-        .map_err(|error| format!("Cannot write {manifest_path:?}: {error}"))?;
-
-    Ok(PortableResult {
-        folder: root.to_string_lossy().to_string(),
-        bytes_written,
-        wrote_app,
-        wrote_data,
-    })
+        if data.is_none() && !include_app { return Err("Nothing was selected, so there is nothing to write.".into()); }
+        write_copy(Path::new(&mount_point), data.as_deref(), if include_app { Some(program(&std::env::current_exe().map_err(|error| format!("Cannot locate the running program: {error}"))?, cfg!(debug_assertions))?) } else { None }.as_deref(), &manifest)
+    }).await
+}
+fn write_copy(mount: &Path, data: Option<&str>, program: Option<&Path>, manifest: &str) -> Result<PortableResult, String> {
+    let (root, data_path, manifest_path) = layout(mount);
+    std::fs::create_dir_all(&root).map_err(|error| format!("Cannot create {root:?}: {error}"))?;
+    let parts = program.map(parts).unwrap_or_default();
+    DONE.store(0, Ordering::Relaxed);
+    ALL.store(parts.iter().map(|one| size_of(one)).sum::<u64>() + data.map_or(0, |text| text.len() as u64), Ordering::Relaxed);
+    // Gone while it is being written, so that half a copy never has the note that says it is a whole one.
+    let _ = std::fs::remove_file(&manifest_path);
+    let mut bytes_written = 0u64;
+    if program.is_some() {
+        // Beside those for other kinds of computer, and not in place of them.
+        let to = root.join("app").join(crate::stick::this_build());
+        std::fs::create_dir_all(&to).map_err(|error| format!("Cannot create {to:?}: {error}"))?;
+        for one in &parts { if let Some(name) = one.file_name() { bytes_written += copy_one(one, &to.join(name))?; } }
+        bytes_written += write_small(&root.join("Start Victor.cmd"), crate::stick::START_WINDOWS)?;
+        bytes_written += write_small(&root.join("start-victor.sh"), crate::stick::START_OTHERS)?;
+        #[cfg(unix)]
+        { use std::os::unix::fs::PermissionsExt; let _ = std::fs::set_permissions(root.join("start-victor.sh"), std::fs::Permissions::from_mode(0o755)); }
+    }
+    if let Some(text) = data { bytes_written += write_small(&data_path, text)?; DONE.fetch_add(text.len() as u64, Ordering::Relaxed); }
+    write_small(&manifest_path, manifest)?;
+    Ok(PortableResult { folder: root.to_string_lossy().to_string(), bytes_written, wrote_app: program.is_some(), wrote_data: data.is_some() })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_keys_beside_the_program_stay_at_home() {
+        let root = std::env::temp_dir().join(format!("victor-carry-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (from, disk) = (root.join("target/release"), root.join("disk"));
+        for folder in ["deps", "build", "incremental", "resources"] { std::fs::create_dir_all(from.join(folder)).unwrap(); }
+        std::fs::create_dir_all(&disk).unwrap();
+        for (name, text) in [("victor.exe", "program"), ("WebView2Loader.dll", "dll"), (".env", "MISTRAL_API_KEY=secret"), (".env.local", "secret"), ("env.txt", "secret"), ("deps/a.rlib", "much"), ("resources/icon.png", "icon"), ("victor.pdb", "much"), ("google-tokens.json", "secret")] { std::fs::write(from.join(name), text).unwrap(); }
+        let done = write_copy(&disk, Some("{}"), Some(&from.join("victor.exe")), "note").unwrap();
+        let to = disk.join("Victor/app").join(crate::stick::this_build());
+        let mut there: Vec<String> = std::fs::read_dir(&to).unwrap().flatten().map(|one| one.file_name().to_string_lossy().to_string()).collect();
+        there.sort();
+        assert_eq!(there, ["WebView2Loader.dll", "resources", "victor.exe"]);
+        assert!(done.wrote_app && done.wrote_data && disk.join("Victor/Start Victor.cmd").is_file() && disk.join("Victor/start-victor.sh").is_file());
+        assert_eq!(portable_progress().0, portable_progress().1);
+        // And nowhere on it, under any name.
+        fn all(path: &Path, out: &mut String) { for one in std::fs::read_dir(path).unwrap().flatten() { if one.path().is_dir() { all(&one.path(), out) } else { out.push_str(&std::fs::read_to_string(one.path()).unwrap_or_default()) } } }
+        let mut text = String::new();
+        all(&disk, &mut text);
+        assert!(!text.contains("secret"));
+        // Put on again, without the program: what was there for a computer stays.
+        write_copy(&disk, Some("{\"new\":1}"), None, "note").unwrap();
+        assert!(to.join("victor.exe").is_file());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+    #[test]
+    fn the_one_for_developing_is_never_taken() {
+        let root = std::env::temp_dir().join(format!("victor-dev-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("debug")).unwrap();
+        let running = root.join("debug/victor.exe");
+        assert!(program(&running, true).unwrap_err().contains("tauri:build"));
+        assert_eq!(program(&running, false).unwrap(), running);
+        std::fs::create_dir_all(root.join("release")).unwrap();
+        std::fs::write(root.join("release/victor.exe"), "x").unwrap();
+        assert_eq!(program(&running, true).unwrap(), root.join("release/victor.exe"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn everything_lands_under_one_folder() {

@@ -52,6 +52,7 @@ mod voice;
 mod photos;
 mod tiles;
 mod portable;
+mod stick;
 mod vault;
 
 use serde::Serialize;
@@ -161,6 +162,8 @@ fn install_root() -> Option<String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Before the first thread and the first window: from a disk that is carried about, everything is kept on it.
+    stick::prepare();
     // Before anything reads a key. Every credential is read with
     // `std::env::var` at the moment it is needed, so this only has to happen
     // once and only has to happen first. A variable already in the
@@ -327,6 +330,12 @@ pub fn run() {
             web::web_search_tavily,
             portable::portable_drives,
             portable::portable_write,
+            portable::portable_program,
+            portable::portable_progress,
+            stick::stick_home,
+            stick::stick_data,
+            stick::stick_eject,
+            stick::machine_about,
             web::configured_web_providers,
             listen::start_phone_listener,
             listen::phone_reply,
