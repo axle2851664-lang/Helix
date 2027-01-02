@@ -1,4 +1,5 @@
 import type { Atlas, City } from '../../earth/Atlas.js';
+import type { Name } from '../../earth/city.js';
 import { between, type EarthDesk } from '../../earth/EarthDesk.js';
 
 export type Where = (lat: number, lon: number, high?: number) => readonly [number, number] | null;
@@ -63,4 +64,43 @@ export function drawOver(on: CanvasRenderingContext2D, desk: EarthDesk, atlas: A
       if (desk.spot.what !== 'country' || !names) write(desk.spot.name.split(', ')[0]!, at[0] + 15, at[1], '#fff', 14, 700);
     }
   }
+}
+/** The names of a town's streets and of what stands in it: the ones that matter most, none over another, and fewer the further off. */
+export function drawNames(on: CanvasRenderingContext2D, all: Iterable<Name>, where: (one: Name) => readonly [number, number] | null, room: readonly [number, number, number, number], { tall, latitude, longitude, standing, behind }: { readonly tall: number; readonly latitude: number; readonly longitude: number; readonly standing: boolean; /** Whether something is in the way of it. */ readonly behind?: (one: Name) => boolean }): number {
+  const reach = standing ? 0.32 : Math.max(0.5, Math.min(4.5, tall * 1.5));
+  const cos = Math.cos((latitude * Math.PI) / 180);
+  const found: Array<{ readonly one: Name; readonly far: number }> = [];
+  for (const one of all) {
+    if (one.what === 'street' ? tall > 1.5 : one.what === 'sight' ? tall > 2.6 || (tall > 1.1 && one.rank > 16) : one.what === 'water' ? tall > 3.5 : standing) continue;
+    const far = Math.hypot(one.latitude - latitude, (one.longitude - longitude) * cos) * 111.2;
+    if (far < reach) found.push({ one, far });
+  }
+  found.sort((a, b) => a.one.rank + (a.far / reach) * 16 - b.one.rank - (b.far / reach) * 16);
+  const taken: Array<readonly [number, number, number, number]> = [];
+  const said = new Set<string>();
+  let many = 0;
+  on.textBaseline = 'middle';
+  on.textAlign = 'center';
+  on.lineJoin = 'round';
+  for (const { one, far } of found) {
+    if (many >= (standing ? 14 : 46)) break;
+    if (said.has(one.text)) continue;
+    const at = where(one);
+    if (at === null || at[0] < room[0] + 20 || at[1] < room[1] + 10 || at[0] > room[0] + room[2] - 20 || at[1] > room[1] + room[3] - 10) continue;
+    if (standing && far > 0.02 && behind?.(one) === true) continue;
+    const size = one.what === 'place' ? 14 : one.what === 'sight' ? 12 : 11.5;
+    on.font = `${one.what === 'place' ? 650 : 500} ${size}px ${FONT}`;
+    const half = on.measureText(one.text).width / 2;
+    const y = at[1] - (one.what === 'sight' ? 9 : 0);
+    const box = [at[0] - half - 6, y - size * 0.8, at[0] + half + 6, y + size * 0.8 + (one.what === 'sight' ? 9 : 0)] as const;
+    if (taken.some((other) => box[0] < other[2] && box[2] > other[0] && box[1] < other[3] && box[3] > other[1])) continue;
+    taken.push(box); said.add(one.text); many += 1;
+    on.globalAlpha = Math.max(0.25, 1 - (far / reach) ** 2 * 0.75);
+    if (one.what === 'sight') { on.beginPath(); on.arc(at[0], at[1], 2.6, 0, 7); on.fillStyle = '#ff5468'; on.fill(); on.lineWidth = 1.2; on.strokeStyle = 'rgba(0, 0, 0, 0.7)'; on.stroke(); }
+    on.lineWidth = 3.4; on.strokeStyle = 'rgba(6, 5, 8, 0.78)'; on.strokeText(one.text, at[0], y);
+    on.fillStyle = one.what === 'water' ? '#9fd4ff' : one.what === 'street' ? '#e9e2dc' : '#ffffff'; on.fillText(one.text, at[0], y);
+  }
+  on.globalAlpha = 1;
+  on.textAlign = 'left';
+  return many;
 }

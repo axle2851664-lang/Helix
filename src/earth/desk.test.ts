@@ -2,13 +2,13 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { EventBus } from '../core/EventBus.js';
 import { Atlas, shapesOf } from './Atlas.js';
-import { askedEarth, between, EarthDesk, FLAT } from './EarthDesk.js';
+import { askedEarth, between, EarthDesk, FLAT, CLOSEST, STANDING } from './EarthDesk.js';
 import { distanceMetres } from './geo.js';
 import { Finder, quakes, skyOf, weather, type Ask } from './live.js';
 import { Squares } from './Squares.js';
 import { light, overhead, sunUp } from './sun.js';
 import { flatOf, zoomOf } from '../ui/earth/flatMap.js';
-import { camOf, placeAt, seenAt } from '../ui/earth/Globe.js';
+import { camOf, placeAt, seenAt } from './camera.js';
 
 const read = (file: string) => readFileSync(`public/earth/${file}`, 'utf8');
 const atlas = new Atlas(read('cities.txt'), JSON.parse(read('countries.json')), JSON.parse(read('borders.json')));
@@ -61,7 +61,14 @@ describe('what was asked', () => {
     ['show me earthquakes this week', { do: 'quakes', span: 'week' }], ['were there any earthquakes today', { do: 'quakes', span: 'day' }], ['show my photos on the map', { do: 'photos' }], ['where were my photos taken', { do: 'photos' }],
   ] as const)('%s', (said, wanted) => { expect(askedEarth(said)).toMatchObject(wanted); });
   it.each(['zoom in', 'satellite', 'clear it', 'go to my files', 'what causes earthquakes', 'what is an earthquake', 'show me pictures of Paris', 'what time is it', 'how far is it', 'open settings', 'take me home'])('leaves %s to others', (said) => { const it_ = askedEarth(said); expect(it_ === null || (it_.do === 'go' && atlas.find(it_.where) === null), JSON.stringify(it_)).toBe(true); });
-  it('hears more while its screen is open', () => { expect(askedEarth('zoom in', true)).toMatchObject({ do: 'zoom' }); expect(askedEarth('satellite view', true)).toEqual({ do: 'map', kind: 'today' }); expect(askedEarth('what about Lima', true)).toMatchObject({ do: 'go', where: 'Lima' }); expect(askedEarth('street map', true)).toEqual({ do: 'map', kind: 'streets' }); });
+  it.each([['street view of the Eiffel Tower', 'the Eiffel Tower'], ['show me Kyoto in street view', 'Kyoto'], ['open the street view for 221b Baker Street', '221b Baker Street'], ['stand in the streets of Lisbon', 'Lisbon'], ['walk around in Rome', 'Rome']])('goes down into a street: %s', (said, where) => expect(askedEarth(said)).toEqual({ do: 'see', as: 'street', where }));
+  it('hears 3D of a place as the land, and of anything else not at all', () => { expect(askedEarth('3d map of Zermatt')).toEqual({ do: 'see', as: 'land', where: 'Zermatt' }); expect(askedEarth('show me Zermatt in 3d')).toBeNull(); expect(askedEarth('show me Zermatt in 3d', true)).toEqual({ do: 'see', as: 'land', where: 'Zermatt' }); expect(askedEarth('show me a skull in 3d')).toBeNull(); expect(askedEarth('street map of Leeds')).toMatchObject({ do: 'go', where: 'Leeds', kind: 'streets' }); });
+  it('is told how to look while its screen is open, and only then', () => {
+    for (const [said, is] of [['street view', { do: 'see', as: 'street', where: '' }], ['go down to the street', { do: 'see', as: 'street', where: '' }], ['stand there', { do: 'see', as: 'street', where: '' }], ['3d', { do: 'see', as: 'land', where: '' }], ['show it in 3d', { do: 'see', as: 'land', where: '' }], ['show me the mountains', { do: 'see', as: 'land', where: '' }], ['from above', { do: 'see', as: 'above', where: '' }], ['show the globe', { do: 'see', as: 'globe', where: '' }], ['zoom out to space', { do: 'see', as: 'globe', where: '' }], ['make it day', { do: 'light', day: true }], ['make it night', { do: 'light', day: false }], ['look north', { do: 'turn', to: 0 }], ['turn to the west', { do: 'turn', to: 270 }], ['look left', { do: 'turn', to: null, by: -60 }], ['turn around', { do: 'turn', to: null, by: 180 }]] as const) { expect(askedEarth(said, true), said).toEqual(is); if (said !== 'show the globe') expect(askedEarth(said), said).toBeNull(); }
+    // With it closed, that opens it.
+    expect(askedEarth('show the globe')).toEqual({ do: 'open' });
+  });
+  it('hears more while its screen is open', () => { expect(askedEarth('zoom in', true)).toMatchObject({ do: 'zoom' }); expect(askedEarth('satellite view', true)).toEqual({ do: 'map', kind: 'ground' }); expect(askedEarth('satellite today', true)).toEqual({ do: 'map', kind: 'today' }); expect(askedEarth('what about Lima', true)).toMatchObject({ do: 'go', where: 'Lima' }); expect(askedEarth('street map', true)).toEqual({ do: 'map', kind: 'streets' }); });
 });
 
 describe('what he answers', () => {
@@ -105,6 +112,17 @@ describe('what he answers', () => {
   it('tells them plainly when it did not work', async () => { const { it: one } = desk(async () => { throw new Error('Could not reach it.'); }); expect(await one.answer('weather in Madrid')).toBe('Could not reach it.'); expect(one.busy).toBeNull(); });
 });
 
+describe('seeing it from far off, from above and from the street', () => {
+  const near = () => { const bus = new EventBus(); return new EarthDesk({ bus, ask: null, maps: true, load: async () => atlas }); };
+  it('begins with the land where maps can be had, and with the plain one where they cannot', () => { expect(near().kind).toBe('ground'); expect(desk().it.kind).toBe('plain'); });
+  it('street view stands in the nearest street of a place', async () => { const it2 = near(); await it2.ready(); expect(await it2.does({ do: 'see', as: 'street', where: 'Kyoto' })).toMatch(/drawn and not photographed/); expect(it2.aim).toMatchObject({ stand: true, lean: 1, tall: STANDING }); expect(Math.abs(it2.aim!.latitude - 35)).toBeLessThan(0.3); expect(it2.spot?.name).toBe('Kyoto'); });
+  it('3D leans over the land that is there, and from above does not lean', async () => { const it2 = near(); await it2.ready(); it2.look({ latitude: 46, longitude: 8, tall: 9_000 }); it2.see('land'); expect(it2.aim).toMatchObject({ latitude: 46, longitude: 8, lean: 1, stand: false }); expect(it2.aim!.tall).toBeLessThan(20); it2.look({ tall: 12 }); it2.see('above'); expect(it2.aim).toMatchObject({ lean: 0, heading: 0 }); expect(it2.aim!.tall).toBeCloseTo(12); it2.see('globe'); expect(it2.aim!.tall).toBeGreaterThan(15_000); });
+  it('a street map is read from above, and the land is leant over again', async () => { const it2 = near(); await it2.ready(); it2.look({ latitude: 51.5, longitude: 0, tall: 5 }); it2.map('streets'); expect(it2.aim).toMatchObject({ lean: 0, heading: 0 }); it2.lean = 0; it2.map('ground'); expect(it2.aim).toMatchObject({ lean: 1 }); });
+  it('a picture is not looked at with one\u2019s nose on it, and the ground is', () => { const it2 = near(); it2.look({ tall: 0.001 }); expect(it2.view.tall).toBe(STANDING); it2.kind = 'streets'; it2.look({ tall: 0.001 }); expect(it2.view.tall).toBe(CLOSEST); });
+  it('turns, and is lit as it is told', async () => { const it2 = near(); await it2.ready(); it2.look({ latitude: 51.5, longitude: 0, tall: 5 }); it2.heading = 350; await it2.does({ do: 'turn', to: null, by: 60 }); expect(it2.aim?.heading).toBe(50); expect(await it2.does({ do: 'turn', to: 180 })).toBe('Looking south.'); await it2.does({ do: 'light', day: true }); expect(it2.daylight).toBe(true); await it2.does({ do: 'light', day: false }); expect(it2.daylight).toBe(false); });
+  it('says so where there are no maps, and does nothing', async () => { const { it: it2 } = desk(); await it2.ready(); expect(await it2.does({ do: 'see', as: 'street', where: 'Kyoto' })).toMatch(/desktop app/); expect(it2.aim).toBeNull(); });
+  it('knows when one stands in a street', () => { const it2 = near(); it2.look({ tall: 0.014 }); expect(it2.standing).toBe(true); it2.look({ tall: 2 }); expect(it2.standing).toBe(false); it2.look({ tall: 0.014 }); it2.lean = 0; expect(it2.standing).toBe(false); });
+});
 describe('from outside', () => {
   const good = { timezone: 'Europe/Madrid', current: { temperature_2m: 31.4, apparent_temperature: 34, relative_humidity_2m: 20, precipitation: 0, weather_code: 1, wind_speed_10m: 12, is_day: 1 }, daily: { time: ['2026-07-01', '2026-07-02'], weather_code: [1, 95], temperature_2m_max: [35, 30], temperature_2m_min: [20, 19], precipitation_probability_max: [0, 70] } };
   it('reads the weather, and sends only about where', async () => {
