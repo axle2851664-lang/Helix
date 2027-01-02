@@ -218,10 +218,10 @@ export const WORKSPACES: Readonly<Record<WorkspaceId, WorkspaceDescriptor>> = {
     id: 'earth',
     group: 'know',
     title: 'Victor Earth',
-    subtitle: 'Maps, globe and geographic data.',
-    aliases: ['map', 'maps', 'globe', 'geography', 'earth', 'location'],
+    subtitle: 'The globe as it is now, maps down to the street, weather and earthquakes.',
+    aliases: ['map', 'maps', 'globe', 'geography', 'earth', 'location', 'world', 'world map'],
     phase: 10,
-    implemented: false,
+    implemented: true,
     inSidebar: true,
   },
   storage: {

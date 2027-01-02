@@ -1,0 +1,17 @@
+What is in this folder, and whose it is.
+
+day.jpg, clouds.jpg     NASA Blue Marble (Visible Earth). Free to use, with NASA named.
+night.jpg               NASA Black Marble. Free to use, with NASA named.
+height.jpg, water.jpg   From NASA's topography and land mask, as packed by three-globe (MIT).
+borders.json            Natural Earth, 1:50m, public domain, as packed by world-atlas (ISC, Michael Bostock).
+countries.json          From mledoze/countries, under the Open Database License (ODbL) 1.0.
+                        Numbers of people are Natural Earth's estimates, each with its year.
+cities.txt              From GeoNames (geonames.org), under CC BY 4.0, as packed by all-the-cities.
+                        Time zones by the nearest town in city-timezones (MIT).
+
+Maps that are fetched while Victor runs:
+Streets and addresses   (c) OpenStreetMap contributors, under the ODbL. openstreetmap.org/copyright
+                        Used by the rules at operations.osmfoundation.org/policies/tiles and /nominatim
+Satellite               NASA's Global Imagery Browse Services (GIBS), part of ESDIS.
+Earthquakes             United States Geological Survey.
+Weather                 Open-Meteo.com, under CC BY 4.0, for a person's own use.

@@ -1,0 +1,223 @@
+import type { EventBus } from '../core/EventBus.js';
+import { Told } from '../molecular/outdoors/Trial.js';
+import { Atlas, type Spot } from './Atlas.js';
+import { distanceMetres, formatLatLong, type LatLong } from './geo.js';
+import { Finder, quakes, weather, type Ask, type Quake, type Weather } from './live.js';
+import { light } from './sun.js';
+
+export type MapKind = 'streets' | 'today' | 'marble' | 'night' | 'plain';
+export const MAPS: Readonly<Record<MapKind, { readonly name: string; readonly most: number; readonly from: string; readonly says: string }>> = {
+  plain: { name: 'Plain', most: 22, from: 'Natural Earth', says: 'Borders and towns only. It is on this computer and asks nobody.' },
+  streets: { name: 'Streets', most: 19, from: '\u00a9 OpenStreetMap contributors', says: 'Streets and buildings, from OpenStreetMap.' },
+  today: { name: 'Satellite today', most: 9, from: 'NASA GIBS, VIIRS on Suomi NPP', says: 'What a satellite saw yesterday, clouds and all. It can tell a town from a field, and not a street.' },
+  marble: { name: 'Without clouds', most: 8, from: 'NASA, Blue Marble', says: 'The land and the sea floor with no clouds over them, put together by NASA.' },
+  night: { name: 'City lights', most: 8, from: 'NASA, VIIRS City Lights 2012', says: 'The lights of 2012 at night.' },
+};
+export interface View extends LatLong { /** Kilometres of ground from the bottom of the picture to the top. */ readonly tall: number }
+export const WIDEST = 21_000;
+export const CLOSEST = 0.25;
+/** Nearer than this it is a map, and further off it is a globe. */
+export const FLAT = 2_600;
+export type EarthAsked =
+  | { readonly do: 'open' } | { readonly do: 'go'; readonly where: string; readonly plainly: boolean; /** Asked where it is, and not only to be shown it. */ readonly tell: boolean }
+  | { readonly do: 'far'; readonly from: string; readonly to: string } | { readonly do: 'weather'; readonly where: string } | { readonly do: 'time'; readonly where: string }
+  | { readonly do: 'quakes'; readonly span: 'day' | 'week' } | { readonly do: 'photos' } | { readonly do: 'map'; readonly kind: MapKind } | { readonly do: 'zoom'; readonly by: number } | { readonly do: 'spin'; readonly on: boolean } | { readonly do: 'clear' };
+
+const tidy = (text: string) => text.trim().replace(/\u2019/g, "'").replace(/[?.!]+$/, '').replace(/^(?:hey |ok(?:ay)? )?victor[, ]+/i, '').replace(/^(?:please |can you |could you |will you |now |and |so |ok |okay |tell me |i want to |i'd like to |let's )+/i, '').replace(/,? (?:please|for me|right now|now|victor)$/i, '').replace(/\s+/g, ' ').trim();
+const EARTH = '(?:the |a |my |victor )?(?:(?:3d |world |whole )?(?:earth|globe|world ?map|map(?: of the world)?|planet earth))';
+/** What was asked about the world. Whether there is such a place is found out afterwards, so a null from that is not for here. */
+export function askedEarth(text: string, open = false): EarthAsked | null {
+  const said = tidy(text);
+  if (said.length > 160) return null;
+  const is = (form: string) => new RegExp(`^${form}$`, 'i').exec(said);
+  if (is(`(?:open|show(?: me)?|go to|bring up|pull up|launch|start|let me see|see) ${EARTH}(?: screen| page| view)?`) !== null) return { do: 'open' };
+  if (/\b(?:earthquakes?|quakes?)\b/i.test(said) && is('(?:(?:show|find|list|get|see|were there|are there|have there been|any|what|where|did)\\b.*|(?:(?:recent|latest|new|big|biggest|todays?) )*(?:earth)?quakes?\\b.{0,40})') !== null && !/\b(?:why|how do|causes?|explain|what is an?|happen when|prepare|survive)\b/i.test(said)) return { do: 'quakes', span: /week|recent(?!ly)|biggest|days/i.test(said) ? 'week' : 'day' };
+  if (is(`(?:(?:show|see|put|pin|open)(?: me)? )?(?:where )?(?:all )?(?:of )?my (?:photos?|pictures?)(?: (?:were|was))? (?:(?:on|onto|in) ${EARTH}|taken on ${EARTH}|by place)`) !== null || is('(?:show me )?where (?:were )?(?:all )?my (?:photos?|pictures?) (?:were |are )?(?:taken|from)') !== null) return { do: 'photos' };
+  const far = is("(?:how far(?: away)?(?: is| are)?(?: it)?|what(?:'s| is) the distance|distance)(?: from| between)? (.+?) (?:from|to|and) (.+?)(?: (?:in (?:km|kilometres|kilometers|miles)|by air|as the crow flies|away))?");
+  if (far !== null) return { do: 'far', from: far[1]!, to: far[2]! };
+  const sky = is("(?:what(?:'s| is| will)|how(?:'s| is| will)|show(?: me)?|get|check)?(?: the)? ?(?:current |today'?s? )?(?:weather|temperature|forecast)(?: be)?(?: (?:like|today|tomorrow|now))*(?: (?:in|at|for|over|on)) (.+?)(?: (?:today|tomorrow|now|like|this week))?") ?? is("(?:is|will) it (?:be )?(?:raining|rain|snowing|snow|sunny|hot|cold|warm|windy|cloudy|going to rain) (?:in|at|on) (.+?)(?: (?:today|tomorrow|now))?") ?? is("how (?:hot|cold|warm) is it in (.+)");
+  if (sky !== null) return { do: 'weather', where: sky[1]! };
+  const hour = is("(?:what(?:'s| is)?(?: the)? time(?: is it| now)?|what time is it)(?: now| right now)? (?:in|over in) (.+?)") ?? is('is it (?:day|night|daytime|nighttime|dark|light|morning|evening) (?:in|over in) (.+?)');
+  if (hour !== null) return { do: 'time', where: hour[1]! };
+  const on = is(`(?:show(?: me)?|find|put|see|look up|look at|where is|where's|pin|locate) (.+?) (?:on|in) ${EARTH}`) ?? is(`(?:show(?: me)?|open|bring up|pull up|get)(?: me)? (?:a |the )?(?:street |satellite )?map of (.+)`) ?? is(`(?:fly|travel|zoom|take me|bring me|move ${EARTH}) (?:over |in |on )*(?:to|on|in on|onto|over) (.+?)(?: on ${EARTH})?`);
+  if (on !== null && !/^(?:me|it|this|that|them|my .*)$/i.test(on[1]!)) return { do: 'go', where: on[1]!, plainly: true, tell: false };
+  const where = is("where(?: in the world)?(?:'s| is| are|s) (.+?)(?: located| situated| exactly)?") ?? is('(?:which|what) (?:country|continent) is (.+?) in');
+  if (where !== null) return { do: 'go', where: where[1]!, plainly: false, tell: true };
+  if (!open) return null;
+  if (is('zoom (?:right |way |all the way )?(in|out)(?: more| a bit| a little| again)?') !== null) return { do: 'zoom', by: /in/i.test(is('zoom (?:right |way |all the way )?(in|out).*')![1]!) ? (/way/i.test(said) ? 0.1 : 0.4) : /way/i.test(said) ? 12 : 2.5 };
+  for (const [form, kind] of [['(?:show(?: me)?|use|switch to|put on|turn on|open|give me)?(?: the)? ?(?:streets?|roads?|street map|road map)(?: view| map)?', 'streets'], ["(?:show(?: me)?|use|switch to|put on|turn on|open|give me)?(?: the)? ?(?:satellite|today's satellite|satellite today|clouds)(?: view| map| picture| image)?", 'today'], ['(?:show(?: me)?|use|switch to|put on|turn on|give me)?(?: the)? ?(?:without clouds|no clouds|blue marble|cloudless)(?: view| map)?', 'marble'], ['(?:show(?: me)?|use|switch to|put on|turn on|give me)?(?: the)? ?(?:city |night )?lights(?: view| map)?', 'night'], ['(?:show(?: me)?|use|switch to|put on|give me)?(?: the)? ?(?:plain|simple|offline)(?: view| map)', 'plain']] as const) if (is(form) !== null) return { do: 'map', kind };
+  if (is('(?:spin|rotate|turn)(?: (?:it|the (?:earth|globe)))?(?: round| around)?|start spinning') !== null) return { do: 'spin', on: true };
+  if (is("(?:stop|stop spinning|stop (?:it|the (?:earth|globe))|hold still|don't spin)") !== null) return { do: 'spin', on: false };
+  if (is('(?:clear|remove|take off|hide)(?: (?:it|everything|the (?:pins?|line|route|earthquakes|photos)|all))?') !== null) return { do: 'clear' };
+  const bare = is('(?:go to|show(?: me)?|find|now|and|what about|how about) (.+)');
+  return bare === null ? null : { do: 'go', where: bare[1]!, plainly: false, tell: false };
+}
+
+const long = (metres: number) => { const km = metres / 1_000; const n = (it: number) => (it >= 100 ? Math.round(it).toLocaleString('en-GB') : it.toFixed(it < 10 ? 1 : 0)); return `${n(km)} km (${n(km * 0.621371)} miles)`; };
+const people = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)} million` : n >= 1_000 ? `${Math.round(n / 1_000).toLocaleString('en-GB')} thousand` : String(n));
+const list = (all: readonly string[]) => (all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`);
+export function timeIn(zone: string | null, when = new Date()): string | null { if (zone === null) return null; try { return new Intl.DateTimeFormat('en-GB', { timeZone: zone, weekday: 'long', hour: '2-digit', minute: '2-digit' }).format(when); } catch { return null; } }
+const degrees = (c: number) => `${Math.round(c)} \u00b0C (${Math.round(c * 1.8 + 32)} \u00b0F)`;
+export const sayWeather = (name: string, it: Weather): string => `In ${name} it is ${degrees(it.celsius)} and ${it.sky}${Math.abs(it.feels - it.celsius) >= 2 ? `, and feels like ${Math.round(it.feels)}` : ''}. The wind is ${Math.round(it.wind)} km/h and the air is ${Math.round(it.damp)}% damp.${it.days[1] === undefined ? '' : ` Tomorrow: ${Math.round(it.days[1].low)} to ${Math.round(it.days[1].high)} \u00b0C, ${it.days[1].sky}${it.days[1].rain === null ? '' : `, with a ${Math.round(it.days[1].rain)}% chance of rain`}.`}`;
+
+export interface PhotoPin extends LatLong { readonly id: string; readonly name: string }
+/** The globe, what is being looked at on it, and everything that can be asked of it. */
+export class EarthDesk extends Told {
+  atlas: Atlas | null = null;
+  trouble: string | null = null;
+  view: View = { latitude: 20, longitude: 0, tall: 16_500 };
+  /** Where it is on its way to. The picture follows. */
+  aim: (View & { readonly turn: number }) | null = null;
+  kind: MapKind;
+  spot: Spot | null = null;
+  route: { readonly from: Spot; readonly to: Spot; readonly metres: number } | null = null;
+  sky: { readonly name: string; readonly it: Weather } | null = null;
+  shakes: { readonly span: 'day' | 'week'; readonly all: readonly Quake[]; readonly at: number } | null = null;
+  pins: readonly PhotoPin[] | null = null;
+  spinning = false;
+  /** The next two places that are pressed are to be measured between. */
+  measuring = false;
+  clouds = true;
+  busy: string | null = null;
+  #loading: Promise<Atlas> | null = null;
+  readonly #ask: Ask | null;
+  readonly #bus: EventBus;
+  readonly #finder: Finder | null;
+  readonly #photos: () => readonly PhotoPin[];
+  readonly #load: () => Promise<Atlas>;
+  constructor(options: { readonly bus: EventBus; /** Null where nothing outside can be asked. */ readonly ask: Ask | null; readonly photos?: () => readonly PhotoPin[]; readonly load?: () => Promise<Atlas>; /** Whether squares of a map can be fetched. */ readonly maps?: boolean }) {
+    super();
+    this.#bus = options.bus;
+    this.#ask = options.ask;
+    this.#finder = options.ask === null ? null : new Finder(options.ask);
+    this.#photos = options.photos ?? (() => []);
+    this.#load = options.load ?? (() => Atlas.load());
+    this.kind = options.maps === true ? 'streets' : 'plain';
+    this.maps = options.maps === true;
+  }
+  /** Maps from outside can be shown. Otherwise only the plain one, which is here. */
+  readonly maps: boolean;
+  ready(): Promise<Atlas> {
+    return (this.#loading ??= this.#load().then((it) => {
+      this.atlas = it;
+      // Their own side of the world first, by the clock of this computer. Nobody is asked where they are.
+      const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const mine = it.cities.find((one) => one.zone === zone);
+      if (mine !== undefined && this.spot === null && this.aim === null) this.view = { latitude: Math.max(-45, Math.min(45, mine.latitude * 0.8)), longitude: mine.longitude, tall: 16_500 };
+      this.tell();
+      return it;
+    }, (error: unknown) => { this.#loading = null; this.trouble = 'The list of places could not be read.'; this.tell(); throw error; }));
+  }
+  look(to: Partial<View>): void { const v = { ...this.view, ...to }; this.view = { latitude: Math.max(-89.9, Math.min(89.9, v.latitude)), longitude: ((((v.longitude + 180) % 360) + 360) % 360) - 180, tall: Math.max(CLOSEST, Math.min(WIDEST, v.tall)) }; }
+  fly(to: LatLong, tall: number): void { this.spinning = false; this.aim = { latitude: to.latitude, longitude: to.longitude, tall: Math.max(CLOSEST, Math.min(WIDEST, tall)), turn: (this.aim?.turn ?? 0) + 1 }; this.tell(); }
+  arrived(): void { this.aim = null; }
+  /** Something that is shown was changed from outside. */
+  nudge(): void { this.tell(); }
+  measure(from: LatLong, to: LatLong): void { const name = (at: LatLong) => { const near = this.atlas?.nearest(at); return near != null && near.km < 25 ? near.city.name : formatLatLong(at, 1); }; const spot = (at: LatLong): Spot => ({ ...at, name: name(at), what: 'point', wide: 10 }); this.measuring = false; this.spot = null; this.route = { from: spot(from), to: spot(to), metres: distanceMetres(from, to) }; this.tell(); }
+  choose(spot: Spot | null, go = true): void { this.spot = spot; this.sky = null; this.route = null; if (spot !== null && go) this.fly(spot, spot.wide * 1.3); this.tell(); }
+  /** Whatever is where they pressed: the town, if it is near, and the country. */
+  press(at: LatLong): void {
+    const { atlas } = this;
+    if (atlas === null) return;
+    const near = atlas.nearest(at, this.view.tall > 6_000 ? 1_500_000 : this.view.tall > 1_500 ? 200_000 : 0);
+    const country = atlas.over(at);
+    if (near !== null && near.km < this.view.tall * 0.025) this.choose(atlas.find(`${near.city.name}, ${atlas.country(near.city.country)?.name ?? ''}`) ?? { latitude: near.city.latitude, longitude: near.city.longitude, what: 'city', city: near.city, wide: 30, name: near.city.name, ...(country === null ? {} : { country }) }, false);
+    else if (country !== null && this.view.tall > FLAT) this.choose({ latitude: country.at[0], longitude: country.at[1], name: country.name, what: 'country', country, wide: Math.sqrt(Math.max(1, country.area)) * 1.9 }, false);
+    else this.choose({ ...at, name: formatLatLong(at, this.view.tall > 50 ? 2 : 4), what: 'point', wide: this.view.tall, ...(country === null ? {} : { country }) }, false);
+  }
+  clear(): void { this.spot = null; this.route = null; this.sky = null; this.shakes = null; this.pins = null; this.tell(); }
+  map(kind: MapKind): void { this.kind = this.maps ? kind : 'plain'; if (this.view.tall > FLAT) this.fly(this.view, FLAT * 0.7); this.tell(); }
+  spin(on: boolean): void { this.spinning = on; if (on && this.view.tall < 9_000) this.fly(this.view, 15_000); if (on) this.spinning = true; this.tell(); }
+  /** What is known of a place, and nothing that is not. */
+  tellOf(spot: Spot): string {
+    const { city, country } = spot;
+    const now = city === undefined ? null : timeIn(city.zone);
+    if (spot.what === 'country' && country !== undefined) return `**${country.name}** is in ${country.region}. ${country.capital === null ? '' : `Its capital is ${country.capital}. `}It covers ${Math.round(country.area).toLocaleString('en-GB')} km\u00b2${country.people === null ? '' : `, and had about ${people(country.people[0])} people in ${country.people[1]}`}. ${country.speaks.length === 0 ? '' : `People speak ${list(country.speaks.slice(0, 4))}${country.speaks.length > 4 ? ' and more' : ''}, and pay in ${list(country.money.slice(0, 2))}.`}`.replace(/\s+/g, ' ').trim();
+    if (city !== undefined) return `**${city.name}** is ${city.capital ? 'the capital of' : 'in'} ${city.state !== '' ? `${city.state}, ` : ''}${country === undefined ? city.country : midland(country.name)}${city.people > 0 ? `, with about ${people(city.people)} people` : ''}. It is at ${formatLatLong(city, 2)}.${now === null ? '' : ` It is ${now} there now, and ${{ day: 'light', twilight: 'twilight', night: 'dark' }[light(city, new Date())]}.`}`;
+    return `**${spot.name}** is at ${formatLatLong(spot, 3)}${country === undefined ? '' : `, in ${midland(country.name)}`}.`;
+  }
+  /** By its name here, or asked of OpenStreetMap where it may be a street or a building. */
+  async place(words: string, outside: boolean): Promise<Spot | null> {
+    const atlas = await this.ready();
+    const here = atlas.find(words);
+    if (here !== null || !outside || this.#finder === null) return here;
+    const [one] = await this.#finder.find(words);
+    if (one === undefined) return null;
+    const country = atlas.over(one);
+    return { ...one, name: one.name.split(', ').slice(0, 3).join(', '), what: 'found', ...(country === null ? {} : { country }) };
+  }
+  async skyOver(spot: Spot): Promise<Weather> {
+    if (this.#ask === null) throw new Error('Weather needs the desktop app. This page may not ask anybody outside.');
+    this.busy = 'the weather'; this.tell();
+    try { const it = await weather(this.#ask, spot); this.sky = { name: spot.name, it }; return it; } finally { this.busy = null; this.tell(); }
+  }
+  async shake(span: 'day' | 'week'): Promise<readonly Quake[]> {
+    if (this.#ask === null) throw new Error('Earthquakes need the desktop app. This page may not ask anybody outside.');
+    this.busy = 'the earthquakes'; this.tell();
+    try { const all = await quakes(this.#ask, span); this.shakes = { span, all, at: Date.now() }; if (this.view.tall < 8_000) this.fly(this.view, 15_000); return all; } finally { this.busy = null; this.tell(); }
+  }
+  showPhotos(): number { this.pins = this.#photos(); if (this.pins.length > 0) { const [one] = this.pins; this.fly(one!, 9_000); } this.tell(); return this.pins.length; }
+
+  matches(text: string): boolean { const it = askedEarth(text, this.showing); if (it === null) return false; return !(it.do === 'go' && !it.plainly) || this.atlas === null || this.atlas.find(it.where) !== null; }
+  /** The screen is open, so "zoom in" is about this. */
+  showing = false;
+  #open(): void { this.#bus.emit('WORKSPACE_REQUESTED', { workspace: 'earth' }); }
+  /** Null where it turns out to be for somebody else. */
+  async answer(text: string, aloud = false): Promise<string | null> { const it = askedEarth(text, this.showing); if (it === null) return null; const said = await this.does(it); return said === null || !aloud ? said : said.replace(/\*\*/g, '').replace(/km\u00b2/g, 'square kilometres').replace(/km\/h/g, 'kilometres an hour').replace(/\u00b0C/g, 'degrees').replace(/ \(-?\d+ \u00b0F\)/g, '').replace(/ \([\d,.]+ miles\)/g, '').replace(/\bkm\b/g, 'kilometres'); }
+  async does(it: EarthAsked): Promise<string | null> {
+    try {
+      if (it.do === 'open') { this.#open(); void this.ready().catch(() => undefined); return 'Here is the Earth. Drag it round, scroll to come down to the streets, or tell me where to go.'; }
+      if (it.do === 'zoom') { this.fly(this.view, this.view.tall * it.by); return it.by < 1 ? 'Closer.' : 'Further out.'; }
+      if (it.do === 'spin') { this.spin(it.on); return it.on ? 'It is turning.' : 'It is still.'; }
+      if (it.do === 'clear') { this.clear(); return 'It is clear.'; }
+      if (it.do === 'map') { if (!this.maps && it.kind !== 'plain') return 'Maps from outside need the desktop app. The plain one is here.'; this.map(it.kind); return `${MAPS[it.kind].name}. ${MAPS[it.kind].says}`; }
+      if (it.do === 'quakes') {
+        const all = await this.shake(it.span);
+        this.#open();
+        if (all.length === 0) return 'No earthquake of any size was felt in that time.';
+        const when = (at: number) => { const hours = (Date.now() - at) / 3.6e6; return hours < 1 ? `${Math.max(1, Math.round(hours * 60))} minutes ago` : hours < 36 ? `${Math.round(hours)} hours ago` : `${Math.round(hours / 24)} days ago`; };
+        return `There were ${all.length} earthquakes of ${it.span === 'day' ? '2.5 or more in the last day' : '4.5 or more in the last week'}. The largest:\n${all.slice(0, 5).map((one) => `- **${one.size.toFixed(1)}**, ${one.where}, ${when(one.at)}, ${Math.round(one.deep)} km down${one.wave ? '. A tsunami notice was given for it' : ''}`).join('\n')}\n\nThey are on the globe. Measured by the US Geological Survey.`;
+      }
+      if (it.do === 'photos') { const n = this.showPhotos(); this.#open(); return n === 0 ? 'None of the pictures I know of says where it was taken. Ask me to scan your pictures first.' : `${n === 1 ? 'One of your pictures says' : `${n} of your pictures say`} where ${n === 1 ? 'it was' : 'they were'} taken. They are on the globe. Nothing was sent to anybody.`; }
+      if (it.do === 'far') {
+        const [from, to] = [await this.place(it.from, false), await this.place(it.to, false)];
+        if (from === null || to === null) return null;
+        const metres = distanceMetres(from, to);
+        this.spot = null; this.sky = null;
+        this.route = { from, to, metres };
+        const mid = between(from, to, 0.5);
+        this.fly(mid, Math.max(30, Math.min(17_000, (metres / 1_000) * 1.5)));
+        this.#open();
+        return `${from.name} to ${to.name} is **${long(metres)}** in a straight line over the ground. A plane takes about ${hours(metres / 1_000 / 850 + 0.5)}. Roads are always longer.`;
+      }
+      if (it.do === 'time') { const spot = await this.place(it.where, false); if (spot === null) return null; const zone = spot.city?.zone ?? this.atlas?.cities.find((one) => one.country === spot.country?.id && (one.capital || spot.country.capital === null))?.zone ?? null; const now = timeIn(zone); return now === null ? null : `It is **${now}** in ${spot.name}${spot.what === 'country' ? ', by the clocks of its capital' : ''}, and ${{ day: 'light', twilight: 'twilight', night: 'dark' }[light(spot, new Date())]}.`; }
+      if (it.do === 'weather') {
+        const spot = await this.place(it.where, false);
+        if (spot === null || this.#ask === null) return null;
+        // Of a whole country it can only be somewhere in it.
+        const where = spot.what === 'country' && spot.country?.capital != null ? this.atlas?.find(`${spot.country.capital}, ${spot.country.name}`) ?? this.atlas?.find(spot.country.capital) ?? spot : spot;
+        this.spot = where; this.route = null;
+        const found = await this.skyOver(where);
+        this.fly(where, Math.max(600, where.wide * 4));
+        return `${sayWeather(where.name, found)}\n\n_From Open-Meteo. It is on the Earth screen too._`;
+      }
+      const spot = await this.place(it.where, it.plainly);
+      if (spot === null) return it.plainly ? `I found no place called ${it.where}.` : null;
+      this.choose(spot);
+      this.#open();
+      return this.tellOf(spot);
+    } catch (error) { this.busy = null; this.tell(); return error instanceof Error ? error.message : 'That did not work.'; }
+  }
+}
+const midland = (name: string) => (/^(?:united|czech|dr |republic|central|dominican|maldives|bahamas|philippines|netherlands|gambia|comoros)/i.test(name) && !/czechia/i.test(name) ? `the ${name}` : name);
+const hours = (h: number) => { const whole = Math.round(h * 2) / 2; return whole < 1 ? 'an hour' : `${whole === Math.floor(whole) ? whole : `${Math.floor(whole)}\u00bd`} hours`; };
+const RAD = Math.PI / 180;
+/** So far along the shortest way over the ground. */
+export function between(a: LatLong, b: LatLong, t: number): LatLong {
+  const v = (at: LatLong) => [Math.cos(at.latitude * RAD) * Math.cos(at.longitude * RAD), Math.cos(at.latitude * RAD) * Math.sin(at.longitude * RAD), Math.sin(at.latitude * RAD)] as const;
+  const [p, q] = [v(a), v(b)];
+  const w = Math.acos(Math.max(-1, Math.min(1, p[0] * q[0] + p[1] * q[1] + p[2] * q[2])));
+  const [s, u] = w < 1e-9 ? [1 - t, t] : [Math.sin((1 - t) * w) / Math.sin(w), Math.sin(t * w) / Math.sin(w)];
+  const [x, y, z] = [0, 1, 2].map((i) => p[i as 0] * s + q[i as 0] * u) as [number, number, number];
+  return { latitude: Math.atan2(z, Math.hypot(x, y)) / RAD, longitude: Math.atan2(y, x) / RAD };
+}

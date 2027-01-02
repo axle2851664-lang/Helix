@@ -131,6 +131,9 @@ import { VisionDesk } from '../vision/VisionDesk.js';
 import { Album } from '../photos/Album.js';
 import { PhotoDesk } from '../photos/PhotoDesk.js';
 import { photoActions } from '../actions/photos.js';
+import { earthActions } from '../actions/earth.js';
+import { EarthDesk } from '../earth/EarthDesk.js';
+import type { Fetch } from '../earth/Squares.js';
 import { prepare } from '../vision/prepare.js';
 import { cameraActions } from '../actions/camera.js';
 import { credentialActions } from '../actions/credentials.js';
@@ -224,6 +227,9 @@ export interface KernelServices {
   /** Their own pictures: when each was taken, and what is in it. */
   readonly album: Album;
   readonly photoDesk: PhotoDesk;
+  readonly earthDesk: EarthDesk;
+  /** A piece of somebody's map. Null where nothing outside may be asked. */
+  readonly mapSquares: Fetch | null;
   /** What is on the Web Research screen. */
   readonly web: WebDesk;
   readonly research: WebResearch;
@@ -1173,6 +1179,13 @@ export class VictorKernel {
       return said.status === 'ok' ? true : said.status === 'refused' && said.reason === 'not-confirmed' ? 'All right. I have sent none of them, so I have not looked.' : said.message;
     });
     actions.registerAll(photoActions({ desk: photoDesk }));
+    const mapSquares: Fetch | null = shellCall === undefined ? null : async (kind, z, x, y, date) => new Blob([bytesOf(await shellCall<unknown>('map_square', { kind, z, x, y, date }))]);
+    const earthDesk = new EarthDesk({
+      bus, maps: mapSquares !== null,
+      ask: platform.kind === 'tauri' ? async (url) => webTransport.fetch(url) : null,
+      photos: () => album.state.photos.flatMap((one) => (one.place === null ? [] : [{ id: one.path, name: one.name, latitude: one.place[0], longitude: one.place[1] }])),
+    });
+    actions.registerAll(earthActions({ desk: earthDesk }));
 
     /**
      * The cache of what was said in earlier conversations.
@@ -1278,6 +1291,7 @@ export class VictorKernel {
       stage,
       vision,
       photos: photoDesk,
+      earth: earthDesk,
       chemistry: new ChemistryDesk(lab, bus, { experiments, filing, formFirst: () => settings.get('formFirst'), think: async (system, words) => (await ai.generate([{ role: 'system', content: system }, { role: 'user', content: words }], classify('explain why'))).text }),
       settings,
       conversations,
@@ -1855,6 +1869,8 @@ export class VictorKernel {
       vision,
       album,
       photoDesk,
+      earthDesk,
+      mapSquares,
       web,
       research,
       lab,

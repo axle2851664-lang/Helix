@@ -12,12 +12,6 @@ import {
   tileNorthWest,
   tilesForBounds,
 } from './geo.js';
-import {
-  EARTH_PROVIDERS,
-  outstandingQuestions,
-  readiness,
-  requiredAttributions,
-} from './providers.js';
 
 describe('normaliseLongitude', () => {
   it('leaves an ordinary longitude alone', () => {
@@ -207,77 +201,5 @@ describe('formatLatLong', () => {
   // Victor holds. More would be claiming precision it does not have.
   it('defaults to four decimal places', () => {
     expect(formatLatLong({ latitude: 1.123456789, longitude: 1 })).toContain('1.1235');
-  });
-});
-
-describe('the Earth provider stack', () => {
-  it('records every provider chosen', () => {
-    const ids = EARTH_PROVIDERS.map((provider) => provider.id);
-
-    expect(ids).toEqual([
-      'cesium',
-      'mapbox',
-      'nasa',
-      'osm',
-      'reearth-terrain',
-      'threejs',
-      'sentinel2',
-    ]);
-  });
-
-  /**
-   * Nothing in this stack can be ready while the page cannot reach an outside
-   * origin. If this test ever fails, either the wall came down or the file
-   * started claiming something it should not.
-   */
-  it('reports nothing as ready', () => {
-    for (const provider of EARTH_PROVIDERS) {
-      expect(readiness(provider), provider.id).not.toBe('ready');
-    }
-  });
-
-  it('names the content policy on every service', () => {
-    for (const provider of EARTH_PROVIDERS.filter((entry) => entry.kind === 'service')) {
-      expect(provider.blockers.join(' '), provider.id).toContain("connect-src 'self'");
-    }
-  });
-
-  it('gives every provider something to confirm rather than pretending certainty', () => {
-    for (const provider of EARTH_PROVIDERS) {
-      expect(provider.toConfirm.length, provider.id).toBeGreaterThan(0);
-    }
-  });
-
-  // Attribution is a licence term, not a courtesy. Recording it before the
-  // first tile is drawn is the only way it does not get forgotten.
-  it('carries the attribution the licences require', () => {
-    const attributions = requiredAttributions();
-
-    expect(attributions.join(' ')).toContain('OpenStreetMap contributors');
-    expect(attributions.join(' ')).toContain('Copernicus');
-  });
-
-  it('does not invent a licence it has not verified', () => {
-    const reearth = EARTH_PROVIDERS.find((provider) => provider.id === 'reearth-terrain');
-
-    expect(reearth?.licence).toContain('not verified');
-    expect(reearth?.credential).toBe('unverified');
-  });
-
-  it('keeps the paid provider marked as needing a decision about money', () => {
-    const mapbox = EARTH_PROVIDERS.find((provider) => provider.id === 'mapbox');
-
-    expect(mapbox?.credential).toBe('token');
-    expect(mapbox?.blockers.join(' ')).toContain('Billable');
-  });
-
-  it('collects the outstanding questions with the provider they belong to', () => {
-    const questions = outstandingQuestions();
-
-    expect(questions.length).toBeGreaterThan(10);
-    for (const entry of questions) {
-      expect(entry.provider).toBeTruthy();
-      expect(entry.question.length).toBeGreaterThan(15);
-    }
   });
 });

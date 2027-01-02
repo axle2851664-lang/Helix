@@ -50,6 +50,7 @@ mod listen;
 mod tailscale;
 mod voice;
 mod photos;
+mod tiles;
 mod portable;
 mod vault;
 
@@ -335,6 +336,8 @@ pub fn run() {
             recycle::files_recycle,
             save::files_save,
             photos::photo_heads,
+            tiles::map_square,
+            tiles::map_kept,
             photos::photo_part,
             photos::photo_small,
             recycle::recycle_bin_open,

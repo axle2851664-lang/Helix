@@ -38,6 +38,7 @@ import type { Audience } from '../actions/action.js';
 import type { Desktop } from '../desktop/Desktop.js';
 import { pickPlace } from '../desktop/route.js';
 import type { PhotoDesk } from '../photos/PhotoDesk.js';
+import type { EarthDesk } from '../earth/EarthDesk.js';
 import { askedOfCamera, leansOnPicture, WHAT, type VisionDesk } from '../vision/VisionDesk.js';
 import { desktopTool, researchTool } from '../desktop/tool.js';
 import { readUrl } from '../desktop/route.js';
@@ -325,6 +326,7 @@ export interface OrchestratorOptions {
   /** Pictures. Absent means that he cannot be shown any. */
   vision?: VisionDesk;
   photos?: PhotoDesk;
+  earth?: EarthDesk;
   /** Live web search. Absent means the research tool reports what is missing. */
   research?: WebResearch;
   /** The brain. Absent in tests that only exercise the tool routing. */
@@ -389,6 +391,7 @@ export class VictorOrchestrator {
   readonly #ai: AIRouter | undefined;
   readonly #vision: VisionDesk | undefined;
   readonly #photos: PhotoDesk | undefined;
+  readonly #earth: EarthDesk | undefined;
   /** The picture last talked about in each conversation, and when. */
   readonly #lookedAt = new Map<string, { id: string; turn: number }>();
   readonly #research: WebResearch | undefined;
@@ -435,6 +438,7 @@ export class VictorOrchestrator {
     this.#research = options.research;
     this.#vision = options.vision;
     this.#photos = options.photos;
+    this.#earth = options.earth;
     this.#runner = options.runner;
     this.#agent = options.agent;
     this.#actions = options.actions;
@@ -488,6 +492,7 @@ export class VictorOrchestrator {
     this.registerTool(this.#imageGenerationTool());
     this.registerTool(this.#chemistryTool());
     this.registerTool(this.#photosTool());
+    this.registerTool(this.#earthTool());
     this.registerTool(this.#slangTool());
     this.registerTool(this.#researchTool());
     this.registerTool(this.#navigationTool());
@@ -4067,6 +4072,20 @@ ${lines}${more}`,
   }
 
   /** What a rule of chemistry settles is said at once. One that is to be explained goes on to the model. */
+  /** Where things are, how far, what time and what weather it is there. After photographs, which may be asked for by place. */
+  #earthTool(): VictorTool {
+    return {
+      name: 'earth',
+      description: 'Show a place on the globe or a map, and say where it is, how far, what time and what weather it is there, and where the earthquakes were.',
+      priority: 434,
+      matches: (request) => this.#earth?.matches(request.text) === true,
+      unavailableReason: () => null,
+      execute: async (request) => {
+        const text = await this.#earth?.answer(request.text, request.spoken === true) ?? null;
+        return text === null ? null : { text, handled: true };
+      },
+    };
+  }
   /** Their own pictures. Before chemistry, which has simulations to look at and no photographs. */
   #photosTool(): VictorTool {
     return {
