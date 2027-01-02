@@ -40,6 +40,7 @@ import { pickPlace } from '../desktop/route.js';
 import type { PhotoDesk } from '../photos/PhotoDesk.js';
 import type { EarthDesk } from '../earth/EarthDesk.js';
 import type { SolidDesk } from '../solid/SolidDesk.js';
+import type { PaintDesk } from '../images/PaintDesk.js';
 import { askedOfCamera, leansOnPicture, WHAT, type VisionDesk } from '../vision/VisionDesk.js';
 import { desktopTool, researchTool } from '../desktop/tool.js';
 import { readUrl } from '../desktop/route.js';
@@ -329,6 +330,7 @@ export interface OrchestratorOptions {
   photos?: PhotoDesk;
   earth?: EarthDesk;
   solid?: SolidDesk;
+  paint?: PaintDesk;
   /** Live web search. Absent means the research tool reports what is missing. */
   research?: WebResearch;
   /** The brain. Absent in tests that only exercise the tool routing. */
@@ -395,6 +397,7 @@ export class VictorOrchestrator {
   readonly #photos: PhotoDesk | undefined;
   readonly #earth: EarthDesk | undefined;
   readonly #solid: SolidDesk | undefined;
+  readonly #paint: PaintDesk | undefined;
   /** The picture last talked about in each conversation, and when. */
   readonly #lookedAt = new Map<string, { id: string; turn: number }>();
   readonly #research: WebResearch | undefined;
@@ -443,6 +446,7 @@ export class VictorOrchestrator {
     this.#photos = options.photos;
     this.#earth = options.earth;
     this.#solid = options.solid;
+    this.#paint = options.paint;
     this.#runner = options.runner;
     this.#agent = options.agent;
     this.#actions = options.actions;
@@ -3925,87 +3929,22 @@ ${lines}${more}`,
    * permission and the off switch without this tool knowing about either.
    */
   /**
-   * Requests to make an image, answered honestly.
+   * Requests for a picture that is not there yet, or for something to be done to one.
    *
-   * Victor cannot generate images. Mistral has no image model and nothing else
-   * is configured, so this tool produces no picture and does not pretend to.
-   *
-   * It exists because the alternative is worse than a refusal. Without it the
-   * request fell through to the language model, which cannot make an image
-   * either but can very easily say that it has - and "here is your image"
-   * with nothing attached is the failure the brief singles out. The only
-   * reliable way to stop a model claiming it is to not let the question reach
-   * one.
-   *
-   * Priority above the image search tool, because the two sentences look
-   * alike and a request to create must not be served a stock photograph of
-   * something similar.
+   * Above the image search, because the two sentences look alike, and somebody who wants one
+   * made must not be given a stock photograph of something like it. It never reaches the
+   * model that talks, which cannot make one and can very easily say that it has.
    */
   #imageGenerationTool(): VictorTool {
     return {
       name: 'imageGeneration',
-      description: 'Says what making an image would require. Generates nothing.',
+      description: 'Draws a picture from shapes, has one painted after asking, or changes the one that is open.',
       priority: 440,
-      matches: (request) =>
-        generationIntent(request.text) !== null || editIntent(request.text),
+      matches: (request) => (this.#paint === undefined ? generationIntent(request.text) !== null || editIntent(request.text) : this.#paint.matches(request.text)),
       unavailableReason: () => null,
       execute: async (request) => {
-        const editing = editIntent(request.text);
-        const intent = generationIntent(request.text);
-        if (!editing && intent === null) return null;
-
-        const wanted = intent?.prompt ?? '';
-        const card: ToolCard = {
-          kind: 'requirement',
-          title: editing ? 'Editing an image' : 'Making an image',
-          subtitle: 'No image provider is configured. Here is what it would take',
-          sections: [
-            {
-              heading: 'Missing',
-              items: [
-                {
-                  label: 'An image model',
-                  detail:
-                    'Mistral, which answers everything else, has no image model. Nothing else is connected.',
-                  meta: 'not configured',
-                  accent: 'warn',
-                  source: 'AI providers',
-                },
-              ],
-            },
-            {
-              heading: 'What I can do instead',
-              items: [
-                {
-                  label: 'Find one that exists',
-                  detail:
-                    wanted === ''
-                      ? 'Ask me to show you pictures of something and I will search the web for real ones.'
-                      : `Say "show me pictures of ${wanted}" and I will search the web for real ones.`,
-                  source: 'Image search',
-                },
-              ],
-            },
-          ],
-          // The card lists what an image provider would need, which is the
-          // kind of thing that reads as a plan already under way. It is not:
-          // nothing was attempted and nothing was made.
-          caveat:
-            'No image was made. Nothing on this card is a picture, a preview, or work in progress.',
-        };
-
-        return {
-          // Said plainly, and said first. The card is for reading; this is
-          // what Victor actually says, and it must not sound like a maybe.
-          text: regret(
-            editing
-              ? 'I cannot edit images - no image provider is configured, so there is nothing here that could'
-              : 'I cannot make images - no image provider is configured, so nothing I did would produce one',
-          ),
-          handled: false,
-          failure: 'PROVIDER_NOT_CONFIGURED',
-          card,
-        };
+        const text = this.#paint === undefined ? 'I cannot make pictures in this build, sir.' : await this.#paint.answer(request.text);
+        return text === null ? null : { text, handled: true };
       },
     };
   }

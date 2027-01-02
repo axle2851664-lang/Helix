@@ -291,9 +291,71 @@ pub async fn web_fetch(url: String) -> Result<WebResponse, String> {
     Err(format!("{url} redirected more than {MAX_REDIRECTS} times."))
 }
 
+/// A picture that Mistral has made, by its number or by the address it gave.
+///
+/// The key goes to Mistral and nowhere else. An address that is somewhere else is fetched
+/// without it, and only what begins as a picture does is handed on.
+#[tauri::command]
+pub async fn made_picture(id: String, url: String) -> Result<tauri::ipc::Response, String> {
+    let mut at = if id.is_empty() {
+        check_url(&url)?
+    } else {
+        if id.len() > 80 || !id.chars().all(|one| one.is_ascii_alphanumeric() || one == '-' || one == '_') {
+            return Err("That is not the number of a picture.".into());
+        }
+        check_url(&format!("https://api.mistral.ai/v1/files/{id}/content"))?
+    };
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(60))
+        .redirect(reqwest::redirect::Policy::none())
+        .user_agent("Victor/0.1 (personal assistant)")
+        .build()
+        .map_err(|error| error.to_string())?;
+    for _ in 0..=MAX_REDIRECTS {
+        if at.scheme() != "https" {
+            return Err("I only fetch a picture over a private connection.".into());
+        }
+        let mut request = client.get(at.clone()).header("Accept", "application/octet-stream, image/*");
+        if may_have_the_key(&at) {
+            if let Some(key) = crate::keys::get("MISTRAL_API_KEY") {
+                request = request.bearer_auth(key.trim());
+            }
+        }
+        let answer = request.send().await.map_err(|_| "The picture could not be reached.".to_string())?;
+        if answer.status().is_redirection() {
+            let next = answer.headers().get(reqwest::header::LOCATION).and_then(|value| value.to_str().ok()).ok_or("The picture was moved without saying where.")?;
+            at = check_url(at.join(next).map_err(|_| "The picture was moved somewhere I cannot read.".to_string())?.as_str())?;
+            continue;
+        }
+        if !answer.status().is_success() {
+            return Err(format!("The picture was made, and could not be fetched ({}).", answer.status().as_u16()));
+        }
+        let bytes = answer.bytes().await.map_err(|_| "The picture stopped halfway.".to_string())?;
+        if bytes.len() > 30 * 1024 * 1024 || !is_picture(&bytes) {
+            return Err("What came back was not a picture.".into());
+        }
+        return Ok(tauri::ipc::Response::new(bytes.to_vec()));
+    }
+    Err("The picture was moved too many times.".into())
+}
+fn may_have_the_key(at: &url::Url) -> bool {
+    at.scheme() == "https" && matches!(at.host_str(), Some("api.mistral.ai" | "files.mistral.ai"))
+}
+fn is_picture(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0x89, b'P', b'N', b'G']) || bytes.starts_with(&[0xff, 0xd8, 0xff]) || (bytes.len() > 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_key_goes_to_mistral_and_nobody_else() {
+        for (at, may) in [("https://api.mistral.ai/v1/files/a/content", true), ("https://files.mistral.ai/generated/a", true), ("http://api.mistral.ai/v1/files/a", false), ("https://api.mistral.ai.elsewhere.example/a", false), ("https://elsewhere.example/api.mistral.ai", false), ("https://mistral.ai@elsewhere.example/", false)] {
+            assert_eq!(may_have_the_key(&url::Url::parse(at).unwrap()), may, "{at}");
+        }
+        assert!(is_picture(&[0x89, b'P', b'N', b'G']) && !is_picture(b"<html>"));
+    }
 
     /// The pair that makes this a security boundary rather than a convenience.
     /// Loopback reaches the model runtime on this machine; link-local reaches

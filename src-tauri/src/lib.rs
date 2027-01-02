@@ -323,6 +323,7 @@ pub fn run() {
             google::google_disconnect,
             google::google_request,
             web::web_fetch,
+            web::made_picture,
             web::web_search_tavily,
             portable::portable_drives,
             portable::portable_write,

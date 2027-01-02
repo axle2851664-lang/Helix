@@ -479,6 +479,13 @@ export const SETTINGS_SCHEMA = {
    * spending exists to prevent, so holding a key is not consent. This is a
    * separate and deliberate yes.
    */
+  allowPaidPictures: {
+    kind: 'boolean',
+    section: 'privacy',
+    label: 'Let Victor ask about painted pictures',
+    description: 'Mistral paints pictures for about 10 US cents each, on your own account. With this on, Paint it is there to press, and he still asks before every single one. Drawings are not part of this and cost next to nothing.',
+    default: false,
+  },
   allowPaidSearch: {
     kind: 'boolean',
     section: 'providers',

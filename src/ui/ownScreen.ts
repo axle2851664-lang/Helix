@@ -20,7 +20,7 @@ const YOURS: Readonly<Record<string, string>> = { settings: 'Settings, where onl
  * And these wherever they are: the question whether he may, his own text box, the
  * microphone and calls, the lock, and the way to stop him.
  */
-export const NOT_HIS = '[data-only-you], .hx-consent, [role="alertdialog"], .victor-lock, .hx-challenge, .hx-composer-wrap, .hx-mol__ask, .hx-dock, .hx-hush, .hx-hands, .hx-frame, [aria-hidden="true"], [inert]';
+export const NOT_HIS = '[data-theirs], [data-only-you], .hx-consent, [role="alertdialog"], .victor-lock, .hx-challenge, .hx-composer-wrap, .hx-mol__ask, .hx-dock, .hx-hush, .hx-hands, .hx-frame, [aria-hidden="true"], [inert]';
 const LISTENS = /\b(?:micro(?:phone)?|mic|call victor|start (?:a )?call|listen(?:ing)?|dictate|hold to talk|voice|(?:turn on|start|open)(?: the)? camera|api key|passcode|password)\b/i;
 /** Here these fetch something large onto the computer, or make a picture that is paid for. */
 const HERE: ReadonlyArray<readonly [Consequence, RegExp]> = [['installs', /\b(?:download|pull|get (?:the )?model)\b/i], ['buys', /\bgenerate\b/i], ['deletes', /\b(?:clear|reset|forget|delete)\b/i]];

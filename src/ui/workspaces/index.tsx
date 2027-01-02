@@ -1,5 +1,3 @@
-import { useVictor } from '../VictorProvider.js';
-import { PendingWorkspace } from './PendingWorkspace.js';
 import { WebSearchWorkspace } from '../web/WebSearchWorkspace.js';
 import { SettingsWorkspace } from './SettingsWorkspace.js';
 import { SystemWorkspace } from './SystemWorkspace.js';
@@ -17,6 +15,7 @@ import { FilesWorkspace } from '../knowledge/FilesWorkspace.js';
 import { StorageWorkspace } from '../storage/StorageWorkspace.js';
 import { EarthWorkspace } from '../earth/EarthWorkspace.js';
 import { SolidWorkspace } from '../solid/SolidWorkspace.js';
+import { PaintWorkspace } from '../paint/PaintWorkspace.js';
 import { ModelsWorkspace } from '../ai/ModelsWorkspace.js';
 import { PhotosWorkspace } from '../photos/PhotosWorkspace.js';
 import { CameraWorkspace } from '../camera/CameraWorkspace.js';
@@ -24,14 +23,12 @@ import { SpatialWorkspace } from '../spatial/SpatialWorkspace.js';
 import { GraphWorkspace } from '../graph/GraphWorkspace.js';
 import { MolecularWorkspace } from '../molecular/MolecularWorkspace.js';
 import { StatusWorkspace } from './StatusWorkspace.js';
-import { WORKSPACES, type WorkspaceId } from './registry.js';
+import type { WorkspaceId } from './registry.js';
 import type { Turn } from '../chat/useTurn.js';
 import type { PanelLayout } from '../../windows/PanelLayout.js';
 
 /**
- * Workspace router. Each id maps to exactly one component; workspaces whose
- * subsystem is not built render PendingWorkspace with their real dependency
- * status rather than a placeholder screen.
+ * Workspace router. Each id maps to exactly one component.
  */
 export function WorkspaceView({
   workspace,
@@ -89,7 +86,7 @@ export function WorkspaceView({
     case 'image-search':
       return <ImageSearchWorkspace />;
     case 'image-generation':
-      return <ImageGenerationPending />;
+      return <PaintWorkspace />;
     case 'earth':
       return <EarthWorkspace />;
     case 'solid':
@@ -121,22 +118,5 @@ export function WorkspaceView({
       return null;
     }
   }
-}
-
-function ImageGenerationPending() {
-  const { platform } = useVictor();
-  return (
-    <PendingWorkspace
-      descriptor={WORKSPACES['image-generation']}
-      planned={[
-        'Generate images from a prompt.',
-        'Save results into a project with their prompt and settings.',
-        'Feed a generated image into the 2D-to-3D pipeline.',
-      ]}
-      inPlace={['Generated assets have a reserved storage location, separate from originals.']}
-      requires={[{ label: 'GPU acceleration', status: platform.capabilities.webgl2 }]}
-      blockedBy="No image provider is configured. Local image generation is additionally not viable on this machine's integrated GPU, which has no dedicated VRAM - a cloud provider is the realistic route here."
-    />
-  );
 }
 

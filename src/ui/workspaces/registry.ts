@@ -208,11 +208,11 @@ export const WORKSPACES: Readonly<Record<WorkspaceId, WorkspaceDescriptor>> = {
   'image-generation': {
     id: 'image-generation',
     group: 'make',
-    title: 'Image Generation',
-    subtitle: 'Generate and edit images.',
-    aliases: ['images', 'image', 'generate image', 'art', 'picture'],
+    title: 'Make Pictures',
+    subtitle: 'Draw, paint and change pictures.',
+    aliases: ['image generation', 'make pictures', 'generate image', 'art', 'picture maker', 'drawing', 'painting', 'image editor'],
     phase: 8,
-    implemented: false,
+    implemented: true,
     inSidebar: true,
   },
   earth: {

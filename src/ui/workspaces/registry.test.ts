@@ -65,6 +65,7 @@ describe('workspace registry', () => {
       'gesture-control',
       'graph',
       'home',
+      'image-generation',
       'image-search',
       'inbox',
       'memory',

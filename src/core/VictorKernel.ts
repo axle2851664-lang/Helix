@@ -133,6 +133,9 @@ import { PhotoDesk } from '../photos/PhotoDesk.js';
 import { photoActions } from '../actions/photos.js';
 import { earthActions } from '../actions/earth.js';
 import { solidActions } from '../actions/solid.js';
+import { paintActions } from '../actions/paint.js';
+import { PaintDesk } from '../images/PaintDesk.js';
+import { pngOf, pointsOf } from '../ui/paint/look.js';
 import { SolidDesk } from '../solid/SolidDesk.js';
 import { toComputer, type ToComputer } from '../projects/keepMade.js';
 import { EarthDesk } from '../earth/EarthDesk.js';
@@ -232,6 +235,7 @@ export interface KernelServices {
   readonly photoDesk: PhotoDesk;
   readonly earthDesk: EarthDesk;
   readonly solidDesk: SolidDesk;
+  readonly paintDesk: PaintDesk;
   /** Puts something that was made where they can get at it. */
   readonly saveMade: ToComputer;
   /** A piece of somebody's map. Null where nothing outside may be asked. */
@@ -1210,6 +1214,23 @@ export class VictorKernel {
       } }),
     });
     actions.registerAll(solidActions({ desk: solidDesk }));
+    const paintDesk: PaintDesk = new PaintDesk({
+      bus, shelf, toComputer: saveMade, think: askOnce, look: { points: pointsOf, png: pngOf },
+      paint: shellCall === undefined ? null : {
+        ready: () => (!inferenceTransport.hasCredential('mistral') ? 'Painting needs your Mistral key, in Settings under Keys.' : null),
+        off: () => settings.get('allowPaidPictures') !== true,
+        // The one that answers them first, and then two that Mistral's own pages show doing it.
+        models: () => { const picked = ai.describeSelection(classify('')); return [...new Set([...(picked?.provider?.id === 'mistral' && picked.model ? [picked.model.id] : []), 'mistral-large-4', 'mistral-medium-latest', 'mistral-small-latest'])]; },
+        ask: (body) => activity.track('thinking', () => inferenceTransport.request({ providerId: 'mistral', path: '/v1/chat/completions', body })),
+        fetch: async (from) => {
+          if ('data' in from) return (await fetch(from.data)).blob();
+          const bytes = bytesOf(await shellCall<unknown>('made_picture', { id: 'id' in from ? from.id : '', url: 'url' in from ? from.url : '' }));
+          return new Blob([bytes], { type: bytes[0] === 0xff ? 'image/jpeg' : bytes[0] === 0x52 ? 'image/webp' : 'image/png' });
+        },
+        agree: async (what) => { const said = await runner.run('picture.paint', { what }); return said.status === 'ok' ? true : said.status === 'refused' && said.reason === 'not-confirmed' ? 'All right. Nothing was painted, and nothing was spent.' : said.message; },
+      },
+    });
+    actions.registerAll(paintActions({ desk: () => paintDesk }));
 
     /**
      * The cache of what was said in earlier conversations.
@@ -1317,6 +1338,7 @@ export class VictorKernel {
       photos: photoDesk,
       earth: earthDesk,
       solid: solidDesk,
+      paint: paintDesk,
       chemistry: new ChemistryDesk(lab, bus, { experiments, filing, formFirst: () => settings.get('formFirst'), think: async (system, words) => (await ai.generate([{ role: 'system', content: system }, { role: 'user', content: words }], classify('explain why'))).text }),
       settings,
       conversations,
@@ -1896,6 +1918,7 @@ export class VictorKernel {
       photoDesk,
       earthDesk,
       solidDesk,
+      paintDesk,
       saveMade,
       mapSquares,
       web,
