@@ -5,14 +5,17 @@ import type { Shelf } from '../projects/Shelf.js';
 import type { ToComputer } from '../projects/keepMade.js';
 import { measure, type Measured } from './measure.js';
 import { KINDS, kindOf, openSolid } from './open.js';
-import { build, HOW, readRecipe, type Recipe } from './recipe.js';
+import { build, FINE, HOW, readRecipe, type Recipe } from './recipe.js';
 import { kept } from './ready.js';
 import { relief, type Lights, type ReliefHow } from './relief.js';
 import { asGlb, asStl } from './save.js';
+import { surfaceNamed } from './surface.js';
 import { CannotOpen, type Skin, type Solid } from './solid.js';
 
 export interface Stuff extends Skin { readonly id: string; /** Grams in a cubic centimetre. */ readonly heavy: number; readonly says: string }
-const stuff = (id: string, name: string, heavy: number, hex: string, metal: number, rough: number, through = 0, says = ''): Stuff => ({ id, name, heavy, tint: [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2) as [number, number, number], metal, rough, through, says: says === '' ? name.replace(/^[A-Z](?=[a-z])/, (one) => one.toLowerCase()) : says });
+const stuff = (id: string, name: string, heavy: number, hex: string, metal: number, rough: number, through = 0, says = ''): Stuff => ({ id, name, heavy, tint: [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2) as [number, number, number], metal, rough, through, says: says === '' ? name.replace(/^[A-Z](?=[a-z])/, (one) => one.toLowerCase()) : says, ...lookOf(id) });
+/** With the pattern that belongs to it, in its own colour. */
+function lookOf(id: string): { kind: number; soft: number } { const it = surfaceNamed({ pla: 'plastic', abs: 'plastic', petg: 'plastic', resin: 'plastic', oak: 'wood', pine: 'wood', titanium: 'aluminium' }[id] ?? id); return { kind: it?.kind ?? 0, soft: it?.soft ?? 0 }; }
 /** What it could be made of. How heavy each is, is what is usually measured. */
 export const STUFFS: readonly Stuff[] = [
   stuff('pla', 'PLA plastic', 1.24, '#d9d4d0', 0, 0.38), stuff('abs', 'ABS plastic', 1.04, '#26262a', 0, 0.34), stuff('petg', 'PETG plastic', 1.27, '#9fc4d8', 0, 0.16, 0.35), stuff('resin', 'Printing resin', 1.18, '#8d8f96', 0, 0.28), stuff('rubber', 'Rubber', 1.15, '#1c1b1c', 0, 0.82), stuff('oak', 'Oak', 0.72, '#a3713f', 0, 0.66), stuff('pine', 'Pine', 0.5, '#d9b27c', 0, 0.68),
@@ -67,7 +70,7 @@ export function askedSolid(text: string, open: boolean): SolidAsked | null {
 
 const long = (mm: number) => (mm >= 1_000 ? `${num(mm / 1_000)} m` : mm >= 100 ? `${num(mm / 10)} cm` : `${mm >= 10 ? Math.round(mm * 10) / 10 : Number(mm.toPrecision(2))} mm`);
 const weight = (g: number) => (g >= 1e6 ? `${num(g / 1e6)} tonnes` : g >= 1_000 ? `${num(g / 1_000)} kg` : `${num(g)} g`);
-export interface SolidOptions { /** Somewhere else than where the window is drawn, which takes a second or two. */ readonly build?: (recipe: Recipe) => Promise<Solid>; /** Whether it is a substance, which has a molecule to be simulated and no shape. */ readonly substance?: (name: string) => boolean; readonly bus: EventBus; readonly shelf: Shelf; readonly toComputer: ToComputer; /** One question to the model that is in use. */ readonly think: (system: string, words: string) => Promise<string>; /** On this computer, by its name. */ readonly find?: (name: string) => Promise<{ readonly name: string; readonly bytes: Uint8Array; readonly beside: ReadonlyMap<string, Uint8Array> } | null> }
+export interface SolidOptions { /** Somewhere else than where the window is drawn, which takes a second or two. */ readonly build?: (recipe: Recipe, fine?: number) => Promise<Solid>; /** Whether it is a substance, which has a molecule to be simulated and no shape. */ readonly substance?: (name: string) => boolean; readonly bus: EventBus; readonly shelf: Shelf; readonly toComputer: ToComputer; /** One question to the model that is in use. */ readonly think: (system: string, words: string) => Promise<string>; /** On this computer, by its name. */ readonly find?: (name: string) => Promise<{ readonly name: string; readonly bytes: Uint8Array; readonly beside: ReadonlyMap<string, Uint8Array> } | null> }
 /** One thing in 3D: what it is, how large, of what, and how it is looked at. */
 export class SolidDesk extends Told {
   solid: Solid | null = null;
@@ -120,8 +123,10 @@ export class SolidDesk extends Told {
       if (typeof made === 'string') throw new CannotOpen(`I could not make that. ${made}`);
       // The screen is let draw once that it is busy, since building takes a moment.
       await new Promise((done) => { setTimeout(done, 30); });
-      const solid = await (this.#options.build ?? build)(made);
-      this.put(solid, made);
+      const recipe = made;
+      const solid = await (this.#options.build ?? build)(recipe);
+      this.put(solid, recipe);
+      this.finished = this.#finer(recipe, solid);
       return solid;
     });
   }
@@ -153,6 +158,21 @@ export class SolidDesk extends Told {
     return `Kept as ${asset.fileName}, in ${project.name} in Victor\u2019s Files.`;
   }
 
+  /** When what is looked at is as fine as it will be. */
+  finished: Promise<void> = Promise.resolve();
+  /** The same again, twice as fine, in its place once it is done. It is looked at meanwhile, and neither moves nor is measured afresh. */
+  async #finer(recipe: Recipe, was: Solid): Promise<void> {
+    if (this.#options.build === undefined) return;
+    try {
+      const solid = await this.#options.build(recipe, FINE);
+      if (this.solid !== was) return;
+      this.solid = solid;
+      this.finer += 1;
+      this.tell();
+    } catch { /* What is there is good enough, and stays. */ }
+  }
+  /** Goes up when the same thing is there in a finer form. */
+  finer = 0;
   /** One that is kept, by its name, without going to look at it. False where there is none. */
   async fetch(name: string): Promise<boolean> {
     const here = await this.#options.shelf.find(name);

@@ -40,3 +40,24 @@ thought, and where nothing but thought comes back it is asked once more, to thin
   and looked at by hand, is right in its proportions, and is no scan of a real one.
 - It is put together on a thread of its own, and only the parts that are near to a place are
   looked at there: two seconds for a skull, and not twelve with the window standing still.
+
+## How real it looks
+
+- **What things are made of** (`surface.ts`, and `surfaces.ts` for the graphics card). Thirty-seven
+  of them, from bone and teeth to oak, marble, rust, leather, skin and fur. Each has its own
+  way of taking the light, and a pattern that is worked out for each point in millimetres, so
+  it goes right through a thing that is cut, never repeats, and is the right size however
+  close it is looked at. A design says what each of its parts is made of.
+- **Light.** One lamp as large as a window, whose shadows are sharp where a thing stands and
+  softer further off. How much of the sky each place sees is worked out from the shape when
+  it is built, which is what makes a hollow look deep. Light goes into bone, skin and wax
+  and comes out again beside where it went in.
+- **It moves.** A design can have parts that spin, swing, slide or beat. A heart beats, a jaw
+  opens, a wheel turns.
+- **At once, and then finer.** It is there after a second or two, and twice as fine some
+  seconds after, without being moved. A computer that cannot keep up draws fewer points
+  while it moves and all of them when it stands still.
+
+It is a picture of a thing and not a scan of one. What is kept ready was made by hand with
+the right proportions; what the model designs is as good as what it knows of the thing.
+

@@ -10,7 +10,7 @@ import { keepDrawing } from '../graphics/keepDrawing.js';
 import { eyeOf, fitOf, LENS, onPicture, SolidView, type Look } from './SolidView.js';
 
 const SIDE = 372;
-const FIRST: Look = { turn: 0.62, tilt: 0.36, away: 4.6, pan: [0, 0] };
+const FIRST: Look = { turn: 0.55, tilt: 0.24, away: 3.9, pan: [0, 0] };
 const long = (mm: number) => (mm >= 1_000 ? `${num(mm / 1_000)} m` : mm >= 100 ? `${num(mm / 10)} cm` : `${Number(mm.toPrecision(3))} mm`);
 /** One, two or five, and noughts. */
 const neat = (n: number) => { const ten = 10 ** Math.floor(Math.log10(n)); const lead = n / ten; return (lead >= 5 ? 5 : lead >= 2 ? 2 : 1) * ten; };
@@ -29,6 +29,9 @@ function Stage({ still }: { still: boolean }) {
     let canvas: HTMLCanvasElement | null = null;
     let [request, dirty, before, size, loaded, turned, seconds] = [0, true, performance.now(), '', -1, desk.turn, 0];
     let look: Look = FIRST;
+    let [rested, moved] = [false, 0];
+    /** How fine it is drawn while it moves. A computer that cannot keep up draws fewer points, and all of them once it stands still. */
+    let [fine, slow, quick] = [1, 0, 0];
     let fit: ReturnType<typeof fitOf> | null = null;
     const held = { on: false, pan: false, x: 0, y: 0, moved: 0 };
     const wake = () => { dirty = true; };
@@ -43,26 +46,32 @@ function Stage({ still }: { still: boolean }) {
     const cutOf = () => { const { cut, size: m } = desk; if (cut === null || fit === null || m === null) return null; const way = [0, 0, 0]; way[cut.axis] = 1; const from = m.low[cut.axis]! + (m.high[cut.axis]! - m.low[cut.axis]!) * cut.at; return [way[0]!, way[1]!, way[2]!, (from - fit.middle[cut.axis]!) * fit.by] as const; };
     const paint = (now: number) => {
       request = requestAnimationFrame(paint);
-      const passed = Math.min(0.06, (now - before) / 1_000);
+      const took = now - before;
+      const passed = Math.min(0.06, took / 1_000);
       before = now;
       if (document.hidden || at.clientWidth === 0 || view === null || canvas === null) return;
       const { solid, size: m } = desk;
       if (desk.turn !== turned) { turned = desk.turn; look = FIRST; seconds = 0; }
       if (solid !== null && desk.playing && solid.motions.length > 0 && !calm.current) { seconds += passed; dirty = true; }
       if (desk.spinning && !calm.current && !held.on) { look = { ...look, turn: look.turn + passed * 0.5 }; dirty = true; }
-      if (!dirty) return;
+      // Drawn once more, and better, when it has come to rest.
+      if (!dirty && (rested || now - moved < 160)) return;
+      const best = !dirty;
+      if (dirty) moved = now;
+      rested = best;
       dirty = false;
-      const sharp = Math.min(2, window.devicePixelRatio || 1);
+      if (!best && took < 400) { if (took > 46) { slow += 1; quick = 0; } else if (took < 24) { quick += 1; slow = 0; } if (slow > 8 && fine > 0.45) { fine *= 0.75; slow = 0; } if (quick > 240 && fine < 1) { fine = Math.min(1, fine / 0.75); quick = 0; } }
+      const sharp = Math.min(2, window.devicePixelRatio || 1) * (best ? 1 : fine);
       const key = `${at.clientWidth}x${at.clientHeight}@${sharp}`;
       const frame = frameOf(sharp);
       if (size !== key) { size = key; for (const one of [canvas, over]) { one.width = frame.wide; one.height = frame.high; } }
       on.setTransform(1, 0, 0, 1, 0, 0);
       on.clearRect(0, 0, frame.wide, frame.high);
       if (solid === null || m === null) return;
-      if (loaded !== desk.turn) { loaded = desk.turn; view.load(solid); fit = fitOf(m.low, m.high); }
+      if (loaded !== desk.turn + desk.finer * 1e-4) { loaded = desk.turn + desk.finer * 1e-4; view.load(solid); fit = fitOf(m.low, m.high); }
       const whole = 1 / fit!.by;
       const grid = neat((whole * desk.unit) / 2.2) / desk.unit;
-      view.paint(solid, fit!, look, frame, { style: desk.style, stuff: desk.stuff, cut: cutOf(), motion: solid.motions.length > 0 ? desk.motion : null, seconds, grid: grid * fit!.by });
+      view.paint(solid, fit!, look, frame, { style: desk.style, stuff: desk.stuff, cut: cutOf(), motion: solid.motions.length > 0 ? desk.motion : null, seconds, grid: grid * fit!.by, best, unit: desk.sized ? desk.unit : (150 * fit!.by) / 2 });
       /* ---- how large it is, along its own edges ---- */
       on.scale(sharp, sharp);
       const soft = frameOf(1);
@@ -87,6 +96,7 @@ function Stage({ still }: { still: boolean }) {
         if (spots.length === 2) { on.strokeStyle = '#ffd166'; on.lineWidth = 2; on.beginPath(); on.moveTo(...spots[0]!); on.lineTo(...spots[1]!); on.stroke(); const [a, b] = desk.marks; label(long(Math.hypot(a![0] - b![0], a![1] - b![1], a![2] - b![2]) * desk.unit), (spots[0]![0] + spots[1]![0]) / 2, (spots[0]![1] + spots[1]![1]) / 2 - 12, '#ffd166'); }
         for (const s of spots) { on.beginPath(); on.arc(s[0], s[1], 4, 0, 7); on.fillStyle = '#ffd166'; on.fill(); on.strokeStyle = '#1a1206'; on.lineWidth = 1.4; on.stroke(); }
       }
+      over.dataset['finer'] = String(desk.finer);
       over.dataset['shown'] = `${solid.name} ${look.turn.toFixed(2)} ${look.away.toFixed(2)}`;
     };
     request = requestAnimationFrame(paint);

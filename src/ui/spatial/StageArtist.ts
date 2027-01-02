@@ -111,7 +111,7 @@ export class StageArtist {
       const wide = Math.round(high * (one.wide ?? 1));
       const turn = (one.turn ?? 0) + (this.#scene.gone.get(one.id) ?? 0);
       const key = `${wide}x${high} ${turn.toFixed(4)} ${(one.tilt ?? 0).toFixed(4)}`;
-      if (live.kind === 'solid') this.#solid(live, kept, canvas, { wide, high, turn, tilt: one.tilt ?? 0, held: one.held === true, passed, key });
+      if (live.kind === 'solid') this.#solid(live, kept, canvas, { wide, high, turn, tilt: one.tilt ?? 0, held: one.held === true, spins: one.spinning === true, passed, key });
       else this.#atoms(live, kept, canvas, { wide, high, turn, tilt: one.tilt ?? 0, now, key });
     }
   }
@@ -123,7 +123,7 @@ export class StageArtist {
     on.drawImage(from, 0, 0, wide, high);
     return on;
   }
-  #solid(live: Extract<Live, { kind: 'solid' }>, kept: Kept, canvas: HTMLCanvasElement, at: { wide: number; high: number; turn: number; tilt: number; held: boolean; passed: number; key: string }): void {
+  #solid(live: Extract<Live, { kind: 'solid' }>, kept: Kept, canvas: HTMLCanvasElement, at: { wide: number; high: number; turn: number; tilt: number; held: boolean; spins: boolean; passed: number; key: string }): void {
     if (this.#view === null) return;
     const { it, canvas: card } = this.#view;
     const moves = live.solid.motions.length > 0 && !at.held && !this.#still();
@@ -134,7 +134,7 @@ export class StageArtist {
     if (card.width !== at.wide || card.height !== at.high) { card.width = at.wide; card.height = at.high; }
     it.use(live.solid);
     const fit = fitted(live);
-    it.paint(live.solid, fit, { turn: at.turn + 0.5, tilt: Math.max(-1.5, Math.min(1.5, 0.22 + at.tilt)), away: 3.45, pan: [0, 0] }, { wide: at.wide, high: at.high, middle: at.wide / 2, up: at.high / 2, half: at.high / 2 }, { style: live.style, stuff: live.stuff, cut: null, motion: live.solid.motions.length > 0 ? 0 : null, seconds: kept.seconds, grid: 1 });
+    it.paint(live.solid, fit, { turn: at.turn + 0.5, tilt: Math.max(-1.5, Math.min(1.5, 0.22 + at.tilt)), away: 3.45, pan: [0, 0] }, { wide: at.wide, high: at.high, middle: at.wide / 2, up: at.high / 2, half: at.high / 2 }, { style: live.style, stuff: live.stuff, cut: null, motion: live.solid.motions.length > 0 ? 0 : null, seconds: kept.seconds, grid: 1, best: !at.spins && !moves, unit: live.mm ?? (150 * fit.by) / 2 });
     this.#onto(canvas, card, at.wide, at.high);
     canvas.dataset['painted'] = String(Number(canvas.dataset['painted'] ?? 0) + 1);
   }

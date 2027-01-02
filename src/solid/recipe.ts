@@ -1,4 +1,5 @@
-import { CannotOpen, facing, STILL, type Piece, type Skin, type Solid } from './solid.js';
+import { CannotOpen, STILL, type Node, type Piece, type Solid, type Track } from './solid.js';
+import { SURFACES, skinned, surfaceNamed } from './surface.js';
 
 /**
  * A thing, described in simple shapes that are added together and cut out of one another.
@@ -27,9 +28,16 @@ export interface Part {
   readonly times: number;
   /** The same again on the other side, as eyes and ears are. */
   readonly mirror?: boolean;
+  /** What it is of: bone, steel, oak. It has the look of that. */
+  readonly made?: string;
+  /** Moves with the others that have this name. */
+  readonly group?: string;
 }
-export interface Recipe { readonly name: string; readonly parts: readonly Part[] }
-export const MOST_PARTS = 60;
+export type How = 'spin' | 'swing' | 'slide' | 'beat';
+/** How the parts of one group move, for as long as they are looked at. */
+export interface Move { readonly group: string; readonly how: How; /** The place it turns about, or swells from. */ readonly about: readonly [number, number, number]; readonly axis: 0 | 1 | 2; /** Degrees for a swing, millimetres for a slide, per cent for a beat. A spin goes all the way. */ readonly by: number; readonly seconds: number }
+export interface Recipe { readonly name: string; readonly parts: readonly Part[]; readonly moves?: readonly Move[] }
+export const MOST_PARTS = 90;
 const SHAPES: ReadonlyArray<Shape> = ['box', 'ball', 'can', 'cone', 'ring', 'pill', 'prism'];
 const NEEDS: Readonly<Record<Shape, number>> = { box: 3, ball: 1, can: 2, cone: 3, ring: 2, pill: 2, prism: 2 };
 /** As it was written by a model, if there is sense in it. Words where there is not. */
@@ -39,7 +47,7 @@ export function readRecipe(said: string): Recipe | string {
   if (from < 0 || to <= from) return 'There was no shape in what came back.';
   let it: unknown;
   try { it = JSON.parse(said.slice(from, to + 1)); } catch { return 'What came back was not written as it should be.'; }
-  const { name, parts } = (it ?? {}) as { name?: unknown; parts?: unknown };
+  const { name, parts, moves } = (it ?? {}) as { name?: unknown; parts?: unknown; moves?: unknown };
   if (!Array.isArray(parts) || parts.length === 0) return 'There was no shape in what came back.';
   if (parts.length > MOST_PARTS) return `It was in ${parts.length} parts, which is more than I can put together.`;
   const out: Part[] = [];
@@ -51,10 +59,20 @@ export function readRecipe(said: string): Recipe | string {
     const size = numbers('size', NEEDS[shape]);
     if (size === null || size.slice(0, NEEDS[shape]).some((v) => v < 0) || size[0]! <= 0) return `The size of its ${shape} made no sense.`;
     const n = (key: string, usual: number, least: number, most: number) => { const v = p[key]; return typeof v === 'number' && Number.isFinite(v) ? Math.max(least, Math.min(most, v)) : usual; };
-    out.push({ shape, size, at: (numbers('at', 3) ?? [0, 0, 0]) as [number, number, number], turn: (numbers('turn', 3) ?? [0, 0, 0]) as [number, number, number], round: n('round', 0, 0, 500), blend: n('blend', 0, 0, 500), sides: Math.round(n('sides', 6, 3, 24)), times: Math.round(n('times', 1, 1, 48)), ...(p['mirror'] === true ? { mirror: true } : {}), cut: p['cut'] === true, colour: /^#[0-9a-f]{6}$/i.test(String(p['colour'])) ? String(p['colour']) : '#b9b2b5' });
+    out.push({ shape, size, at: (numbers('at', 3) ?? [0, 0, 0]) as [number, number, number], turn: (numbers('turn', 3) ?? [0, 0, 0]) as [number, number, number], round: n('round', 0, 0, 500), blend: n('blend', 0, 0, 500), sides: Math.round(n('sides', 6, 3, 24)), times: Math.round(n('times', 1, 1, 48)), ...(p['mirror'] === true ? { mirror: true } : {}), ...(surfaceNamed(p['made']) === null ? {} : { made: surfaceNamed(p['made'])!.name }), ...(typeof p['group'] === 'string' && p['group'].trim() !== '' ? { group: p['group'].trim().slice(0, 30) } : {}), cut: p['cut'] === true, colour: /^#[0-9a-f]{6}$/i.test(String(p['colour'])) ? String(p['colour']) : surfaceNamed(p['made'])?.tint ?? '#b9b2b5' });
   }
   if (out.every((one) => one.cut)) return 'It was all holes, with nothing for them to be in.';
-  return { name: typeof name === 'string' && name.trim() !== '' ? name.trim().slice(0, 60) : 'Something made', parts: out };
+  const moving: Move[] = [];
+  for (const one of (Array.isArray(moves) ? moves : []).slice(0, 12) as unknown[]) {
+    const m = (one ?? {}) as Record<string, unknown>;
+    const how = (['spin', 'swing', 'slide', 'beat'] as const).find((each) => each === m['how']);
+    const axis = ['x', 'y', 'z'].indexOf(String(m['axis']));
+    const about = Array.isArray(m['about']) && m['about'].length >= 3 && m['about'].every((v) => typeof v === 'number' && Number.isFinite(v)) ? (m['about'] as number[]).slice(0, 3) as [number, number, number] : [0, 0, 0] as const;
+    const n = (key: string, usual: number, least: number, most: number) => { const v = m[key]; return typeof v === 'number' && Number.isFinite(v) ? Math.max(least, Math.min(most, v)) : usual; };
+    // One that makes no sense is left out. The thing is there without it, and only stands still.
+    if (how !== undefined && typeof m['group'] === 'string' && out.some((part) => part.group === (m['group'] as string).trim() && !part.cut)) moving.push({ group: m['group'].trim(), how, axis: (axis < 0 ? how === 'slide' ? 1 : 0 : axis) as 0 | 1 | 2, about, by: n('by', how === 'swing' ? 20 : how === 'beat' ? 8 : 10, 0, how === 'swing' ? 170 : how === 'beat' ? 60 : 1_000), seconds: n('seconds', 2, 0.15, 60) });
+  }
+  return { name: typeof name === 'string' && name.trim() !== '' ? name.trim().slice(0, 60) : 'Something made', parts: out, ...(moving.length === 0 ? {} : { moves: moving }) };
 }
 
 type Far = (x: number, y: number, z: number) => number;
@@ -92,9 +110,9 @@ function farFrom(part: Part): Far {
   return (x, y, z) => { let least = Infinity; for (const [c_, s_] of all) least = Math.min(least, one(x * c_ + z * s_, y, z * c_ - x * s_)); return least; };
 }
 const soft = (a: number, b: number, k: number) => { if (k <= 0) return Math.min(a, b); const h = Math.max(0, Math.min(1, 0.5 + (0.5 * (b - a)) / k)); return b * (1 - h) + a * h - k * h * (1 - h); };
-/** Parts of one colour, with every later hole cut out of them. */
-function fieldOf(parts: readonly Part[], colour: string): { readonly far: Far; readonly near: Near; readonly low: number[]; readonly high: number[] } {
-  const all = parts.map((one) => ({ one, far: farFrom(one) })).filter(({ one }) => one.cut || one.colour === colour);
+/** Parts of one sort, with every later hole cut out of them. */
+function fieldOf(parts: readonly Part[], mine: (one: Part) => boolean): { readonly far: Far; readonly near: Near; readonly low: number[]; readonly high: number[] } {
+  const all = parts.map((one) => ({ one, far: farFrom(one) })).filter(({ one }) => mine(one));
   const [low, high] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
   for (const { one } of all) if (!one.cut) { const reach = (one.shape === 'ball' ? Math.max(one.size[0]!, one.size[1] ?? 0, one.size[2] ?? 0) : Math.hypot(one.size[0]!, one.size[1] ?? 0, one.shape === 'box' || one.shape === 'cone' ? one.size[2] ?? 0 : one.size[0]!)) / 2 + one.blend; const round = one.times > 1 ? Math.hypot(one.at[0], one.at[2]) : 0; [0, 1, 2].forEach((k) => { const at = one.times > 1 && k !== 1 ? 0 : one.at[k]!; const r = reach + (k === 1 ? 0 : round); low[k] = Math.min(low[k]!, at - r, ...(one.mirror === true && k === 0 ? [-at - r] : [])); high[k] = Math.max(high[k]!, at + r, ...(one.mirror === true && k === 0 ? [-at + r] : [])); }); }
   const of = (some: typeof all): Far => (x, y, z) => { let d = 1e9; for (let i = 0; i < some.length; i += 1) { const { one, far: f } = some[i]!; const v = f(x, y, z); d = one.cut ? -soft(-d, v, one.blend) : soft(d, v, one.blend); } return d; };
@@ -169,26 +187,95 @@ export function skinOf(far: Far, low: readonly number[], high: readonly number[]
   }
   return { at: Float32Array.from(at), faces: Uint32Array.from(faces) };
 }
-const tintOf = (hex: string): [number, number, number] => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2) as [number, number, number];
-export function build(recipe: Recipe, fine = 120): Solid {
-  const colours = [...new Set(recipe.parts.filter((one) => !one.cut).map((one) => one.colour))];
-  const pieces: Piece[] = colours.flatMap((colour) => {
-    const { far, near, low, high } = fieldOf(recipe.parts, colour);
-    const { at, faces } = skinOf(far, low, high, colours.length > 4 ? Math.min(100, fine) : fine, near);
+/** How much of what is round each corner it can see, from how near everything else is along the way that it faces. */
+function seeing(at: Float32Array, out: Float32Array, whole: (x: number, y: number, z: number) => Far, size: number): Float32Array<ArrayBuffer> {
+  const open = new Float32Array(at.length / 3);
+  const steps = [0.008, 0.022, 0.05, 0.1, 0.17].map((one) => one * size);
+  for (let i = 0; i < open.length; i += 1) {
+    const [x, y, z, a, b, c] = [at[i * 3]!, at[i * 3 + 1]!, at[i * 3 + 2]!, out[i * 3]!, out[i * 3 + 1]!, out[i * 3 + 2]!];
+    const far = whole(x, y, z);
+    let shut = 0;
+    let weight = 1;
+    for (const step of steps) { shut += weight * Math.max(0, 1 - Math.max(0, far(x + a * step, y + b * step, z + c * step)) / step); weight *= 0.72; }
+    open[i] = Math.max(0.04, 1 - shut / 2.55);
+  }
+  return open;
+}
+/** The way each corner faces, from the field itself. Where a face turns away from that by more than it should, there is an edge, and it has corners of its own. */
+function edged(at: Float32Array<ArrayBuffer>, faces: Uint32Array<ArrayBuffer>, far: (x: number, y: number, z: number) => Far, e: number): { readonly at: Float32Array<ArrayBuffer>; readonly out: Float32Array<ArrayBuffer>; readonly faces: Uint32Array<ArrayBuffer> } {
+  const many = at.length / 3;
+  const ways = new Float32Array(at.length);
+  for (let i = 0; i < many; i += 1) { const [x, y, z] = [at[i * 3]!, at[i * 3 + 1]!, at[i * 3 + 2]!]; const f = far(x, y, z); const gx = f(x + e, y, z) - f(x - e, y, z); const gy = f(x, y + e, z) - f(x, y - e, z); const gz = f(x, y, z + e) - f(x, y, z - e); const n = long(gx, gy, gz) || 1; ways[i * 3] = gx / n; ways[i * 3 + 1] = gy / n; ways[i * 3 + 2] = gz / n; }
+  const more: number[] = [];
+  const moreOut: number[] = [];
+  const own = Uint32Array.from(faces);
+  for (let f = 0; f < faces.length; f += 3) {
+    const [a, b, c] = [faces[f]! * 3, faces[f + 1]! * 3, faces[f + 2]! * 3];
+    const [ux, uy, uz, vx, vy, vz] = [at[b]! - at[a]!, at[b + 1]! - at[a + 1]!, at[b + 2]! - at[a + 2]!, at[c]! - at[a]!, at[c + 1]! - at[a + 1]!, at[c + 2]! - at[a + 2]!];
+    const [nx, ny, nz] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+    const n = long(nx, ny, nz);
+    if (n < 1e-12) continue;
+    for (let k = 0; k < 3; k += 1) { const v = faces[f + k]! * 3; if ((ways[v]! * nx + ways[v + 1]! * ny + ways[v + 2]! * nz) / n < 0.86) { own[f + k] = many + more.length / 3; more.push(at[v]!, at[v + 1]!, at[v + 2]!); moreOut.push(nx / n, ny / n, nz / n); } }
+  }
+  const join = (first: Float32Array, rest: readonly number[]) => { const it = new Float32Array(first.length + rest.length); it.set(first); it.set(rest, first.length); return it; };
+  return { at: join(at, more), out: join(ways, moreOut), faces: own };
+}
+const KEYS = 24;
+function tracksOf(move: Move, node: number): readonly Track[] {
+  const times = Float32Array.from({ length: KEYS + 1 }, (_, i) => (i / KEYS) * move.seconds);
+  const wave = (i: number) => Math.sin((i / KEYS) * 2 * Math.PI);
+  const round = (angle: number) => { const it = [0, 0, 0, Math.cos(angle / 2)]; it[move.axis] = Math.sin(angle / 2); return it; };
+  const all = (of: (i: number) => readonly number[]) => Float32Array.from(Array.from({ length: KEYS + 1 }, (_, i) => of(i)).flat());
+  const base = { node, times, jumps: false, every: move.seconds };
+  if (move.how === 'spin') return [{ ...base, what: 'turn', values: all((i) => round((i / KEYS) * 2 * Math.PI)) }];
+  if (move.how === 'swing') return [{ ...base, what: 'turn', values: all((i) => round((move.by * RAD * (1 - Math.cos((i / KEYS) * 2 * Math.PI))) / 2)) }];
+  if (move.how === 'slide') return [{ ...base, what: 'move', values: all((i) => { const it = [...move.about]; it[move.axis] = it[move.axis]! + (move.by * wave(i)) / 2; return it; }) }];
+  // As a heart does: in quickly, a smaller one after it, and then a rest.
+  const beat = (t: number) => Math.exp(-(((t - 0.14) / 0.055) ** 2)) + 0.45 * Math.exp(-(((t - 0.36) / 0.07) ** 2));
+  return [{ ...base, what: 'size', values: all((i) => { const s = 1 - (move.by / 100) * beat(i / KEYS); return [s, 1 - (1 - s) * 0.55, s]; }) }];
+}
+/** So fine that its roundness is round, and then once more so fine for what is looked at for longer. */
+export const QUICK = 96;
+export const FINE = 190;
+export function build(recipe: Recipe, fine = QUICK): Solid {
+  const { parts, moves = [] } = recipe;
+  const sort = (one: Part) => `${one.group ?? ''}|${one.made ?? ''}|${one.colour}`;
+  const sorts = [...new Set(parts.filter((one) => !one.cut).map(sort))];
+  const groups = [...new Set(parts.flatMap((one) => (one.group !== undefined && !one.cut && moves.some((move) => move.group === one.group) ? [one.group] : [])))];
+  // All of it, so that one part throws its shade on another that is of something else.
+  const every = fieldOf(parts, () => true);
+  const size = Math.max(...[0, 1, 2].map((k) => every.high[k]! - every.low[k]!));
+  const pieces: Piece[] = sorts.flatMap((key) => {
+    const like = parts.find((one) => !one.cut && sort(one) === key)!;
+    const { far, near, low, high } = fieldOf(parts, (one) => (one.cut ? one.group === undefined || one.group === like.group : sort(one) === key));
+    // As fine as the whole, and not each small part as fine as if it were all there is.
+    const mine = Math.max(...[0, 1, 2].map((k) => high[k]! - low[k]!));
+    const steps = Math.round(Math.min(fine, Math.max(28, (fine * mine * 1.35) / size)));
+    const { at, faces } = skinOf(far, low, high, steps, near);
     if (faces.length === 0) return [];
-    const it = facing(at, faces, 32);
-    const skin: Skin = { name: colour, tint: tintOf(colour), metal: 0, rough: 0.42, through: 0 };
-    return [{ name: recipe.name, at: it.at, out: it.out, wrap: null, faces: it.faces, skin, node: 0 }];
+    const step = mine / steps;
+    /** The field as it is near to a place, kept for the block that the place is in. */
+    const local = (of: { far: Far; near: Near }, wide: number) => { const had = new Map<string, Far>(); return (x: number, y: number, z: number): Far => { const [i, j, k] = [Math.floor(x / wide), Math.floor(y / wide), Math.floor(z / wide)]; const name = `${i},${j},${k}`; let it = had.get(name); if (it === undefined) { it = of.near((i + 0.5) * wide, (j + 0.5) * wide, (k + 0.5) * wide, wide * 0.87 + size * 0.001).far; had.set(name, it); } return it; }; };
+    const it = edged(at, faces, local({ far, near }, step * 8), step * 0.2);
+    const open = seeing(it.at, it.out, (() => { const wide = size / 14; const had = new Map<number, Far>(); return (x, y, z) => { const name = Math.floor(x / wide + 500) + 1_000 * (Math.floor(y / wide + 500) + 1_000 * Math.floor(z / wide + 500)); let one = had.get(name); if (one === undefined) { one = every.near((Math.floor(x / wide) + 0.5) * wide, (Math.floor(y / wide) + 0.5) * wide, (Math.floor(z / wide) + 0.5) * wide, wide * 0.87 + size * 0.17).far; had.set(name, one); } return one; }; })(), size);
+    const node = like.group === undefined ? 0 : groups.indexOf(like.group) + 1;
+    const about = node > 0 ? moves.find((move) => move.group === like.group)!.about : ([0, 0, 0] as const);
+    if (node > 0) for (let i = 0; i < it.at.length; i += 3) for (let k = 0; k < 3; k += 1) it.at[i + k] = it.at[i + k]! - about[k]!;
+    return [{ name: like.made ?? recipe.name, at: it.at, out: it.out, open, wrap: null, faces: it.faces, skin: skinned(surfaceNamed(like.made), like.colour), node }];
   });
   if (pieces.length === 0) throw new CannotOpen('Nothing was left of it once the holes were cut.');
-  return { name: recipe.name, pieces, nodes: [STILL], motions: [], mm: 1, notes: ['Victor made this from simple shapes. Look it over before you print it or count on it: nothing has tested how strong it is.'] };
+  const nodes: Node[] = [STILL, ...groups.map((group) => ({ ...STILL, name: group, move: [...moves.find((move) => move.group === group)!.about] }))];
+  const tracks = moves.flatMap((move) => tracksOf(move, groups.indexOf(move.group) + 1));
+  return { name: recipe.name, pieces, nodes, motions: tracks.length === 0 ? [] : [{ name: 'Going', long: Math.max(...moves.map((move) => move.seconds)), tracks }], mm: 1, notes: ['Victor made this from simple shapes. Look it over before you print it or count on it: nothing has tested how strong it is.'] };
 }
 /** What a model is told, so that what it writes can be made. */
 export const HOW = `You design objects out of simple shapes, from tools and furniture to animals, faces and bones. Answer with one JSON object and nothing else:
-{"name": string, "parts": [{"shape": "box"|"ball"|"can"|"cone"|"ring"|"pill"|"prism", "size": [numbers], "at": [x,y,z], "turn": [degrees about x, y, z], "round": number, "blend": number, "cut": boolean, "colour": "#rrggbb", "sides": number, "times": number, "mirror": boolean}]}
+{"name": string, "parts": [{"shape": "box"|"ball"|"can"|"cone"|"ring"|"pill"|"prism", "size": [numbers], "at": [x,y,z], "turn": [degrees about x, y, z], "round": number, "blend": number, "cut": boolean, "colour": "#rrggbb", "sides": number, "times": number, "mirror": boolean, "made": string, "group": string}], "moves": [{"group": string, "how": "spin"|"swing"|"slide"|"beat", "axis": "x"|"y"|"z", "about": [x,y,z], "by": number, "seconds": number}]}
 All lengths are millimetres. y is up, and the object stands on y = 0, centred on x = z = 0. "at" is the middle of the shape.
 Sizes: box [across x, up y, through z]; ball [diameter], or [across x, up y, through z] for an egg; can [diameter, height] (upright); cone [diameter below, height, diameter above] (upright); ring [outer diameter, thickness] (lies flat); pill [diameter, whole length] (upright); prism [diameter across corners, height] with "sides".
 "cut": true takes the shape away from everything listed before it, so list holes after what they are cut from, and make them stick out past the surface. "round" rounds edges. "blend" melts a shape softly into what it touches. "times" repeats a shape evenly round the upright axis. "mirror": true makes the same again at -x, for eyes, ears, arms, legs and teeth: give the one at +x only.
 Things that grew, such as a head, a skull, a hand or an animal: build the large forms first from eggs that overlap deeply, with "blend" of 10 to 25 percent of their size so that they run into one another, then the smaller forms with less blend, then cut the hollows, and last the teeth, claws or other small hard things with hardly any blend. Get the proportions right, as in an anatomy book. The front faces +z.
-Parts that belong together must overlap by at least 0.5. Use real sizes. Walls of hollow things are 2 to 4 thick. Use at most 50 parts, and few colours: one is best for what is one material. Do not deliberate for long. Answer in compact JSON.
-Example, a mug: {"name":"Mug","parts":[{"shape":"can","size":[84,95],"at":[0,47.5,0],"round":4,"colour":"#b3202c"},{"shape":"ring","size":[58,11],"at":[50,48,0],"turn":[90,0,0],"blend":4,"colour":"#b3202c"},{"shape":"can","size":[76,95],"at":[0,52,0],"round":6,"cut":true}]}`;
+"made" is what the part is made of, and gives it that look. Always give it, one of: ${SURFACES.map((one) => one.name).join(', ')}. Leave "colour" out where the thing has the usual colour of what it is made of.
+Where the real thing moves, or a simulation was asked for, let it move: give the parts that move together the same "group" and add one of "moves" for it. A wheel, a fan or a gear spins about its axis through "about"; a jaw, a wing, a door or a pendulum swings by so many degrees from "about"; a piston slides so many millimetres; a heart beats by 8 to 12 per cent from its middle. Leave "moves" out for what stands still.
+Parts that belong together must overlap by at least 0.5. Use real sizes. Walls of hollow things are 2 to 4 thick. Use up to 70 parts where the thing has that much to it, and no more than it needs. What makes it look real is the right proportions and the small forms that everybody knows it by. Do not deliberate for long. Answer in compact JSON.
+Example, a mug: {"name":"Mug","parts":[{"shape":"can","size":[84,95],"at":[0,47.5,0],"round":4,"made":"ceramic","colour":"#b3202c"},{"shape":"ring","size":[58,11],"at":[50,48,0],"turn":[90,0,0],"blend":4,"made":"ceramic","colour":"#b3202c"},{"shape":"can","size":[76,95],"at":[0,52,0],"round":6,"cut":true}]}`;

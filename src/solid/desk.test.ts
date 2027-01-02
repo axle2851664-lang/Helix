@@ -4,6 +4,7 @@ import { folderFor } from '../projects/keepMade.js';
 import { asStl } from './save.js';
 import { askedSolid, SolidDesk, stuffNamed } from './SolidDesk.js';
 import { build, readRecipe } from './recipe.js';
+import { posed, through } from './solid.js';
 
 const BOX = '{"name":"Box","parts":[{"shape":"box","size":[20,30,40],"at":[0,15,0]}]}';
 const desk = (answers: readonly string[] = [BOX], files: Array<{ name: string; bytes: Uint8Array }> = []) => {
@@ -83,4 +84,20 @@ it('says in plain words why a design did not come', async () => {
   const fail = (why: string) => new SolidDesk({ bus: new EventBus(), shelf: {} as never, toComputer: (async () => '') as never, think: async () => { throw new Error(why); } });
   expect(await fail('No inference provider could answer. mistral-5-flash on mistral: Mistral thought for the whole length of its answer and wrote nothing, twice.').answer('make me a 3D dog')).toMatch(/^Mistral thought about it until it had no room left/);
   expect(await fail('No inference provider could answer. mistral-5-flash on mistral: mistral returned 429: too many').answer('make me a 3D dog')).toBe('I could not design that just now. mistral-5-flash on mistral: mistral returned 429: too many');
+});
+
+describe('things that move, and what they are made of', () => {
+  it('a heart is kept ready, and beats', async () => { const { it: one, asked } = desk(); const solid = await one.make('a beating heart'); expect(asked).toEqual([]); expect(solid.motions).toHaveLength(1); const at = (seconds: number) => posed(solid, solid.motions[0]!, seconds)[1]![0]!; expect(Math.min(...Array.from({ length: 20 }, (_, i) => at(i * 0.05)))).toBeLessThan(0.93); expect(at(0.7)).toBeCloseTo(1, 1); });
+  it('a wheel goes round and the rest stands still, each in the look of what it is', () => {
+    const recipe = readRecipe(JSON.stringify({ name: 'Mill', parts: [{ shape: 'box', size: [20, 60, 20], at: [0, 30, 0], made: 'oak' }, { shape: 'box', size: [60, 6, 2], at: [0, 50, 14], made: 'steel', group: 'sails' }], moves: [{ group: 'sails', how: 'spin', axis: 'z', about: [0, 50, 14], seconds: 4 }, { group: 'nothing', how: 'spin' }, { group: 'sails', how: 'dance' }] }));
+    if (typeof recipe === 'string') throw new Error(recipe);
+    expect(recipe.moves).toHaveLength(1);
+    const solid = build(recipe, 40);
+    expect(solid.pieces.map((one) => [one.skin.name, one.node, one.skin.metal])).toEqual([['Wood', 0, 0], ['Steel', 1, 1]]);
+    const [still, quarter] = [posed(solid, solid.motions[0]!, 0), posed(solid, solid.motions[0]!, 1)];
+    expect(Math.abs(quarter[1]![0]!)).toBeLessThan(0.02);
+    expect([...still[0]!]).toEqual([...quarter[0]!]);
+    expect(through(quarter[1]!, 0, 0, 0)).toEqual([0, 50, 14]);
+  });
+  it('what is in a crease sees less of the sky than what stands out', () => { const recipe = readRecipe(JSON.stringify({ name: 'L', parts: [{ shape: 'box', size: [100, 10, 100], at: [0, 5, 0] }, { shape: 'box', size: [10, 80, 100], at: [-45, 45, 0] }] })); if (typeof recipe === 'string') throw new Error(recipe); const [piece] = build(recipe, 50).pieces; const mean = (of: (x: number, y: number) => boolean) => { let [sum, n] = [0, 0]; for (let i = 0; i < piece!.open!.length; i += 1) { const [x, y] = [piece!.at[i * 3]!, piece!.at[i * 3 + 1]!]; if (of(x, y)) { sum += piece!.open![i]!; n += 1; } } return sum / n; }; expect(mean((x, y) => x > -39 && x < -33 && Math.abs(y - 10) < 0.5)).toBeLessThan(mean((x, y) => x > 20 && x < 40 && Math.abs(y - 10) < 0.5) - 0.15); });
 });

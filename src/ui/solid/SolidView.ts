@@ -2,6 +2,7 @@ import { giveBack } from '../graphics/keepDrawing.js';
 import { STUDIO } from '../molecular/studio/shaders.js';
 import { posed, times, type Mat, type Piece, type Skin, type Solid } from '../../solid/solid.js';
 import type { Style } from '../../solid/SolidDesk.js';
+import { SURFACE } from './surfaces.js';
 
 /** In half-heights: about 35 degrees from bottom to top. */
 export const LENS = 3.17;
@@ -32,32 +33,44 @@ export function onPicture(look: Look, frame: Frame, [x, y, z]: readonly number[]
 const KEY = [-0.5145, 0.7203, 0.4653] as const;
 const PLACE = `#version 300 es
 precision highp float;
-layout(location=0) in vec3 at; layout(location=1) in vec3 out_; layout(location=2) in vec2 wrap;
-uniform mat4 model, seen; out vec3 p, n, own; out vec2 uv;
-void main() { vec4 q = model * vec4(at, 1.0); p = q.xyz; own = at; uv = wrap; n = mat3(model) * out_; gl_Position = seen * q; }`;
+layout(location=0) in vec3 at; layout(location=1) in vec3 out_; layout(location=2) in vec2 wrap; layout(location=3) in float open_;
+uniform mat4 model, seen; out vec3 p, n, own; out vec2 uv; out float open;
+void main() { vec4 q = model * vec4(at, 1.0); p = q.xyz; own = at; uv = wrap; open = open_; n = mat3(model) * out_; gl_Position = seen * q; }`;
 const SHADE = `#version 300 es
 precision highp float; in vec3 p; uniform vec4 cut; out vec4 ink; void main() { if (dot(p, cut.xyz) > cut.w) discard; ink = vec4(1.0); }`;
 const HEAD = `#version 300 es
 precision highp float;
 precision highp sampler2DShadow;
+precision highp sampler2D;
 out vec4 ink;
 uniform mat3 cam; uniform vec3 eye; uniform mat4 lamp; uniform sampler2DShadow shade; uniform vec4 view;
 float sq(float x) { return x * x; }
 const vec3 KEY = vec3(${KEY.join(', ')});
 ${STUDIO}
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.99, 78.23))) * 43758.5); }
-/** Softer further from what throws it, as from a lamp that is as large as a window. */
+uniform sampler2D deep;
+/**
+ * As from a lamp as large as a window: sharp where a thing stands on the floor, and softer
+ * the further off what throws it is. How far off that is, is looked for first.
+ */
 float sunlit(vec3 p, vec3 n, float soft) {
   vec3 q = (lamp * vec4(p + n * 0.012, 1.0)).xyz * 0.5 + 0.5;
   if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0 || q.z > 1.0) return 1.0;
-  float a = hash(gl_FragCoord.xy) * 6.2831853, s = 0.0;
-  for (int i = 0; i < 16; i++) { float r = sqrt((float(i) + 0.5) / 16.0) * soft, t = a + float(i) * 2.3999632; s += texture(shade, vec3(q.xy + vec2(cos(t), sin(t)) * r, q.z - 0.0016)); }
-  return s / 16.0;
+  float a = hash(gl_FragCoord.xy) * 6.2831853, near = 0.0, many = 0.0;
+  for (int i = 0; i < 12; i++) { float r = sqrt((float(i) + 0.5) / 12.0) * 0.045, t = a + float(i) * 2.3999632; float z = texture(deep, q.xy + vec2(cos(t), sin(t)) * r).r; if (z < q.z - 0.002) { near += z; many += 1.0; } }
+  if (many < 0.5) return 1.0;
+  float wide = clamp((q.z - near / many) * 0.34, 0.0011, 0.05) + soft * 0.12, s = 0.0;
+  for (int i = 0; i < 24; i++) { float r = sqrt((float(i) + 0.5) / 24.0) * wide, t = a * 1.7 + float(i) * 2.3999632; s += texture(shade, vec3(q.xy + vec2(cos(t), sin(t)) * r, q.z - 0.0014 - wide * 0.05)); }
+  return s / 24.0;
 }
 vec3 film(vec3 x) { return pow(clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0), vec3(1.0 / 2.2)); }`;
-const THING = `${HEAD}
-in vec3 p, n, own; in vec2 uv;
-uniform vec3 tint, glow; uniform vec4 made, cut; uniform vec2 how; uniform sampler2D picture; uniform float floor_;
+const THING = `${HEAD}${SURFACE}
+in vec3 p, n, own; in vec2 uv; in float open;
+uniform vec3 tint, glow; uniform vec4 made, cut; uniform vec2 how; uniform sampler2D picture; uniform float floor_, unit, best; uniform vec2 kind;
+/** How much of a light as large as the sky comes off a surface that faces this way. */
+vec3 sky(vec3 n) { return room(n, 1.0) * 0.62 + vec3(0.085, 0.078, 0.084) * (0.55 + 0.45 * n.y) + vec3(0.045, 0.016, 0.018) * max(0.0, -n.y); }
+float ggx(float nh, float a) { float d = nh * nh * (a * a - 1.0) + 1.0; return a * a / (3.14159 * d * d); }
+float smith(float nl, float nv, float a) { float k = a * 0.5; return 1.0 / max(1e-3, (nl * (1.0 - k) + k) * (nv * (1.0 - k) + k)) * 0.25; }
 void main() {
   if (dot(p, cut.xyz) > cut.w) discard;
   vec3 d = normalize(p - eye), m = normalize(n);
@@ -65,18 +78,48 @@ void main() {
   // The inside of its skin, seen where it is cut, is what it is filled with.
   if (inside && how.y > 0.5) { float stripe = smoothstep(0.35, 0.65, abs(fract((gl_FragCoord.x + gl_FragCoord.y) / 11.0) - 0.5) * 2.0); ink = vec4(film(mix(vec3(0.34, 0.016, 0.028), vec3(0.52, 0.035, 0.055), stripe)), 1.0); return; }
   if (dot(m, d) > 0.0) m = -m;
-  vec3 base = tint; if (how.x > 0.5) base *= pow(texture(picture, uv).rgb, vec3(2.2));
-  float metal = made.x, rough = made.y, through = made.z;
-  float sun = max(0.0, dot(m, KEY)); sun *= sunlit(p, m, 0.006);
-  float low = smoothstep(0.0, 0.55, p.y - floor_), open = mix(0.62 + 0.38 * low, 1.0, max(0.0, m.y));
-  vec3 c = base * (1.0 - metal) * (LAMP * sun + FAINT * open * (0.55 + 0.45 * m.y) * room(vec3(0.0, 0.7, 0.3), 1.0) * 6.0 + 0.20 * open * max(0.0, dot(m, normalize(vec3(0.9, 0.2, 0.3)))) + vec3(0.05, 0.008, 0.013) * max(0.0, -m.y));
-  vec3 zero = mix(vec3(0.045), base, metal); float face = clamp(dot(m, -d), 0.0, 1.0);
-  vec3 shine = zero + (max(vec3(1.0 - rough), zero) - zero) * pow(1.0 - face, 5.0);
-  vec3 half_ = normalize(KEY - d); float a = max(0.02, rough * rough), nh = max(0.0, dot(m, half_)); float dd = a * a / (3.14159 * sq(nh * nh * (a * a - 1.0) + 1.0));
-  c += shine * room(reflect(d, m), rough) * mix(open, 1.0, 0.3) + shine * min(dd, 60.0) * 0.16 * sun * LAMP + glow;
+  Look s = Look(tint, made.x, made.y, kind.y, glow, 0.0, 0.0);
+  if (how.x > 0.5) s.base *= pow(texture(picture, uv).rgb, vec3(2.2));
+  float seen_ = clamp(open, 0.0, 1.0), through = made.z;
+  int k = int(kind.x + 0.5);
+  vec3 smooth_ = m;
+  if (k > 0) {
+    vec3 q = own * unit; float foot = length(fwidth(q)) * (best > 0.5 ? 0.6 : 1.7);
+    dress(k, q, foot, seen_, s);
+    // The slope of what stands out, and the surface leaned by that much.
+    float here = high(k, q, m, foot);
+    vec3 up;
+    if (best > 0.5) { float e = max(0.05, foot * 0.9); up = (vec3(high(k, q + vec3(e, 0, 0), m, foot), high(k, q + vec3(0, e, 0), m, foot), high(k, q + vec3(0, 0, e), m, foot)) - here) / e; }
+    // While it moves, from the points beside it on the screen, which are worked out anyway.
+    else { vec3 a_ = dFdx(q), b_ = dFdy(q), r1 = cross(b_, m), r2 = cross(m, a_); float det = dot(a_, r1); up = (dFdx(here) * r1 + dFdy(here) * r2) * sign(det) / max(abs(det), 1e-6); }
+    up -= m * dot(up, m); m = normalize(m - up * min(1.0, 1.1 / max(length(up), 1e-4)));
+    if (dot(m, d) > -0.02) m = normalize(m - d * (dot(m, d) + 0.03));
+  }
+  vec3 base = s.base; float metal = s.metal, rough = clamp(s.rough, 0.03, 1.0);
+  float face = clamp(-dot(m, d), 0.02, 1.0), ndl = dot(m, KEY), lit = sunlit(p, smooth_, 0.006);
+  float low = smoothstep(0.0, 0.5, p.y - floor_), ao = seen_ * mix(0.55 + 0.45 * low, 1.0, max(0.0, m.y));
+  // Light that has gone in comes out again a little way off, and redder for what it went through.
+  vec3 into = pow(max(base, vec3(0.02)), vec3(0.45)) * s.soft, wrap = into * 0.52;
+  vec3 sun = max(vec3(0.0), (vec3(ndl) + wrap) / (1.0 + wrap)) * mix(vec3(lit), vec3(lit) * 0.75 + 0.25 * sqrt(lit), s.soft);
+  vec3 sun_ = LAMP * 0.92 * sun;
+  // What is in a crease is lit by the crease, in its own colour, and not only dark.
+  vec3 albedo = base * (1.0 - metal), deep_ = max(vec3(ao), ((ao * (2.0404 * albedo - 0.3324) + (-4.7951 * albedo + 0.6417)) * ao + (2.7552 * albedo + 0.6903)) * ao);
+  vec3 c = albedo * (sun_ + sky(m) * deep_ + vec3(0.10, 0.006, 0.013) * max(0.0, dot(m, normalize(vec3(0.9, 0.2, -0.5)))) * ao);
+  c += into * albedo * 0.30 * pow(max(0.0, dot(d, KEY)), 2.0) * lit;
+  vec3 zero = mix(vec3(0.045), base, metal), back = reflect(d, m), half_ = normalize(KEY - d);
+  float nh = max(0.0, dot(m, half_)), nl = max(0.0, ndl), a = max(0.012, rough * rough);
+  vec3 fres = zero + (max(vec3(1.0 - rough), zero) - zero) * pow(1.0 - face, 5.0), keyed = zero + (1.0 - zero) * pow(1.0 - max(0.0, dot(half_, -d)), 5.0);
+  // A mirror sees what is round it, and not what is in front of it, where a crease is in the way.
+  float way = clamp(pow(face + ao, exp2(-16.0 * rough - 1.0)) - 1.0 + ao, 0.0, 1.0) * mix(0.35 + 0.65 * low, 1.0, smoothstep(-0.25, 0.25, back.y));
+  c += fres * room(back, rough) * way + keyed * min(ggx(nh, a) * smith(nl, face, a), 24.0) * nl * lit * LAMP * 0.9;
+  // A second, clear skin over it: varnish, glaze, or that it is wet.
+  if (s.coat > 0.0) { float f = (0.04 + 0.96 * pow(1.0 - clamp(-dot(smooth_, d), 0.0, 1.0), 5.0)) * s.coat; vec3 w = normalize(mix(smooth_, m, 0.45)); c = c * (1.0 - f) + f * room(reflect(d, w), 0.06) * way + 0.05 * s.coat * min(ggx(max(0.0, dot(w, half_)), 0.02), 60.0) * max(0.0, dot(w, KEY)) * lit * LAMP * 0.3; }
+  // Short hairs catch the light at the edge, whichever way it comes.
+  if (s.fuzz > 0.0) c += base * s.fuzz * pow(1.0 - face, 3.0) * (sky(m) * 2.2 + LAMP * 0.35 * lit) * ao;
+  c += s.glow;
   float cover = 1.0;
-  if (through > 0.0) { cover = mix(1.0, 0.16, through) + 0.84 * pow(1.0 - face, 2.5); c = mix(c, c * 0.5 + shine * room(reflect(d, m), rough), through); cover = clamp(cover, 0.0, 1.0); }
-  ink = vec4(film(c) * cover, cover);
+  if (through > 0.0) { cover = mix(1.0, 0.16, through) + 0.84 * pow(1.0 - face, 2.5); c = mix(c, c * 0.5 + fres * room(back, rough), through); cover = clamp(cover, 0.0, 1.0); }
+  ink = vec4(film(c * 0.86) * cover, cover);
 }`;
 const WIRE = `#version 300 es
 precision highp float; in vec3 p; uniform vec4 cut, colour; out vec4 ink; void main() { if (dot(p, cut.xyz) > cut.w) discard; ink = colour; }`;
@@ -119,6 +162,8 @@ export class SolidView {
   readonly #square: WebGLVertexArrayObject;
   readonly #far: WebGLTexture;
   readonly #under: WebGLFramebuffer;
+  /** To ask the same picture how far off a thing is, and not only whether it is nearer. */
+  readonly #plain: WebGLSampler;
   #held: Held[] = [];
   readonly #told: () => void;
   /** With nothing behind it and no floor, to be laid over something else. */
@@ -146,6 +191,10 @@ export class SolidView {
     gl.bindTexture(gl.TEXTURE_2D, this.#far);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, LAMPS, LAMPS, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
     for (const [key, to] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL]] as const) gl.texParameteri(gl.TEXTURE_2D, key, to);
+    this.#plain = gl.createSampler()!;
+    gl.samplerParameteri(this.#plain, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.samplerParameteri(this.#plain, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.samplerParameteri(this.#plain, gl.TEXTURE_COMPARE_MODE, gl.NONE);
     this.#under = gl.createFramebuffer()!;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.#under);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.#far, 0);
@@ -173,7 +222,7 @@ export class SolidView {
     this.#held = solid.pieces.map((piece) => {
       const array = gl.createVertexArray()!;
       gl.bindVertexArray(array);
-      const made = [this.#put(piece.at, 0, 3), this.#put(piece.out, 1, 3), ...(piece.wrap === null ? [] : [this.#put(piece.wrap, 2, 2)])];
+      const made = [this.#put(piece.at, 0, 3), this.#put(piece.out, 1, 3), ...(piece.open === undefined ? [] : [this.#put(piece.open, 3, 1)]), ...(piece.wrap === null ? [] : [this.#put(piece.wrap, 2, 2)])];
       const faces = gl.createBuffer()!;
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, faces);
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, piece.faces, gl.STATIC_DRAW);
@@ -211,7 +260,7 @@ export class SolidView {
     return (held.lines = { array, count: all.length });
   }
   /** `cut` is a way and how far along it, where it has been fitted. `grid` is how wide a square of the floor is there. */
-  paint(solid: Solid, fit: Fit, look: Look, frame: Frame, how: { readonly style: Style; readonly stuff: Skin | null; readonly cut: readonly [number, number, number, number] | null; readonly motion: number | null; readonly seconds: number; readonly grid: number }): void {
+  paint(solid: Solid, fit: Fit, look: Look, frame: Frame, how: { readonly style: Style; readonly stuff: Skin | null; readonly cut: readonly [number, number, number, number] | null; readonly motion: number | null; readonly seconds: number; readonly grid: number; /** Held still, it is worth a moment to have it as good as it can be. */ readonly best?: boolean; /** Millimetres in one of its own units, for how large its pores and its grain are. */ readonly unit?: number }): void {
     const gl = this.#gl;
     const mats = posed(solid, how.motion === null ? null : solid.motions[how.motion] ?? null, how.seconds).map((one) => Float32Array.from(times(fit.mat, one)));
     const { eye, right, up, back } = eyeOf(look);
@@ -244,7 +293,13 @@ export class SolidView {
     gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.#far);
-    const light = (it: ReturnType<typeof program>) => { gl.useProgram(it.it); gl.uniformMatrix3fv(it.at('cam'), false, [...right, ...up, ...back]); gl.uniform3f(it.at('eye'), ...eye); gl.uniformMatrix4fv(it.at('lamp'), false, lamp); gl.uniform1i(it.at('shade'), 0); gl.uniform1f(it.at('floor_'), fit.floor); gl.uniform4f(it.at('view'), frame.middle, frame.high - frame.up, frame.half, 0); };
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.#far);
+    gl.bindSampler(2, this.#plain);
+    gl.activeTexture(gl.TEXTURE0);
+    // All that says nothing of it is out in the open.
+    gl.vertexAttrib1f(3, 1);
+    const light = (it: ReturnType<typeof program>) => { gl.useProgram(it.it); gl.uniformMatrix3fv(it.at('cam'), false, [...right, ...up, ...back]); gl.uniform3f(it.at('eye'), ...eye); gl.uniformMatrix4fv(it.at('lamp'), false, lamp); gl.uniform1i(it.at('shade'), 0); gl.uniform1i(it.at('deep'), 2); gl.uniform1f(it.at('floor_'), fit.floor); gl.uniform4f(it.at('view'), frame.middle, frame.high - frame.up, frame.half, 0); };
     light(this.#room);
     gl.uniform1f(this.#room.at('grid'), how.grid);
     gl.depthMask(false);
@@ -260,13 +315,24 @@ export class SolidView {
       gl.uniform3f(this.#thing.at('tint'), ...it.tint);
       gl.uniform3f(this.#thing.at('glow'), ...(it.glow ?? [0, 0, 0]));
       gl.uniform4f(this.#thing.at('made'), it.metal, it.rough, it.through, 0);
+      gl.uniform2f(this.#thing.at('kind'), it.kind ?? 0, it.soft ?? 0);
+      gl.uniform1f(this.#thing.at('unit'), how.unit ?? 1);
+      gl.uniform1f(this.#thing.at('best'), how.best === true ? 1 : 0);
       const wrapped = one.picture !== null && it === one.piece.skin;
       gl.uniform2f(this.#thing.at('how'), wrapped ? 1 : 0, how.cut === null || it.through > 0 ? 0 : 1);
       if (wrapped) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, one.picture); gl.activeTexture(gl.TEXTURE0); }
       gl.bindVertexArray(one.array);
       gl.drawElements(gl.TRIANGLES, one.count, one.kind, 0);
     };
-    if (how.style !== 'wire') for (const one of this.#held) if (skin(one).through <= 0) draw(one);
+    if (how.style !== 'wire') {
+      // How near everything is first, and then what it looks like only where it is to be seen.
+      gl.colorMask(false, false, false, false);
+      gl.useProgram(this.#shade.it);
+      for (const one of this.#held) if (skin(one).through <= 0) { place(this.#shade, mats[one.piece.node]!, seen); gl.bindVertexArray(one.array); gl.drawElements(gl.TRIANGLES, one.count, one.kind, 0); }
+      gl.colorMask(true, true, true, true);
+      gl.useProgram(this.#thing.it);
+      for (const one of this.#held) if (skin(one).through <= 0) draw(one);
+    }
     const clear = this.#held.filter((one) => skin(one).through > 0);
     if (clear.length > 0 && how.style !== 'wire') {
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.enable(gl.CULL_FACE);

@@ -1,9 +1,9 @@
 /** What something is made of, as far as it is to be seen. Colours are as light is, and not as a screen shows them. */
-export interface Skin { readonly name: string; readonly tint: readonly [number, number, number]; readonly metal: number; readonly rough: number; readonly through: number; /** A picture wrapped round it. */ readonly picture?: Blob; readonly glow?: readonly [number, number, number] }
+export interface Skin { /** Which pattern is drawn into it, and how far light goes in. See surface.ts. */ readonly kind?: number; readonly soft?: number; readonly name: string; readonly tint: readonly [number, number, number]; readonly metal: number; readonly rough: number; readonly through: number; /** A picture wrapped round it. */ readonly picture?: Blob; readonly glow?: readonly [number, number, number] }
 /** One piece, drawn in one go. Three numbers for each corner, and three corners for each face. */
-export interface Piece { readonly name: string; readonly at: Float32Array<ArrayBuffer>; readonly out: Float32Array<ArrayBuffer>; readonly wrap: Float32Array<ArrayBuffer> | null; readonly faces: Uint32Array<ArrayBuffer>; readonly skin: Skin; /** Which part of the thing it goes with, when those move. */ readonly node: number }
+export interface Piece { /** How much of the sky each corner sees, 0 to 1: what is in a crease sees little of it. */ readonly open?: Float32Array<ArrayBuffer>; readonly name: string; readonly at: Float32Array<ArrayBuffer>; readonly out: Float32Array<ArrayBuffer>; readonly wrap: Float32Array<ArrayBuffer> | null; readonly faces: Uint32Array<ArrayBuffer>; readonly skin: Skin; /** Which part of the thing it goes with, when those move. */ readonly node: number }
 export interface Node { readonly name: string; readonly parent: number; readonly move: readonly number[]; readonly turn: readonly number[]; readonly size: readonly number[] }
-export interface Track { readonly node: number; readonly what: 'move' | 'turn' | 'size'; readonly times: Float32Array; readonly values: Float32Array; readonly jumps: boolean }
+export interface Track { /** It has a time of its own, and goes round after so many seconds. */ readonly every?: number; readonly node: number; readonly what: 'move' | 'turn' | 'size'; readonly times: Float32Array; readonly values: Float32Array; readonly jumps: boolean }
 export interface Motion { readonly name: string; readonly long: number; readonly tracks: readonly Track[] }
 export interface Solid {
   readonly name: string;
@@ -81,8 +81,9 @@ export const through = (m: Mat, x: number, y: number, z: number): readonly [numb
 export function posed(solid: Solid, motion: Motion | null, seconds: number): readonly Mat[] {
   const own = solid.nodes.map((one) => ({ move: [...one.move], turn: [...one.turn], size: [...one.size] }));
   if (motion !== null) {
-    const t = motion.long <= 0 ? 0 : seconds % motion.long;
-    for (const { node, what, times: at, values, jumps } of motion.tracks) {
+    const whole = motion.long <= 0 ? 0 : seconds % motion.long;
+    for (const { node, what, times: at, values, jumps, every } of motion.tracks) {
+      const t = every !== undefined && every > 0 ? seconds % every : whole;
       const many = what === 'turn' ? 4 : 3;
       let k = 0;
       while (k + 1 < at.length && at[k + 1]! <= t) k += 1;
