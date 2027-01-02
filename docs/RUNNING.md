@@ -79,3 +79,28 @@ saved it.
 
 Conversations stay out of sight until **Keep conversation history** is on
 under Settings → Privacy. They are copied either way.
+
+## What Axum may put into Victor
+
+Victor → **Settings** → **Axum**. Notes and conversations have a switch each,
+both on to begin with.
+
+These refuse the transfer itself, not just the offer of it: Axum is a separate
+program and does not ask Victor's screen for permission. Turning one off takes
+effect on the very next thing Axum sends, with no restart.
+
+They can only ever narrow what the link allows. Neither switch, and nothing
+that could go wrong with them, lets Axum *read* anything out of Victor —
+reading was never a standing permission, so there is nothing there to turn on.
+Victor lending a specific memory is a separate, deliberate act, one item at a
+time.
+
+## Reading replies aloud
+
+Axum → the switch beside the model controls. Off to begin with, since a drive
+plugged in on a shared or quiet machine should not start talking.
+
+It uses whatever voice the machine has and says which one, because the browser
+offers no way to ask for a particular kind of voice — only names to match
+against what happens to be installed. On a machine with no English voice it
+says so rather than reading in the wrong accent.

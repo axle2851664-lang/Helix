@@ -48,7 +48,7 @@ async function build(options: { longTermMemory?: boolean } = {}) {
       linkHandler({
         self: 'victor',
         key,
-        grant: standingGrantFor('victor'),
+        grant: standingGrantFor('victor', () => true),
         memory: new ReplayMemory(),
         receive: (delivery) => receiver.receive(delivery),
       }),

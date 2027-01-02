@@ -1,5 +1,6 @@
 import { Logger } from '@hx/core';
 import { TICKET_LIFETIME_MS, importLinkKey, newLinkKey, standingGrantFor } from '@hx/link';
+import type { ScopeAllowed } from '@hx/link';
 import { MemoryKeyValueStore } from '@hx/storage';
 import { LinkClient } from '@hx/wire';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -17,8 +18,13 @@ let link: LinkService;
 let clock: number;
 const logger = new Logger('test', { level: 'ERROR', sinks: [] });
 
-function service(durable = true): LinkService {
-  return new LinkService({ memory, conversations, store: kv, logger, durable, now: () => clock });
+/**
+ * `allowed` defaults to everything on, because most tests here are about the
+ * protocol rather than the switches. The tests that are about the switches
+ * pass their own.
+ */
+function service(durable = true, allowed: ScopeAllowed = () => true): LinkService {
+  return new LinkService({ memory, conversations, store: kv, logger, durable, now: () => clock, allowed });
 }
 
 /** The portable side, talking through the same text-in, text-out door as the shell. */
@@ -162,7 +168,7 @@ describe('lending a memory to the portable side', () => {
   });
 
   it('never makes reading a standing permission', () => {
-    expect(standingGrantFor('victor').has('notes.read')).toBe(false);
+    expect(standingGrantFor('victor', () => true).has('notes.read')).toBe(false);
     expect(link.outbox.grant().has('notes.read')).toBe(false);
   });
 
@@ -195,5 +201,64 @@ describe('the door the shell uses', () => {
     expect((await client.send('notes.write', 'data', note('a'))).state).toBe('refused');
     expect(JSON.parse(await link.answer('not json'))).toEqual({ ok: false, answer: 'refused' });
     expect(JSON.parse(await link.answer('x'.repeat(100_000)))).toEqual({ ok: false, answer: 'refused' });
+  });
+});
+
+describe('the switches that say what may be deposited here', () => {
+  /**
+   * These exist to be refused over the wire, not to grey out a button. A
+   * setting that stops the screen offering something while the transport
+   * still accepts it is not a permission, it is a suggestion - and the
+   * portable side is a separate program that need not ask the screen
+   * anything.
+   */
+  it('refuses a note when notes are switched off, and stores nothing', async () => {
+    link = service(true, (scope) => scope !== 'notes.write');
+    const outcome = await (await axum()).send('notes.write', 'data', note('Roof before March'));
+    expect(outcome.state).toBe('refused');
+    expect(await memory.list()).toEqual([]);
+  });
+
+  it('refuses a conversation when conversations are switched off', async () => {
+    link = service(true, (scope) => scope !== 'memory.write');
+    const outcome = await (await axum()).send('memory.write', 'data', talk('one', 'two'));
+    expect(outcome.state).toBe('refused');
+    expect(await conversations.list()).toEqual([]);
+  });
+
+  /** Two switches, two decisions. Turning one off must not take the other. */
+  it('still accepts conversations while notes are switched off', async () => {
+    link = service(true, (scope) => scope !== 'notes.write');
+    const client = await axum();
+    expect((await client.send('notes.write', 'data', note('a'))).state).toBe('refused');
+    expect((await client.send('memory.write', 'data', talk('one'))).state).toBe('acknowledged');
+    expect(await conversations.list()).toHaveLength(1);
+  });
+
+  /**
+   * The ceiling holds whatever the switches say. There is no answer to this
+   * question that grants reading, because reading was never in the standing
+   * grant for this side - so a corrupted settings file cannot produce it.
+   */
+  it('cannot be talked into granting a permission the link never had', async () => {
+    link = service(true, () => true);
+    const outcome = await (await axum()).send('notes.read', 'task', {});
+    expect(outcome.state).toBe('refused');
+  });
+
+  /**
+   * Asked per request. Someone turning a category off expects the next thing
+   * sent to be refused, not the next restart to behave differently.
+   */
+  it('takes effect on the next request, without a restart', async () => {
+    let acceptNotes = true;
+    link = service(true, (scope) => (scope === 'notes.write' ? acceptNotes : true));
+    const client = await axum();
+
+    expect((await client.send('notes.write', 'data', note('before'))).state).toBe('acknowledged');
+    acceptNotes = false;
+    expect((await client.send('notes.write', 'data', note('after'))).state).toBe('refused');
+
+    expect((await memory.list()).map((record) => record.content)).toEqual(['before']);
   });
 });

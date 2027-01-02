@@ -48,7 +48,7 @@ let origin: string;
 let atVictor: Delivery[];
 let log: TransferRecord[];
 
-async function victorListening(grant = standingGrantFor('victor')) {
+async function victorListening(grant = standingGrantFor('victor', () => true)) {
   const handler = linkHandler({
     self: 'victor',
     key,

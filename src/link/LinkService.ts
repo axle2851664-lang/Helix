@@ -1,5 +1,6 @@
 import type { Logger } from '@hx/core';
 import { ReplayMemory, WIRE_REFUSAL, importLinkKey } from '@hx/link';
+import type { ScopeAllowed } from '@hx/link';
 import type { KeyValueStore } from '@hx/storage';
 import { LINK_PATH, linkHandler } from '@hx/wire';
 import type { Delivery, Reply } from '@hx/wire';
@@ -35,6 +36,11 @@ export interface LinkServiceOptions {
    */
   readonly durable: boolean;
   readonly now?: () => number;
+  /**
+   * Whether a category is still switched on. Read from settings by whoever
+   * builds this, and consulted per request rather than captured once.
+   */
+  readonly allowed: ScopeAllowed;
 }
 
 export class LinkService {

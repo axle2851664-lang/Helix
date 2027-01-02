@@ -74,9 +74,34 @@ const STANDING: Readonly<Record<LinkIdentity, readonly LinkScope[]>> = {
   'axum': [],
 };
 
-/** The standing grant a side holds for everything arriving at it. */
-export function standingGrantFor(recipient: LinkIdentity): ScopeGrant {
-  const scopes = STANDING[recipient];
+/**
+ * Whether the person has left a category switched on.
+ *
+ * Required, with no default, because the whole value of the next function is
+ * that the answer is asked for rather than assumed. A default of "yes to
+ * everything" would make a forgotten call site silently permissive, which is
+ * the failure this file already argues against.
+ */
+export type ScopeAllowed = (scope: LinkScope) => boolean;
+
+/**
+ * The standing grant a side holds for everything arriving at it, narrowed by
+ * what the person has actually left switched on.
+ *
+ * The intersection only ever subtracts, and that is the point. The standing
+ * list above is the ceiling: it is reasoned about in one place, reviewed as
+ * structure, and a setting cannot raise it. So a switch can stop notes
+ * arriving, and no switch, bug, or corrupted settings file can let the other
+ * side start *reading* — `notes.read` is not in the list, so there is nothing
+ * for a permissive answer to turn on.
+ *
+ * This is what keeps the argument at the top of the file true while still
+ * giving the person control. Configuration that can only narrow a reviewed
+ * maximum is a different thing from configuration that decides the maximum,
+ * and only the second one can be wrong in the silent direction.
+ */
+export function standingGrantFor(recipient: LinkIdentity, allowed: ScopeAllowed): ScopeGrant {
+  const scopes = STANDING[recipient].filter((scope) => allowed(scope));
   return scopes.length === 0 ? NO_SCOPES : new Set(scopes);
 }
 

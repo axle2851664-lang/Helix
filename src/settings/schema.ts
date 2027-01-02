@@ -327,6 +327,36 @@ export const SETTINGS_SCHEMA = {
     default: '100.64.0.0/10, fd7a:115c::/32',
   },
 
+  /**
+   * Which kinds of thing Axum may deposit here.
+   *
+   * These narrow the standing grant and cannot widen it: turning one off stops
+   * that category arriving, and nothing here can grant a permission the link
+   * does not already hold. Both default to true because accepting deposits is
+   * what the link is for, and a link that silently accepted nothing would look
+   * broken rather than cautious.
+   *
+   * They are separate switches rather than one because the two are different
+   * decisions. A transcript of a conversation is a far more complete record of
+   * a day than a handful of notes, and someone may reasonably want the notes
+   * and not that.
+   */
+  linkAcceptNotes: {
+    kind: 'boolean',
+    section: 'link',
+    label: 'Accept notes from Axum',
+    description: 'Notes handed over by Axum are saved here as memories. Off means they are refused and Axum keeps them.',
+    default: true,
+  },
+
+  linkAcceptConversations: {
+    kind: 'boolean',
+    section: 'link',
+    label: 'Accept conversations from Axum',
+    description: 'Transcripts handed over by Axum are saved here. Off means they are refused and Axum keeps them.',
+    default: true,
+  },
+
   linkListenerEnabled: {
     kind: 'boolean',
     section: 'link',

@@ -3,6 +3,7 @@ import {
   TICKET_LIFETIME_MS,
   TicketBook,
   standingGrantFor,
+  type ScopeAllowed,
   type ScopeGrant,
   type SharedNote,
 } from '@hx/link';
@@ -40,6 +41,15 @@ export interface LinkOutboxOptions {
   readonly memory: MemoryManager;
   readonly receiver: LinkReceiver;
   readonly now?: () => number;
+  /**
+   * Whether a category is still switched on, asked afresh every time.
+   *
+   * A function rather than a value because the answer changes while this
+   * object lives: someone turning a category off in settings expects the next
+   * request to be refused, not the next restart. Required, so that a caller
+   * which has settings cannot forget to consult them.
+   */
+  readonly allowed: ScopeAllowed;
 }
 
 /** The name a memory travels under, so it is recognised if it comes back. */
@@ -86,7 +96,7 @@ export class LinkOutbox {
 
   /** What the other side may do right now. */
   grant(): ScopeGrant {
-    const standing = standingGrantFor('victor');
+    const standing = standingGrantFor('victor', this.#options.allowed);
     return this.waiting().length === 0 ? standing : new Set([...standing, 'notes.read']);
   }
 

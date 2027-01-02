@@ -53,6 +53,7 @@ export type { Verdict, Accepted, Refused, RefusalReason, VerifyOptions, Transfer
 
 export type { PullTicket, TicketDecision, TicketRefusal } from './policy.js';
 export { standingGrantFor, TicketBook, TICKET_LIFETIME_MS } from './policy.js';
+export type { ScopeAllowed } from './policy.js';
 
 export type { SharedNote, NoteCheck, NoteRejection } from './notes.js';
 export { checkBatch, acceptReturned, RETURN_TAG } from './notes.js';

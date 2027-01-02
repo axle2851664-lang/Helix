@@ -236,6 +236,24 @@ export class VictorKernel {
       store,
       logger,
       durable: (store as { durable?: boolean }).durable ?? false,
+      /*
+        Asked per request, not captured here. Turning a category off is meant
+        to take effect on the next thing Axum sends, and a value read once at
+        startup would hold until a restart - a switch that appears to do
+        nothing, which is worse than no switch.
+
+        These can only narrow what the link already grants. Neither switch can
+        let Axum read anything: reading is not in the standing grant, so there
+        is nothing here for a wrong answer to turn on.
+      */
+      allowed: (scope) => {
+        if (scope === 'notes.write') return settings.get('linkAcceptNotes');
+        if (scope === 'memory.write') return settings.get('linkAcceptConversations');
+        // Any scope added later is off until someone decides where it belongs.
+        // Defaulting to true would hand a new permission to the other side as
+        // a side effect of defining it.
+        return false;
+      },
     });
 
     // Built after the subsystems it measures, then attached to the import
